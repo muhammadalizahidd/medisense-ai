@@ -570,3 +570,6 @@ export type FirstVisitDto = {
   /** The welcome message as it will be sent now, built from the approved template. */
   preview: { channel: string; recipient: string; subject: string; body: string };
 };
+
+/** A demo account offered for one-click sign-in. The id is what the sign-in route accepts. */
+export type DemoAccount = { id: string; name: string; role: string };

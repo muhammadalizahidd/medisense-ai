@@ -68,10 +68,10 @@ export function ConversationList({
               selected === c.id && "bg-accent-tint",
             )}
           >
-            <Avatar name={c.title} size={38} />
+            <Avatar name={c.title} size={44} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-small font-semibold">{c.title}</span>
+                <span className="truncate text-body font-semibold">{c.title}</span>
                 {c.lastAt && (
                   <span className="flex-none text-caption text-ink-500">
                     {relativeTime(c.lastAt)}

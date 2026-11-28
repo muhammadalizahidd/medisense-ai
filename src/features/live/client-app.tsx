@@ -21,6 +21,8 @@ import {
   AppHeader,
   AppSection,
   AppSheet,
+  BrandMark,
+  IconBadge,
   PhoneFrame,
 } from "@/features/mobile/phone-frame";
 import { api, signOut, useLiveEvents, useResource, useSession } from "@/lib/live/client";
@@ -30,6 +32,7 @@ import type {
   MessageDto,
   PublicReferralDto,
   SessionUser,
+  DemoAccount,
 } from "@/lib/live/types";
 import { PendingReferral, ReferralOverlay, SentCard, type SentReferral } from "./app-referral";
 import { ErrorNote, Skeleton } from "./bits";
@@ -39,8 +42,9 @@ import { PatientDetailsCard, PatientSignInCard, RateVisitPanel } from "./patient
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { PatientHome } from "./patient-home";
 import { PatientProgress } from "./patient-progress";
-import { PortalCare, PortalHomeCards, PortalMe, PortalVisits } from "./patient-portal";
+import { type MeView, PortalCare, PortalHomeCards, PortalMe, PortalVisits } from "./patient-portal";
 import { SignInForm } from "./sign-in-form";
+import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs = [
   { id: "home", label: "Home", icon: House },
@@ -63,9 +67,17 @@ const frame = {
   ],
 };
 
-export function ClientApp() {
+export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }) {
   const { user, loading, reload } = useSession();
   const [tab, setTab] = useState("home");
+  /** The part of the Me tab a home shortcut asked for. */
+  const [meView, setMeView] = useState<MeView>();
+  /** "me/referrals" opens the Me tab on that part. */
+  const go = (to: string) => {
+    const [id = "home", view] = to.split("/");
+    setMeView(view as MeView | undefined);
+    setTab(id);
+  };
   const [chat, setChat] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<AppointmentDto | null>(null);
   const [rating, setRating] = useState<AppointmentDto | null>(null);
@@ -127,6 +139,7 @@ export function ClientApp() {
         <AppHeader
           eyebrow={pending ? "Referral progress" : "Medisense"}
           title={pending ? "Your referral" : "Welcome"}
+          aside={<BrandMark className="mt-1" />}
         />
         <div className="p-4">
           {user && (
@@ -156,12 +169,16 @@ export function ClientApp() {
                 <button
                   type="button"
                   onClick={() => setReferring(true)}
-                  className="mb-3 flex w-full cursor-pointer items-center gap-3 rounded-card bg-accent-fill p-4 text-left text-on-accent shadow-overlay active:scale-99"
+                  className="relative mb-3 flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-card bg-accent-fill p-4 text-left text-on-accent shadow-lift active:scale-99"
                 >
+                  <ClipboardPlus
+                    className="pointer-events-none absolute -top-2 right-3 size-20 opacity-10"
+                    aria-hidden="true"
+                  />
                   <ClipboardPlus className="size-6 flex-none" aria-hidden="true" />
-                  <span>
-                    <span className="block text-body font-semibold">New to Medisense?</span>
-                    <span className="block text-caption text-on-accent/85">
+                  <span className="relative">
+                    <span className="block type-app-card">New to Medisense?</span>
+                    <span className="block text-small text-on-accent/85">
                       Make a referral. No account needed.
                     </span>
                   </span>
@@ -177,6 +194,7 @@ export function ClientApp() {
                   onPending={(referral, c) => setPending({ referral, ...c })}
                 />
               </AppCard>
+              <QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />
             </>
           )}
         </div>
@@ -190,7 +208,7 @@ export function ClientApp() {
       tabs={tabsWithBadges}
       active={tab}
       onTab={(id) => {
-        setTab(id);
+        go(id);
         setChat(null);
         setCancelling(null);
         setRating(null);
@@ -237,7 +255,8 @@ export function ClientApp() {
         onOpenVisits={() => setTab("visits")}
         onSignedOut={reload}
         onRefer={() => setReferring(true)}
-        onTab={setTab}
+        onTab={go}
+        meView={meView}
         sent={sent}
       />
     </PhoneFrame>
@@ -254,6 +273,7 @@ function ClientTabs({
   onSignedOut,
   onRefer,
   onTab,
+  meView,
   sent,
 }: {
   tab: string;
@@ -265,6 +285,7 @@ function ClientTabs({
   onSignedOut: () => void;
   onRefer: () => void;
   onTab: (tab: string) => void;
+  meView?: MeView;
   sent: SentReferral | null;
 }) {
   const home = useResource<ClientHomeDto>(
@@ -295,16 +316,16 @@ function ClientTabs({
               {data.team.map((t) => (
                 <li
                   key={t.therapistName}
-                  className="flex w-40 flex-none flex-col items-center rounded-card bg-ink-900 px-3 pt-4 pb-3 text-center text-page"
+                  className="flex w-40 flex-none flex-col items-center rounded-card border border-border bg-surface px-3 pt-4 pb-3 text-center"
                 >
-                  <Avatar name={t.therapistName} size={64} className="ring-2 ring-page/30" />
+                  <Avatar name={t.therapistName} size={56} />
                   <p className="mt-2 w-full truncate text-small font-semibold">{t.therapistName}</p>
-                  <p className="text-caption opacity-70">{t.discipline}</p>
+                  <p className="text-caption text-ink-500">{t.discipline}</p>
                   <button
                     type="button"
                     disabled={!t.conversationId}
                     onClick={() => t.conversationId && onChat(t.conversationId)}
-                    className="mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-page py-2 text-caption font-semibold text-ink-900 active:scale-95 disabled:opacity-50"
+                    className="mt-3 flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-tint text-small font-semibold text-accent active:scale-95 disabled:opacity-50"
                   >
                     <MessageCircle className="size-3.5" aria-hidden="true" /> Message
                   </button>
@@ -338,6 +359,7 @@ function ClientTabs({
   if (tab === "me") {
     return (
       <PortalMe
+        initialView={meView}
         footer={
           <>
             <AppSection title="More" />
@@ -361,6 +383,7 @@ function ClientTabs({
               </Button>
             </AppCard>
             <Button
+              variant="danger"
               className="w-full"
               onClick={async () => {
                 await signOut();
@@ -391,6 +414,7 @@ function ClientTabs({
       onChange={onCancel}
       onRate={onRate}
       onOpenVisits={onOpenVisits}
+      onTab={onTab}
     />
   );
 }
@@ -450,30 +474,18 @@ function WelcomeHero() {
           sizes="(min-width: 48rem) 720px, 100vw"
           className="object-cover"
         />
-        <span
-          aria-hidden="true"
-          className="absolute bottom-3 left-4 flex items-center gap-2 rounded-full bg-surface py-1.5 pr-3.5 pl-1.5 shadow-overlay"
-        >
-          <span className="grid size-8 place-items-center rounded-full bg-accent-fill text-on-accent">
-            <HeartPulse className="size-4.5" strokeWidth={2} />
-          </span>
-          <span className="text-small font-semibold text-ink-900">Medisense</span>
-        </span>
       </div>
       <div className="flex flex-col gap-3 p-4">
         <div>
-          <h2 className="text-section font-semibold text-ink-900">Your care, all in one place</h2>
+          <h2 className="type-app-title text-ink-900">Your care, all in one place</h2>
           <p className="mt-0.5 text-small text-ink-700">
             See your visits, message your care team and follow your progress, from your phone.
           </p>
         </div>
         <ul className="grid grid-cols-3 gap-2">
           {features.map(({ icon: Icon, label }) => (
-            <li
-              key={label}
-              className="flex flex-col items-center gap-1.5 rounded-control bg-accent-tint px-2 py-3 text-center"
-            >
-              <Icon className="size-5 text-accent" strokeWidth={2} aria-hidden="true" />
+            <li key={label} className="flex flex-col items-center gap-1.5 text-center">
+              <IconBadge icon={Icon} tone="accent" size={44} />
               <span className="text-caption font-semibold text-ink-900">{label}</span>
             </li>
           ))}

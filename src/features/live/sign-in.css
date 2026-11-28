@@ -1,0 +1,535 @@
+/*
+ * The sign-in screen is drawn from a 1600 × 900 design. --u is one design pixel, so the whole
+ * composition keeps its proportions on any wide screen. Colours come from [data-login].
+ * Plain prefixed classes: this project's build treats every .css file as global.
+ */
+.si-page {
+  --u: max(0.75px, min(100vw / 1600, 100dvh / 900));
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 100dvh;
+  /* A taller screen leaves its spare room above, so the waves always meet the bottom edge. */
+  align-content: end;
+  justify-content: safe center;
+  overflow-x: clip;
+  background: var(--color-page);
+  color: var(--color-ink-900);
+  font-family: var(--ff-jakarta), var(--font-sans);
+}
+.si-stage {
+  position: relative;
+  display: flow-root;
+  /* The waves run past the bottom; they must not add scrolling. */
+  overflow-y: clip;
+  width: calc(var(--u) * 1600);
+  min-height: calc(var(--u) * 900);
+}
+.si-stage > * {
+  position: absolute;
+}
+
+/* ---------------------------------------------------------------- left side */
+.si-backdrop {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(var(--u) * 900);
+}
+.si-logo {
+  top: calc(var(--u) * 48);
+  left: calc(var(--u) * 72);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 16);
+}
+.si-logo svg {
+  width: calc(var(--u) * 66);
+  height: calc(var(--u) * 56);
+}
+.si-logo p {
+  display: flex;
+  flex-direction: column;
+  color: var(--login-brand);
+}
+.si-logo p span:first-child {
+  font-size: calc(var(--u) * 40);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.si-logo p span:last-child {
+  margin-top: calc(var(--u) * 6);
+  font-size: calc(var(--u) * 15);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+}
+.si-intro {
+  top: calc(var(--u) * 165);
+  left: calc(var(--u) * 72);
+  z-index: 3;
+}
+.si-tag {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--login-tile);
+  padding: calc(var(--u) * 6) calc(var(--u) * 16);
+  font-size: calc(var(--u) * 17.5);
+  font-weight: 600;
+  line-height: calc(var(--u) * 24);
+}
+.si-headline {
+  margin-top: calc(var(--u) * 20);
+  font-size: calc(var(--u) * 46);
+  font-weight: 800;
+  line-height: calc(var(--u) * 54);
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.si-headline span {
+  display: block;
+}
+.si-headline em {
+  color: var(--login-green);
+  font-style: normal;
+}
+.si-lead {
+  margin-top: calc(var(--u) * 20);
+  max-width: calc(var(--u) * 485);
+  color: var(--color-ink-500);
+  font-size: calc(var(--u) * 20);
+  line-height: calc(var(--u) * 29);
+}
+.si-features {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 14);
+  margin-top: calc(var(--u) * 35);
+}
+.si-features li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 25);
+}
+.si-tile {
+  display: grid;
+  flex: none;
+  width: calc(var(--u) * 64);
+  height: calc(var(--u) * 64);
+  place-items: center;
+  border-radius: calc(var(--u) * 14);
+  background: var(--login-tile);
+  color: var(--login-green);
+}
+.si-tile svg {
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 34);
+}
+.si-features strong {
+  display: block;
+  font-size: calc(var(--u) * 20);
+  line-height: calc(var(--u) * 28);
+}
+.si-features small {
+  display: block;
+  color: var(--color-ink-500);
+  font-size: calc(var(--u) * 16);
+  line-height: calc(var(--u) * 24);
+}
+.si-plus {
+  top: calc(var(--u) * 119);
+  left: calc(var(--u) * 696);
+  width: calc(var(--u) * 104);
+  height: calc(var(--u) * 104);
+}
+.si-backWave,
+.si-frontWave {
+  top: calc(var(--u) * 600);
+  left: calc(var(--u) * -600);
+  width: calc(var(--u) * 1600);
+  max-width: none;
+  height: calc(var(--u) * 800);
+  pointer-events: none;
+}
+.si-backWave {
+  width: calc(var(--u) * 1800);
+}
+.si-photo {
+  top: calc(var(--u) * 250);
+  left: calc(var(--u) * 489);
+  z-index: 1;
+  width: calc(var(--u) * 466);
+  height: calc(var(--u) * 566);
+}
+.si-frontWave {
+  z-index: 2;
+}
+.si-map {
+  top: calc(var(--u) * 784);
+  left: calc(var(--u) * 66);
+  z-index: 3;
+  width: calc(var(--u) * 96);
+  height: calc(var(--u) * 90);
+}
+.si-place {
+  top: calc(var(--u) * 804);
+  left: calc(var(--u) * 190);
+  z-index: 3;
+  display: flex;
+  gap: calc(var(--u) * 9);
+  color: var(--color-on-accent);
+  font-size: calc(var(--u) * 16);
+  font-weight: 500;
+  line-height: calc(var(--u) * 23);
+}
+.si-place svg {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  margin-top: calc(var(--u) * 2);
+}
+
+/* ---------------------------------------------------------------- the card */
+/* In the page's flow, so a longer form makes the page taller instead of being cut off. */
+.si-stage > .si-card {
+  position: relative;
+  margin: calc(var(--u) * 98) 0 calc(var(--u) * 24) calc(var(--u) * 955);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: calc(var(--u) * 591);
+  min-height: calc(var(--u) * 721);
+  border-radius: calc(var(--u) * 40);
+  background: var(--color-surface);
+  padding: calc(var(--u) * 56) calc(var(--u) * 49) calc(var(--u) * 48) calc(var(--u) * 57);
+  /* design-ok: the sign-in card floats, as in the design */
+  box-shadow: 0 calc(var(--u) * 18) calc(var(--u) * 50)
+    color-mix(in srgb, var(--login-brand) 12%, transparent);
+}
+.si-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--u) * 194);
+  height: calc(var(--u) * 165);
+  border-top-right-radius: calc(var(--u) * 40);
+  pointer-events: none;
+}
+.si-title {
+  position: relative;
+  font-size: calc(var(--u) * 35);
+  font-weight: 800;
+  line-height: calc(var(--u) * 44);
+  letter-spacing: -0.02em;
+}
+.si-subtitle {
+  position: relative;
+  margin-top: calc(var(--u) * 4);
+  color: var(--color-ink-500);
+  font-size: calc(var(--u) * 20.5);
+  line-height: calc(var(--u) * 28);
+}
+.si-rule {
+  flex: none;
+  width: calc(var(--u) * 61);
+  height: calc(var(--u) * 5);
+  margin-top: calc(var(--u) * 22);
+  border-radius: 999px;
+  background: var(--login-green);
+}
+.si-body {
+  margin-top: calc(var(--u) * 40);
+}
+.si-notice {
+  margin-bottom: calc(var(--u) * 16);
+  border-radius: calc(var(--u) * 14);
+  background: var(--color-watch-bg);
+  padding: calc(var(--u) * 10) calc(var(--u) * 16);
+  color: var(--color-watch);
+  font-size: max(13px, calc(var(--u) * 15));
+}
+.si-form {
+  display: flex;
+  flex-direction: column;
+}
+.si-field {
+  margin: 0 calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 9);
+}
+.si-label {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 17);
+  padding-left: calc(var(--u) * 4);
+  font-size: calc(var(--u) * 18);
+  font-weight: 600;
+  line-height: calc(var(--u) * 26);
+}
+.si-label svg {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 20);
+  color: var(--color-ink-700);
+}
+.si-input {
+  display: flex;
+  align-items: center;
+  height: calc(var(--u) * 53);
+  min-height: 40px;
+  margin-top: calc(var(--u) * 6);
+  border: 1px solid var(--color-border-strong);
+  border-radius: calc(var(--u) * 21);
+  background: var(--color-raised);
+  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 30);
+}
+.si-input:focus-within {
+  border-color: var(--color-accent-fill);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.si-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  font-size: max(14px, calc(var(--u) * 19));
+  outline: none;
+}
+.si-input input::placeholder {
+  color: var(--color-ink-400);
+}
+.si-input input:focus-visible {
+  outline: none;
+}
+.si-eye {
+  display: grid;
+  flex: none;
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 40);
+  cursor: pointer;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--color-ink-500);
+}
+.si-eye svg {
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 24);
+}
+.si-hint {
+  margin-top: calc(var(--u) * 6);
+  padding-left: calc(var(--u) * 6);
+  color: var(--color-ink-500);
+  font-size: max(13px, calc(var(--u) * 14.5));
+  line-height: 1.45;
+}
+.si-warning {
+  color: var(--color-watch);
+}
+.si-error {
+  display: flex;
+  gap: calc(var(--u) * 10);
+  margin-bottom: calc(var(--u) * 12);
+  border-radius: calc(var(--u) * 14);
+  background: var(--color-over-bg);
+  padding: calc(var(--u) * 10) calc(var(--u) * 16);
+  color: var(--color-over);
+  font-size: max(13px, calc(var(--u) * 15.5));
+}
+.si-error svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin-top: 0.15em;
+}
+.si-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--u) * 26);
+  margin: calc(var(--u) * -2) calc(var(--u) * 4) 0 calc(var(--u) * 13);
+}
+.si-link {
+  cursor: pointer;
+  color: var(--color-accent);
+  font-size: max(13px, calc(var(--u) * 17));
+  font-weight: 600;
+  line-height: calc(var(--u) * 26);
+}
+.si-link:hover {
+  text-decoration: underline;
+}
+
+.si-links .si-end {
+  margin-left: auto;
+}
+.si-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 16);
+  height: calc(var(--u) * 63);
+  min-height: 44px;
+  margin-top: calc(var(--u) * 29);
+  cursor: pointer;
+  border-radius: 999px;
+  background: var(--login-button);
+  color: var(--color-on-accent);
+  font-size: max(15px, calc(var(--u) * 22));
+  font-weight: 700;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.si-submit:hover {
+  filter: brightness(0.95);
+}
+.si-submit:active {
+  transform: scale(0.99);
+}
+.si-submit:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+.si-submit svg {
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 24);
+}
+.si-quick {
+  align-self: center;
+  min-height: max(40px, calc(var(--u) * 46));
+  margin-top: calc(var(--u) * 28);
+  border: 1px solid var(--color-border-strong);
+  cursor: pointer;
+  border-radius: 999px;
+  padding: 0 calc(var(--u) * 30);
+  color: var(--color-ink-700);
+  font-size: max(13px, calc(var(--u) * 15.5));
+  font-weight: 600;
+}
+.si-quick:hover {
+  background: var(--color-accent-tint);
+  color: var(--color-accent);
+}
+.si-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border-radius: inherit;
+  background: var(--color-surface);
+  padding: calc(var(--u) * 40) calc(var(--u) * 49);
+}
+.si-panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.si-close {
+  display: grid;
+  width: max(40px, calc(var(--u) * 44));
+  height: max(40px, calc(var(--u) * 44));
+  cursor: pointer;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--color-sunken);
+}
+.si-close svg {
+  width: 20px;
+  height: 20px;
+}
+.si-accounts {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 220), 1fr));
+  align-content: start;
+  gap: calc(var(--u) * 10);
+  margin-top: calc(var(--u) * 20);
+  overflow-y: auto;
+  padding: 3px;
+}
+.si-account {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--u) * 16);
+  padding: calc(var(--u) * 10) calc(var(--u) * 16);
+  text-align: left;
+}
+.si-account:hover,
+.si-account[aria-pressed="true"] {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-tint);
+}
+.si-account strong {
+  display: block;
+  font-size: max(13px, calc(var(--u) * 16.5));
+}
+.si-account small {
+  display: block;
+  overflow: hidden;
+  color: var(--color-ink-500);
+  font-size: max(12px, calc(var(--u) * 14));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- phones and small tablets */
+@media (max-width: 63.99rem) {
+  .si-page {
+    --u: 0.82px;
+    display: block;
+    overflow-y: auto;
+  }
+  .si-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    min-height: 100dvh;
+    padding: 24px 16px 48px;
+  }
+  .si-stage > * {
+    position: relative;
+    top: auto;
+    left: auto;
+  }
+  .si-stage > .si-backdrop,
+  .si-stage > .si-plus,
+  .si-stage > .si-photo,
+  .si-stage > .si-map,
+  .si-stage > .si-place,
+  .si-stage > .si-backWave,
+  .si-stage > .si-frontWave,
+  .si-lead,
+  .si-features {
+    display: none;
+  }
+  .si-stage > .si-logo,
+  .si-stage > .si-intro {
+    width: 100%;
+    max-width: 485px;
+  }
+  .si-headline {
+    font-size: clamp(24px, 7.5vw, 38px);
+    line-height: 1.18;
+  }
+  .si-stage > .si-card {
+    margin: 0;
+    width: 100%;
+    max-width: 485px;
+    min-height: 0;
+    padding: 40px 20px 20px;
+  }
+  .si-stage::after {
+    content: "";
+    position: absolute;
+    right: -10%;
+    bottom: 0;
+    left: -10%;
+    height: 28px;
+    border-radius: 100% 100% 0 0;
+    background: var(--login-teal-deep);
+  }
+}

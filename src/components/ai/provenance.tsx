@@ -1,14 +1,15 @@
 import { Check, Lock, Workflow } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /**
  * The AI mark: a hollow diamond. Everything AI drafted or suggested carries it, and nothing else
  * does. It replaces the old sparkle, wand and pen icons.
  */
-export function AiIcon({ className }: { className?: string }) {
+export function AiIcon({ className, style }: { className?: string; style?: CSSProperties }) {
   return (
     <svg
+      style={style}
       data-ai-only
       viewBox="0 0 16 16"
       fill="none"

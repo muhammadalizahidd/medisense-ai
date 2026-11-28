@@ -17,7 +17,7 @@ import {
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { AppSheet, IconBadge } from "@/features/mobile/phone-frame";
+import { AppListCard, AppRow, AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
 import { cn } from "@/lib/cn";
 import { useNow, useResource } from "@/lib/live/client";
 import {
@@ -65,28 +65,25 @@ export function TherapistAiInbox() {
   const total = d ? d.concerns.length + d.checkins.length + d.logs.length + d.questions.length : 0;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-4 text-left"
-      >
-        <IconBadge icon={Inbox} tone="violet" size={44} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-section font-semibold text-ink-900">
-            Patient updates to review
-          </span>
-          <span className="block text-caption text-ink-500">
-            {d
+      <AppListCard>
+        <AppRow
+          leading={<IconBadge icon={Inbox} tone={kindTone.alert} size={48} />}
+          title="Patient updates to review"
+          subtitle={
+            d
               ? `${d.concerns.length} concerns · ${d.checkins.length} check-ins · ${d.logs.length + d.questions.length} home coach`
-              : "Loading…"}
-          </span>
-        </span>
-        {total > 0 && (
-          <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-over-dot px-2 text-caption font-semibold text-page">
-            {total}
-          </span>
-        )}
-      </button>
+              : "Loading…"
+          }
+          meta={
+            total > 0 ? (
+              <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-over-dot px-2 text-caption font-semibold text-surface">
+                {total}
+              </span>
+            ) : undefined
+          }
+          onClick={() => setOpen(true)}
+        />
+      </AppListCard>
       {open && d && <InboxSheet d={d} reload={r.reload} onClose={() => setOpen(false)} />}
     </>
   );

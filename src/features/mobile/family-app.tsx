@@ -3,11 +3,11 @@
 import {
   CalendarDays,
   Check,
-  ChevronRight,
   FileText,
   House,
   Lock,
   MessageCircle,
+  RefreshCw,
   Send,
   Target,
   UserRound,
@@ -23,7 +23,19 @@ import { formatTime, scheduleDays } from "@/data/schedule";
 import { SignIn } from "@/features/portal/family-portal";
 import { cn } from "@/lib/cn";
 import { useDemoStore } from "@/state/demo-store";
-import { AppCard, AppHeader, AppSheet, PhoneFrame } from "./phone-frame";
+import {
+  AppCard,
+  AppHeader,
+  AppHeroCard,
+  AppListCard,
+  AppRow,
+  AppSection,
+  AppSheet,
+  heroPillButton,
+  kindTone,
+  PhoneFrame,
+  ProfileButton,
+} from "./phone-frame";
 
 const tabs = [
   { id: "home", label: "Home", icon: House },
@@ -78,36 +90,50 @@ function VisitCard({ onChange }: { onChange: () => void }) {
   const respond = useDemoStore((s) => s.respondToAppointment);
   const canChange = useDemoStore((s) => s.portalSettings.rebook);
   return (
-    <AppCard title="Next visit">
+    <AppHeroCard
+      label="Next visit"
+      icon={CalendarDays}
+      watermark={CalendarDays}
+      footer={
+        appointment === "pending" ? (
+          <>
+            <button
+              type="button"
+              className={cn(heroPillButton, "flex-1")}
+              onClick={() => respond("confirmed")}
+            >
+              <Check className="size-4.5" aria-hidden="true" /> Confirm
+            </button>
+            {canChange && (
+              <button
+                type="button"
+                className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-on-accent/15 px-4 text-small font-semibold active:scale-[0.98]"
+                onClick={onChange}
+              >
+                <RefreshCw className="size-4.5" aria-hidden="true" /> Request a change
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="flex items-center gap-2 text-body font-semibold">
+            <Check className="size-5" strokeWidth={2} aria-hidden="true" />
+            {appointment === "confirmed"
+              ? "Confirmed. See you then!"
+              : "Request sent. We'll be in touch."}
+          </p>
+        )
+      }
+    >
       <div className="flex items-center gap-3">
-        <Avatar name={family.clinician} size={48} />
+        <Avatar name={family.clinician} size={52} className="ring-2 ring-on-accent/30" />
         <div className="min-w-0">
-          <p className="text-section font-semibold">{family.nextAppointment.when}</p>
-          <Caption>
+          <p className="type-app-title">{family.nextAppointment.when}</p>
+          <p className="text-small opacity-85">
             {family.nextAppointment.where}, with {family.nextAppointment.with}
-          </Caption>
+          </p>
         </div>
       </div>
-      {appointment === "pending" ? (
-        <div className="mt-3 flex gap-2">
-          <Button variant="primary" className="flex-1" onClick={() => respond("confirmed")}>
-            Confirm
-          </Button>
-          {canChange && (
-            <Button className="flex-1" onClick={onChange}>
-              Request a change
-            </Button>
-          )}
-        </div>
-      ) : (
-        <p className="mt-3 flex items-center gap-1.5 text-small font-semibold text-healthy">
-          <Check className="size-4" strokeWidth={2} aria-hidden="true" />
-          {appointment === "confirmed"
-            ? "Confirmed. See you then!"
-            : "Request sent. We'll be in touch."}
-        </p>
-      )}
-    </AppCard>
+    </AppHeroCard>
   );
 }
 
@@ -152,40 +178,47 @@ function HomeTab({ onChange, onTab }: { onChange: () => void; onTab: (id: string
   const percent = (done.length / family.homeProgram.length) * 100;
   return (
     <>
-      <AppHeader eyebrow="Medisense family app" title={`Hi ${firstName}`}>
-        <div className="mt-4 flex items-center gap-4">
-          <Ring
-            percent={percent}
-            label={`${done.length} of ${family.homeProgram.length} home activities done`}
-          >
-            <span className="type-display text-h2 text-ink-900">
-              {done.length}/{family.homeProgram.length}
-            </span>
-            <span className="text-[10px] text-ink-500">this week</span>
-          </Ring>
-          <p className="min-w-0 text-small text-ink-700">
-            Here&apos;s how {family.client} is going with {clinicianFirst}.
-          </p>
-        </div>
+      <AppHeader
+        variant="landing"
+        eyebrow="Medisense family app"
+        title="Hi"
+        name={firstName}
+        aside={<ProfileButton name={family.viewer} onClick={() => onTab("more")} />}
+      >
+        <p className="mt-2 max-w-60 text-small text-ink-700">
+          Here&apos;s how {family.client} is going with {clinicianFirst}.
+        </p>
       </AppHeader>
-      <div className="p-3.5">
+      <div className="px-4 pb-4">
         <VisitCard onChange={onChange} />
         {program && (
-          <AppCard title="Practice at home">
+          <AppCard
+            title="Practice at home"
+            action={
+              <Ring
+                percent={percent}
+                size={52}
+                stroke={5}
+                label={`${done.length} of ${family.homeProgram.length} home activities done`}
+              >
+                <span className="text-caption font-bold text-ink-900">
+                  {done.length}/{family.homeProgram.length}
+                </span>
+              </Ring>
+            }
+          >
             <HomeProgram />
           </AppCard>
         )}
-        <button
-          type="button"
-          onClick={() => onTab("progress")}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-card border border-border bg-surface p-4 text-left"
-        >
-          <span>
-            <span className="block text-section font-semibold">{family.client}&apos;s goals</span>
-            <Caption>{family.goals.length} goals in progress</Caption>
-          </span>
-          <ChevronRight className="size-5 text-ink-500" strokeWidth={1.5} aria-hidden="true" />
-        </button>
+        <AppListCard>
+          <AppRow
+            icon={Target}
+            tone={kindTone.plan}
+            title={`${family.client}'s goals`}
+            subtitle={`${family.goals.length} goals in progress`}
+            onClick={() => onTab("progress")}
+          />
+        </AppListCard>
       </div>
     </>
   );
@@ -203,7 +236,7 @@ function VisitsTab({ onChange }: { onChange: () => void }) {
   return (
     <>
       <AppHeader eyebrow={`With ${family.clinician}`} title="Visits" />
-      <div className="p-3.5">
+      <div className="px-4 pb-4">
         <VisitCard onChange={onChange} />
         <AppCard title="Coming up">
           <ol className="relative flex flex-col gap-4 border-l-2 border-border pl-4">
@@ -236,7 +269,7 @@ function ProgressTab() {
           {average}% of the way to these goals on average.
         </p>
       </AppHeader>
-      <div className="p-3.5">
+      <div className="px-4 pb-4">
         {goals ? (
           family.goals.map((g) => (
             <AppCard key={g.text}>
@@ -350,51 +383,33 @@ function MoreTab() {
         title={family.viewer}
         aside={<Avatar name={family.viewer} size={52} />}
       />
-      <div className="p-3.5">
-        <AppCard title="Documents">
-          <ul className="divide-y divide-border">
-            {family.documents.map((d) => {
-              const hidden = d.gated && (!approved || !shareReports);
-              return (
-                <li key={d.name}>
-                  <button
-                    type="button"
-                    disabled={hidden}
-                    onClick={() => setOpenDoc(d.name)}
-                    className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left disabled:cursor-default"
-                  >
-                    <span className="flex size-9 flex-none items-center justify-center rounded-full bg-accent-tint text-accent">
-                      {hidden ? (
-                        <Lock className="size-4" strokeWidth={1.5} aria-hidden="true" />
-                      ) : (
-                        <FileText className="size-4" strokeWidth={1.5} aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn("block text-small font-semibold", hidden && "text-ink-500")}
-                      >
-                        {d.name}
-                      </span>
-                      <Caption>
-                        {hidden ? `Available once ${clinicianFirst} approves it` : d.date}
-                      </Caption>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </AppCard>
-        <AppCard title="Your care team">
-          <div className="flex items-center gap-3">
-            <Avatar name={family.clinician} />
-            <div>
-              <p className="text-small font-semibold">{family.clinician}</p>
-              <Caption>{family.clinicianRole}</Caption>
-            </div>
-          </div>
-        </AppCard>
+      <div className="px-4 pb-4">
+        <AppSection title="Documents" />
+        <AppListCard>
+          {family.documents.map((d) => {
+            const hidden = d.gated && (!approved || !shareReports);
+            return (
+              <AppRow
+                key={d.name}
+                icon={hidden ? Lock : FileText}
+                tone={hidden ? "ink" : kindTone.document}
+                title={d.name}
+                subtitle={hidden ? `Available once ${clinicianFirst} approves it` : d.date}
+                disabled={hidden}
+                onClick={() => setOpenDoc(d.name)}
+                trailing={hidden ? <span className="w-1" /> : undefined}
+              />
+            );
+          })}
+        </AppListCard>
+        <AppSection title="Your care team" />
+        <AppListCard>
+          <AppRow
+            leading={<Avatar name={family.clinician} size={48} />}
+            title={family.clinician}
+            subtitle={family.clinicianRole}
+          />
+        </AppListCard>
         <AppCard title="Settings">
           <div className="flex items-center gap-3">
             <Switch
@@ -405,7 +420,7 @@ function MoreTab() {
             <span className="text-small font-medium">Visit reminders</span>
           </div>
         </AppCard>
-        <Button className="w-full" onClick={() => signOut(false)}>
+        <Button variant="danger" className="w-full" onClick={() => signOut(false)}>
           Sign out
         </Button>
       </div>
@@ -430,7 +445,7 @@ export function FamilyApp() {
   );
 
   if (!hydrated) return <div className="min-h-dvh bg-canvas" />;
-  if (!signedIn) return <SignIn />;
+  if (!signedIn) return <SignIn quickSignIn />;
 
   return (
     <PhoneFrame

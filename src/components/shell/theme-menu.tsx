@@ -51,7 +51,12 @@ const activeTheme = () => document.documentElement.dataset.theme ?? DEFAULT_APPE
  * Quick theme choice from any screen. The full Appearance settings (accent, typeface, density,
  * text size, match system) come with the Appearance page.
  */
-export function ThemeMenu() {
+export function ThemeMenu({
+  floating = false,
+}: {
+  /** A labelled pill for pages without the top bar (the mobile apps). */
+  floating?: boolean;
+}) {
   const theme = useSyncExternalStore(subscribe, activeTheme, () => DEFAULT_APPEARANCE.theme);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -93,9 +98,15 @@ export function ThemeMenu() {
         aria-label="Appearance"
         title="Appearance"
         onClick={() => setOpen(!open)}
-        className="flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900"
+        className={cn(
+          "flex cursor-pointer items-center justify-center text-ink-700 transition-colors duration-(--duration-fast) hover:text-ink-900",
+          floating
+            ? "h-10 gap-1.5 rounded-full border border-border bg-surface px-3 text-small font-medium shadow-overlay"
+            : "size-9 rounded-control hover:bg-sunken",
+        )}
       >
         <Palette className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
+        {floating && "Appearance"}
       </button>
       {open && (
         <div
@@ -139,13 +150,16 @@ export function ThemeMenu() {
               ))}
             </div>
           ))}
-          <Link
-            href="/profile#appearance"
-            onClick={() => setOpen(false)}
-            className="mt-1.5 flex h-9 items-center justify-center rounded-control border-t border-border text-small font-semibold text-accent hover:bg-sunken hover:no-underline"
-          >
-            All appearance settings
-          </Link>
+          {/* The profile page isn't open to everyone who uses an app, so the apps leave it out. */}
+          {!floating && (
+            <Link
+              href="/profile#appearance"
+              onClick={() => setOpen(false)}
+              className="mt-1.5 flex h-9 items-center justify-center rounded-control border-t border-border text-small font-semibold text-accent hover:bg-sunken hover:no-underline"
+            >
+              All appearance settings
+            </Link>
+          )}
         </div>
       )}
     </div>

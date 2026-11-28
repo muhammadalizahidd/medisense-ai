@@ -1,13 +1,14 @@
 "use client";
 
 import { AiOnly, useAiEnabled } from "@/components/ai/ai-switch";
+import { AiIcon } from "@/components/ai/provenance";
 import { Skeleton } from "./bits";
 import {
   AlertTriangle,
-  BotMessageSquare,
+  CalendarPlus,
   ClipboardCheck,
+  ClipboardList,
   Dumbbell,
-  LifeBuoy,
   MessageCircleQuestion,
   Share2,
   TrendingUp,
@@ -16,7 +17,7 @@ import {
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { AppSheet, IconBadge } from "@/features/mobile/phone-frame";
+import { AppFeatureCard, AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
 import { useResource } from "@/lib/live/client";
 import {
   changeOptions,
@@ -114,45 +115,30 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
           </label>
         </section>
       )}
-      <section
-        aria-label="Your care assistant"
-        className="mb-4 overflow-hidden rounded-card border border-border bg-surface"
-      >
-        <button
-          type="button"
-          onClick={() => setSheet("chat")}
-          className="flex w-full cursor-pointer items-center gap-3 p-4 text-left"
-        >
-          <IconBadge icon={BotMessageSquare} tone="violet" size={44} />
-          <span className="min-w-0 flex-1">
-            <span className="block type-display text-h2 leading-tight text-ink-900">
-              {ai ? "Ask Medisense" : "Book or change a visit"}
-            </span>
-            <span className="block text-caption text-ink-500">
-              {ai
-                ? "Visits, your plan, invoices: answers from your own records"
-                : "Pick a real free time with your therapist"}
-            </span>
-          </span>
-        </button>
-        <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
-          <button
-            type="button"
-            onClick={() => setSheet("concern")}
-            className="flex cursor-pointer items-center justify-center gap-2 py-3 text-caption font-semibold text-over"
-          >
-            <AlertTriangle className="size-4" aria-hidden="true" /> Report a concern
-          </button>
-          <button
-            type="button"
-            onClick={() => setSheet("follow")}
-            className="flex cursor-pointer items-center justify-center gap-2 py-3 text-caption font-semibold text-ink-700"
-          >
-            <LifeBuoy className="size-4" aria-hidden="true" /> My follow-ups
-            {open > 0 && <span className="rounded-full bg-over-bg px-1.5 text-over">{open}</span>}
-          </button>
-        </div>
-      </section>
+      <AppFeatureCard
+        leading={<IconBadge icon={ai ? AiIcon : CalendarPlus} tone={kindTone.ai} size={56} />}
+        title={ai ? "Ask Medisense" : "Book or change a visit"}
+        subtitle={
+          ai
+            ? "Visits, your plan, invoices: answers from your own records"
+            : "Pick a real free time with your therapist"
+        }
+        onClick={() => setSheet("chat")}
+        actions={[
+          {
+            label: "Report a concern",
+            icon: AlertTriangle,
+            alert: true,
+            onClick: () => setSheet("concern"),
+          },
+          {
+            label: "My follow-ups",
+            icon: ClipboardList,
+            count: open,
+            onClick: () => setSheet("follow"),
+          },
+        ]}
+      />
       {sheet === "chat" && d && (
         <ChatSheet d={d} onClose={() => setSheet(null)} onTab={onTab} reload={r.reload} />
       )}
@@ -624,9 +610,7 @@ export function PatientCareAi() {
     <>
       {live.length > 0 && (
         <section aria-label="Home coach" className="mb-4">
-          <p className="mb-2 text-caption font-semibold tracking-wide text-ink-500 uppercase">
-            Home coach
-          </p>
+          <p className="mb-2 type-app-title text-ink-900">Home coach</p>
           {live.map((a) => (
             <button
               key={a.activityId}
@@ -634,7 +618,7 @@ export function PatientCareAi() {
               onClick={() => setOpen(a)}
               className="mb-2 flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3.5 text-left"
             >
-              <IconBadge icon={Dumbbell} tone="teal" size={42} />
+              <IconBadge icon={Dumbbell} tone={kindTone.plan} size={44} />
               <span className="min-w-0 flex-1">
                 <span className="block text-small font-semibold text-ink-900">{a.name}</span>
                 <span className="block text-caption text-ink-500">
@@ -648,9 +632,7 @@ export function PatientCareAi() {
       )}
       {(d.insights.length > 0 || d.shares.length > 0) && (
         <section aria-label="Updates from your care team" className="mb-4 flex flex-col gap-2">
-          <p className="text-caption font-semibold tracking-wide text-ink-500 uppercase">
-            Updates from your care team
-          </p>
+          <p className="type-app-title text-ink-900">Updates from your care team</p>
           {d.insights.map((i) => (
             <Card key={i.goalTitle + i.at}>
               <p className="flex items-center gap-2 text-small font-semibold text-ink-900">
@@ -868,7 +850,7 @@ function CoachSheet({
                 role="tab"
                 aria-selected={view === v}
                 onClick={() => setView(v)}
-                className={`cursor-pointer rounded-full py-2 text-caption font-semibold ${view === v ? "bg-ink-900 text-page" : "text-ink-500"}`}
+                className={`cursor-pointer rounded-full py-2 text-caption font-semibold ${view === v ? "bg-accent-fill text-on-accent" : "text-ink-500"}`}
               >
                 {v === "guide" ? "Guide me" : "Log today"}
               </button>
@@ -933,7 +915,7 @@ function CoachSheet({
                 <ol className="flex flex-col gap-2">
                   {shown.map((s, i) => (
                     <li key={i} className="flex gap-2.5 text-small text-ink-900">
-                      <span className="flex size-6 flex-none items-center justify-center rounded-full bg-ink-900 text-caption font-semibold text-page">
+                      <span className="flex size-6 flex-none items-center justify-center rounded-full bg-accent-tint text-caption font-semibold text-accent">
                         {i + 1}
                       </span>
                       <span>
@@ -1004,7 +986,7 @@ function CoachSheet({
                             list.map((y) => (y.id === x.id ? { ...y, helpRequested: true } : y)),
                           );
                         }}
-                        className="mt-2 cursor-pointer rounded-full bg-ink-900 px-3 py-1.5 text-caption font-semibold text-page disabled:opacity-50"
+                        className="mt-2 cursor-pointer rounded-full bg-accent-fill px-3 py-2 text-caption font-semibold text-on-accent disabled:opacity-50"
                       >
                         {x.helpRequested ? "Sent to your therapist" : "Ask my therapist"}
                       </button>

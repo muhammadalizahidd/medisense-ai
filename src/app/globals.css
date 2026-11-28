@@ -111,6 +111,24 @@
   --text-mono--line-height: 1.4;
   --text-label--letter-spacing: 0.08em;
 
+  /* ---- Mobile apps: sans headings, drawn at phone size ---- */
+  --text-app-hero: 2rem;
+  --text-app-hero--line-height: 1.12;
+  --text-app-figure: 1.75rem;
+  --text-app-figure--line-height: 1.1;
+  --text-app-page: 1.625rem;
+  --text-app-page--line-height: 1.2;
+  --text-app-title: 1.25rem;
+  --text-app-title--line-height: 1.3;
+  --text-app-brand: 1.25rem;
+  --text-app-brand--line-height: 1.2;
+
+  /* ---- Kind hues: one colour per kind of thing in the mobile apps, in every theme ---- */
+  --color-kind-blue: #1d7fd6;
+  --color-kind-orange: #e07a10;
+  --color-kind-violet: #7a5af8;
+  --color-kind-teal: #0e9f8e;
+
   /* ---- Spacing, layout, density (4px grid uses Tailwind --spacing: 0.25rem) ---- */
   --spacing: 0.25rem;
   --sidebar-w: 16rem;
@@ -1353,6 +1371,32 @@
   font-weight: var(--font-display-weight);
   letter-spacing: var(--font-display-tracking);
 }
+@utility type-app-hero {
+  font-family: var(--font-sans);
+  font-size: var(--text-app-hero);
+  line-height: var(--text-app-hero--line-height);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+@utility type-app-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-app-title);
+  line-height: var(--text-app-title--line-height);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+@utility type-app-card {
+  font-family: var(--font-sans);
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+/* A soft tinted tile holding its own hue. Mixing with the ink keeps contrast in light and dark. */
+@utility icon-soft {
+  background: color-mix(in oklab, var(--tile) 14%, var(--color-surface));
+  color: color-mix(in oklab, var(--tile) 78%, var(--color-ink-900));
+}
 @utility label-caps {
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
@@ -1724,5 +1768,132 @@ html[data-embedded] *::-webkit-scrollbar {
 @media (prefers-reduced-motion: no-preference) {
   .dialog-panel {
     animation: dialog-in var(--duration-base) var(--ease-out) both;
+  }
+}
+
+/* ==========================================================================
+   Mobile apps · inside the drawn device only ([data-app]). Bold sans headings, sentence case,
+   pill actions and softly raised cards. Desktop screens are untouched.
+   ========================================================================== */
+[data-app] .type-display {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-synthesis: weight;
+}
+[data-app] .uppercase {
+  text-transform: none;
+  letter-spacing: normal;
+}
+[data-app] [data-btn="md"] {
+  min-height: 2.75rem;
+  border-radius: 9999px;
+}
+[data-app] :where(.rounded-card.bg-surface.border) {
+  box-shadow: var(--shadow-lift);
+}
+[data-app] :where(.rounded-card.bg-surface.border-border) {
+  border-color: color-mix(in oklab, var(--color-border) 65%, transparent);
+}
+
+/* ==========================================================================
+   Sign-in screen · [data-login]. Always this brand green on a light page, whatever theme is
+   chosen: the shared tokens are set again here so every part inside follows.
+   ========================================================================== */
+[data-login] {
+  color-scheme: light;
+  --color-page: #fbfefd;
+  --color-canvas: #fbfefd;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-sunken: #f1f6f5;
+  --color-border: #e2e8ea;
+  --color-border-strong: #d3dbde;
+  --color-ink-900: #0b1b2b;
+  --color-ink-700: #34495a;
+  --color-ink-500: #61707c;
+  --color-ink-400: #7f8a93;
+  --color-accent: #0a765c;
+  --color-accent-hover: #086450;
+  --color-accent-tint: #e5f5ef;
+  --color-accent-fill: #097e67;
+  --color-accent-fill-hover: #086f5a;
+  --color-accent-fill-pressed: #075f4e;
+  --color-on-accent: #ffffff;
+  --color-focus: #097e67;
+  --color-over: #b0261e;
+  --color-over-bg: #fbe8e6;
+  --color-watch: #875500;
+  --color-watch-bg: #fbf0d9;
+  --login-brand: #0c3940;
+  --login-button: linear-gradient(100deg, #097e67, #0d8a69);
+  --login-green: #0d8a69;
+  --login-green-light: #5ec6a5;
+  --login-mint: #b4e3d6;
+  --login-mint-pale: #e1f4ee;
+  --login-tile: #eaf8f3;
+  --login-teal-deep: #11806b;
+  --login-teal: #2ca394;
+}
+
+/*
+ * On a computer the phone is laid out at a large handset's real size (430 x 932 plus the bezel), so
+ * screens look as they do in the hand, then the whole device is scaled down to fit the window, like
+ * zooming the browser out. Each step starts where a 954px device and the page's 80px of buttons and
+ * margin fit; a window shorter than the first step scrolls.
+ */
+@media (min-width: 48rem) {
+  [data-app="phone"] {
+    zoom: 0.5;
+  }
+}
+@media (min-width: 48rem) and (min-height: 605px) {
+  [data-app="phone"] {
+    zoom: 0.55;
+  }
+}
+@media (min-width: 48rem) and (min-height: 653px) {
+  [data-app="phone"] {
+    zoom: 0.6;
+  }
+}
+@media (min-width: 48rem) and (min-height: 701px) {
+  [data-app="phone"] {
+    zoom: 0.65;
+  }
+}
+@media (min-width: 48rem) and (min-height: 748px) {
+  [data-app="phone"] {
+    zoom: 0.7;
+  }
+}
+@media (min-width: 48rem) and (min-height: 796px) {
+  [data-app="phone"] {
+    zoom: 0.75;
+  }
+}
+@media (min-width: 48rem) and (min-height: 844px) {
+  [data-app="phone"] {
+    zoom: 0.8;
+  }
+}
+@media (min-width: 48rem) and (min-height: 891px) {
+  [data-app="phone"] {
+    zoom: 0.85;
+  }
+}
+@media (min-width: 48rem) and (min-height: 939px) {
+  [data-app="phone"] {
+    zoom: 0.9;
+  }
+}
+@media (min-width: 48rem) and (min-height: 987px) {
+  [data-app="phone"] {
+    zoom: 0.95;
+  }
+}
+@media (min-width: 48rem) and (min-height: 1035px) {
+  [data-app="phone"] {
+    zoom: 1;
   }
 }

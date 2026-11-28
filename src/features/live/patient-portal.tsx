@@ -3,11 +3,13 @@
 import { CheckinButton, PatientCareAi } from "./enhance-patient";
 import {
   BadgeCheck,
+  BookOpen,
   CalendarCheck,
   CalendarPlus,
   ChevronRight,
   CircleCheck,
   ClipboardList,
+  Coins,
   CreditCard,
   Eye,
   FileText,
@@ -35,7 +37,13 @@ import {
   AppCard,
   AppEmpty,
   AppHeader,
+  AppListCard,
+  AppRow,
   AppSection,
+  AppStatTiles,
+  CountPill,
+  DateTile,
+  kindTone,
   AppSheet,
   IconBadge,
   type BadgeTone,
@@ -165,7 +173,9 @@ function Segments<T extends string>({
           onClick={() => onChange(i.id)}
           className={cn(
             "flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold transition-colors",
-            value === i.id ? "bg-ink-900 text-page" : "bg-surface text-ink-700 ring-1 ring-border",
+            value === i.id
+              ? "bg-accent-fill text-on-accent"
+              : "bg-surface text-ink-700 ring-1 ring-border",
           )}
         >
           {i.label}
@@ -173,7 +183,7 @@ function Segments<T extends string>({
             <span
               className={cn(
                 "rounded-full px-1.5 text-label",
-                value === i.id ? "bg-page/20" : "bg-accent-tint text-accent",
+                value === i.id ? "bg-on-accent/20" : "bg-accent-tint text-accent",
               )}
             >
               {i.count}
@@ -254,7 +264,7 @@ function Row({
 }) {
   const body = (
     <>
-      <IconBadge icon={Icon} tone={tone} size={36} />
+      <IconBadge icon={Icon} tone={tone} size={40} />
       <span className="min-w-0 flex-1">
         <span className="block text-small font-semibold text-ink-900">{title}</span>
         {meta && <span className="mt-0.5 block text-caption text-ink-500">{meta}</span>}
@@ -302,20 +312,24 @@ function Loading() {
 /* ------------------------------------------------------------------ home (Module 18) */
 
 const actionTone: Record<string, BadgeTone> = {
-  Referral: "amber",
-  Plan: "teal",
-  Visit: "blue",
-  Invoice: "orange",
-  "Check-in": "violet",
+  Referral: kindTone.referral,
+  Plan: kindTone.plan,
+  Visit: kindTone.visit,
+  Invoice: kindTone.money,
+  "Check-in": kindTone.task,
 };
 
 const actionIcon: Record<string, LucideIcon> = {
-  Referral: ClipboardList,
-  Plan: Target,
+  Referral: FileText,
+  Plan: BookOpen,
   Visit: CalendarCheck,
   Invoice: Receipt,
   "Check-in": ListChecks,
 };
+
+/** Where an action leads. Referrals and invoices open their own part of the Me tab. */
+const target = (a: PortalDto["actions"][number]) =>
+  a.kind === "Referral" ? "me/referrals" : a.kind === "Invoice" ? "me/payments" : a.tab;
 
 /** The dashboard's "needs your attention" list and three at-a-glance tiles. */
 export function PortalHomeCards({ onTab }: { onTab: (tab: string) => void }) {
@@ -325,71 +339,72 @@ export function PortalHomeCards({ onTab }: { onTab: (tab: string) => void }) {
   const upcoming = d.appointments.filter((a) => a.status === "Upcoming").length;
   const unread = d.documents.filter((x) => x.unread).length;
   const due = d.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0);
-  const tiles: { label: string; value: string; tab: string }[] = [
-    { label: "Visits", value: String(upcoming), tab: "visits" },
-    { label: "New files", value: String(unread), tab: "me" },
-    { label: "To pay", value: money(due), tab: "me" },
-  ];
   return (
     <>
-      <dl className="mb-4 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-card border border-border bg-surface">
-        {tiles.map((t) => (
-          <button
-            key={t.label}
-            type="button"
-            onClick={() => onTab(t.tab)}
-            className="flex cursor-pointer flex-col items-center gap-0.5 px-2 py-3.5 hover:bg-sunken active:scale-98"
-          >
-            <dd className="type-display text-[24px] leading-8 text-ink-900">{t.value}</dd>
-            <dt className="text-label font-medium tracking-wide text-ink-500 uppercase">
-              {t.label}
-            </dt>
-          </button>
-        ))}
-      </dl>
-      <section
-        aria-label="Needs your attention"
-        className="mb-4 overflow-hidden rounded-card border border-border bg-surface"
-      >
-        <div className="flex items-center justify-between px-4 pt-4 pb-2">
-          <div>
-            <p className="type-display text-h2 leading-tight text-ink-900">For you today</p>
-            <p className="text-caption text-ink-500">Needs your attention</p>
-          </div>
-          {d.actions.length ? (
-            <span className="flex size-9 items-center justify-center rounded-full bg-ink-900 text-small font-semibold text-page">
-              {d.actions.length}
-            </span>
-          ) : (
-            <Tag tone="healthy">All done</Tag>
-          )}
-        </div>
+      <AppStatTiles
+        tiles={[
+          {
+            label: "Visits",
+            value: upcoming,
+            icon: CalendarCheck,
+            tone: kindTone.visit,
+            onClick: () => onTab("visits"),
+          },
+          {
+            label: "New files",
+            value: unread,
+            icon: FileText,
+            tone: kindTone.document,
+            onClick: () => onTab("me/documents"),
+          },
+          {
+            label: "To pay",
+            value: money(due),
+            icon: Coins,
+            tone: kindTone.money,
+            onClick: () => onTab("me/payments"),
+          },
+        ]}
+      />
+      <section aria-label="Needs your attention">
+        <AppSection
+          title="For you today"
+          subtitle="Needs your attention"
+          action={
+            d.actions.length ? (
+              <CountPill onClick={() => d.actions[0] && onTab(target(d.actions[0]))}>
+                {d.actions.length} {d.actions.length === 1 ? "item" : "items"}
+              </CountPill>
+            ) : (
+              <Tag tone="healthy">All done</Tag>
+            )
+          }
+        />
         {d.actions.length === 0 ? (
-          <p className="px-4 pb-4 text-small text-ink-700">
-            Nothing needs you right now. We&apos;ll let you know when something does.
-          </p>
+          <AppCard>
+            <p className="text-small text-ink-700">
+              Nothing needs you right now. We&apos;ll let you know when something does.
+            </p>
+          </AppCard>
         ) : (
-          <ul className="px-2 pb-2">
-            {d.actions.map((a) => {
-              const Icon = actionIcon[a.kind] ?? CircleCheck;
-              return (
-                <li key={a.title + a.detail}>
-                  <button
-                    type="button"
-                    onClick={() => onTab(a.tab)}
-                    className="flex w-full cursor-pointer items-center gap-3 rounded-control px-2 py-2.5 text-left hover:bg-sunken"
-                  >
-                    <IconBadge icon={Icon} tone={actionTone[a.kind] ?? "blue"} size={40} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-small font-semibold text-ink-900">{a.title}</span>
-                      <span className="block truncate text-caption text-ink-500">{a.detail}</span>
-                    </span>
-                    <ChevronRight className="size-4 flex-none text-ink-400" aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <AppListCard>
+            {d.actions.map((a) => (
+              <AppRow
+                key={a.title + a.detail}
+                icon={actionIcon[a.kind] ?? CircleCheck}
+                tone={actionTone[a.kind] ?? "blue"}
+                title={a.title}
+                subtitle={
+                  /^[A-Z]{2,4}-/.test(a.detail) ? (
+                    <span className="font-mono text-caption">{a.detail}</span>
+                  ) : (
+                    a.detail
+                  )
+                }
+                onClick={() => onTab(target(a))}
+              />
+            ))}
+          </AppListCard>
         )}
       </section>
     </>
@@ -483,7 +498,14 @@ export function PortalVisits() {
                   : "Nothing to show yet."}
               </AppEmpty>
             ) : (
-              ordered.map((a) => <VisitCard key={a.id} a={a} onOpen={() => setOpen(a.id)} />)
+              ordered.map((a, i) => (
+                <VisitCard
+                  key={a.id}
+                  a={a}
+                  hero={view === "Upcoming" && i === 0}
+                  onOpen={() => setOpen(a.id)}
+                />
+              ))
             )}
           </>
         )}
@@ -494,57 +516,71 @@ export function PortalVisits() {
   );
 }
 
-function VisitCard({ a, onOpen }: { a: PortalAppointment; onOpen: () => void }) {
-  const day = new Date(a.start);
-  const fmt = (o: Intl.DateTimeFormatOptions) =>
-    day.toLocaleDateString("en-AU", { ...o, timeZone: "Australia/Brisbane" });
+function VisitCard({
+  a,
+  hero,
+  onOpen,
+}: {
+  a: PortalAppointment;
+  hero?: boolean;
+  onOpen: () => void;
+}) {
   const upcoming = a.status === "Upcoming";
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="mb-3 flex w-full cursor-pointer flex-col overflow-hidden rounded-card border border-border bg-surface text-left active:scale-99"
+      className={cn(
+        "mb-3 flex w-full cursor-pointer flex-col overflow-hidden rounded-card border text-left shadow-lift active:scale-99",
+        hero ? "border-accent-fill bg-accent-fill text-on-accent" : "border-border bg-surface",
+      )}
     >
-      <span className="flex items-stretch gap-3 p-3">
-        <span
-          className={cn(
-            "flex w-16 flex-none flex-col items-center justify-center rounded-control py-2",
-            upcoming ? "bg-ink-900 text-page" : "bg-sunken text-ink-900",
-          )}
-        >
-          <span className="text-label font-semibold tracking-wide uppercase opacity-70">
-            {fmt({ weekday: "short" })}
-          </span>
-          <span className="type-display text-[28px] leading-none">{fmt({ day: "numeric" })}</span>
-          <span className="text-label font-semibold tracking-wide uppercase opacity-70">
-            {fmt({ month: "short" })}
-          </span>
-        </span>
-        <span className="min-w-0 flex-1 py-0.5">
+      <span className="flex items-center gap-3 p-3">
+        <DateTile iso={a.start} small />
+        <span className="min-w-0 flex-1">
           <span className="flex items-start justify-between gap-2">
-            <span className="text-body font-semibold text-ink-900">{a.service}</span>
+            <span className={cn("text-body font-semibold", !hero && "text-ink-900")}>
+              {a.service}
+            </span>
             <Tag tone={upcoming ? (a.confirmed ? "healthy" : "available") : toneFor(a.status)}>
               {upcoming ? (a.confirmed ? "Confirmed" : "Booked") : a.status}
             </Tag>
           </span>
-          <span className="mt-0.5 block text-small text-ink-700">
+          <span className={cn("mt-0.5 block text-small", !hero && "text-ink-700")}>
             {timeOfDay(a.start)} to {timeOfDay(a.end)}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Tag tone="plain">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-tag border px-2 py-0.5 text-label font-semibold",
+                hero ? "border-on-accent/40" : "border-border-strong text-ink-700",
+              )}
+            >
               {a.mode === "Telehealth" && <Video className="size-3" aria-hidden="true" />}
               {a.mode}
-            </Tag>
+            </span>
             {a.changeRequest?.status === "Pending" && (
               <Tag tone="watch">{a.changeRequest.type} requested</Tag>
             )}
           </span>
         </span>
       </span>
-      <span className="flex items-center gap-2.5 border-t border-border bg-sunken/60 px-3 py-2">
-        <Avatar name={a.clinician} size={26} kind="staff" />
-        <span className="flex-1 truncate text-caption font-medium text-ink-700">{a.clinician}</span>
-        <ChevronRight className="size-4 text-ink-400" aria-hidden="true" />
+      <span
+        className={cn(
+          "flex items-center gap-2.5 border-t px-3 py-2.5",
+          hero ? "border-on-accent/25" : "border-border",
+        )}
+      >
+        <Avatar name={a.clinician} size={28} kind="staff" />
+        <span
+          className={cn(
+            "flex-1 truncate text-small font-medium",
+            hero ? "text-on-accent" : "text-ink-700",
+          )}
+        >
+          {a.clinician}
+        </span>
+        <ChevronRight className="size-4" aria-hidden="true" />
       </span>
     </button>
   );
@@ -904,38 +940,36 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
         {d && d.plans[0] && (
           <section
             aria-label="Your care plan"
-            className="mb-4 overflow-hidden rounded-card bg-ink-900 p-4 text-page"
+            className="mb-3 overflow-hidden rounded-card bg-accent-fill p-4 text-on-accent shadow-lift"
           >
             <div className="flex items-center gap-3">
               <Avatar
                 name={d.plans[0].clinician}
                 size={48}
                 kind="staff"
-                className="ring-2 ring-page/30"
+                className="ring-2 ring-on-accent/30"
               />
               <div className="min-w-0">
-                <p className="text-caption font-semibold tracking-[0.16em] uppercase opacity-70">
-                  {d.plans[0].service}
-                </p>
+                <p className="text-small opacity-85">{d.plans[0].service}</p>
                 <p className="truncate type-display text-h2 leading-tight">
                   With {d.plans[0].clinician}
                 </p>
               </div>
             </div>
-            <div className="mt-4 grid grid-cols-3 divide-x divide-page/15 border-t border-page/15 pt-3 text-center">
+            <div className="mt-4 grid grid-cols-3 divide-x divide-on-accent/20 border-t border-on-accent/25 pt-3 text-center">
               <div>
                 <p className="type-display text-[24px] leading-8">{d.plans[0].goals.length}</p>
-                <p className="text-label tracking-wide uppercase opacity-70">Goals</p>
+                <p className="text-caption opacity-85">Goals</p>
               </div>
               <div>
                 <p className="type-display text-[24px] leading-8">{d.plans[0].activities.length}</p>
-                <p className="text-label tracking-wide uppercase opacity-70">Activities</p>
+                <p className="text-caption opacity-85">Activities</p>
               </div>
               <div>
                 <p className="type-display text-[24px] leading-8">
                   {shortDate(d.plans[0].reviewDate).split(" ").slice(1).join(" ")}
                 </p>
-                <p className="text-label tracking-wide uppercase opacity-70">Review</p>
+                <p className="text-caption opacity-85">Review</p>
               </div>
             </div>
           </section>
@@ -1338,32 +1372,40 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
 
 /* ------------------------------------------------------------------ me (Modules 18, 19, 22) */
 
-type MeView = "profile" | "funding" | "documents" | "payments" | "referrals";
+export type MeView = "profile" | "funding" | "documents" | "payments" | "referrals";
 
-export function PortalMe({ footer }: { footer: ReactNode }) {
+export function PortalMe({
+  footer,
+  initialView = "profile",
+}: {
+  footer: ReactNode;
+  initialView?: MeView;
+}) {
   const portal = usePortal();
-  const [view, setView] = useState<MeView>("profile");
+  const [view, setView] = useState<MeView>(initialView);
   const d = portal.data;
   return (
     <>
-      <div className="flex flex-col items-center px-4 pt-14 pb-5 text-center">
-        <Avatar
-          name={d?.profile.legalName ?? "You"}
-          size={92}
-          kind="patient"
-          className="ring-4 ring-accent-tint"
-        />
-        <p className="mt-3 type-display text-h1 leading-tight text-ink-900">
-          {d ? d.profile.preferredName || d.profile.legalName.split(" ")[0] || "You" : "You"}
-        </p>
-        {d && (
-          <p className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 text-caption">
-            <span className="rounded-full border border-border-strong px-2.5 py-0.5 font-mono text-ink-700">
-              {d.profile.mrn}
-            </span>
-            <Tag tone={toneFor(d.profile.status)}>{d.profile.status}</Tag>
+      <div className="px-4 pt-14 pb-3 md:pt-15">
+        <div className="flex flex-col items-center rounded-card border border-border bg-surface px-4 py-5 text-center">
+          <Avatar
+            name={d?.profile.legalName ?? "You"}
+            size={92}
+            kind="patient"
+            className="ring-4 ring-accent-tint"
+          />
+          <p className="mt-3 type-display text-h1 leading-tight text-ink-900">
+            {d ? d.profile.preferredName || d.profile.legalName.split(" ")[0] || "You" : "You"}
           </p>
-        )}
+          {d && (
+            <p className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 text-caption">
+              <span className="rounded-full border border-border-strong px-2.5 py-0.5 font-mono text-ink-700">
+                {d.profile.mrn}
+              </span>
+              <Tag tone={toneFor(d.profile.status)}>{d.profile.status}</Tag>
+            </p>
+          )}
+        </div>
       </div>
       <div className="px-4 pb-4">
         <Segments

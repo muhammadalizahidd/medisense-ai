@@ -1,6 +1,5 @@
 "use client";
 
-import NextImage from "next/image";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { PatientAiTab, TherapistAiInbox, VisitCheckin } from "./enhance-therapist";
@@ -46,8 +45,17 @@ import { toast } from "@/components/ui/toast";
 import {
   AppCard,
   AppEmpty,
+  AppFeatureCard,
   AppHeader,
+  AppHeroCard,
+  AppListCard,
+  AppRow,
   AppSection,
+  AppStatTiles,
+  heroIconButton,
+  heroPillButton,
+  kindTone,
+  ProfileButton,
   AppSheet,
   AppWebView,
   IconBadge,
@@ -59,12 +67,13 @@ import { declineReasons } from "@/lib/live/catalogue";
 import { api, signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
 import { shortDate, timeOfDay } from "@/lib/live/time";
-import type { AppointmentDto, SessionUser, TherapistHomeDto } from "@/lib/live/types";
+import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
 import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { MyEarnings } from "./my-earnings";
 import { SignInForm } from "./sign-in-form";
+import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 /* ------------------------------------------------------------------ frame */
 
@@ -113,7 +122,7 @@ const brisbaneDate = (v: string | number) =>
 
 /* ------------------------------------------------------------------ app */
 
-export function TherapistApp() {
+export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }) {
   const { user, loading, reload } = useSession();
   const [tab, setTab] = useState("today");
   const [chat, setChat] = useState<string | null>(null);
@@ -146,6 +155,7 @@ export function TherapistApp() {
           <AppCard>
             <SignInForm staffOnly onSignedIn={() => reload()} />
           </AppCard>
+          <QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("today")} />
         </div>
       </PhoneFrame>
     );
@@ -287,6 +297,7 @@ function TodayTab({
   return (
     <>
       <AppHeader
+        variant="landing"
         eyebrow={
           now
             ? new Intl.DateTimeFormat("en-AU", {
@@ -297,66 +308,69 @@ function TodayTab({
               }).format(now)
             : "Today"
         }
-        title={`${greeting}, ${user.name.split(" ")[0]}`}
-        aside={
-          <button
-            type="button"
-            aria-label="My profile"
-            onClick={() => onTab("me")}
-            className="cursor-pointer rounded-full"
-          >
-            <Avatar name={user.name} size={46} kind="staff" className="ring-2 ring-accent-tint" />
-          </button>
-        }
+        title={greeting}
+        name={user.name.split(" ")[0]}
+        onBell={() => onTab("tasks")}
+        bellCount={overdue}
+        aside={<ProfileButton name={user.name} kind="staff" onClick={() => onTab("me")} />}
       />
-      <div className="flex flex-col gap-4 px-4 pb-6">
+      <div className="flex flex-col px-4 pb-6">
         {!d ? (
           <Skeleton className="h-64" />
         ) : (
           <>
             {next ? (
-              <section
-                aria-label="Next visit"
-                className="relative overflow-hidden rounded-card bg-ink-900 p-4 text-page"
+              <AppHeroCard
+                label="Next visit"
+                icon={CalendarDays}
+                chip={now ? untilLabel(next.start, now) : timeOfDay(next.start)}
+                watermark={CalendarDays}
+                footer={
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-app-title font-bold">{timeOfDay(next.start)}</p>
+                      <p className="text-small opacity-85">to {timeOfDay(next.end)}</p>
+                    </div>
+                    {(() => {
+                      const chat = d.clients.find((c) => c.id === next.clientId)?.conversationId;
+                      return chat ? (
+                        <button
+                          type="button"
+                          aria-label={`Message ${next.clientName}`}
+                          onClick={() => ctx.onChat(chat)}
+                          className={heroIconButton}
+                        >
+                          <MessageCircle className="size-5" aria-hidden="true" />
+                        </button>
+                      ) : null;
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
+                      className={heroPillButton}
+                    >
+                      {next.checkIn ? "Continue visit" : "Open briefing"}
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </button>
+                  </>
+                }
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-caption font-semibold tracking-[0.14em] uppercase opacity-70">
-                    Next visit
-                  </span>
-                  <span className="rounded-full bg-page/15 px-2.5 py-1 text-caption font-semibold">
-                    {now ? untilLabel(next.start, now) : timeOfDay(next.start)}
-                  </span>
-                </div>
-                <div className="mt-3 flex items-center gap-3">
+                <div className="flex items-center gap-3">
                   <Avatar
                     name={next.clientName}
                     size={56}
                     kind="patient"
-                    className="ring-2 ring-page/30"
+                    className="ring-2 ring-on-accent/30"
                   />
                   <div className="min-w-0">
-                    <p className="truncate type-display text-h2 leading-tight">{next.clientName}</p>
-                    <p className="text-small opacity-75">
+                    <p className="truncate type-app-title">{next.clientName}</p>
+                    <p className="text-small opacity-85">
                       {next.discipline}
                       {next.series ? ` · visit ${next.series.index} of ${next.series.total}` : ""}
                     </p>
                   </div>
                 </div>
-                <div className="mt-4 grid grid-cols-[auto_1fr] items-center gap-3 border-t border-page/15 pt-3">
-                  <div>
-                    <p className="text-h2 leading-none font-semibold">{timeOfDay(next.start)}</p>
-                    <p className="text-caption opacity-70">to {timeOfDay(next.end)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
-                    className="flex cursor-pointer items-center justify-center gap-2 rounded-control bg-page px-4 py-2.5 text-small font-semibold text-ink-900 transition-transform duration-(--duration-fast) active:scale-[0.98]"
-                  >
-                    {next.checkIn ? "Continue visit" : "Open briefing"}
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </section>
+              </AppHeroCard>
             ) : (
               <AppCard>
                 <p className="flex items-center gap-2 text-small font-semibold text-healthy">
@@ -368,48 +382,40 @@ function TodayTab({
 
             <TherapistAiInbox />
 
-            <section
-              aria-label="Your day"
-              className="flex items-center gap-4 rounded-card border border-border bg-surface p-4"
-            >
-              <Ring
-                percent={todays.length ? (doneToday / todays.length) * 100 : 0}
-                size={84}
-                stroke={8}
-                label={`${doneToday} of ${todays.length} visits done`}
-              >
-                <span className="text-center leading-tight">
-                  <span className="block text-h2 font-semibold text-ink-900">
-                    {doneToday}/{todays.length}
-                  </span>
-                  <span className="block text-caption text-ink-500">visits</span>
-                </span>
-              </Ring>
-              <ul className="flex min-w-0 flex-1 flex-col gap-2">
-                <Stat
-                  icon={FileSignature}
-                  label="Notes to write"
-                  value={d.notesToWrite.length}
-                  tone={d.notesToWrite.length ? "over" : "ink"}
-                />
-                <Stat
-                  icon={ListChecks}
-                  label={overdue ? `Tasks, ${overdue} late` : "Open tasks"}
-                  value={myTasks.length}
-                  tone={overdue ? "watch" : "ink"}
-                  onClick={() => onTab("tasks")}
-                />
-                <Stat
-                  icon={UserPlus}
-                  label="New patients"
-                  value={d.requests.length}
-                  tone={d.requests.length ? "accent" : "ink"}
-                />
-              </ul>
+            <section aria-label="Your day">
+              <AppStatTiles
+                tiles={[
+                  {
+                    label: "Notes to write",
+                    value: d.notesToWrite.length,
+                    icon: FileSignature,
+                    tone: kindTone.referral,
+                  },
+                  {
+                    label: overdue ? `Tasks, ${overdue} late` : "Open tasks",
+                    value: myTasks.length,
+                    icon: ListChecks,
+                    tone: overdue ? "amber" : kindTone.task,
+                    onClick: () => onTab("tasks"),
+                  },
+                  {
+                    label: "New patients",
+                    value: d.requests.length,
+                    icon: UserPlus,
+                    tone: kindTone.visit,
+                  },
+                ]}
+              />
+              <p className="mb-3 flex items-center gap-2 px-0.5 text-small text-ink-700">
+                <CheckCircle2 className="size-4 text-healthy" aria-hidden="true" />
+                {doneToday} of {todays.length} visits done today
+              </p>
             </section>
 
-            <button
-              type="button"
+            <AppFeatureCard
+              leading={<IconBadge icon={CalendarPlus} tone={kindTone.visit} size={56} />}
+              title="Booking agent"
+              subtitle="Book a follow-up or move a visit, in real free times"
               onClick={() =>
                 ctx.open(
                   <AppSheet title="Booking agent" onClose={ctx.close}>
@@ -417,45 +423,27 @@ function TodayTab({
                   </AppSheet>,
                 )
               }
-              className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3.5 text-left hover:bg-sunken active:scale-98"
-            >
-              <IconBadge icon={CalendarPlus} tone="violet" size={42} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-small font-semibold text-ink-900">Booking agent</span>
-                <span className="block text-caption text-ink-500">
-                  Book a follow-up or move a visit, in real free times
-                </span>
-              </span>
-              <ChevronRight className="size-5 text-ink-500" aria-hidden="true" />
-            </button>
+            />
 
             {d.requests.length > 0 && (
               <section aria-label="New patients for you">
                 <AppSection title="New patients for you" />
-                <ul className="flex flex-col gap-2">
+                <AppListCard>
                   {d.requests.map((r) => (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
-                        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-accent/30 bg-accent-tint p-3 text-left"
-                      >
-                        <Avatar name={r.clientName} size={40} kind="patient" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-small font-semibold text-ink-900">
-                            {r.clientName}
-                          </span>
-                          <span className="block text-caption text-ink-700">
-                            {r.support} · {r.suburb}
-                          </span>
-                        </span>
-                        <span className="rounded-full bg-accent-fill px-3 py-1 text-caption font-semibold text-on-accent">
+                    <AppRow
+                      key={r.id}
+                      leading={<Avatar name={r.clientName} size={44} kind="patient" />}
+                      title={r.clientName}
+                      subtitle={`${r.support} · ${r.suburb}`}
+                      onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
+                      trailing={
+                        <span className="flex-none rounded-full bg-accent-fill px-3 py-1.5 text-caption font-semibold text-on-accent">
                           Reply
                         </span>
-                      </button>
-                    </li>
+                      }
+                    />
                   ))}
-                </ul>
+                </AppListCard>
               </section>
             )}
 
@@ -473,30 +461,22 @@ function TodayTab({
             {d.notesToWrite.length > 0 && (
               <section aria-label="Notes to write">
                 <AppSection title="Notes to write" />
-                <ul className="flex flex-col gap-2">
+                <AppListCard>
                   {d.notesToWrite.slice(0, 4).map((v) => (
-                    <li key={v.id}>
-                      <button
-                        type="button"
-                        onClick={() => ctx.open(<NoteSheet visit={v} ctx={ctx} />)}
-                        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3 text-left hover:bg-sunken"
-                      >
-                        <Avatar name={v.clientName} size={40} kind="patient" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-small font-semibold text-ink-900">
-                            {v.clientName}
-                          </span>
-                          <span className="block text-caption text-ink-500">
-                            {v.discipline} · {shortDate(v.start)}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-1.5 rounded-full bg-over-bg px-2.5 py-1 text-caption font-semibold text-over">
+                    <AppRow
+                      key={v.id}
+                      leading={<Avatar name={v.clientName} size={44} kind="patient" />}
+                      title={v.clientName}
+                      subtitle={`${v.discipline} · ${shortDate(v.start)}`}
+                      onClick={() => ctx.open(<NoteSheet visit={v} ctx={ctx} />)}
+                      trailing={
+                        <span className="flex flex-none items-center gap-1.5 rounded-full bg-over-bg px-2.5 py-1 text-caption font-semibold text-over">
                           <Mic className="size-3.5" aria-hidden="true" /> Note due
                         </span>
-                      </button>
-                    </li>
+                      }
+                    />
                   ))}
-                </ul>
+                </AppListCard>
               </section>
             )}
 
@@ -517,51 +497,6 @@ function TodayTab({
         )}
       </div>
     </>
-  );
-}
-
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  tone,
-  onClick,
-}: {
-  icon: typeof House;
-  label: string;
-  value: number;
-  tone: "ink" | "over" | "watch" | "accent";
-  onClick?: () => void;
-}) {
-  const badge: BadgeTone =
-    tone === "over" ? "orange" : tone === "watch" ? "violet" : tone === "accent" ? "teal" : "blue";
-  const color = {
-    ink: "text-ink-900",
-    over: "text-over",
-    watch: "text-watch",
-    accent: "text-accent",
-  }[tone];
-  const body = (
-    <>
-      <IconBadge icon={Icon} tone={badge} size={30} />
-      <span className="min-w-0 flex-1 truncate text-small text-ink-700">{label}</span>
-      <span className={cn("text-section font-semibold", color)}>{value}</span>
-    </>
-  );
-  return (
-    <li>
-      {onClick ? (
-        <button
-          type="button"
-          onClick={onClick}
-          className="flex w-full cursor-pointer items-center gap-2.5 text-left"
-        >
-          {body}
-        </button>
-      ) : (
-        <span className="flex items-center gap-2.5">{body}</span>
-      )}
-    </li>
   );
 }
 
@@ -812,7 +747,7 @@ function VisitSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
                   />,
                 )
               }
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-control bg-ink-900 py-3 text-small font-semibold text-page"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-fill py-3 text-small font-semibold text-on-accent"
             >
               <Video className="size-4" aria-hidden="true" /> Start video call
             </button>
@@ -1350,7 +1285,7 @@ function TasksTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
               onClick={() => setView(id)}
               className={cn(
                 "cursor-pointer rounded-full py-2 text-small font-semibold transition-colors duration-(--duration-fast)",
-                view === id ? "bg-ink-900 text-page" : "text-ink-500",
+                view === id ? "bg-accent-fill text-on-accent" : "text-ink-500",
               )}
             >
               {label}
@@ -1755,7 +1690,7 @@ type TimelineItem = {
   restricted: boolean;
 };
 
-const kindTone: Record<string, BadgeTone> = {
+const eventTone: Record<string, BadgeTone> = {
   Visit: "blue",
   Assessment: "violet",
   "Treatment plan": "teal",
@@ -1809,40 +1744,40 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-page">
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-        <div className="bg-ink-900 px-4 pt-12 pb-5 text-page">
+        <div className="mx-4 mt-12 rounded-card border border-border bg-surface p-4">
           <button
             type="button"
             aria-label="Back"
             onClick={onClose}
-            className="mb-3 flex size-9 cursor-pointer items-center justify-center rounded-full bg-page/15"
+            className="mb-3 flex size-9 cursor-pointer items-center justify-center rounded-full bg-sunken"
           >
             <ChevronRight className="size-4 rotate-180" aria-hidden="true" />
           </button>
           <div className="flex items-center gap-3">
-            <Avatar name={c.name} size={64} kind="patient" className="ring-2 ring-page/30" />
+            <Avatar name={c.name} size={64} kind="patient" className="ring-2 ring-accent-tint" />
             <div className="min-w-0">
-              <p className="truncate type-display text-h1 leading-tight">{c.name}</p>
-              <p className="flex items-center gap-1 text-small opacity-75">
+              <p className="truncate type-app-title">{c.name}</p>
+              <p className="flex items-center gap-1 text-small text-ink-500">
                 <MapPin className="size-3.5" aria-hidden="true" /> {c.suburb} · {c.frequency}
               </p>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-3 divide-x divide-page/15 border-t border-page/15 pt-3 text-center">
+          <div className="mt-4 grid grid-cols-3 divide-x divide-border border-t border-border pt-3 text-center">
             <div>
               <p className="type-display text-[22px] leading-7">{done}</p>
-              <p className="text-label tracking-wide uppercase opacity-70">Visits done</p>
+              <p className="text-caption text-ink-500">Visits done</p>
             </div>
             <div>
               <p className="type-display text-[22px] leading-7">
                 {plan.data?.plan.goals.length ?? "–"}
               </p>
-              <p className="text-label tracking-wide uppercase opacity-70">Goals</p>
+              <p className="text-caption text-ink-500">Goals</p>
             </div>
             <div>
               <p className="type-display text-[22px] leading-7">
                 {next ? shortDate(next.start).split(" ").slice(1).join(" ") : "–"}
               </p>
-              <p className="text-label tracking-wide uppercase opacity-70">Next visit</p>
+              <p className="text-caption text-ink-500">Next visit</p>
             </div>
           </div>
           <button
@@ -1856,7 +1791,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                 />,
               )
             }
-            className="mt-4 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-page/30 py-2 text-caption font-semibold"
+            className="mt-4 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-strong py-2.5 text-caption font-semibold"
           >
             <FolderOpen className="size-3.5" aria-hidden="true" /> Full patient file
           </button>
@@ -1865,7 +1800,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
               <button
                 type="button"
                 onClick={() => c.conversationId && ctx.onChat(c.conversationId)}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-page/15 py-2 text-caption font-semibold"
+                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-tint py-2.5 text-caption font-semibold text-accent"
               >
                 <MessageCircle className="size-3.5" aria-hidden="true" /> Message
               </button>
@@ -1874,7 +1809,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
               <button
                 type="button"
                 onClick={() => ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-page py-2 text-caption font-semibold text-ink-900"
+                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-fill py-2.5 text-caption font-semibold text-on-accent"
               >
                 <CalendarCheck className="size-3.5" aria-hidden="true" /> Next visit
               </button>
@@ -1908,7 +1843,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                 onClick={() => setView(id)}
                 className={cn(
                   "cursor-pointer rounded-full py-2 text-caption font-semibold",
-                  view === id ? "bg-ink-900 text-page" : "text-ink-500",
+                  view === id ? "bg-accent-fill text-on-accent" : "text-ink-500",
                 )}
               >
                 {label}
@@ -1931,7 +1866,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                       <div className="rounded-card border border-border bg-surface p-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex items-center gap-2 text-caption font-semibold text-ink-700">
-                            <IconBadge icon={Icon} tone={kindTone[e.kind] ?? "blue"} size={24} />
+                            <IconBadge icon={Icon} tone={eventTone[e.kind] ?? "blue"} size={24} />
                             {e.kind}
                           </span>
                           <span className="text-caption text-ink-500">{shortDate(e.at)}</span>
@@ -2116,7 +2051,7 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                             />,
                           )
                         }
-                        className="cursor-pointer rounded-full bg-ink-900 py-2 text-caption font-semibold text-page"
+                        className="cursor-pointer rounded-full bg-accent-fill py-2.5 text-caption font-semibold text-on-accent"
                       >
                         Open full assessment
                       </button>
@@ -2711,78 +2646,43 @@ function ClinicalTab({
   return (
     <>
       <AppHeader eyebrow="Everything in the portal" title="Clinical" />
-      <div className="flex flex-col gap-4 px-4 pb-6">
-        <button
-          type="button"
-          onClick={() => onTab("tasks")}
-          className="flex cursor-pointer items-center gap-3 rounded-card bg-ink-900 p-4 text-left text-page"
-        >
-          <span className="flex size-11 flex-none items-center justify-center rounded-full bg-page/15">
-            <ListChecks className="size-5" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block type-display text-h2 leading-tight">My tasks</span>
-            <span className="block text-caption opacity-75">
-              {open.length} open{late ? ` · ${late} overdue` : ""}
-            </span>
-          </span>
-          <ChevronRight className="size-5 opacity-70" aria-hidden="true" />
-        </button>
+      <div className="px-4 pb-6">
+        <AppListCard>
+          <AppRow
+            icon={ListChecks}
+            tone={kindTone.task}
+            title="My tasks"
+            subtitle={`${open.length} open${late ? ` · ${late} overdue` : ""}`}
+            onClick={() => onTab("tasks")}
+          />
+        </AppListCard>
         {hub.map((g) => (
           <section key={g.group} aria-label={g.group}>
             <AppSection title={g.group} />
-            <div className="grid grid-cols-2 gap-2.5 @3xl:grid-cols-3">
+            <AppListCard>
               {g.items.map((it) => {
                 const n = counts[it.title];
                 return (
-                  <button
+                  <AppRow
                     key={it.title}
-                    type="button"
+                    icon={it.icon}
+                    tone={it.tone}
+                    title={it.title}
+                    subtitle={it.detail}
+                    meta={
+                      n ? (
+                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-over-dot px-1.5 text-caption font-semibold text-surface">
+                          {n}
+                        </span>
+                      ) : undefined
+                    }
                     onClick={() =>
                       ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
                     }
-                    className="group relative flex cursor-pointer flex-col overflow-hidden rounded-card border border-border bg-surface text-left transition-shadow duration-200 hover:shadow-lift active:scale-98"
-                  >
-                    <span className="relative block h-24 w-full overflow-hidden bg-sunken">
-                      {it.image ? (
-                        <NextImage
-                          src={it.image}
-                          alt=""
-                          fill
-                          sizes="(min-width: 48rem) 260px, 50vw"
-                          className="object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                        />
-                      ) : (
-                        <it.icon
-                          aria-hidden="true"
-                          strokeWidth={1.25}
-                          className="absolute -right-3 -bottom-4 size-24 text-ink-900/10 transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                        />
-                      )}
-                    </span>
-                    <IconBadge
-                      icon={it.icon}
-                      tone={it.tone}
-                      size={36}
-                      className="absolute top-[4.875rem] left-3 ring-2 ring-surface"
-                    />
-                    {n ? (
-                      <span className="absolute top-2 right-2 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-surface bg-over-dot px-1.5 text-caption font-semibold text-page">
-                        {n}
-                      </span>
-                    ) : null}
-                    <span className="block px-3 pt-6 pb-3">
-                      <span className="block text-small font-semibold text-ink-900">
-                        {it.title}
-                      </span>
-                      <span className="mt-0.5 block text-caption leading-snug text-ink-500">
-                        {it.detail}
-                      </span>
-                    </span>
-                  </button>
+                  />
                 );
               })}
-            </div>
+            </AppListCard>
           </section>
         ))}
       </div>

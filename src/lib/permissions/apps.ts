@@ -19,6 +19,8 @@ export const PUBLIC = [
   "/agreement/",
   "/upload/",
   "/mobile/patient",
+  "/mobile/therapist",
+  "/mobile/staff",
 ];
 
 /** Every signed-in person can open their own profile, whatever apps they have. */

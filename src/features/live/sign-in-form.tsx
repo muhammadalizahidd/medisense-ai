@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, Lock, Mail } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Loader2, Lock, Mail } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -55,6 +55,7 @@ export function SignInForm({
   staffOnly = false,
   pendingUser = null,
   onChoosePassword,
+  variant = "plain",
 }: {
   onSignedIn: (user: SessionUser) => void;
   /** A referral code whose referral isn't accepted yet: show its progress instead. */
@@ -68,6 +69,8 @@ export function SignInForm({
   pendingUser?: SessionUser | null;
   /** Told when a temporary password was accepted and the "choose your own" step opens. */
   onChoosePassword?: (user: SessionUser) => void;
+  /** "welcome" is the website's sign-in card; the apps use the plain form. */
+  variant?: "plain" | "welcome";
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState(initialEmail);
@@ -78,6 +81,7 @@ export function SignInForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<SessionUser | null>(pendingUser);
+  const [forgot, setForgot] = useState(false);
   const activating = mode === "activate";
 
   const watchCaps = (event: KeyboardEvent<HTMLInputElement>) =>
@@ -145,6 +149,130 @@ export function SignInForm({
         temporary={password}
         onDone={() => onSignedIn({ ...pending, mustChangePassword: false })}
       />
+    );
+  }
+
+  if (variant === "welcome") {
+    return (
+      <form onSubmit={submit} className="si-form" noValidate>
+        {activating ? (
+          <div className="si-field">
+            <label htmlFor="code" className="si-label">
+              <KeyRound aria-hidden="true" />
+              MRN
+            </label>
+            <div className="si-input">
+              <input
+                id="code"
+                required
+                autoComplete="one-time-code"
+                autoFocus
+                placeholder="MRN-12112026-0001"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                maxLength={24}
+              />
+            </div>
+            <p className="si-hint">
+              Enter the medical record number from your referral or your care team. Before the
+              referral is accepted it shows its progress; after that it opens your app.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="si-field">
+              <label htmlFor="email" className="si-label">
+                <Mail aria-hidden="true" />
+                Email address
+              </label>
+              <div className="si-input">
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  required
+                  placeholder="name@medisense.com.au"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="si-field">
+              <label htmlFor="password" className="si-label">
+                <Lock aria-hidden="true" />
+                Password
+              </label>
+              <div className="si-input">
+                <input
+                  id="password"
+                  type={show ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={watchCaps}
+                  onKeyDown={watchCaps}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  aria-label={show ? "Hide password" : "Show password"}
+                  aria-pressed={show}
+                  className="si-eye"
+                >
+                  {show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                </button>
+              </div>
+              {capsLock && <p className={cn("si-hint", "si-warning")}>Caps Lock is on.</p>}
+            </div>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="si-error">
+            <AlertCircle aria-hidden="true" />
+            {error}
+          </p>
+        )}
+        <div className="si-links">
+          {!staffOnly && (
+            <button
+              type="button"
+              className="si-link"
+              onClick={() => {
+                setMode(activating ? "sign-in" : "activate");
+                setError(null);
+              }}
+            >
+              {activating ? "Sign in with email" : "Sign in with MRN"}
+            </button>
+          )}
+          {!activating && (
+            <button
+              type="button"
+              className={cn("si-link", "si-end")}
+              aria-expanded={forgot}
+              onClick={() => setForgot(!forgot)}
+            >
+              Forgot your password?
+            </button>
+          )}
+        </div>
+        {forgot && !activating && (
+          <p role="status" className="si-hint">
+            Staff can ask a Medisense admin for a temporary password.
+            {!staffOnly && " Patients can ask their care team for their MRN."}
+          </p>
+        )}
+        <button type="submit" disabled={busy} className="si-submit">
+          {busy && (
+            <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          )}
+          {busy ? "Signing in…" : activating ? "Continue" : "Sign in"}
+          {!busy && <ArrowRight aria-hidden="true" />}
+        </button>
+      </form>
     );
   }
 

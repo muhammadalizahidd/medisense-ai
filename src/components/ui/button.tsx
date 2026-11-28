@@ -55,6 +55,7 @@ export function Button({
   return (
     <button
       type={type}
+      data-btn={size ?? "md"}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(buttonClasses({ variant, size }), className)}

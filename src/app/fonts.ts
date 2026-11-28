@@ -15,6 +15,7 @@ import {
   JetBrains_Mono,
   Literata,
   Newsreader,
+  Plus_Jakarta_Sans,
   Source_Code_Pro,
   Source_Sans_3,
   Source_Serif_4,
@@ -64,6 +65,13 @@ export const fraunces = Fraunces({
   display: "swap",
   preload: false,
   variable: "--ff-fraunces",
+});
+/** The sign-in screen's own face, in every theme. */
+export const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+  variable: "--ff-jakarta",
 });
 export const inter = Inter({
   subsets: ["latin"],

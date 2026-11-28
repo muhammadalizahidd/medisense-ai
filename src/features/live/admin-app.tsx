@@ -1,10 +1,11 @@
 "use client";
 
+import { AiIcon } from "@/components/ai/provenance";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import {
   ArrowRight,
-  Bot,
+  Workflow,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
@@ -29,7 +30,14 @@ import {
   Wallet,
   House as HomeVisit,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type ComponentType,
+  type CSSProperties,
+} from "react";
 import { resolveQuestion } from "@/components/shell/assistant-panel";
 import { Button } from "@/components/ui/button";
 import { Avatar, Ring } from "@/components/ui/premium";
@@ -39,6 +47,11 @@ import {
   AppCard,
   AppEmpty,
   AppHeader,
+  AppHeroCard,
+  AppListCard,
+  AppRow,
+  kindTone,
+  ProfileButton,
   AppSection,
   AppSheet,
   AppWebView,
@@ -53,7 +66,7 @@ import { signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskDto } from "@/lib/live/operations";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
 import { timeOfDay } from "@/lib/live/time";
-import type { ConversationDto, LiveOverviewDto, SessionUser } from "@/lib/live/types";
+import type { ConversationDto, LiveOverviewDto, SessionUser, DemoAccount } from "@/lib/live/types";
 import { navigationFor } from "@/lib/navigation";
 import { AgentAnswer, agentCall } from "./agent-ui";
 import { Skeleton } from "./bits";
@@ -63,11 +76,12 @@ import { ConversationList, useConversations, useUnreadMessages } from "./convers
 import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
 import { SignInForm } from "./sign-in-form";
+import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs = [
   { id: "home", label: "Home", icon: House },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
-  { id: "ask", label: "Ask AI", icon: Bot },
+  { id: "ask", label: "Ask AI", icon: MessageCircleQuestion },
   { id: "messages", label: "Chat", icon: MessageCircle },
   { id: "work", label: "Work", icon: LayoutGrid },
   { id: "me", label: "Me", icon: CircleUserRound },
@@ -107,7 +121,7 @@ type AskMode = "ask" | "ops" | "booking";
 
 /* ------------------------------------------------------------------ app */
 
-export function AdminApp() {
+export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }) {
   const { user, loading, reload } = useSession();
   const ai = useAiEnabled();
   const [tab, setTab] = useState("home");
@@ -143,6 +157,7 @@ export function AdminApp() {
           <AppCard>
             <SignInForm staffOnly onSignedIn={() => reload()} />
           </AppCard>
+          <QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />
         </div>
       </PhoneFrame>
     );
@@ -210,13 +225,13 @@ function quickBook(ctx: Ctx) {
 const briefDot: Record<string, string> = {
   over: "bg-over-dot",
   watch: "bg-watch-dot",
-  neutral: "bg-page/40",
+  neutral: "bg-on-accent/60",
 };
 
 type Shortcut = {
   label: string;
   detail: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string; style?: CSSProperties; strokeWidth?: number }>;
   tone: BadgeTone;
   go: () => void;
 };
@@ -245,21 +260,21 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
       label: "Booking agent",
       detail: "Assign and book",
       icon: CalendarPlus,
-      tone: "blue",
+      tone: kindTone.visit,
       go: () => ctx.setAskMode("booking"),
     },
     {
       label: "Ask Medisense",
       detail: "Plain English",
-      icon: MessageCircleQuestion,
-      tone: "violet",
+      icon: AiIcon,
+      tone: kindTone.ai,
       go: () => ctx.setAskMode("ask"),
     },
     {
       label: "Work agent",
       detail: "Proposals",
-      icon: Bot,
-      tone: "orange",
+      icon: AiIcon,
+      tone: kindTone.ai,
       go: () => ctx.setAskMode("ops"),
     },
   ];
@@ -275,83 +290,70 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <AppHeader
+        variant="landing"
         eyebrow={now ? brisbane(now, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
-        title={`${greet}, ${first}`}
-        aside={
-          <button
-            type="button"
-            aria-label="My profile"
-            onClick={() => ctx.onTab("me")}
-            className="cursor-pointer rounded-full"
-          >
-            <Avatar
-              name={ctx.user.name}
-              kind="staff"
-              size={46}
-              className="ring-2 ring-accent-tint"
-            />
-          </button>
-        }
+        title={greet}
+        name={first}
+        onBell={() => ctx.onTab("messages")}
+        aside={<ProfileButton name={ctx.user.name} kind="staff" onClick={() => ctx.onTab("me")} />}
       >
         <p className="mt-2 text-small text-ink-500">
           {(ctx.user.staffRoles.length ? ctx.user.staffRoles : ["Administration"]).join(" · ")}
         </p>
       </AppHeader>
-      <div className="flex flex-col gap-5 px-4 pb-6">
-        <section
-          aria-label="Today's operations briefing"
-          className="relative overflow-hidden rounded-card bg-ink-900 p-4 text-page shadow-lift"
-        >
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-caption font-semibold tracking-[0.14em] uppercase opacity-75">
-              <Sunrise className="size-4" aria-hidden="true" /> Today&apos;s briefing
-            </span>
-            <span className="flex items-center gap-1.5 rounded-full bg-page/12 px-2.5 py-1 text-caption font-semibold">
-              <span className="size-1.5 animate-pulse rounded-full bg-healthy-dot motion-reduce:animate-none" />
+      <div className="flex flex-col gap-2 px-4 pb-6">
+        <AppHeroCard
+          label="Today's briefing"
+          icon={Sunrise}
+          watermark={Sunrise}
+          chip={
+            <>
+              <span className="size-1.5 animate-pulse rounded-full bg-on-accent motion-reduce:animate-none" />
               Live
-            </span>
-          </div>
-          <p className="mt-3 type-display text-h1 leading-tight">{headline}</p>
-          <p className="mt-1 text-caption opacity-70">
+            </>
+          }
+        >
+          <p className="type-app-title">{headline}</p>
+          <p className="mt-1 text-caption opacity-85">
             Counted from live records. Tap a figure to act.
           </p>
           {!agent.data ? (
-            <div className="mt-4 h-36 animate-pulse rounded-card bg-page/10" />
+            <div className="mt-3 h-36 animate-pulse rounded-control bg-on-accent/10" />
           ) : (
-            <div className="mt-4 grid grid-cols-2 gap-2 @3xl:grid-cols-3">
+            <div className="mt-3 grid grid-cols-2 gap-2 @3xl:grid-cols-3">
               {briefing.map((b) => (
                 <button
                   key={b.label}
                   type="button"
                   onClick={() => ctx.web(b.label, b.href)}
-                  className="flex cursor-pointer items-center gap-3 rounded-control bg-page/8 p-3 text-left transition-colors duration-140 hover:bg-page/14 active:scale-98"
+                  className="flex min-h-14 cursor-pointer items-center gap-2.5 rounded-control bg-on-accent/10 p-2.5 text-left transition-colors duration-140 hover:bg-on-accent/20 active:scale-98"
                 >
-                  <span className="type-display text-h2 leading-none">{b.value}</span>
-                  <span className="min-w-0 flex-1 text-[11px] leading-tight font-semibold opacity-85">
+                  <span className="type-app-title">{b.value}</span>
+                  <span className="min-w-0 flex-1 text-caption leading-tight font-semibold">
                     {b.label}
                   </span>
-                  <span className={cn("size-2 flex-none rounded-full", briefDot[b.tone])} />
+                  <span
+                    className={cn(
+                      "size-2.5 flex-none rounded-full ring-2 ring-surface",
+                      briefDot[b.tone],
+                    )}
+                  />
                 </button>
               ))}
             </div>
           )}
-        </section>
+        </AppHeroCard>
 
         <section aria-label="Quick actions" className="flex flex-col gap-2.5">
-          <button
-            type="button"
-            onClick={() => quickBook(ctx)}
-            className="flex cursor-pointer items-center gap-3 rounded-card bg-accent-fill p-4 text-left text-on-accent shadow-lift transition-transform duration-140 active:scale-98"
-          >
-            <span className="flex size-12 flex-none items-center justify-center rounded-full bg-page/18">
-              <UserRoundPlus className="size-6" aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-section font-semibold">Book someone new</span>
-              <span className="block text-caption opacity-85">A name and phone are enough</span>
-            </span>
-            <ArrowRight className="size-5 opacity-80" aria-hidden="true" />
-          </button>
+          <AppListCard className="mb-0">
+            <AppRow
+              icon={UserRoundPlus}
+              tone="accent"
+              title="Book someone new"
+              subtitle="A name and phone are enough"
+              onClick={() => quickBook(ctx)}
+            />
+          </AppListCard>
           <div className="grid grid-cols-3 gap-2.5 @3xl:grid-cols-6">
             {shortcuts.map((a) => (
               <button
@@ -360,11 +362,11 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
                 onClick={a.go}
                 className="flex cursor-pointer flex-col items-center gap-2 rounded-card border border-border bg-surface px-2 py-3.5 text-center shadow-lift transition-transform duration-140 active:scale-98"
               >
-                <IconBadge icon={a.icon} tone={a.tone} size={42} />
-                <span className="text-caption leading-tight font-semibold text-ink-900">
+                <IconBadge icon={a.icon} tone={a.tone} size={44} />
+                <span className="text-small leading-tight font-semibold text-ink-900">
                   {a.label}
                 </span>
-                <span className="-mt-1 text-[11px] leading-tight text-ink-500">{a.detail}</span>
+                <span className="-mt-1 text-caption leading-tight text-ink-500">{a.detail}</span>
               </button>
             ))}
           </div>
@@ -421,7 +423,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
                           <div
                             className={cn(
                               "w-full rounded-control",
-                              today ? "bg-accent-fill" : "bg-series-3/55",
+                              today ? "bg-accent" : "bg-accent-fill/55",
                             )}
                             style={{ height: `${Math.max(8, (d.booked / peak) * 100)}%` }}
                           />
@@ -603,7 +605,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                 className={cn(
                   "flex w-13 flex-none cursor-pointer flex-col items-center gap-0.5 rounded-card border py-2.5 transition-colors duration-140",
                   on
-                    ? "border-ink-900 bg-ink-900 text-page shadow-lift"
+                    ? "border-accent-fill bg-accent-fill text-on-accent shadow-lift"
                     : "border-border bg-surface text-ink-700",
                 )}
               >
@@ -616,7 +618,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                 <span
                   className={cn(
                     "mt-0.5 rounded-full px-1.5 text-[10px] font-semibold",
-                    on ? "bg-page/15" : n ? "bg-accent-tint text-accent" : "text-ink-400",
+                    on ? "bg-on-accent/20" : n ? "bg-accent-tint text-accent" : "text-ink-400",
                   )}
                 >
                   {r.data ? n : "·"}
@@ -785,11 +787,11 @@ function VisitSheet({ e, ctx }: { e: ScheduleEventDto; ctx: Ctx }) {
         </Button>
       }
     >
-      <div className="mb-3 flex items-center gap-3 rounded-card bg-ink-900 p-4 text-page">
-        <Avatar name={e.patient} size={52} kind="patient" className="ring-2 ring-page/30" />
+      <div className="mb-3 flex items-center gap-3 rounded-card border border-border bg-surface p-4">
+        <Avatar name={e.patient} size={52} kind="patient" />
         <div className="min-w-0 flex-1">
-          <p className="truncate type-display text-h2 leading-tight">{e.patient}</p>
-          <p className="mb-1.5 text-caption opacity-75">
+          <p className="truncate type-app-title">{e.patient}</p>
+          <p className="mb-1.5 text-small text-ink-500">
             {timeOfDay(e.start)} · {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
           </p>
           <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
@@ -861,7 +863,7 @@ function AskTab({
           {(
             [
               ["ask", "Ask", "Ask", MessageCircleQuestion],
-              ["ops", "Operations", "Work agent", Bot],
+              ["ops", "Operations", "Work agent", AiIcon],
               ["booking", "Booking", "Booking agent", CalendarPlus],
             ] as const
           ).map(([id, label, name, Icon]) => (
@@ -874,9 +876,7 @@ function AskTab({
               onClick={() => onMode(id)}
               className={cn(
                 "flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control px-1 text-caption font-semibold whitespace-nowrap transition-colors duration-140",
-                mode === id
-                  ? "bg-ink-900 text-page shadow-lift"
-                  : "text-ink-500 hover:text-ink-900",
+                mode === id ? "bg-accent-fill text-on-accent" : "text-ink-500 hover:text-ink-900",
               )}
             >
               <Icon className="size-3.5 flex-none" aria-hidden="true" />
@@ -972,7 +972,7 @@ function AskIntro({
   suggestions,
   onPick,
 }: {
-  icon: LucideIcon;
+  icon: Shortcut["icon"];
   tone: BadgeTone;
   title: string;
   text: string;
@@ -981,17 +981,15 @@ function AskIntro({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <section className="flex items-start gap-3 rounded-card bg-ink-900 p-3.5 text-page shadow-lift">
+      <section className="flex items-start gap-3 rounded-card border border-border bg-surface p-3.5 shadow-lift">
         <IconBadge icon={Icon} tone={tone} size={38} />
         <div className="min-w-0 flex-1">
           <p className="text-section leading-tight font-semibold">{title}</p>
-          <p className="mt-1 text-caption leading-snug opacity-75">{text}</p>
+          <p className="mt-1 text-small leading-snug text-ink-700">{text}</p>
         </div>
       </section>
       <section aria-label="Try asking">
-        <p className="mb-2 px-1 text-label font-semibold tracking-[0.1em] text-ink-500 uppercase">
-          Try asking
-        </p>
+        <p className="mb-2 px-0.5 type-app-title text-ink-900">Try asking</p>
         <div className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
           {suggestions.map((q, i) => (
             <button
@@ -1137,7 +1135,7 @@ function OpsChat() {
     <>
       {turns.length === 0 && (
         <AskIntro
-          icon={Bot}
+          icon={AiIcon}
           tone="orange"
           title="The work agent"
           text="It reads live records and proposes changes. Nothing happens until you confirm."
@@ -1192,7 +1190,7 @@ const sectionIcon: Record<string, LucideIcon> = {
   Therapists: Stethoscope,
   Scheduling: CalendarDays,
   Finance: Wallet,
-  "Operations and AI": Bot,
+  "Operations and AI": Workflow,
   Administration: ShieldCheck,
   Apps: LayoutGrid,
   Account: CircleUserRound,
@@ -1293,7 +1291,7 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
           <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
           {count} sections open to {ctx.user.staffRoles.join(", ") || "your role"}
         </p>
-        <label className="mt-4 flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface px-4 shadow-lift focus-within:border-accent-fill">
+        <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-border-strong bg-surface px-4 shadow-lift focus-within:border-accent-fill">
           <Search className="size-4 flex-none text-ink-500" aria-hidden="true" />
           <input
             value={query}
@@ -1306,20 +1304,15 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
       </AppHeader>
       <div className="flex flex-col gap-4 px-4 pb-6">
         {!q && (
-          <button
-            type="button"
-            onClick={() => quickBook(ctx)}
-            className="flex cursor-pointer items-center gap-3 rounded-card bg-ink-900 p-4 text-left text-page shadow-lift active:scale-98"
-          >
-            <span className="flex size-11 flex-none items-center justify-center rounded-full bg-page/15">
-              <UserRoundPlus className="size-5" aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block type-display text-h2 leading-tight">Book someone new</span>
-              <span className="block text-caption opacity-75">A name and phone are enough</span>
-            </span>
-            <ChevronRight className="size-5 opacity-70" aria-hidden="true" />
-          </button>
+          <AppListCard className="mb-0">
+            <AppRow
+              icon={UserRoundPlus}
+              tone="accent"
+              title="Book someone new"
+              subtitle="A name and phone are enough"
+              onClick={() => quickBook(ctx)}
+            />
+          </AppListCard>
         )}
         {sections.length === 0 && (
           <AppEmpty icon={Search} title="No section matches" compact>
@@ -1327,39 +1320,23 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
           </AppEmpty>
         )}
         {sections.map((g) => (
-          <section
-            key={g.group}
-            aria-label={g.group}
-            className="overflow-hidden rounded-card border border-border bg-surface shadow-lift"
-          >
-            <div className="flex items-center gap-3 px-3.5 pt-3.5 pb-2.5">
-              <IconBadge
-                icon={sectionIcon[g.group] ?? LayoutGrid}
-                tone={sectionTone[g.group] ?? "blue"}
-                size={34}
-              />
-              <h3 className="min-w-0 flex-1 text-section font-semibold text-ink-900">{g.group}</h3>
-              <span className="rounded-full bg-sunken px-2 py-0.5 text-caption font-semibold text-ink-700">
-                {g.items.length}
-              </span>
-            </div>
-            <ul>
+          <section key={g.group} aria-label={g.group}>
+            <AppSection
+              title={g.group}
+              action={<span className="text-small text-ink-500">{g.items.length}</span>}
+            />
+            <AppListCard className="mb-0">
               {g.items.map((it) => (
-                <li key={it.href} className="border-t border-border">
-                  <button
-                    type="button"
-                    onClick={() => ctx.web(it.label, it.href)}
-                    className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-sunken active:bg-sunken"
-                  >
-                    <it.icon className="size-4.5 flex-none text-ink-500" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 text-small font-semibold text-ink-900">
-                      {it.label}
-                    </span>
-                    <ChevronRight className="size-4 flex-none text-ink-400" aria-hidden="true" />
-                  </button>
-                </li>
+                <AppRow
+                  key={it.href}
+                  leading={
+                    <IconBadge icon={it.icon} tone={sectionTone[g.group] ?? "blue"} size={40} />
+                  }
+                  title={it.label}
+                  onClick={() => ctx.web(it.label, it.href)}
+                />
               ))}
-            </ul>
+            </AppListCard>
           </section>
         ))}
       </div>
@@ -1378,33 +1355,38 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
   return (
     <>
       <div className="px-4 pt-14 pb-4">
-        <section className="relative overflow-hidden rounded-card bg-ink-900 p-5 text-page shadow-lift">
+        <section className="rounded-card border border-border bg-surface p-5">
           <div className="flex items-center gap-4">
-            <Avatar name={ctx.user.name} size={76} kind="staff" className="ring-4 ring-page/20" />
+            <Avatar
+              name={ctx.user.name}
+              size={76}
+              kind="staff"
+              className="ring-4 ring-accent-tint"
+            />
             <div className="min-w-0">
-              <p className="truncate type-display text-h1 leading-tight">{ctx.user.name}</p>
-              <p className="truncate text-small opacity-75">{ctx.user.email}</p>
+              <p className="truncate type-app-title">{ctx.user.name}</p>
+              <p className="truncate text-small text-ink-500">{ctx.user.email}</p>
             </div>
           </div>
           <div className="mt-4 flex flex-wrap gap-1.5">
             {ctx.user.staffRoles.map((r) => (
               <span
                 key={r}
-                className="flex items-center gap-1 rounded-full bg-page/12 px-2.5 py-1 text-caption font-semibold"
+                className="flex items-center gap-1 rounded-full bg-accent-tint px-2.5 py-1 text-caption font-semibold text-accent"
               >
                 {r === "Super Admin" && <ShieldCheck className="size-3" aria-hidden="true" />}
                 {r}
               </span>
             ))}
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-page/15 pt-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
             <div>
-              <p className="type-display text-h1 leading-none">{sections.length}</p>
-              <p className="mt-1 text-caption opacity-70">Sections you can open</p>
+              <p className="type-app-title">{sections.length}</p>
+              <p className="mt-1 text-caption text-ink-500">Sections you can open</p>
             </div>
             <div>
-              <p className="type-display text-h1 leading-none">{pages}</p>
-              <p className="mt-1 text-caption opacity-70">Pages in your menu</p>
+              <p className="type-app-title">{pages}</p>
+              <p className="mt-1 text-caption text-ink-500">Pages in your menu</p>
             </div>
           </div>
         </section>
@@ -1460,6 +1442,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
           ))}
         </div>
         <Button
+          variant="danger"
           className="w-full"
           onClick={async () => {
             await signOut();

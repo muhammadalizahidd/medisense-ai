@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/sheet";
-import { portalLogin } from "@/data/portal";
+import { portalFamily, portalLogin } from "@/data/portal";
+import { QuickSignInButton } from "@/features/mobile/quick-sign-in";
 import { useDemoStore } from "@/state/demo-store";
 import { FamilyView } from "./family-view";
 
-export function SignIn() {
+export function SignIn({ quickSignIn }: { quickSignIn?: boolean }) {
   const signIn = useDemoStore((s) => s.setFamilySignedIn);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -66,6 +67,14 @@ export function SignIn() {
             Sign in
           </Button>
         </form>
+        {quickSignIn && (
+          <div className="mt-3 flex">
+            <QuickSignInButton
+              accounts={[{ name: portalFamily.viewer }]}
+              onPick={() => signIn(true)}
+            />
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-caption">
           <button
             type="button"

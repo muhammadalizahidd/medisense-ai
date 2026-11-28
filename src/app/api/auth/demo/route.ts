@@ -1,22 +1,32 @@
 import { z } from "zod";
 import { startSession } from "@/server/auth";
 import { collections } from "@/server/db";
+import { DEMO_PATIENTS, demoEnabled } from "@/server/demo-accounts";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { sessionUser } from "@/server/session-user";
 
 const schema = z.object({ email: z.string().trim().toLowerCase().max(200) });
 
 /**
- * One-click sign-in for the demo staff accounts (the team's private demo). The password never
- * reaches the browser. Set HIDE_TEST_ACCOUNTS=1 to turn this off along with the demo list.
+ * One-click sign-in for the demo accounts (the team's private demo): any demo staff email, or one
+ * of the listed demo patients by id. No password or MRN reaches the browser. Set
+ * HIDE_TEST_ACCOUNTS=1 to turn this off along with the demo lists.
  */
 export async function POST(request: Request) {
   return handle(async () => {
-    if (process.env.HIDE_TEST_ACCOUNTS === "1") throw new UserFacingError("Not found.", 404);
-    const { email } = await readJson(request, schema);
-    if (!email.endsWith("@medisense.test")) throw new UserFacingError("Only demo accounts.", 404);
-    const { users } = await collections();
-    const user = await users.findOne({ email, role: { $in: ["admin", "therapist"] } });
+    if (!demoEnabled()) throw new UserFacingError("Not found.", 404);
+    const { email: id } = await readJson(request, schema);
+    const patient = DEMO_PATIENTS.find((p) => p.id === id);
+    if (!patient && !id.endsWith("@medisense.test"))
+      throw new UserFacingError("Only demo accounts.", 404);
+    const { users, clients } = await collections();
+    let user = null;
+    if (patient) {
+      const record = await clients.findOne({ mrn: patient.mrn });
+      if (record) user = await users.findOne({ clientId: record._id, role: "client" });
+    } else {
+      user = await users.findOne({ email: id, role: { $in: ["admin", "therapist"] } });
+    }
     if (!user || user.disabled) throw new UserFacingError("Demo account not found.", 404);
     await startSession(user._id);
     return { user: await sessionUser(user) };

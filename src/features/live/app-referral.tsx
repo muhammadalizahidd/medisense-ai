@@ -204,7 +204,7 @@ export function PendingReferral({
             </div>
           ) : (
             <>
-              <p className="mt-4 text-label font-semibold tracking-[0.1em] text-ink-500 uppercase">
+              <p className="mt-4 type-app-card text-ink-900">
                 {accepted ? "Complete" : `Step ${at + 1} of ${path.length}`}
               </p>
               <h3 role="status" className="mt-1 type-display text-[24px] leading-7 text-ink-900">
@@ -246,9 +246,7 @@ export function PendingReferral({
 
       {!stopped && (
         <section className="rounded-card border border-border bg-surface px-4 pt-4 pb-1 shadow-lift">
-          <h3 className="mb-3 text-label font-semibold tracking-[0.1em] text-ink-500 uppercase">
-            Your referral&apos;s journey
-          </h3>
+          <h3 className="mb-3 type-app-card text-ink-900">Your referral&apos;s journey</h3>
           <ol>
             {path.map((step, i) => {
               const done = i < at || accepted;

@@ -24,13 +24,13 @@ export function ChatOverlay({
   const title = current?.title ?? "Messages";
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-surface">
-      <header className="flex items-center gap-3 border-b border-border bg-surface px-3 pt-12 pb-3">
+    <div className="absolute inset-0 z-20 flex flex-col bg-page">
+      <header className="flex items-center gap-3 border-b border-border bg-page px-4 pt-12 pb-3">
         <button
           type="button"
           aria-label="Back"
           onClick={onBack}
-          className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full bg-surface/90 text-ink-900 hover:bg-surface"
+          className="flex size-10 flex-none cursor-pointer items-center justify-center rounded-full bg-surface text-ink-900 shadow-lift"
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </button>
@@ -45,7 +45,7 @@ export function ChatOverlay({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-body font-semibold">{title}</p>
+          <p className="truncate type-app-card">{title}</p>
           <p role="status" className="truncate text-caption">
             {typing
               ? "typing…"
