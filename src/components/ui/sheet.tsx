@@ -26,6 +26,7 @@ export function Sheet({
   footer,
   above = false,
   size = "md",
+  fluid = false,
 }: {
   title: string;
   description?: ReactNode;
@@ -36,6 +37,8 @@ export function Sheet({
   above?: boolean;
   /** How wide it is on a large screen; see `OverlaySize`. */
   size?: OverlaySize;
+  /** Lets a wide form use the full width instead of the usual reading measure. */
+  fluid?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -109,7 +112,7 @@ export function Sheet({
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-5">
           {/* Forms keep a readable measure inside the common popup size. */}
-          <div className="mx-auto w-full max-w-3xl">{children}</div>
+          <div className={fluid ? "w-full" : "mx-auto w-full max-w-3xl"}>{children}</div>
         </div>
         {footer && (
           <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-raised px-6 py-4">

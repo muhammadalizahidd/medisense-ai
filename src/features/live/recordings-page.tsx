@@ -40,7 +40,6 @@ export function RecordingsPage({
     "/api/telehealth/recordings",
     (e) => e.type === "care",
   );
-  const [filter, setFilter] = useState<"All" | "Available" | "Reviewed">("All");
   const [visit, setVisit] = useState<string | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
@@ -49,13 +48,7 @@ export function RecordingsPage({
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   const all = data?.recordings ?? [];
   const one = visit ? all.filter((r) => r.visitId === visit) : [];
-  const shown = (one.length ? one : all).filter((r) =>
-    filter === "All"
-      ? true
-      : filter === "Available"
-        ? r.status === "Available"
-        : r.accessLog.some((a) => a.action === "Viewed"),
-  );
+  const shown = one.length ? one : all;
   const views = all.reduce(
     (s, r) => s + r.accessLog.filter((a) => a.action === "Viewed").length,
     0,
@@ -94,17 +87,7 @@ export function RecordingsPage({
               },
             ]}
           />
-          <div className="flex items-center justify-between gap-3">
-            <Segmented
-              label="Show"
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { id: "All", label: "All" },
-                { id: "Available", label: "Available" },
-                { id: "Reviewed", label: "Reviewed" },
-              ]}
-            />
+          <div className="flex items-center justify-end gap-3">
             <span className="flex items-center gap-3 text-small text-ink-500">
               {one.length > 0 && (
                 <button
@@ -121,7 +104,7 @@ export function RecordingsPage({
               {shown.length} recording{shown.length === 1 ? "" : "s"}
             </span>
           </div>
-          <Paged key={`${filter}|${visit ?? ""}`} rows={shown} noun="recordings">
+          <Paged key={visit ?? ""} rows={shown} noun="recordings">
             {(page) => page.map((r) => <Recording key={r.id} r={r} onChanged={reload} />)}
           </Paged>
         </div>

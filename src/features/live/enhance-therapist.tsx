@@ -68,7 +68,7 @@ export function TherapistAiInbox() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-4 text-left"
+        className="flex h-full w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-4 text-left"
       >
         <IconBadge icon={Inbox} tone="violet" size={44} />
         <span className="min-w-0 flex-1">

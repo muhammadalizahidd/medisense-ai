@@ -6,6 +6,7 @@ import {
   BellRing,
   CalendarClock,
   ChevronLeft,
+  ClipboardList,
   ChevronRight,
   CircleAlert,
   Clock,
@@ -49,6 +50,7 @@ import { cn } from "@/lib/cn";
 import { BookingWizard } from "./booking-wizard";
 import { BookVisitPanel } from "./quick-book";
 import { ExceptionsPanel, RemindersPanel, ResourcesPanel } from "./schedule-panels";
+import { therapyIcon } from "./therapy-cards";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { TextArea, Tick } from "./form-bits";
 
@@ -861,7 +863,7 @@ function AppointmentSheet({
                   : "outline"
             }
           >
-            {e.confirmation}
+            {e.confirmation.replace("participant", "patient")}
           </Tag>
           {e.series && (
             <Tag tone="outline">
@@ -905,6 +907,53 @@ function AppointmentSheet({
               </div>
             ))}
           </dl>
+
+          {/* The patient and the visit at a glance, so the left column reads as one record. */}
+          <section className="grid gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex items-center gap-3 bg-surface px-4 py-3.5 sm:col-span-2 lg:col-span-1">
+              <Avatar name={e.patient} kind="patient" size={40} />
+              <div className="min-w-0">
+                <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
+                  Patient
+                </p>
+                <Link
+                  href={`/care/${e.clientId}`}
+                  className="block truncate text-small font-semibold text-ink-900 hover:text-accent"
+                >
+                  {e.patient}
+                </Link>
+              </div>
+            </div>
+            {(
+              [
+                ["Therapy type", e.discipline, therapyIcon(e.discipline)],
+                ["Service", e.support, ClipboardList],
+                ["Visit type", e.purpose, CalendarClock],
+                [
+                  "Setting",
+                  e.modality === "Telehealth" ? "Telehealth" : e.location || "In person",
+                  e.modality === "Telehealth" ? MonitorPlay : MapPin,
+                ],
+                [
+                  "Length",
+                  `${Math.round((Date.parse(e.end) - Date.parse(e.start)) / 60_000)} minutes${e.series ? ` · visit ${e.series.index} of ${e.series.total}` : ""}`,
+                  Clock,
+                ],
+              ] as const
+            ).map(([label, value, Icon]) => (
+              <div key={label} className="flex items-center gap-3 bg-surface px-4 py-3.5">
+                <span className="grid size-9 flex-none place-items-center rounded-control bg-accent-tint text-accent">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
+                    {label}
+                  </p>
+                  <p className="truncate text-small font-semibold text-ink-900">{value}</p>
+                </div>
+              </div>
+            ))}
+          </section>
 
           {e.modality === "Telehealth" && (
             <div className="flex gap-3 rounded-control border border-accent/30 bg-accent-tint/40 px-4 py-3 text-small text-ink-700">
@@ -1013,10 +1062,10 @@ function AppointmentSheet({
                           body: { type: "patient-link" },
                         });
                         setLink(`${window.location.origin}${r.link}`);
-                      }, "Participant link created")
+                      }, "Patient link created")
                     }
                   >
-                    <Link2 className="size-3.5" aria-hidden="true" /> Participant link
+                    <Link2 className="size-3.5" aria-hidden="true" /> Patient link
                   </Button>
                 </>
               )}
@@ -1569,7 +1618,8 @@ function TeamTimeline({
   onMove: (e: ScheduleEventDto, start: string) => void;
 }) {
   const now = useNow() ?? 0;
-  const [showOff, setShowOff] = useState(false);
+  // Everyone is listed by default, ten to a page: on duty first, then those off roster.
+  const [showOff, setShowOff] = useState(true);
   const [page, setPage] = useState(0);
   const [over, setOver] = useState<string | null>(null);
   const week = days.length > 1;
@@ -1612,9 +1662,12 @@ function TeamTimeline({
   });
   const working = rows.filter((r) => r.rostered > 0 || r.visits > 0);
   const off = rows.filter((r) => !working.includes(r));
-  const all = (showOff ? [...working, ...off] : working).sort(
-    (a, b) => b.booked - a.booked || a.t.name.localeCompare(b.t.name),
-  );
+  const busiest = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    b.booked - a.booked || b.visits - a.visits || a.t.name.localeCompare(b.t.name);
+  const all = [
+    ...[...working].sort(busiest),
+    ...(showOff ? [...off].sort((a, b) => a.t.name.localeCompare(b.t.name)) : []),
+  ];
   const at = Math.min(page, Math.max(0, Math.ceil(all.length / PAGE_SIZE) - 1));
   const shown = all.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
   const booked = working.reduce((m, r) => m + r.booked, 0);
@@ -1702,7 +1755,7 @@ function TeamTimeline({
           <div className={week ? "min-w-[1000px]" : "min-w-[900px]"}>
             <div className={cn("sticky top-0 z-10 grid border-b border-border bg-surface", cols)}>
               <div className="px-5 py-2.5 text-caption font-semibold text-ink-500">
-                {working.length} clinicians, busiest first
+                {working.length} on duty, busiest first
               </div>
               {week ? (
                 days.map((d) => (
