@@ -30,29 +30,42 @@ export function ClinicalHub({ area = "care" }: { area?: "care" | "therapist" }) 
   return area === "therapist" ? <TherapistClinical /> : <OfficeClinical />;
 }
 
+/** Office tabs held back for now; take an id out to bring its tab back. */
+const HIDDEN = new Set<string>(["assessments", "plans", "progress"]);
+const shownOfficeTabs = officeTabs.filter((t) => !HIDDEN.has(t.id));
+
 function OfficeClinical() {
-  const [tab, setTab] = useTab(officeTabs);
+  const [tab, setTab] = useTab(shownOfficeTabs);
+  const open = (id: string) => !HIDDEN.has(id);
   return (
     <>
       <PageHeader
         eyebrow="Live care"
         title="Clinical"
-        description="Records, assessments, treatment plans and progress for every patient, at the level your role allows"
+        description="Clinical records for every patient, at the level your role allows"
         actions={<LiveBadge />}
       />
-      <Tabs label="Clinical" tabs={officeTabs} value={tab} onChange={setTab} />
+      {shownOfficeTabs.length > 1 && (
+        <Tabs label="Clinical" tabs={shownOfficeTabs} value={tab} onChange={setTab} />
+      )}
       <TabPanel id="records" value={tab}>
         <RecordList base="/care/records" embedded />
       </TabPanel>
-      <TabPanel id="assessments" value={tab}>
-        <AssessQueue base="/care/assessments" embedded />
-      </TabPanel>
-      <TabPanel id="plans" value={tab}>
-        <PlanList base="/care/plans" embedded />
-      </TabPanel>
-      <TabPanel id="progress" value={tab}>
-        <ProgressHub base="/care/progress" embedded />
-      </TabPanel>
+      {open("assessments") && (
+        <TabPanel id="assessments" value={tab}>
+          <AssessQueue base="/care/assessments" embedded />
+        </TabPanel>
+      )}
+      {open("plans") && (
+        <TabPanel id="plans" value={tab}>
+          <PlanList base="/care/plans" embedded />
+        </TabPanel>
+      )}
+      {open("progress") && (
+        <TabPanel id="progress" value={tab}>
+          <ProgressHub base="/care/progress" embedded />
+        </TabPanel>
+      )}
     </>
   );
 }
