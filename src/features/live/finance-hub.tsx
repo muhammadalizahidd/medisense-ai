@@ -34,14 +34,15 @@ import {
 } from "@/lib/live/finance";
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { TherapistEarnings } from "./finance-earnings";
+import { DataTable } from "@/components/reports/data-table";
+import { KpiCard, KpiRow, ReportCard } from "@/components/reports/kpi";
 import { FCard } from "./funding-bits";
 import {
   dayLabel,
   filterInvoices,
   filterLines,
   pathChip,
-  td,
-  th,
   useFinanceFilters,
   type Filters,
 } from "./finance-bits";
@@ -907,21 +908,20 @@ function Reports({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
 
   return (
     <>
-      <div className="grid gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift sm:grid-cols-5">
-        {[
-          ["Invoiced", aud(totals.invoiced)],
-          ["Collected", aud(totals.collected)],
-          ["Collection rate", `${rate}%`],
-          ["Outstanding", aud(totals.outstanding)],
-          ["Unbilled", aud(totals.unbilled)],
-        ].map(([k, v]) => (
-          <div key={k} className="bg-surface px-5 py-4">
-            <KpiLabel label={String(k)} />
-            <p className="mt-1 type-display text-h2 text-ink-900">{v}</p>
-          </div>
+      <KpiRow columns={5}>
+        {(
+          [
+            ["Invoiced", aud(totals.invoiced)],
+            ["Collected", aud(totals.collected)],
+            ["Collection rate", `${rate}%`],
+            ["Outstanding", aud(totals.outstanding)],
+            ["Unbilled", aud(totals.unbilled)],
+          ] as const
+        ).map(([k, v]) => (
+          <KpiCard key={k} label={k} value={v} />
         ))}
-      </div>
-      <FCard
+      </KpiRow>
+      <ReportCard
         icon={BarChart3}
         title={`By ${group.toLowerCase()}`}
         sub="Basis: issued invoices by service date, with payments and credits shared across their lines. Unbilled = captured, pending or ready lines not yet invoiced or claimed (held and rejected lines excluded), the same rule as the overview."
@@ -950,52 +950,41 @@ function Reports({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
           </div>
         }
       >
-        <table className="w-full text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
-            <tr>
-              <th className={th}>{group}</th>
-              <th className={cn(th, "text-right")}>Invoiced</th>
-              <th className={cn(th, "text-right")}>Collected</th>
-              <th className={cn(th, "text-right")}>Outstanding</th>
-              <th className={cn(th, "text-right")}>Credits</th>
-              <th className={cn(th, "text-right")}>Unbilled</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {list.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-ink-500">
-                  No records for these filters.
-                </td>
-              </tr>
-            ) : (
-              list.map(([k, v]) => (
-                <tr key={k}>
-                  <td className={cn(td, "font-semibold text-ink-900")}>{k}</td>
-                  <td className={cn(td, "text-right")}>{aud(v.invoiced)}</td>
-                  <td className={cn(td, "text-right")}>{aud(v.collected)}</td>
-                  <td className={cn(td, "text-right")}>{aud(v.outstanding)}</td>
-                  <td className={cn(td, "text-right")}>{aud(v.credits)}</td>
-                  <td className={cn(td, "text-right")}>{aud(v.unbilled)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-          {list.length > 0 && (
-            <tfoot className="border-t-2 border-border-strong font-semibold">
-              <tr>
-                <td className={td}>Total</td>
-                <td className={cn(td, "text-right")}>{aud(totals.invoiced)}</td>
-                <td className={cn(td, "text-right")}>{aud(totals.collected)}</td>
-                <td className={cn(td, "text-right")}>{aud(totals.outstanding)}</td>
-                <td className={cn(td, "text-right")}>{aud(totals.credits)}</td>
-                <td className={cn(td, "text-right")}>{aud(totals.unbilled)}</td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </FCard>
-      <FCard
+        <DataTable
+          label={`Billing by ${group.toLowerCase()}`}
+          rows={list}
+          rowKey={([k]) => k}
+          searchText={([k]) => k}
+          searchPlaceholder={`Search by ${group.toLowerCase()}…`}
+          empty="No records for these filters."
+          columns={[
+            {
+              key: "group",
+              label: group,
+              sort: ([k]) => k,
+              className: "font-semibold",
+              render: ([k]) => k,
+            },
+            ...(
+              [
+                ["invoiced", "Invoiced"],
+                ["collected", "Collected"],
+                ["outstanding", "Outstanding"],
+                ["credits", "Credits"],
+                ["unbilled", "Unbilled"],
+              ] as const
+            ).map(([key, label]) => ({
+              key,
+              label,
+              align: "right" as const,
+              sort: ([, v]: (typeof list)[number]) => v[key],
+              total: aud(totals[key]),
+              render: ([, v]: (typeof list)[number]) => aud(v[key]),
+            })),
+          ]}
+        />
+      </ReportCard>
+      <ReportCard
         icon={AlertTriangle}
         title="Ageing"
         sub="Open balances by days past the due date. A credit balance is never overdue debt."
@@ -1019,7 +1008,8 @@ function Reports({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
             </div>
           ))}
         </div>
-      </FCard>
+      </ReportCard>
+      <TherapistEarnings f={f} />
       <p className="text-caption text-ink-500">
         <Tag tone="outline">Note</Tag> Therapist utilisation is a scheduling metric (Modules 04 and
         05), not a revenue proxy.

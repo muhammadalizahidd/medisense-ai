@@ -45,6 +45,8 @@ export function TrendChart({
   references = [],
   domain,
   format = (v) => String(v),
+  axisFormat,
+  dots = false,
   tooltipTitle,
   label,
 }: {
@@ -56,6 +58,10 @@ export function TrendChart({
   references?: TrendReference[];
   domain?: [number | "auto" | "dataMin", number | "auto" | "dataMax"];
   format?: (value: number) => string;
+  /** A shorter label for the value axis, which is narrow; the tooltip keeps `format`. */
+  axisFormat?: (value: number) => string;
+  /** A dot on every point, as on report trends. */
+  dots?: boolean;
   tooltipTitle?: (x: string) => ReactNode;
   label: string;
 }) {
@@ -68,7 +74,7 @@ export function TrendChart({
     >
       {series.length > 1 && (
         <ChartLegend
-          className="mb-2"
+          className="mb-2 justify-end"
           items={[
             ...series.map((s) => ({
               label: s.label,
@@ -101,7 +107,7 @@ export function TrendChart({
               {...axisProps}
               domain={domain ?? ["auto", "auto"]}
               width={44}
-              tickFormatter={(v: number) => format(v)}
+              tickFormatter={(v: number) => (axisFormat ?? format)(v)}
             />
             <Tooltip
               cursor={cursorLine}
@@ -132,10 +138,14 @@ export function TrendChart({
                   stroke={s.colour}
                   strokeWidth={2}
                   fill={s.colour}
-                  fillOpacity={0.1}
+                  fillOpacity={0.12}
                   isAnimationActive={false}
                   activeDot={{ r: 4.5, stroke: palette.surface, strokeWidth: 2, fill: s.colour }}
-                  dot={false}
+                  dot={
+                    dots
+                      ? { r: 3, stroke: palette.surface, strokeWidth: 1.5, fill: s.colour }
+                      : false
+                  }
                 />
               ) : (
                 <Line
@@ -147,22 +157,25 @@ export function TrendChart({
                   strokeWidth={2}
                   isAnimationActive={false}
                   activeDot={{ r: 4.5, stroke: palette.surface, strokeWidth: 2, fill: s.colour }}
-                  dot={(props: { cx?: number; cy?: number; index?: number }) =>
-                    props.index === lastIndex &&
-                    props.cx !== undefined &&
-                    props.cy !== undefined ? (
-                      <circle
-                        key={`${s.key}-last`}
-                        cx={props.cx}
-                        cy={props.cy}
-                        r={4}
-                        fill={s.colour}
-                        stroke={palette.surface}
-                        strokeWidth={2}
-                      />
-                    ) : (
-                      <g key={`${s.key}-${props.index}`} />
-                    )
+                  dot={
+                    dots
+                      ? { r: 3, stroke: palette.surface, strokeWidth: 1.5, fill: s.colour }
+                      : (props: { cx?: number; cy?: number; index?: number }) =>
+                          props.index === lastIndex &&
+                          props.cx !== undefined &&
+                          props.cy !== undefined ? (
+                            <circle
+                              key={`${s.key}-last`}
+                              cx={props.cx}
+                              cy={props.cy}
+                              r={4}
+                              fill={s.colour}
+                              stroke={palette.surface}
+                              strokeWidth={2}
+                            />
+                          ) : (
+                            <g key={`${s.key}-${props.index}`} />
+                          )
                   }
                 />
               ),

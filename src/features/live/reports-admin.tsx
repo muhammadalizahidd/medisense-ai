@@ -876,7 +876,7 @@ export function ExportsTab({ c }: { c: Ctx }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px]">
-              <thead className="bg-sunken">
+              <thead className="bg-accent-wash">
                 <tr>
                   {[
                     "Export",

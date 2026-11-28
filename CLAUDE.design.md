@@ -18,7 +18,7 @@
 - Page background `bg-page`. Panels/cards: `bg-surface border border-border rounded-card`, **no shadow at rest**. Hover lift on interactive cards only: `hover:shadow-lift`.
 - Shadows only on overlays: menus, popovers, sheets, toasts → `shadow-overlay`.
 - Separation is a 1px hairline (`border-border`). Inputs and outline tags use `border-border-strong`.
-- Table headers and wells: `bg-sunken`. Selected row: `bg-accent-tint`.
+- Table headers and wells: `bg-sunken`. Selected row: `bg-accent-tint`. Report tables are the exception (decided 28 Nov 2026): header `bg-accent-wash`, Total row `bg-accent-wash-strong`, both mixed from the accent.
 
 ## 3. Typography
 
@@ -59,10 +59,11 @@
 - Top bar: breadcrumb · centred Ask Medisense field with ⌘K · + New · bell · audit · appearance · account (avatar, name, role).
 - **Page headers, two variants only:**
   - `PageHeader variant="landing"`: Overview and therapist home only. A flat `bg-surface` panel, eyebrow, `text-display` greeting, one summary line, status on the right. No gradient, no photo inside working screens.
+  - Report pages may pass `icon` to the compact header: an accent icon tile before the title and the description shown as a subtitle (decided 28 Nov 2026).
   - `PageHeader variant="compact"` (everything else, about 104px): back link, `text-h1-compact` title, status tag, Live badge, one meta line (age · suburb · funding · `font-mono` reference), actions on the right (one secondary, ghost for the rest, danger as red ghost text, overflow ⋯).
 - Tabs: one `<Tabs>` component, underline style, sticky directly under the top bar, counts as pills, alert counts in `over`, arrow-key navigation, selected tab in the URL.
 - Records: main column + sticky right rail (Next step, Before signing). Queues: filters on top, table, inline status. 12-column grid, 24px gaps.
-- Tables: rows `row` (40px; 36 compact), sticky header in `bg-sunken`, `label-caps` headers. Each column has a priority: under 1024 hide P3, under 768 stack rows into cards (P1 fields + primary status).
+- Tables: rows `row` (40px; 36 compact), sticky header in `bg-sunken`, `label-caps` headers. Report tables use `DataTable` (`src/components/reports`): tinted header with sentence-case 12px semibold labels and sort arrows, rate pills, a Total row and pagination; KPIs use `KpiCard` with `DeltaPill`, cards use `ReportCard`. Still no resting shadows, no gradients, and chart colours from `--color-series-*`. Each column has a priority: under 1024 hide P3, under 768 stack rows into cards (P1 fields + primary status).
 
 ## 8. Choosing a control
 

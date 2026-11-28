@@ -127,6 +127,17 @@
   --duration-sheet: 260ms;
 }
 
+/* Report tables: header and Total row washes. Mixed from the accent and the surface, so every
+   theme, accent and dark mode follows without values of its own. */
+@theme {
+  --color-accent-wash: color-mix(in oklab, var(--color-accent-fill) 7%, var(--color-surface));
+  --color-accent-wash-strong: color-mix(
+    in oklab,
+    var(--color-accent-fill) 14%,
+    var(--color-surface)
+  );
+}
+
 /* Non-utility typography settings (kept out of @theme so Tailwind does not make font-* utilities from them) */
 :root {
   --font-display-weight: 400;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export type TabDef<T extends string> = {
@@ -9,6 +10,8 @@ export type TabDef<T extends string> = {
   /** A count beside the label; `alert` makes it stand out (things waiting for action). */
   count?: number;
   alert?: boolean;
+  /** An icon before the label (report pages). */
+  icon?: LucideIcon;
 };
 
 /**
@@ -43,6 +46,7 @@ export function Tabs<T extends string>({
   label,
   className,
   sticky = true,
+  tinted = false,
 }: {
   tabs: readonly TabDef<T>[];
   value: T;
@@ -51,6 +55,8 @@ export function Tabs<T extends string>({
   className?: string;
   /** Stays under the top bar while the page scrolls. Off inside a dialog, which scrolls itself. */
   sticky?: boolean;
+  /** The active tab also gets an accent wash, as on report pages. */
+  tinted?: boolean;
 }) {
   function onKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -69,6 +75,7 @@ export function Tabs<T extends string>({
       >
         {tabs.map((t, i) => {
           const active = t.id === value;
+          const Icon = t.icon;
           return (
             <button
               key={t.id}
@@ -83,10 +90,11 @@ export function Tabs<T extends string>({
               className={cn(
                 "flex h-11 flex-none cursor-pointer items-center gap-2 border-b-[3px] px-3 text-small whitespace-nowrap transition-colors duration-(--duration-fast)",
                 active
-                  ? "border-accent-fill font-semibold text-accent"
+                  ? cn("border-accent-fill font-semibold text-accent", tinted && "bg-accent-tint")
                   : "border-transparent font-medium text-ink-700 hover:bg-canvas hover:text-ink-900",
               )}
             >
+              {Icon && <Icon className="size-4 flex-none" strokeWidth={1.75} aria-hidden="true" />}
               {t.label}
               {t.count !== undefined && t.count > 0 && (
                 <span

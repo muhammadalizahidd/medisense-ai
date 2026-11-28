@@ -1,6 +1,22 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Download, Filter, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  ChartColumn,
+  ChevronRight,
+  Download,
+  FileText,
+  Inbox,
+  LayoutDashboard,
+  Plus,
+  RefreshCw,
+  Stethoscope,
+  UsersRound,
+  Wallet,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -19,6 +35,18 @@ import { ExportSheet, FilterBar, useReportCtx, useReportFilters, type Ctx } from
 import { BuilderTab } from "./reports-builder";
 import { TherapistList } from "./therapist-picker";
 import { TherapistReportsHub } from "./therapist-reports-hub";
+
+/** Tab icons, so each report area reads at a glance. */
+const TAB_ICON: Record<string, LucideIcon> = {
+  overview: LayoutDashboard,
+  intake: Inbox,
+  visits: CalendarCheck,
+  clinical: Stethoscope,
+  workforce: UsersRound,
+  finance: Wallet,
+  automation: Workflow,
+  custom: FileText,
+};
 
 const tabs = [
   { id: "overview", label: "Overview" },
@@ -48,7 +76,7 @@ const legacy: Record<string, { tab: Tab; view?: string }> = {
 };
 
 /** What still opens over the page: two quick choices, never a place to browse. */
-type Open = { kind: "download" } | { kind: "filters" } | null;
+type Open = { kind: "download" } | null;
 
 /** Module 09: operational reports and analytics, scoped to the person's role. */
 export function ReportsHub() {
@@ -111,7 +139,7 @@ function Hub({
     const area = AREAS.find((a) => v.reportId && a.tables.includes(v.reportId));
     if (area) openArea(area.id, v.reportId ?? undefined);
   };
-  const [period, ...rest] = filterSummary(f);
+  const rest = filterSummary(f).slice(1);
   const time = new Intl.DateTimeFormat("en-AU", {
     timeZone: "Australia/Brisbane",
     hour: "numeric",
@@ -152,17 +180,10 @@ function Hub({
       <PageHeader
         eyebrow="Live care"
         title="Reports and analytics"
+        icon={ChartColumn}
+        description="Referrals, visits, clinical work, workforce and billing, from one set of filters"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setOpen({ kind: "filters" })}>
-              <Filter className="size-4" aria-hidden="true" />
-              {period}
-              {rest.length > 0 && (
-                <span className="rounded-full bg-accent-tint px-1.5 text-caption font-semibold text-accent">
-                  +{rest.length}
-                </span>
-              )}
-            </Button>
             <Button onClick={() => setOpen({ kind: "download" })}>
               <Download className="size-4" aria-hidden="true" />
               Download
@@ -184,17 +205,20 @@ function Hub({
           </div>
         }
       />
+      <FilterBar key={JSON.stringify(f)} hub={hub} f={f} setF={setF} />
       <div className="mt-4">
         <Tabs
           label="Reports"
+          tinted
           tabs={[
-            tabs[0],
+            { ...tabs[0], icon: TAB_ICON.overview },
             ...visible.map((a) => ({
               id: a.id,
               label: a.label,
+              icon: TAB_ICON[a.id],
               count: a.id === "automation" ? newInsights || undefined : undefined,
             })),
-            { id: "custom" as const, label: "Custom reports" },
+            { id: "custom" as const, label: "Custom reports", icon: TAB_ICON.custom },
           ]}
           value={current}
           onChange={(t: Tab) => go(t)}
@@ -263,19 +287,6 @@ function Hub({
         </TabPanel>
       </div>
 
-      {open?.kind === "filters" && (
-        <Dialog title="Filters" onRequestClose={close}>
-          <FilterBar
-            key={JSON.stringify(f)}
-            hub={hub}
-            f={f}
-            setF={(p) => {
-              setF(p);
-              close();
-            }}
-          />
-        </Dialog>
-      )}
       {open?.kind === "download" && (
         <DownloadChooser
           c={c}

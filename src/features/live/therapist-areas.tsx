@@ -220,7 +220,7 @@ function PatientTable({ rows }: { rows: PatientRow[] }) {
         {rows.length ? (
           <div className="overflow-auto">
             <table className="w-full min-w-[900px] border-collapse">
-              <thead className="sticky top-0 bg-sunken">
+              <thead className="sticky top-0 bg-accent-wash">
                 <tr>
                   <th className={th}>Patient</th>
                   <th className={th}>Services</th>

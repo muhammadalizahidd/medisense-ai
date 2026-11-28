@@ -74,7 +74,7 @@ export function TherapistList({ onOpen }: { onOpen: (t: TherapistChoice) => void
         {shown.length ? (
           <div className="overflow-auto">
             <table className="w-full min-w-[640px] border-collapse">
-              <thead className="bg-sunken">
+              <thead className="bg-accent-wash">
                 <tr>
                   <th className={th}>Therapist</th>
                   <th className={th}>Discipline</th>

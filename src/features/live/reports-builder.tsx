@@ -360,7 +360,7 @@ export function BuilderTab({
                 </p>
               )}
               <table className="w-full">
-                <thead className="sticky top-0 bg-sunken">
+                <thead className="sticky top-0 bg-accent-wash">
                   <tr>
                     {preview.columns.map((col) => (
                       <th
@@ -452,7 +452,7 @@ function SavedViews({ c, openView }: { c: Ctx; openView: (v: ViewDto) => void })
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px]">
-            <thead className="bg-sunken">
+            <thead className="bg-accent-wash">
               <tr>
                 {["View", "Report", "Owner", "Shared with", "Status", "Updated", ""].map((h) => (
                   <th key={h} className={th}>

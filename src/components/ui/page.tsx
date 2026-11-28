@@ -1,4 +1,6 @@
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { IconTile } from "@/components/reports/kpi";
 import { cn } from "@/lib/cn";
 
 export function PageContainer({ children }: { children: ReactNode }) {
@@ -22,6 +24,7 @@ export function PageHeader({
   leading,
   display = false,
   align = "end",
+  icon,
 }: {
   eyebrow: ReactNode;
   title: ReactNode;
@@ -30,7 +33,24 @@ export function PageHeader({
   leading?: ReactNode;
   display?: boolean;
   align?: "end" | "center";
+  /** Report pages: an icon tile before the title, and the description shown as a subtitle. */
+  icon?: LucideIcon;
 }) {
+  if (!display && icon) {
+    return (
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-4">
+          {leading}
+          <IconTile icon={icon} size="lg" tone="accent" />
+          <div className="min-w-0">
+            <h1 className="type-display text-h2 leading-tight text-ink-900">{title}</h1>
+            {description && <p className="mt-0.5 text-small text-ink-500">{description}</p>}
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </header>
+    );
+  }
   if (!display) {
     // Compact: one row with the title and actions. The breadcrumb already names the section, so
     // a text eyebrow is dropped; explanatory sentences are dropped too (kept for screen readers).

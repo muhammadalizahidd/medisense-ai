@@ -1,22 +1,31 @@
 "use client";
 
 import {
-  ArrowDownRight,
-  ArrowUpRight,
   CalendarClock,
+  CircleAlert,
   Download,
   FileClock,
-  Minus,
+  FileText,
+  Info,
+  PieChart,
+  Settings2,
+  TrendingUp,
+  TriangleAlert,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { colour } from "@/components/charts/chart-kit";
+import { DonutChart } from "@/components/charts/donut-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
+import { DataTable, type DataColumn } from "@/components/reports/data-table";
+import { DeltaPill, IconTile, ReportCard } from "@/components/reports/kpi";
+import { kpiIconFor } from "@/components/ui/kpi-icon";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { reportById } from "@/lib/live/report-catalogue";
-import type { InsightDto } from "@/lib/live/report-dto";
+import type { InsightDto, ScheduleDto } from "@/lib/live/report-dto";
+import { changeBetween } from "@/lib/live/table";
 import {
   bucketLabel,
   bucketOf,
@@ -378,12 +387,6 @@ const when = (iso: string | null) =>
       }).format(new Date(iso))
     : "—";
 
-const SEVERITY: Record<InsightDto["severity"], TagTone> = {
-  Info: "neutral",
-  Review: "watch",
-  "Urgent Operational": "over",
-};
-
 export function Tile({
   c,
   area,
@@ -395,44 +398,39 @@ export function Tile({
 }) {
   const main = c.run(area.headline[0]);
   const second = c.run(area.headline[1]);
-  const move = movement(main);
+  const change = changeBetween(main.value, main.previous?.value ?? null, {
+    percentFigure: main.def.unit === "%",
+    higherIsBetter: main.def.better ? main.def.better === "up" : null,
+  });
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-w-0 cursor-pointer flex-col gap-1 rounded-card border border-border bg-surface p-4 text-left transition-shadow duration-(--duration-fast) hover:shadow-lift"
+      className="flex min-w-0 cursor-pointer flex-col rounded-card border border-border bg-surface p-4 text-left transition-shadow duration-(--duration-fast) hover:shadow-lift active:scale-[0.98]"
     >
-      <span className="text-small font-semibold text-ink-900">{main.def.label}</span>
-      <span
-        className={cn(
-          "type-display text-h1-compact text-ink-900",
-          main.value === null && "text-ink-500",
-        )}
-      >
-        {show(main)}
-      </span>
-      <span className="min-h-5 text-caption">
-        {move ? (
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5 font-semibold",
-              move.good === null ? "text-ink-500" : move.good ? "text-healthy" : "text-over",
-            )}
-          >
-            {move.flat ? (
-              <Minus className="size-3.5" aria-hidden="true" />
-            ) : move.up ? (
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            ) : (
-              <ArrowDownRight className="size-3.5" aria-hidden="true" />
-            )}
-            {move.text} on the previous period
+      <span className="flex items-start gap-3">
+        <IconTile icon={kpiIconFor(main.def.label)} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-small font-semibold text-ink-700">{main.def.label}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "type-display text-h2 leading-tight text-ink-900 tabular-nums",
+                main.value === null && "text-ink-500",
+              )}
+            >
+              {show(main)}
+            </span>
+            {change && <DeltaPill change={change} />}
           </span>
-        ) : (
-          <span className="text-ink-500">No comparison for this period</span>
-        )}
+          <span className="mt-1 block text-caption text-ink-500">
+            {main.previous && main.previous.value !== null
+              ? `vs previous period (${formatValue(main.previous.value, main.def.unit)})`
+              : "No comparison for this period"}
+          </span>
+        </span>
       </span>
-      <span className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2 text-caption text-ink-500">
+      <span className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-caption text-ink-500">
         <span>
           {second.def.label}: <b className="font-semibold text-ink-900">{show(second)}</b>
         </span>
@@ -482,28 +480,98 @@ export function Activity({ c }: { c: Ctx }) {
   });
   const label = options.find((o) => o.id === measure)?.label ?? "";
   return (
-    <section className="min-w-0 rounded-card border border-border bg-surface p-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-section font-semibold text-ink-900">Activity over time</h2>
-          <p className="text-caption text-ink-500">By {c.f.grain.toLowerCase()}</p>
-        </div>
-        {options.length > 1 && (
+    <ReportCard
+      icon={TrendingUp}
+      title={`${label} over time`}
+      sub={`By ${c.f.grain.toLowerCase()}, for the filtered period`}
+      action={
+        options.length > 1 && (
           <Segmented label="Measure" value={measure} onChange={setPick} options={options} />
-        )}
-      </header>
-      <div className="mt-3">
-        <TrendChart
-          label={label}
-          data={data}
-          xKey="x"
-          series={[{ key: "value", label, colour: colour.series1, kind: "area" }]}
-          height={240}
-        />
-      </div>
-    </section>
+        )
+      }
+    >
+      <TrendChart
+        label={label}
+        data={data}
+        xKey="x"
+        dots
+        series={[{ key: "value", label, colour: colour.series1, kind: "area" }]}
+        height={260}
+      />
+    </ReportCard>
   );
 }
+
+/** Delivered hours by discipline in the filtered period, as a share of all delivered hours. */
+function Utilisation({ c }: { c: Ctx }) {
+  const minutes = new Map<string, number>();
+  for (const a of c.facts.appointments) {
+    if (!isDelivered(a) || !inRange(a.start, c.f.from, c.f.to)) continue;
+    const m = a.deliveredMinutes ?? a.scheduledMinutes;
+    minutes.set(a.discipline, (minutes.get(a.discipline) ?? 0) + m);
+  }
+  const sorted = [...minutes.entries()].sort((a, b) => b[1] - a[1]);
+  const top = sorted.slice(0, 4);
+  const rest = sorted.slice(4).reduce((s, [, m]) => s + m, 0);
+  const series = [colour.series1, colour.series2, colour.series3, colour.series4];
+  const slices = [
+    ...top.map(([d, m], i) => ({
+      id: d,
+      label: d,
+      value: Math.round(m / 6) / 10,
+      colour: series[i] ?? colour.stone,
+    })),
+    ...(rest
+      ? [
+          {
+            id: "other",
+            label: "Other services",
+            value: Math.round(rest / 6) / 10,
+            colour: colour.stone,
+          },
+        ]
+      : []),
+  ];
+  const hours = Math.round([...minutes.values()].reduce((s, m) => s + m, 0) / 6) / 10;
+  return (
+    <ReportCard icon={PieChart} title="Service mix" sub="Delivered hours by discipline">
+      {slices.length ? (
+        <DonutChart
+          label="Delivered hours by discipline"
+          slices={slices}
+          centre={hours.toLocaleString("en-AU")}
+          centreCaption="hours delivered"
+          format={(v) => `${v} h`}
+          stacked
+        />
+      ) : (
+        <p className="py-6 text-small text-ink-500">No delivered visits in this period.</p>
+      )}
+    </ReportCard>
+  );
+}
+
+const ALERT: Record<
+  InsightDto["severity"],
+  { icon: typeof Info; tile: string; tone: TagTone; label: string }
+> = {
+  "Urgent Operational": {
+    icon: CircleAlert,
+    tile: "bg-over-bg text-over",
+    tone: "over",
+    label: "High",
+  },
+  Review: { icon: TriangleAlert, tile: "bg-watch-bg text-watch", tone: "watch", label: "Medium" },
+  Info: { icon: Info, tile: "bg-available-bg text-available", tone: "available", label: "Info" },
+};
+
+const ago = (iso: string, now: string) => {
+  const mins = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60_000));
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 48) return `${h} ${h === 1 ? "hour" : "hours"} ago`;
+  return `${Math.round(h / 24)} days ago`;
+};
 
 /** The default page: where the organisation stands, what needs a look, and what was made lately. */
 export function Overview({
@@ -519,6 +587,52 @@ export function Overview({
 }) {
   const areas = AREAS.filter((a) => a.id !== "automation" && areaVisible(a, c)).slice(0, 6);
   const attention = c.hub.insights.filter((i) => i.status === "New");
+  const scheduleColumns: DataColumn<ScheduleDto>[] = [
+    {
+      key: "name",
+      label: "Report name",
+      sort: (s) => s.name,
+      className: "font-semibold",
+      render: (s) => s.name,
+    },
+    {
+      key: "frequency",
+      label: "Schedule",
+      priority: 2,
+      sort: (s) => s.frequency,
+      render: (s) => s.frequency,
+    },
+    {
+      key: "recipients",
+      label: "Recipients",
+      priority: 3,
+      render: (s) => s.recipients.map((r) => r.name).join(", ") || "—",
+    },
+    {
+      key: "last",
+      label: "Last run",
+      priority: 3,
+      sort: (s) => s.runs[0]?.at ?? null,
+      render: (s) => when(s.runs[0]?.at ?? null),
+    },
+    {
+      key: "next",
+      label: "Next run",
+      priority: 2,
+      sort: (s) => s.nextRun,
+      render: (s) => when(s.nextRun),
+    },
+    {
+      key: "status",
+      label: "Status",
+      sort: (s) => s.status,
+      render: (s) => (
+        <Tag tone={s.status === "Active" ? "healthy" : s.status === "Failed" ? "over" : "neutral"}>
+          {s.status}
+        </Tag>
+      ),
+    },
+  ];
   return (
     <div className="flex flex-col gap-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -528,92 +642,119 @@ export function Overview({
       </div>
       <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
         <Activity c={c} />
-        <section className="min-w-0 rounded-card border border-border bg-surface">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-            <h2 className="text-section font-semibold text-ink-900">Needs attention</h2>
-            <span className="text-caption text-ink-500 tabular-nums">{attention.length} new</span>
-          </header>
+        <Utilisation c={c} />
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[1fr_1.5fr]">
+        <ReportCard
+          icon={TriangleAlert}
+          title="Operational alerts"
+          sub="Raised by rules from the data; nothing acts on its own"
+          flush
+          action={
+            attention.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => openArea("automation")}>
+                View all
+              </Button>
+            )
+          }
+        >
           {attention.length ? (
-            <ul className="divide-y divide-border">
-              {attention.slice(0, 5).map((i) => (
-                <li key={i.id}>
-                  <button
-                    type="button"
-                    onClick={() => openArea("automation")}
-                    className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-sunken"
-                  >
-                    <span className="min-w-0 flex-1 text-small text-ink-900">{i.title}</span>
-                    <Tag tone={SEVERITY[i.severity]}>{i.severity}</Tag>
-                  </button>
-                </li>
-              ))}
+            <ul className="divide-y divide-border border-t border-border">
+              {attention.slice(0, 5).map((i) => {
+                const a = ALERT[i.severity];
+                return (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      onClick={() => openArea("automation")}
+                      className="flex w-full cursor-pointer items-center gap-3 px-5 py-3 text-left hover:bg-canvas"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex size-8 flex-none items-center justify-center rounded-full",
+                          a.tile,
+                        )}
+                      >
+                        <a.icon className="size-4" strokeWidth={2} />
+                      </span>
+                      <span className="min-w-0 flex-1 text-small text-ink-900">{i.title}</span>
+                      <Tag tone={a.tone}>{a.label}</Tag>
+                      <span className="w-20 flex-none text-right text-caption text-ink-500 max-sm:hidden">
+                        {ago(i.generatedAt, c.hub.now)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-small text-ink-500">
+            <p className="px-5 pb-5 text-small text-ink-500">
               Nothing needs a look right now. Rules check again whenever the data changes.
             </p>
           )}
-          {attention.length > 0 && (
-            <button
-              type="button"
-              onClick={() => openArea("automation")}
-              className="w-full cursor-pointer border-t border-border px-4 py-2.5 text-left text-caption font-semibold text-accent hover:bg-sunken"
-            >
-              See all insights
-            </button>
-          )}
-        </section>
-      </div>
-      <div className="grid gap-5 md:grid-cols-2">
-        <section className="min-w-0 rounded-card border border-border bg-surface">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-            <h2 className="text-section font-semibold text-ink-900">Recent downloads</h2>
-            <Button size="sm" variant="ghost" onClick={openDownloads}>
-              See all
+        </ReportCard>
+        <ReportCard
+          icon={CalendarClock}
+          title="Scheduled reports"
+          sub="Reports that run and are delivered on a timetable"
+          flush
+          action={
+            <Button size="sm" onClick={openSchedules}>
+              <Settings2 className="size-3.5" aria-hidden="true" /> Manage
             </Button>
-          </header>
-          {c.hub.exports.length ? (
-            <ul className="divide-y divide-border">
-              {c.hub.exports.slice(0, 3).map((e) => (
-                <li key={e.id} className="flex items-center gap-3 px-4 py-3">
-                  <FileClock className="size-4 flex-none text-ink-500" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-small text-ink-900">{e.title}</span>
-                  <span className="text-caption text-ink-500">{when(e.generatedAt)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 py-6 text-small text-ink-500">
-              Nothing downloaded yet. Open any report and choose Download.
-            </p>
-          )}
-        </section>
-        <section className="min-w-0 rounded-card border border-border bg-surface">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-            <h2 className="text-section font-semibold text-ink-900">Scheduled reports</h2>
-            <Button size="sm" variant="ghost" onClick={openSchedules}>
-              Manage
-            </Button>
-          </header>
+          }
+        >
           {c.hub.schedules.length ? (
-            <ul className="divide-y divide-border">
-              {c.hub.schedules.slice(0, 3).map((s) => (
-                <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                  <CalendarClock className="size-4 flex-none text-ink-500" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-small text-ink-900">{s.name}</span>
-                  <span className="text-caption text-ink-500">
-                    {s.status === "Failed" ? "Failed" : `Next ${when(s.nextRun)}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              label="Scheduled reports"
+              rows={c.hub.schedules}
+              columns={scheduleColumns}
+              rowKey={(s) => s.id}
+              leading={() => (
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 flex-none items-center justify-center rounded-control bg-accent-tint text-accent"
+                >
+                  <FileText className="size-3.5" />
+                </span>
+              )}
+              pageSizes={[5, 10, 25]}
+              minWidth={560}
+            />
           ) : (
-            <p className="px-4 py-6 text-small text-ink-500">
+            <p className="px-5 pb-5 text-small text-ink-500">
               No scheduled reports. Set one up to have a report sent to you on a timetable.
             </p>
           )}
-        </section>
+        </ReportCard>
       </div>
+      <ReportCard
+        icon={FileClock}
+        title="Recent downloads"
+        flush
+        action={
+          <Button size="sm" variant="ghost" onClick={openDownloads}>
+            See all
+          </Button>
+        }
+      >
+        {c.hub.exports.length ? (
+          <ul className="divide-y divide-border border-t border-border">
+            {c.hub.exports.slice(0, 3).map((e) => (
+              <li key={e.id} className="flex items-center gap-3 px-5 py-3">
+                <Download className="size-4 flex-none text-ink-500" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-small text-ink-900">{e.title}</span>
+                <span className="text-caption text-ink-500">{when(e.generatedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-5 pb-5 text-small text-ink-500">
+            Nothing downloaded yet. Open any report and choose Download.
+          </p>
+        )}
+      </ReportCard>
     </div>
   );
 }

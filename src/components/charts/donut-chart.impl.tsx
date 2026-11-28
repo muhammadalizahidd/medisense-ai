@@ -66,7 +66,7 @@ export function DonutChart({
               data={slices}
               dataKey="value"
               nameKey="label"
-              innerRadius="76%"
+              innerRadius="64%"
               outerRadius="100%"
               paddingAngle={1.5}
               startAngle={90}
@@ -112,11 +112,11 @@ export function DonutChart({
                 {s.label}
               </span>
               <span className="text-ink-500">{share(s.value)}%</span>
-              <span className="text-right font-semibold">{format(s.value)}</span>
+              <span className="text-right font-semibold whitespace-nowrap">{format(s.value)}</span>
             </>
           );
           const row =
-            "grid w-full grid-cols-[minmax(0,1fr)_40px_48px] items-center gap-2 rounded-tag px-1.5 py-1 text-small";
+            "grid w-full grid-cols-[minmax(0,1fr)_40px_minmax(48px,auto)] items-center gap-2 rounded-tag px-1.5 py-1 text-small";
           return (
             <li key={s.id}>
               {onSelect ? (

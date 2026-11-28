@@ -1,14 +1,10 @@
 "use client";
 
 import {
-  ArrowDownRight,
-  ArrowUpRight,
   ChevronDown,
   Download,
   ExternalLink,
-  Filter,
   Info,
-  Minus,
   RotateCcw,
   Save,
   Search,
@@ -16,6 +12,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Children, useEffect, useMemo, useState, type ReactNode } from "react";
+import { DataTable, type DataColumn } from "@/components/reports/data-table";
+import { KpiCard, RatePill, ReportCard } from "@/components/reports/kpi";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
@@ -24,11 +22,11 @@ import { SUMMARY_TILES, useSection } from "./reports-section";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/live/client";
 import { cn } from "@/lib/cn";
+import { changeBetween, columnTotal } from "@/lib/live/table";
 import { disciplines, regions, supports } from "@/lib/live/catalogue";
 import {
   reportById,
   runReport,
-  sortRows,
   type BuilderSpec,
   type Column,
   type ReportDef,
@@ -47,7 +45,6 @@ import {
   blankFilters,
   compareModes,
   datePresets,
-  delta,
   filterSummary,
   formatValue,
   managementModes,
@@ -64,7 +61,8 @@ import {
   type ShareScope,
 } from "@/lib/live/reports";
 
-export const th = "px-3 py-2.5 text-left label-caps whitespace-nowrap text-ink-500";
+export const th =
+  "bg-accent-wash px-3 py-2.5 text-left text-caption font-semibold whitespace-nowrap text-ink-900";
 export const td = "px-3 py-2.5 align-top text-small text-ink-900";
 
 /* ------------------------------------------------------------------ context */
@@ -153,18 +151,29 @@ export function FilterBar({
     () => [...new Set(hub.facts.clinicians.map((c) => c.name))].sort(),
     [hub.facts.clinicians],
   );
-  const sel = (
+  const apply = () => {
+    if (err) return;
+    setF(d);
+  };
+  const field = (label: string, node: ReactNode, width = "sm:w-48") => (
+    <label className={cn("flex w-full min-w-0 flex-col gap-1.5", width)}>
+      <span className="text-caption font-semibold text-ink-700">{label}</span>
+      {node}
+    </label>
+  );
+  const pick = (
     label: string,
     value: string,
     onChange: (v: string) => void,
     opts: readonly string[],
     all: string,
-    width = "w-44",
-  ) => (
-    <div className={cn(width, "flex-none")}>
+    width?: string,
+  ) =>
+    field(
+      label,
       <Select
         aria-label={label}
-        className="h-9"
+        className="h-10"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -172,73 +181,87 @@ export function FilterBar({
         {opts.map((o) => (
           <option key={o}>{o}</option>
         ))}
-      </Select>
-    </div>
-  );
-  const apply = () => {
-    if (err) return;
-    setF(d);
-  };
+      </Select>,
+      width,
+    );
+  const dateInput =
+    "h-10 w-full rounded-control border border-border-strong bg-surface px-2.5 text-small aria-invalid:border-over";
   return (
     <section
       aria-label="Report filters"
-      className="rounded-card border border-border bg-surface p-3"
+      className="rounded-card border border-border bg-surface p-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Filter className="ml-1 size-4 text-ink-500" aria-hidden="true" />
-        <div className="w-40 flex-none">
+      <div className="flex flex-wrap items-end gap-3">
+        {field(
+          "Date range",
           <Select
             aria-label="Date range"
-            className="h-9"
+            className="h-10"
             value={d.preset}
             onChange={(e) => patch({ preset: e.target.value as ReportFilters["preset"] })}
           >
             {datePresets.map((p) => (
               <option key={p}>{p}</option>
             ))}
-          </Select>
-        </div>
+          </Select>,
+          "sm:w-44",
+        )}
         {d.preset === "Custom" ? (
           <>
-            <input
-              type="date"
-              aria-label="From"
-              value={d.from}
-              onChange={(e) => patch({ from: e.target.value })}
-              aria-invalid={Boolean(err)}
-              className="h-9 rounded-control border border-border-strong bg-surface px-2 text-small aria-invalid:border-over"
-            />
-            <input
-              type="date"
-              aria-label="To"
-              value={d.to}
-              onChange={(e) => patch({ to: e.target.value })}
-              aria-invalid={Boolean(err)}
-              className="h-9 rounded-control border border-border-strong bg-surface px-2 text-small aria-invalid:border-over"
-            />
+            {field(
+              "From",
+              <input
+                type="date"
+                aria-label="From"
+                value={d.from}
+                onChange={(e) => patch({ from: e.target.value })}
+                aria-invalid={Boolean(err)}
+                className={dateInput}
+              />,
+              "sm:w-40",
+            )}
+            {field(
+              "To",
+              <input
+                type="date"
+                aria-label="To"
+                value={d.to}
+                onChange={(e) => patch({ to: e.target.value })}
+                aria-invalid={Boolean(err)}
+                className={dateInput}
+              />,
+              "sm:w-40",
+            )}
           </>
         ) : (
-          <span className="px-1 font-mono text-caption text-ink-500">
-            {d.from} → {d.to}
-          </span>
+          field(
+            "Dates",
+            <span className="flex h-10 items-center rounded-control bg-sunken px-3 font-mono text-caption text-ink-700">
+              {d.from} → {d.to}
+            </span>,
+            "sm:w-56",
+          )
         )}
-        <div className="w-56 flex-none">
+        {field(
+          "Compare with",
           <Select
             aria-label="Compare with"
-            className="h-9"
+            className="h-10"
             value={d.compare}
             onChange={(e) => patch({ compare: e.target.value as ReportFilters["compare"] })}
           >
             {compareModes.map((p) => (
               <option key={p}>{p}</option>
             ))}
-          </Select>
-        </div>
-        {patients && (
-          <div className="w-56 flex-none">
+          </Select>,
+          "sm:w-56",
+        )}
+        {patients &&
+          field(
+            "Patient",
             <Select
               aria-label="Patient"
-              className="h-9"
+              className="h-10"
               value={d.patient}
               onChange={(e) => patch({ patient: e.target.value })}
             >
@@ -248,116 +271,120 @@ export function FilterBar({
                   {p.name}
                 </option>
               ))}
-            </Select>
-          </div>
-        )}
-        {sel(
+            </Select>,
+            "sm:w-56",
+          )}
+        {pick(
           "Service setting",
           d.setting,
           (v) => patch({ setting: v as ReportFilters["setting"] }),
           serviceSettings,
           "All permitted settings",
-          "w-52",
+          "sm:w-52",
         )}
-        {sel(
+        {pick(
           "Discipline",
           d.discipline,
           (v) => patch({ discipline: v }),
           disciplines,
           "All disciplines",
         )}
-        <div className="relative w-48 flex-none">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-500"
-            aria-hidden="true"
-          />
-          <input
-            aria-label="Search references"
-            placeholder="Reference or ID"
-            value={d.search}
-            onChange={(e) => patch({ search: e.target.value })}
-            className="h-9 w-full rounded-control border border-border-strong bg-surface pr-2 pl-8 text-small"
-          />
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => setMore((m) => !m)} aria-expanded={more}>
-          More filters{" "}
-          <ChevronDown
-            className={cn("size-3.5 transition-transform", more && "rotate-180")}
-            aria-hidden="true"
-          />
-        </Button>
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setF(blankFilters(hub.today))}>
-            <RotateCcw className="size-3.5" aria-hidden="true" /> Reset
+        {field(
+          "Reference",
+          <span className="relative block">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-500"
+              aria-hidden="true"
+            />
+            <input
+              aria-label="Search references"
+              placeholder="Reference or ID"
+              value={d.search}
+              onChange={(e) => patch({ search: e.target.value })}
+              className="h-10 w-full rounded-control border border-border-strong bg-surface pr-2 pl-8 text-small"
+            />
+          </span>,
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={() => setMore((m) => !m)} aria-expanded={more}>
+            More filters
+            <ChevronDown
+              className={cn("size-3.5 transition-transform", more && "rotate-180")}
+              aria-hidden="true"
+            />
           </Button>
-          <Button size="sm" variant="primary" disabled={Boolean(err) || !dirty} onClick={apply}>
-            Apply
+          <Button variant="primary" disabled={Boolean(err) || !dirty} onClick={apply}>
+            <Search className="size-4" aria-hidden="true" /> Apply
+          </Button>
+          <Button onClick={() => setF(blankFilters(hub.today))}>
+            <RotateCcw className="size-4" aria-hidden="true" /> Reset
           </Button>
         </div>
       </div>
       {more && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-          {sel(
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-border pt-3">
+          {pick(
             "Requested support",
             d.support,
             (v) => patch({ support: v }),
             supports,
             "All supports",
-            "w-56",
+            "sm:w-56",
           )}
-          {sel(
+          {pick(
             "Appointment mode",
             d.mode,
             (v) => patch({ mode: v as ReportFilters["mode"] }),
             appointmentModes,
             "All modes",
           )}
-          {sel(
+          {pick(
             "Team or region",
             d.region,
             (v) => patch({ region: v }),
             regions,
             "All permitted regions",
           )}
-          {sel(
+          {pick(
             "Therapist",
             d.therapist,
             (v) => patch({ therapist: v }),
             ["Unassigned", ...therapists],
             "All permitted therapists",
-            "w-52",
+            "sm:w-52",
           )}
-          {sel(
+          {pick(
             "Funding management",
             d.management,
             (v) => patch({ management: v as ReportFilters["management"] }),
             managementModes,
             "All funding",
-            "w-48",
           )}
-          <div className="w-36 flex-none">
+          {field(
+            "Group by",
             <Select
               aria-label="Group by"
-              className="h-9"
+              className="h-10"
               value={d.grain}
               onChange={(e) => patch({ grain: e.target.value as ReportFilters["grain"] })}
             >
               {timeGrains.map((g) => (
                 <option key={g} value={g}>
-                  Group by {g.toLowerCase()}
+                  {g}
                 </option>
               ))}
-            </Select>
-          </div>
+            </Select>,
+            "sm:w-36",
+          )}
         </div>
       )}
       {err && (
-        <p role="alert" className="mt-2 text-caption font-medium text-over">
+        <p role="alert" className="mt-3 text-caption font-medium text-over">
           {err} Apply is blocked until the dates are fixed.
         </p>
       )}
       {!err && dirty && (
-        <p className="mt-2 text-caption text-ink-500">
+        <p className="mt-3 text-caption text-ink-500">
           Changes aren&apos;t applied yet. Press Apply to update every figure.
         </p>
       )}
@@ -393,27 +420,36 @@ export function ScopeLine({ f, hub }: { f: ReportFilters; hub: ReportsHubDto }) 
 export function Kpi({
   r,
   onDrill,
-  icon: Icon,
+  icon,
 }: {
   r: MetricResult;
   onDrill?: () => void;
   icon?: LucideIcon;
 }) {
-  const d = delta(r);
   const [open, setOpen] = useState(false);
   // The page summary keeps a tile to its number, its change and its meaning.
   const compact = useSection().kind === "summary";
+  const change = changeBetween(r.value, r.previous?.value ?? null, {
+    percentFigure: r.def.unit === "%",
+    higherIsBetter: r.def.better ? r.def.better === "up" : null,
+  });
   return (
-    <article className="flex min-w-0 flex-col rounded-card border border-border bg-surface p-4">
-      <header className="flex items-start gap-2">
-        {Icon && (
-          <Icon
-            className="mt-0.5 size-4 flex-none text-accent"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        )}
-        <h3 className="min-w-0 flex-1 text-small font-semibold text-ink-900">{r.def.label}</h3>
+    <KpiCard
+      label={r.def.label}
+      icon={icon}
+      tone={r.incomplete ? "watch" : "accent"}
+      value={formatValue(r.value, r.def.unit)}
+      unit={r.value !== null && r.def.unit !== "AUD" && r.def.unit !== "%" ? r.def.unit : undefined}
+      muted={r.value === null}
+      change={change}
+      compare={
+        r.previous && r.previous.value !== null
+          ? `vs previous period (${formatValue(r.previous.value, r.def.unit)})`
+          : r.compareNote
+            ? `Comparison N/A · ${r.compareNote}`
+            : undefined
+      }
+      aside={
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -423,98 +459,74 @@ export function Kpi({
         >
           <Info className="size-3.5" aria-hidden="true" />
         </button>
-      </header>
-      <p className="mt-2 flex items-baseline gap-1.5">
-        <span
-          className={cn("type-display text-h2 text-ink-900", r.value === null && "text-ink-500")}
-        >
-          {formatValue(r.value, r.def.unit)}
-        </span>
-        {r.value !== null && r.def.unit !== "AUD" && r.def.unit !== "%" && (
-          <span className="text-caption text-ink-500">{r.def.unit}</span>
-        )}
-      </p>
-      <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-caption">
-        {d ? (
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5 font-semibold",
-              d.good === null ? "text-ink-500" : d.good ? "text-healthy" : "text-over",
+      }
+      note={
+        (r.sample !== undefined ||
+          (r.denominator !== undefined && r.def.unit === "%") ||
+          !!r.incomplete ||
+          (r.value === null && r.note)) && (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {r.sample !== undefined && (
+              <span>
+                n = {r.sample}
+                {r.sample < 5 ? " · small sample" : ""}
+              </span>
             )}
-          >
-            {d.diff > 0 ? (
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            ) : d.diff < 0 ? (
-              <ArrowDownRight className="size-3.5" aria-hidden="true" />
-            ) : (
-              <Minus className="size-3.5" aria-hidden="true" />
+            {r.denominator !== undefined && r.def.unit === "%" && (
+              <span>
+                {r.numerator} of {r.denominator}
+              </span>
             )}
-            {d.diff > 0 ? "+" : ""}
-            {r.def.unit === "AUD"
-              ? formatValue(d.diff, "AUD")
-              : r.def.unit === "%"
-                ? `${d.diff} pts`
-                : d.diff}{" "}
-            vs previous ({formatValue(r.previous?.value ?? null, r.def.unit)})
+            {!!r.incomplete && <Tag tone="watch">Data incomplete: {r.incomplete}</Tag>}
+            {r.value === null && r.note && <span>{r.note}</span>}
           </span>
-        ) : r.compareNote ? (
-          <span className="text-ink-500">Comparison N/A · {r.compareNote}</span>
-        ) : null}
-        {r.sample !== undefined && (
-          <span className="text-ink-500">
-            n = {r.sample}
-            {r.sample < 5 ? " · small sample" : ""}
-          </span>
-        )}
-        {r.denominator !== undefined && r.def.unit === "%" && (
-          <span className="text-ink-500">
-            {r.numerator} of {r.denominator}
-          </span>
-        )}
-        {!!r.incomplete && <Tag tone="watch">Data incomplete: {r.incomplete}</Tag>}
-      </div>
-      {r.value === null && r.note && <p className="mt-1 text-caption text-ink-500">{r.note}</p>}
-      {open && (
-        <div className="mt-3 rounded-control bg-sunken p-3 text-caption text-ink-700">
-          <p>
-            <b className="font-semibold">Definition.</b> {r.def.definition}
-          </p>
-          <p className="mt-1">
-            <b className="font-semibold">Unit.</b> {r.def.unit} ·{" "}
-            <b className="font-semibold">Date basis.</b> {r.def.basis}
-          </p>
-          <p className="mt-1">
-            <b className="font-semibold">Limits.</b> {r.def.limit}
-          </p>
-          {r.def.unit === "AUD" && r.note && <p className="mt-1">{r.note}</p>}
-        </div>
-      )}
-      {!compact && (
-        <footer className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="rounded-tag border border-border-strong px-1.5 text-label font-semibold tracking-wide text-ink-500 uppercase">
-            {r.def.basis}
-          </span>
-          <span className="flex items-center gap-3">
-            {onDrill && (
-              <button
-                type="button"
-                onClick={onDrill}
-                className="cursor-pointer text-caption font-semibold text-accent hover:underline"
-              >
-                Drill down
-              </button>
-            )}
-            <Link
-              href={r.def.drill.href}
-              className="text-caption font-semibold text-accent hover:underline"
-              title={`Open ${r.def.drill.module}`}
-            >
-              {r.def.drill.module}
-            </Link>
-          </span>
-        </footer>
-      )}
-    </article>
+        )
+      }
+      footer={
+        <>
+          {open && (
+            <div className="mt-3 rounded-control bg-sunken p-3 text-caption text-ink-700">
+              <p>
+                <b className="font-semibold">Definition.</b> {r.def.definition}
+              </p>
+              <p className="mt-1">
+                <b className="font-semibold">Unit.</b> {r.def.unit} ·{" "}
+                <b className="font-semibold">Date basis.</b> {r.def.basis}
+              </p>
+              <p className="mt-1">
+                <b className="font-semibold">Limits.</b> {r.def.limit}
+              </p>
+              {r.def.unit === "AUD" && r.note && <p className="mt-1">{r.note}</p>}
+            </div>
+          )}
+          {!compact && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+              <span className="rounded-tag border border-border-strong px-1.5 text-label font-semibold tracking-wide text-ink-500 uppercase">
+                {r.def.basis}
+              </span>
+              <span className="flex items-center gap-3">
+                {onDrill && (
+                  <button
+                    type="button"
+                    onClick={onDrill}
+                    className="cursor-pointer text-caption font-semibold text-accent hover:underline"
+                  >
+                    Drill down
+                  </button>
+                )}
+                <Link
+                  href={r.def.drill.href}
+                  className="text-caption font-semibold text-accent hover:underline"
+                  title={`Open ${r.def.drill.module}`}
+                >
+                  {r.def.drill.module}
+                </Link>
+              </span>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -531,7 +543,7 @@ export function KpiGrid({ children }: { children: ReactNode }) {
 export function Card({
   title,
   sub,
-  icon: Icon,
+  icon,
   action,
   children,
   flush,
@@ -544,21 +556,9 @@ export function Card({
   flush?: boolean;
 }) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-        {Icon && (
-          <span className="flex size-7 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
-            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <h2 className="text-section font-semibold text-ink-900">{title}</h2>
-          {sub && <p className="text-caption text-ink-500">{sub}</p>}
-        </div>
-        {action}
-      </header>
-      <div className={flush ? "" : "p-4"}>{children}</div>
-    </section>
+    <ReportCard title={title} sub={sub} icon={icon} action={action} flush={flush}>
+      {children}
+    </ReportCard>
   );
 }
 
@@ -601,8 +601,6 @@ function ReportTableBody({
   rowAction?: { label: string; run: (r: Row) => void };
 }) {
   const def = reportById.get(id) as ReportDef;
-  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null);
-  const [limit, setLimit] = useState(25);
   const [exporting, setExporting] = useState(false);
   const [saving, setSaving] = useState(false);
   const run = useMemo(
@@ -619,20 +617,54 @@ function ReportTableBody({
           ),
     [def, c, given],
   );
-  const rows = run.allowed ? (sort ? sortRows(run.rows, sort.key, sort.dir) : run.rows) : [];
+  const rows = run.allowed ? run.rows : [];
+  const numeric = (k: Column["kind"]) => k === "number" || k === "money" || k === "pct";
+  // Aggregate reports get a Total row; adding up a list of records would mean nothing.
+  const totals = !def.detail && rows.length > 1;
+  const columns: DataColumn<Row>[] = def.columns.map((col, i) => {
+    const sum =
+      totals && (col.kind === "number" || col.kind === "money")
+        ? columnTotal(rows.filter((r) => !r._suppressed).map((r) => r[col.key]))
+        : null;
+    return {
+      key: col.key,
+      label: col.label,
+      align: numeric(col.kind) ? "right" : "left",
+      priority: i < 3 ? 1 : i < 6 ? 2 : 3,
+      sort: (r) => r[col.key] ?? null,
+      total: totals ? (sum === null ? "" : fmt(sum, col.kind)) : undefined,
+      className: cn(col.kind === "id" && "font-mono text-caption", i === 0 && "font-semibold"),
+      render: (r) =>
+        r._suppressed && numeric(col.kind) ? (
+          <span className="text-caption text-ink-500">Suppressed</span>
+        ) : col.kind === "pct" && typeof r[col.key] === "number" ? (
+          <RatePill value={r[col.key] as number} />
+        ) : (
+          <>
+            {fmt(r[col.key] ?? null, col.kind)}
+            {r._suppressed && i === 0 && (
+              <span className="ml-2 text-caption font-normal text-ink-500">
+                (fewer than 3 records)
+              </span>
+            )}
+          </>
+        ),
+    };
+  });
+  const hasTrailing = Boolean(rowAction) || rows.some((r) => typeof r._href === "string");
   return (
     <Card
-      title={<span className="flex flex-wrap items-center gap-2">{def.title}</span>}
+      title={def.title}
       sub={`${def.grain} · unit: ${def.unit} · date basis: ${def.basis}`}
       flush
       action={
-        <div className="flex flex-wrap items-center gap-2">
+        <>
           {extra}
           {statusOptions && (
             <div className="w-40">
               <Select
                 aria-label="Status"
-                className="h-8"
+                className="h-9"
                 value={c.f.status}
                 onChange={(e) => c.setF({ status: e.target.value })}
               >
@@ -653,18 +685,18 @@ function ReportTableBody({
               >
                 <Save className="size-3.5" aria-hidden="true" /> Save view
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+              <Button size="sm" onClick={() => setExporting(true)}>
                 <Download className="size-3.5" aria-hidden="true" /> Download
               </Button>
             </>
           )}
-        </div>
+        </>
       }
     >
       {!run.allowed ? (
-        <p className="px-4 py-6 text-small text-ink-700">{run.reason}</p>
+        <p className="px-5 pb-5 text-small text-ink-700">{run.reason}</p>
       ) : !rows.length ? (
-        <div className="m-4 rounded-card border border-dashed border-border-strong px-6 py-8 text-center">
+        <div className="mx-5 mb-5 rounded-card border border-dashed border-border-strong px-6 py-8 text-center">
           <p className="text-small font-semibold text-ink-900">No matching records</p>
           <p className="mt-1 text-small text-ink-700">
             Nothing in this report matches the filters. Filters are kept; no sample rows are added.
@@ -676,121 +708,51 @@ function ReportTableBody({
           </div>
         </div>
       ) : (
-        <>
-          <div className="max-h-[520px] overflow-auto">
-            <table className="w-full min-w-[640px] border-collapse">
-              <thead className="sticky top-0 z-[1] bg-sunken">
-                <tr>
-                  {def.columns.map((col) => (
-                    <th
-                      key={col.key}
-                      className={cn(
-                        th,
-                        ["number", "money", "pct"].includes(col.kind) && "text-right",
-                      )}
-                      aria-sort={
-                        sort?.key === col.key
-                          ? sort.dir === "asc"
-                            ? "ascending"
-                            : "descending"
-                          : "none"
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="cursor-pointer uppercase hover:text-ink-900"
-                        onClick={() =>
-                          setSort((s) => ({
-                            key: col.key,
-                            dir: s?.key === col.key && s.dir === "desc" ? "asc" : "desc",
-                          }))
-                        }
-                      >
-                        {col.label}
-                        {sort?.key === col.key ? (sort.dir === "asc" ? " ↑" : " ↓") : ""}
-                      </button>
-                    </th>
-                  ))}
-                  <th className={th}>
-                    <span className="sr-only">Open</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, limit).map((r, i) => (
-                  <tr
-                    key={String(r._key ?? "") + i}
-                    className="border-t border-border hover:bg-canvas"
-                  >
-                    {def.columns.map((col, ci) => (
-                      <td
-                        key={col.key}
-                        className={cn(
-                          td,
-                          ["number", "money", "pct"].includes(col.kind) &&
-                            "text-right tabular-nums",
-                          col.kind === "id" && "font-mono text-caption",
-                        )}
-                      >
-                        {r._suppressed && ["number", "money", "pct"].includes(col.kind) ? (
-                          <span className="text-caption text-ink-500">Suppressed</span>
-                        ) : (
-                          fmt(r[col.key] ?? null, col.kind)
-                        )}
-                        {r._suppressed && ci === 0 && (
-                          <span className="ml-2 text-caption text-ink-500">
-                            (fewer than 3 records)
-                          </span>
-                        )}
-                      </td>
-                    ))}
-                    <td className={cn(td, "text-right whitespace-nowrap")}>
-                      {rowAction && (
-                        <button
-                          type="button"
-                          onClick={() => rowAction.run(r)}
-                          className="mr-3 cursor-pointer text-caption font-semibold text-accent hover:underline"
-                        >
-                          {rowAction.label}
-                        </button>
-                      )}
-                      {typeof r._href === "string" && (
-                        <Link
-                          href={r._href}
-                          className="inline-flex items-center gap-1 text-caption font-semibold text-accent hover:underline"
-                        >
-                          Open <ExternalLink className="size-3" aria-hidden="true" />
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <footer className="flex flex-wrap items-center gap-3 border-t border-border bg-canvas px-4 py-2.5 text-caption text-ink-500">
-            <span>
-              Showing {Math.min(limit, rows.length)} of {rows.length} rows
-            </span>
-            <div className="w-28">
-              <Select
-                aria-label="Row limit"
-                className="h-8"
-                value={String(limit)}
-                onChange={(e) => setLimit(Number(e.target.value))}
-              >
-                {[25, 50, 100, 250, 1000].map((n) => (
-                  <option key={n} value={String(n)}>
-                    {n === 1000 ? "All permitted" : `${n} rows`}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Link href={def.drill} className="ml-auto font-semibold text-accent hover:underline">
+        <DataTable
+          label={def.title}
+          rows={rows}
+          columns={columns}
+          rowKey={(r, i) => `${String(r._key ?? "")}-${i}`}
+          searchText={(r) =>
+            def.columns
+              .map((col) => r[col.key])
+              .filter((v) => v !== null && v !== undefined)
+              .join(" ")
+          }
+          searchPlaceholder={`Search ${def.title.toLowerCase()}…`}
+          toolbar={
+            <Link href={def.drill} className="text-small font-semibold text-accent hover:underline">
               Open owning module
             </Link>
-          </footer>
-        </>
+          }
+          trailing={
+            hasTrailing
+              ? (r) => (
+                  <>
+                    {rowAction && (
+                      <button
+                        type="button"
+                        onClick={() => rowAction.run(r)}
+                        className="mr-3 cursor-pointer text-caption font-semibold text-accent hover:underline"
+                      >
+                        {rowAction.label}
+                      </button>
+                    )}
+                    {typeof r._href === "string" && (
+                      <Link
+                        href={r._href}
+                        className="inline-flex items-center gap-1 text-caption font-semibold text-accent hover:underline"
+                      >
+                        Open <ExternalLink className="size-3" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </>
+                )
+              : undefined
+          }
+          pageSizes={[10, 25, 50, 100, 250]}
+          initialPageSize={25}
+        />
       )}
       {exporting && <ExportSheet c={c} reportId={def.id} onClose={() => setExporting(false)} />}
       {saving && (
