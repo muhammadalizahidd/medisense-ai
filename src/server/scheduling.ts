@@ -138,11 +138,19 @@ async function withReadiness(list: ScheduleBoardDto["unscheduled"]) {
 
 export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoardDto> {
   const db = await collections();
-  await ensureRefs(db.db);
-  const [visits, clients, rawTeam, refs, assigns, { assignmentMode }, fundingPlans] =
+  // Every read starts at once: each round trip to the database costs time, most of all from a
+  // serverless host. A visit without a reference yet gets one for next time.
+  const [, visits, clients, rawTeam, refs, assigns, { assignmentMode }, fundingPlans] =
     await Promise.all([
+      ensureRefs(db.db),
       db.appointments
-        .find({ start: { $gte: from, $lt: to } })
+        // Note text, the session record, links, feedback and travel plans aren't on the board.
+        .find(
+          { start: { $gte: from, $lt: to } },
+          {
+            projection: { note: 0, session: 0, publicLink: 0, feedback: 0, travelPlan: 0 },
+          },
+        )
         .sort({ start: 1 })
         .toArray(),
       // Consent history is the largest part of each record and the board never reads it.

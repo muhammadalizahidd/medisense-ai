@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { MongoClient, type Db } from "mongodb";
 import type {
   AppointmentDoc,
@@ -60,9 +61,38 @@ function connectionString() {
   return value;
 }
 
+/**
+ * Indexes, the empty-database seed and the migrations only need to run once per version of that
+ * code, not every time a server starts. On a serverless host every new instance starts cold, and
+ * this setup is dozens of round trips to the database, so it ran before nearly every first
+ * request. The version is a fingerprint of the setup code itself: change an index or a migration
+ * and the next start runs it once, with nothing to remember to bump.
+ */
+const SETUP_VERSION = createHash("sha256")
+  .update(`${prepareSchema.toString()}|${seedIfEmpty.toString()}|${migrate.toString()}`)
+  .digest("hex")
+  .slice(0, 16);
+
+type SetupMarker = { _id: string; version: string; at: Date };
+
 async function prepare(client: MongoClient) {
   await client.connect();
   const db = client.db(DATABASE);
+  const marker = db.collection<SetupMarker>("setup");
+  const done = await marker.findOne({ _id: "schema" });
+  if (done?.version === SETUP_VERSION) return db;
+  await prepareSchema(db);
+  await seedIfEmpty(db);
+  await migrate(db);
+  await marker.updateOne(
+    { _id: "schema" },
+    { $set: { version: SETUP_VERSION, at: new Date() } },
+    { upsert: true },
+  );
+  return db;
+}
+
+async function prepareSchema(db: Db) {
   await Promise.all([
     db.collection("users").createIndex({ email: 1 }, { unique: true }),
     db.collection("roles").createIndex({ slug: 1 }, { unique: true }),
@@ -126,9 +156,6 @@ async function prepare(client: MongoClient) {
     db.collection("reportExports").createIndex({ idemKey: 1, generatedAt: -1 }),
     db.collection("reportViews").createIndex({ ownerId: 1, name: 1 }),
   ]);
-  await seedIfEmpty(db);
-  await migrate(db);
-  return db;
 }
 
 export async function getDb(): Promise<Db> {
@@ -136,6 +163,9 @@ export async function getDb(): Promise<Db> {
     const client = new MongoClient(connectionString(), {
       appName: "medisense",
       serverSelectionTimeoutMS: 10_000,
+      // Compressed on the wire: the server and the database can be far apart, and lists of
+      // visits and tasks shrink several times over.
+      compressors: ["zlib"],
     });
     const ready = prepare(client).catch((error: unknown) => {
       globalCache.__medisenseMongo = undefined;

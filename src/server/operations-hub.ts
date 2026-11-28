@@ -420,8 +420,8 @@ export async function assignFromQueue(u: UserDoc, input: z.infer<typeof assignSc
 /* ------------------------------------------------------------------ hub */
 
 export async function opsHub(u: UserDoc): Promise<OpsHubDto> {
-  await ensureScenarios();
-  await ensureVolume();
+  // Both are a flag check once the demo data exists, so they run side by side.
+  await Promise.all([ensureScenarios(), ensureVolume()]);
   await scanAll();
   const can = opsCan(u);
   const { opsTasks, opsRules, opsRuns, opsApprovals, opsMessages } = await collections();
@@ -690,10 +690,11 @@ async function ensureSetup() {
 }
 
 async function seedScenarios() {
-  await ensureSetup();
   const { db, users, opsTasks } = await collections();
   const flags = db.collection<FlagDoc>("settings");
+  // Already seeded: the indexes and accounts exist too, so a new server skips the setup.
   if (await flags.findOne({ _id: "opsScenarios" })) return;
+  await ensureSetup();
   await ensureRules();
   const jo = await users.findOne({ email: "jo.marsh@medisense.test" });
   const neil = await users.findOne({ email: "neil.hensley@medisense.test" });
