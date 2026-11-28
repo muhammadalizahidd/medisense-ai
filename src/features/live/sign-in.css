@@ -1,10 +1,27 @@
 /*
  * The sign-in screen is drawn from a 1600 × 900 design. --u is one design pixel, so the whole
- * composition keeps its proportions on any wide screen. Colours come from [data-login].
+ * composition keeps its proportions on any wide screen. Colours come from the theme.
  * Plain prefixed classes: this project's build treats every .css file as global.
  */
+/*
+ * The screen follows the chosen theme: its greens are mixed from the theme's accent, so the Green
+ * theme looks like the design. These live here, beside the rules that use them, so a deployment can
+ * never ship the layout without its colours.
+ */
+[data-signin] {
+  --login-brand: color-mix(in srgb, var(--color-accent-fill) 28%, var(--color-ink-900));
+  --login-green: var(--color-accent-fill);
+  --login-green-light: color-mix(in srgb, var(--color-accent-fill) 65%, var(--color-surface));
+  --login-mint: color-mix(in srgb, var(--color-accent-fill) 30%, var(--color-page));
+  --login-mint-pale: color-mix(in srgb, var(--color-accent-fill) 12%, var(--color-page));
+  --login-tile: var(--color-accent-tint);
+  --login-teal-deep: var(--color-accent-fill-hover);
+  --login-teal: color-mix(in srgb, var(--color-accent-fill) 82%, var(--color-surface));
+  /* design-ok: the sign-in button's gradient is part of the design */
+  --login-button: linear-gradient(100deg, var(--color-accent-fill-hover), var(--color-accent-fill));
+}
 .si-page {
-  --u: max(0.75px, min(100vw / 1600, 100dvh / 900));
+  --u: max(0.6px, min(100vw / 1600, 100dvh / 900));
   position: relative;
   display: grid;
   width: 100%;
@@ -33,7 +50,9 @@
 .si-backdrop {
   top: 0;
   left: 0;
-  width: 100%;
+  /* Wider than the design, so a wider window has no bare strip on the right. */
+  width: calc(var(--u) * 2800);
+  max-width: none;
   height: calc(var(--u) * 900);
 }
 .si-logo {
@@ -92,7 +111,7 @@
   display: block;
 }
 .si-headline em {
-  color: var(--login-green);
+  color: var(--color-accent);
   font-style: normal;
 }
 .si-lead {

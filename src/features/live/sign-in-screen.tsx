@@ -91,7 +91,7 @@ export function SignInScreen({
   }
 
   return (
-    <main data-login className={cn(jakarta.variable, "si-page")}>
+    <main data-signin className={cn(jakarta.variable, "si-page")}>
       <div className="si-stage">
         <SignInBackdrop className="si-backdrop" />
         <SignInLogo className="si-logo" />

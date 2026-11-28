@@ -1,6 +1,6 @@
 /*
  * The drawn parts of the sign-in screen. All decorative apart from the photo, coloured through the
- * [data-login] tokens, and drawn in the units of the 1600 × 900 design.
+ * [data-signin] tokens, and drawn in the units of the 1600 × 900 design.
  */
 
 /** The two-leaf mark with the wordmark. */
@@ -32,14 +32,14 @@ export function SignInLogo({ className }: { className?: string }) {
 /** Very soft shapes behind the middle of the page. */
 export function SignInBackdrop({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 1600 900" aria-hidden="true" className={className}>
+    <svg viewBox="0 0 2800 900" aria-hidden="true" className={className}>
       <path
-        d="M560 330C640 250 660 120 790 75S1010 70 1070 0H1600V900H900Z"
+        d="M560 330C640 250 660 120 790 75S1010 70 1070 0H2800V900H900Z"
         fill="var(--login-mint-pale)"
         opacity="0.38"
       />
       <path
-        d="M700 250C790 150 860 190 940 110S1090 40 1180 0H1600V900H940Z"
+        d="M700 250C790 150 860 190 940 110S1090 40 1180 0H2800V900H940Z"
         fill="var(--login-mint-pale)"
         opacity="0.26"
       />
