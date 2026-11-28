@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -11,6 +12,11 @@ import {
   Paperclip,
   Trash2,
   FlaskConical,
+  FileSignature,
+  MapPin,
+  Pencil,
+  Phone,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -34,11 +40,16 @@ import {
   yesNoUnknown,
   yesNoUnsure,
   type DocumentKind,
+  type YesNoUnsure,
 } from "@/lib/live/catalogue";
 import {
   emptyReferral,
   sampleReferral,
+  linkedContact,
+  referralRules,
   referralSchema,
+  resolveContacts,
+  sameContact,
   supportLine,
   type ReferralInput,
 } from "@/lib/live/referral";
@@ -48,49 +59,59 @@ import { Choice, DateField, FormGroup, TextArea, TextField, Tick } from "./form-
 import { SupportPicker } from "./support-picker";
 import type { KnownPatient } from "@/lib/live/referral";
 
-type Step = { id: string; title: string; caption: string; paths: string[] };
+/** A step holds one or more sections of the form; each section owns part of the referral. */
+type Step = { id: string; title: string; caption: string; sections: string[]; paths: string[] };
 
 const steps: Step[] = [
-  { id: "you", title: "About you", caption: "Who is making the referral", paths: ["submitter"] },
   {
-    id: "participant",
-    title: "Participant",
-    caption: "Name, birth date, address",
-    paths: ["participant"],
+    id: "who",
+    title: "Who is this for",
+    caption: "You and the participant",
+    sections: ["you", "participant"],
+    paths: ["submitter", "participant"],
   },
-  { id: "funding", title: "Funding", caption: "NDIS plan or other payer", paths: ["funding"] },
+  {
+    id: "funding",
+    title: "Funding",
+    caption: "NDIS plan or other payer",
+    sections: ["funding"],
+    paths: ["funding"],
+  },
   {
     id: "contacts",
-    title: "Contacts",
-    caption: "Coordinator, signatory, bookings",
-    paths: ["supportCoordinator", "signatory", "booking"],
+    title: "Contacts and visits",
+    caption: "Who signs, who to call, where",
+    sections: ["contacts", "location"],
+    paths: ["supportCoordinator", "signatory", "booking", "location"],
   },
   {
-    id: "location",
-    title: "Service location",
-    caption: "Where visits happen",
-    paths: ["location"],
+    id: "needs",
+    title: "What's needed",
+    caption: "Supports, health and safety",
+    sections: ["supports", "clinical"],
+    paths: ["supports", "clinical"],
   },
   {
-    id: "supports",
-    title: "Supports",
-    caption: "What's needed and how often",
-    paths: ["supports"],
+    id: "send",
+    title: "Goals and send",
+    caption: "Goals, files, check and consent",
+    sections: ["goals", "review"],
+    paths: ["goals", "comments", "consent"],
   },
-  {
-    id: "clinical",
-    title: "Health and safety",
-    caption: "Diagnosis, behaviours, risks",
-    paths: ["clinical"],
-  },
-  {
-    id: "goals",
-    title: "Goals and documents",
-    caption: "Goals, comments, files",
-    paths: ["goals", "comments"],
-  },
-  { id: "review", title: "Review and send", caption: "Check and give consent", paths: ["consent"] },
 ];
+
+/** Where each step of the earlier nine-step form now lives, so an old draft reopens in place. */
+const stepFromNineStepForm = [0, 0, 1, 2, 2, 3, 3, 4, 4];
+
+/** "Tue, 10 Nov 2026": the year matters, because a lapsed plan may be years old. */
+const longDate = (iso: string) =>
+  new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
 
 type Attached = { id: string; file: File; kind: DocumentKind };
 type Sent = {
@@ -130,7 +151,7 @@ export function ReferralForm(props: Props) {
   return <ReferralFormBody {...props} />;
 }
 
-type Draft = { form: ReferralInput; step: number };
+type Draft = { form: ReferralInput; step: number; v?: number };
 
 function readDraft(key: string): Draft | null {
   try {
@@ -143,7 +164,10 @@ function readDraft(key: string): Draft | null {
     if (funding.fundingPeriods === ("Unknown" as string)) funding.fundingPeriods = "Unsure";
     return {
       form: { ...blank, ...parsed.form, funding },
-      step: Math.min(parsed.step ?? 0, steps.length - 1),
+      step: Math.min(
+        parsed.v === 2 ? (parsed.step ?? 0) : (stepFromNineStepForm[parsed.step ?? 0] ?? 0),
+        steps.length - 1,
+      ),
     };
   } catch {
     // A damaged draft is ignored; the form starts fresh.
@@ -196,6 +220,18 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   });
   const restored = draft !== null;
   const [step, setStep] = useState(draft?.step ?? 0);
+  /** The furthest step reached, so the rail can jump forward again after going back. */
+  const [reached, setReached] = useState(draft?.step ?? 0);
+  /** Set by Edit on the review, so Continue goes straight back to it. */
+  const [reviewing, setReviewing] = useState(false);
+  const [editSubmitter, setEditSubmitter] = useState(false);
+  const [hasCoordinator, setHasCoordinator] = useState<YesNoUnsure | "">(() => {
+    const c = form.supportCoordinator;
+    return c.name || c.email || c.phone ? "Yes" : "";
+  });
+  const [bookingSame, setBookingSame] = useState(() => sameContact(form.signatory, form.booking));
+  /** What's checked and sent: linked contacts filled from the person they point to. */
+  const resolved = useMemo(() => resolveContacts(form, bookingSame), [form, bookingSame]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Attached[]>([]);
   /** Staff only: the participant's photo, moved to their record when the referral is accepted. */
@@ -205,50 +241,91 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   const today = useToday() ?? "";
+  // A lapsed plan is often mid-renewal, so it's allowed once the referrer says so, not refused.
+  const planEnded =
+    form.funding.source === "NDIS" &&
+    Boolean(today) &&
+    Boolean(form.funding.planEndDate) &&
+    form.funding.planEndDate < today;
 
   // The draft (lifecycle status: Draft) is kept on this device until the referral is sent.
   useEffect(() => {
     if (sent) return;
     const t = setTimeout(
-      () => window.localStorage.setItem(draftKey, JSON.stringify({ form, step })),
+      () => window.localStorage.setItem(draftKey, JSON.stringify({ form, step, v: 2 })),
       400,
     );
     return () => clearTimeout(t);
   }, [form, step, draftKey, sent]);
 
-  const set = (path: string, value: unknown) => {
-    setForm((f) => setIn(f, path, value));
+  const clearError = (path: string) =>
     setErrors((e) => {
       if (!e[path]) return e;
       const next = { ...e };
       delete next[path];
       return next;
     });
+  const set = (path: string, value: unknown) => {
+    setForm((f) => setIn(f, path, value));
+    clearError(path);
+    // Any email given can satisfy "an email for the participant or the booking contact".
+    if (path.endsWith("email")) clearError("booking.email");
+  };
+  const goTo = (target: number) => {
+    setStep(target);
+    setReached((r) => Math.max(r, target));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const err = (path: string) => errors[path];
 
   function issuesFor(only?: string[]) {
-    const result = referralSchema.safeParse(form);
+    const result = referralSchema.safeParse(resolved);
     const found: Record<string, string> = {};
-    if (!result.success) {
-      for (const issue of result.error.issues) {
-        const key = issue.path.join(".");
-        if (only && !only.includes(String(issue.path[0]))) continue;
-        found[key] ??= issue.message;
-      }
+    const issues = [...(result.success ? [] : result.error.issues), ...referralRules(resolved)];
+    for (const issue of issues) {
+      const key = issue.path.join(".");
+      if (only && !only.includes(String(issue.path[0]))) continue;
+      found[key] ??= issue.message;
     }
     if ((!only || only.includes("participant")) && form.participant.dateOfBirth > today && today) {
       found["participant.dateOfBirth"] = "The date of birth can't be in the future";
     }
+    if ((!only || only.includes("funding")) && planEnded && !form.funding.planRenewing) {
+      found["funding.planEndDate"] ??=
+        `This plan ended on ${longDate(form.funding.planEndDate)}. Enter the current plan's end date, or tick that it's being renewed.`;
+    }
     return found;
+  }
+
+  /** Takes the person to the first answer that needs attention, once the errors are drawn. */
+  function focusFirstProblem() {
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>(
+        '[data-referral-step] [aria-invalid="true"]',
+      );
+      if (!first) return;
+      const target =
+        first.getAttribute("role") === "radiogroup"
+          ? (first.querySelector<HTMLElement>('[role="radio"]') ?? first)
+          : first;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   }
 
   function next() {
     const found = issuesFor(steps[step]!.paths);
     setErrors(found);
-    if (Object.keys(found).length) return;
-    setStep((s) => Math.min(s + 1, steps.length - 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (Object.keys(found).length) {
+      focusFirstProblem();
+      return;
+    }
+    if (reviewing) {
+      setReviewing(false);
+      goTo(steps.length - 1);
+      return;
+    }
+    goTo(Math.min(step + 1, steps.length - 1));
   }
 
   function addFiles(list: FileList | null) {
@@ -283,13 +360,15 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
     if (first) {
       const at = steps.findIndex((s) => s.paths.includes(first.split(".")[0]!));
       if (at >= 0) setStep(at);
+      setReviewing(at >= 0 && at !== steps.length - 1);
+      focusFirstProblem();
       return;
     }
     setBusy(true);
     setSubmitError(null);
     try {
       const body = new FormData();
-      body.set("referral", JSON.stringify(form));
+      body.set("referral", JSON.stringify(resolved));
       if (mode === "staff" && photo) body.set("photo", photo);
       for (const f of files) {
         body.append("files", f.file);
@@ -337,6 +416,18 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   }
 
   const current = steps[step]!;
+  const shows = (section: string) => current.sections.includes(section);
+  /** Staff are known, so "About you" is one line unless it needs changing. */
+  const submitterOpen =
+    mode !== "staff" ||
+    editSubmitter ||
+    Object.keys(errors).some((k) => k.startsWith("submitter."));
+  const contactProps = { form, set, err, onEditParticipant: () => goTo(0) };
+  /** Edit on the review: open that step, and come back to the review on Continue. */
+  const editStep = (target: number) => {
+    setReviewing(true);
+    goTo(target);
+  };
   const ndis = form.funding.source === "NDIS";
   const inPerson = isInPerson(form.location.type);
 
@@ -357,14 +448,29 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   );
   const body = (
     <div className="flex flex-col gap-6">
-      {known && (current.id === "you" || current.id === "participant") && (
+      {known && shows("participant") && (
         <p className="rounded-control border border-accent/30 bg-accent-tint px-3 py-2.5 text-small text-ink-900">
           Filled in from your Medisense record (<span className="font-mono">{known.mrn}</span>).
           Check it and change anything that&apos;s out of date. This referral joins your record; it
           doesn&apos;t create a new one.
         </p>
       )}
-      {current.id === "you" && (
+      {shows("you") && !submitterOpen && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-sunken px-3 py-2.5 text-small text-ink-700">
+          <span>
+            Entered by <span className="font-semibold text-ink-900">{form.submitter.name}</span>
+            {form.submitter.organisation && ` · ${form.submitter.organisation}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setEditSubmitter(true)}
+            className="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
+          >
+            Change
+          </button>
+        </p>
+      )}
+      {shows("you") && submitterOpen && (
         <FormGroup
           title="Who is making this referral?"
           description="You don't need an account. We'll give you a private link to follow the referral."
@@ -420,7 +526,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </FormGroup>
       )}
 
-      {current.id === "participant" && (
+      {shows("participant") && (
         <>
           <FormGroup title="Participant">
             {mode === "staff" && (
@@ -513,7 +619,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </>
       )}
 
-      {current.id === "funding" && (
+      {shows("funding") && (
         <FormGroup title="How will services be funded?">
           <div className="md:col-span-2">
             <Choice
@@ -536,9 +642,30 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
                 label="Plan end date"
                 required
                 value={form.funding.planEndDate}
-                onChange={(v) => set("funding.planEndDate", v)}
+                onChange={(v) => {
+                  set("funding.planEndDate", v);
+                  if (form.funding.planRenewing) set("funding.planRenewing", false);
+                }}
                 error={err("funding.planEndDate")}
               />
+              {planEnded && (
+                <div className="flex flex-col gap-2 md:col-span-2">
+                  <p className="flex items-start gap-2 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
+                    <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+                    This plan ended on {longDate(form.funding.planEndDate)}. Visits are booked
+                    against a current plan.
+                  </p>
+                  <Tick
+                    checked={form.funding.planRenewing ?? false}
+                    onChange={(v) => {
+                      set("funding.planRenewing", v);
+                      if (v) clearError("funding.planEndDate");
+                    }}
+                  >
+                    The plan is being renewed. Medisense will ask for the new plan before booking.
+                  </Tick>
+                </div>
+              )}
               <div className="md:col-span-2">
                 <Choice
                   label="Plan type"
@@ -667,43 +794,81 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </FormGroup>
       )}
 
-      {current.id === "contacts" && (
+      {shows("contacts") && (
         <>
-          <FormGroup title="Support coordinator" description="If the participant has one.">
-            <TextField
-              label="Name"
-              value={form.supportCoordinator.name}
-              onChange={(v) => set("supportCoordinator.name", v)}
-            />
-            <TextField
-              label="Email"
-              type="email"
-              value={form.supportCoordinator.email}
-              onChange={(v) => set("supportCoordinator.email", v)}
-              error={err("supportCoordinator.email")}
-            />
-            <TextField
-              label="Phone"
-              type="tel"
-              value={form.supportCoordinator.phone}
-              onChange={(v) => set("supportCoordinator.phone", v)}
-              error={err("supportCoordinator.phone")}
+          <FormGroup
+            icon={Users}
+            title="Support coordinator"
+            description="Someone funded through the NDIS to coordinate the participant's supports."
+          >
+            <div className="md:col-span-2">
+              <Choice
+                label="Does the participant have a support coordinator?"
+                options={yesNoUnsure}
+                value={hasCoordinator}
+                onChange={(v) => {
+                  setHasCoordinator(v);
+                  if (v !== "Yes") set("supportCoordinator", { name: "", email: "", phone: "" });
+                }}
+              />
+            </div>
+            {hasCoordinator === "Yes" && (
+              <>
+                <TextField
+                  label="Coordinator's name"
+                  value={form.supportCoordinator.name}
+                  onChange={(v) => set("supportCoordinator.name", v)}
+                />
+                <TextField
+                  label="Coordinator's phone"
+                  type="tel"
+                  value={form.supportCoordinator.phone}
+                  onChange={(v) => set("supportCoordinator.phone", v)}
+                  error={err("supportCoordinator.phone")}
+                />
+                <TextField
+                  label="Coordinator's email"
+                  type="email"
+                  value={form.supportCoordinator.email}
+                  onChange={(v) => set("supportCoordinator.email", v)}
+                  error={err("supportCoordinator.email")}
+                />
+              </>
+            )}
+          </FormGroup>
+          <FormGroup
+            icon={FileSignature}
+            title="Who signs the service agreement?"
+            description="The person who can agree to services on the participant's behalf."
+          >
+            <ContactFields
+              {...contactProps}
+              path="signatory"
+              emailError={
+                err("signatory.email") ?? (bookingSame ? err("booking.email") : undefined)
+              }
             />
           </FormGroup>
-          <ContactGroup
-            title="Who signs the service agreement?"
-            path="signatory"
-            form={form}
-            set={set}
-            err={err}
-          />
-          <ContactGroup
+          <FormGroup
+            icon={Phone}
             title="Who should we call to book visits?"
-            path="booking"
-            form={form}
-            set={set}
-            err={err}
+            description="Our team calls this person to arrange each visit."
           >
+            <div className="md:col-span-2">
+              <Tick
+                checked={bookingSame}
+                onChange={(v) => {
+                  setBookingSame(v);
+                  if (!v) set("booking", { ...form.booking, ...resolved.signatory });
+                }}
+              >
+                Same person who signs the service agreement
+                {resolved.signatory.name && ` (${resolved.signatory.name})`}
+              </Tick>
+            </div>
+            {!bookingSame && (
+              <ContactFields {...contactProps} path="booking" emailError={err("booking.email")} />
+            )}
             <div className="md:col-span-2">
               <Choice
                 label="Preferred contact method"
@@ -718,12 +883,12 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
               onChange={(v) => set("booking.preferredTime", v)}
               placeholder="For example, weekday mornings"
             />
-          </ContactGroup>
+          </FormGroup>
         </>
       )}
 
-      {current.id === "location" && (
-        <FormGroup title="Where should the service happen?">
+      {shows("location") && (
+        <FormGroup icon={MapPin} title="Where should the service happen?">
           <div className="md:col-span-2">
             <Choice
               label="Preferred service location"
@@ -798,7 +963,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </FormGroup>
       )}
 
-      {current.id === "supports" && (
+      {shows("supports") && (
         <>
           {err("supports") && (
             <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
@@ -813,7 +978,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </>
       )}
 
-      {current.id === "clinical" && (
+      {shows("clinical") && (
         <>
           <FormGroup
             title="Health"
@@ -896,7 +1061,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </>
       )}
 
-      {current.id === "goals" && (
+      {shows("goals") && (
         <>
           <FormGroup title="Goals and comments">
             <div className="md:col-span-2">
@@ -984,41 +1149,68 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         </>
       )}
 
-      {current.id === "review" && (
+      {shows("review") && (
         <>
-          <dl className="grid gap-x-6 gap-y-3 rounded-card bg-canvas p-4 text-small md:grid-cols-[180px_1fr]">
-            <dt className="text-ink-500">Participant</dt>
-            <dd className="font-semibold">
-              {form.participant.firstName} {form.participant.lastName},{" "}
-              {form.participant.address.suburb}
-            </dd>
-            {mode === "staff" && (
-              <>
-                <dt className="text-ink-500">Photo</dt>
-                <dd>{photo ? "Added; it moves to their record when accepted" : "None"}</dd>
-              </>
-            )}
-            <dt className="text-ink-500">Funding</dt>
-            <dd>
-              {form.funding.source}
-              {ndis && form.funding.planType ? ` · ${form.funding.planType}` : ""}
-            </dd>
-            <dt className="text-ink-500">Location</dt>
-            <dd>{form.location.type}</dd>
-            <dt className="text-ink-500">Supports</dt>
-            <dd>
-              {form.supports.length ? form.supports.map(supportLine).join("; ") : "None chosen"}
-            </dd>
-            <dt className="text-ink-500">Safety</dt>
-            <dd>
-              Behaviours of concern: {form.clinical.behaviours}. Known risk:{" "}
-              {form.clinical.knownRisk}.
-            </dd>
-            <dt className="text-ink-500">Booking contact</dt>
-            <dd>{form.booking.name || "Not given"}</dd>
-            <dt className="text-ink-500">Documents</dt>
-            <dd>{files.length ? `${files.length} attached` : "None"}</dd>
-          </dl>
+          <section aria-labelledby="review-title" className="flex flex-col gap-3">
+            <h3 id="review-title" className="text-body font-semibold text-ink-900">
+              Check before sending
+            </h3>
+            <ReviewCard title="Who is this for" onEdit={() => editStep(0)}>
+              <ReviewRow label="Participant">
+                <span className="font-semibold">
+                  {form.participant.firstName} {form.participant.lastName}
+                </span>
+                {form.participant.address.suburb && `, ${form.participant.address.suburb}`}
+              </ReviewRow>
+              <ReviewRow label="Referred by">
+                {form.submitter.name || "Not given"} ({form.submitter.role.toLowerCase()})
+              </ReviewRow>
+              {mode === "staff" && (
+                <ReviewRow label="Photo">
+                  {photo ? "Added; it moves to their record when accepted" : "None"}
+                </ReviewRow>
+              )}
+            </ReviewCard>
+            <ReviewCard title="Funding" onEdit={() => editStep(1)}>
+              <ReviewRow label="Funding">
+                {form.funding.source}
+                {ndis && form.funding.planType ? ` · ${form.funding.planType}` : ""}
+                {ndis && form.funding.planEndDate
+                  ? ` · plan ends ${longDate(form.funding.planEndDate)}`
+                  : ""}
+                {planEnded && form.funding.planRenewing ? " (being renewed)" : ""}
+              </ReviewRow>
+            </ReviewCard>
+            <ReviewCard title="Contacts and visits" onEdit={() => editStep(2)}>
+              <ReviewRow label="Signs the agreement">
+                {resolved.signatory.name || "Not given"} ({resolved.signatory.role.toLowerCase()})
+              </ReviewRow>
+              <ReviewRow label="Books visits">
+                {bookingSame
+                  ? "Same person"
+                  : `${resolved.booking.name || "Not given"} (${resolved.booking.role.toLowerCase()})`}
+                {` · by ${form.booking.method.toLowerCase()}`}
+              </ReviewRow>
+              <ReviewRow label="Support coordinator">
+                {form.supportCoordinator.name || (hasCoordinator === "No" ? "None" : "Not given")}
+              </ReviewRow>
+              <ReviewRow label="Location">{form.location.type}</ReviewRow>
+            </ReviewCard>
+            <ReviewCard title="What's needed" onEdit={() => editStep(3)}>
+              <ReviewRow label="Supports">
+                {form.supports.length ? form.supports.map(supportLine).join("; ") : "None chosen"}
+              </ReviewRow>
+              <ReviewRow label="Safety">
+                Behaviours of concern: {form.clinical.behaviours}. Known risk:{" "}
+                {form.clinical.knownRisk}.
+              </ReviewRow>
+            </ReviewCard>
+            <p className="text-caption text-ink-500">
+              {files.length
+                ? `${files.length} document${files.length === 1 ? "" : "s"} attached above.`
+                : "No documents attached."}
+            </p>
+          </section>
           <div className="flex flex-col gap-3">
             <Tick
               checked={form.consent.privacy}
@@ -1054,12 +1246,17 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   const isLast = step === steps.length - 1;
   /** Fills every step with fictional details and jumps to the review, for testing and demos. */
   const fillSample = () => {
-    setForm(sampleReferral());
+    const sample = sampleReferral();
+    setForm(sample);
+    setHasCoordinator(sample.supportCoordinator.name ? "Yes" : "No");
+    setBookingSame(sameContact(sample.signatory, sample.booking));
     setErrors({});
-    setStep(steps.length - 1);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    goTo(steps.length - 1);
   };
-  const goBack = () => setStep((s) => Math.max(0, s - 1));
+  const goBack = () => {
+    setReviewing(false);
+    setStep((s) => Math.max(0, s - 1));
+  };
 
   // Inside the patient app: a phone-first layout with a sticky stepper and a sticky action bar.
   if (embedded) {
@@ -1091,8 +1288,8 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
                     type="button"
                     aria-label={`Step ${i + 1}: ${s.title}`}
                     aria-current={i === step ? "step" : undefined}
-                    disabled={i > step}
-                    onClick={() => i <= step && setStep(i)}
+                    disabled={i > reached}
+                    onClick={() => i <= reached && goTo(i)}
                     className={cn(
                       "block h-1.5 w-full rounded-full transition-colors duration-300",
                       flagged
@@ -1138,19 +1335,19 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
       <nav aria-label="Referral steps" className="min-w-0 lg:sticky lg:top-6 lg:self-start">
         <ol className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
           {steps.map((s, i) => {
-            const done = i < step;
+            const done = i < step || (i <= reached && i !== step);
             const flagged = stepsWithErrors.has(i);
             return (
               <li key={s.id} className="flex-none">
                 <button
                   type="button"
-                  onClick={() => i <= step && setStep(i)}
+                  onClick={() => i <= reached && goTo(i)}
                   aria-current={i === step ? "step" : undefined}
-                  disabled={i > step}
+                  disabled={i > reached}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-left",
                     i === step ? "bg-surface shadow-hairline" : "hover:bg-surface/60",
-                    i > step ? "cursor-default opacity-60" : "cursor-pointer",
+                    i > reached ? "cursor-default opacity-60" : "cursor-pointer",
                   )}
                 >
                   <span
@@ -1191,6 +1388,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
 
       <section
         aria-labelledby="step-title"
+        data-referral-step
         className="min-w-0 rounded-card border border-border bg-surface p-5 sm:p-7"
       >
         <p className="label-caps">
@@ -1200,11 +1398,21 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
           {current.title}
         </h2>
         {restoredNote}
+        {!isLast && stepsWithErrors.has(step) && (
+          <p
+            role="alert"
+            className="mt-3 rounded-control bg-over-bg px-3 py-2 text-small text-over"
+          >
+            {Object.keys(errors).length === 1
+              ? "One answer on this step needs attention."
+              : `${Object.keys(errors).length} answers on this step need attention.`}
+          </p>
+        )}
         <div className="mt-6">{body}</div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           {step > 0 ? (
-            <Button onClick={() => setStep((s) => s - 1)}>
+            <Button onClick={goBack}>
               <ArrowLeft className="size-4" aria-hidden="true" />
               Back
             </Button>
@@ -1229,49 +1437,135 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   );
 }
 
-function ContactGroup({
-  title,
+/**
+ * Role first, then details only when the form doesn't have them: choosing the participant, or a
+ * named support coordinator, shows who that is instead of asking for them again.
+ */
+function ContactFields({
   path,
   form,
   set,
   err,
-  children,
+  emailError,
+  onEditParticipant,
 }: {
-  title: string;
   path: "signatory" | "booking";
   form: ReferralInput;
   set: (path: string, value: unknown) => void;
   err: (path: string) => string | undefined;
-  children?: React.ReactNode;
+  emailError?: string;
+  onEditParticipant: () => void;
 }) {
   const value = form[path];
+  const linked = linkedContact(form, value.role);
+  const fromParticipant = value.role === "Participant";
   return (
-    <FormGroup title={title}>
+    <>
       <div className="md:col-span-2">
         <Choice
-          label="Role"
+          label="Who is it?"
           options={contactRoles}
           value={value.role}
           onChange={(v) => set(`${path}.role`, v)}
         />
       </div>
-      <TextField label="Name" value={value.name} onChange={(v) => set(`${path}.name`, v)} />
-      <TextField
-        label="Phone"
-        type="tel"
-        value={value.phone}
-        onChange={(v) => set(`${path}.phone`, v)}
-        error={err(`${path}.phone`)}
-      />
-      <TextField
-        label="Email"
-        type="email"
-        value={value.email}
-        onChange={(v) => set(`${path}.email`, v)}
-        error={err(`${path}.email`)}
-      />
-      {children}
-    </FormGroup>
+      {linked ? (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-control bg-sunken px-4 py-3 md:col-span-2">
+            <div className="min-w-0">
+              <p className="text-small font-semibold text-ink-900">
+                {linked.name || (fromParticipant ? "The participant" : "The coordinator")}
+              </p>
+              <p className="text-caption text-ink-700">
+                {[linked.phone, linked.email].filter(Boolean).join(" · ") ||
+                  "No phone or email given yet"}
+              </p>
+              <p className="mt-1 text-caption text-ink-500">
+                {fromParticipant
+                  ? "From the participant's details, so there's nothing more to enter here."
+                  : "From the support coordinator's details above."}
+              </p>
+            </div>
+            {fromParticipant && (
+              <button
+                type="button"
+                onClick={onEditParticipant}
+                className="cursor-pointer text-small font-semibold text-accent underline-offset-2 hover:underline"
+              >
+                Change
+              </button>
+            )}
+          </div>
+          {!linked.email.trim() && emailError && (
+            <TextField
+              label={fromParticipant ? "Participant's email" : "Coordinator's email"}
+              type="email"
+              value={linked.email}
+              onChange={(v) =>
+                set(fromParticipant ? "participant.email" : "supportCoordinator.email", v)
+              }
+              error={emailError}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <TextField label="Name" value={value.name} onChange={(v) => set(`${path}.name`, v)} />
+          <TextField
+            label="Phone"
+            type="tel"
+            value={value.phone}
+            onChange={(v) => set(`${path}.phone`, v)}
+            error={err(`${path}.phone`)}
+          />
+          <TextField
+            label="Email"
+            type="email"
+            value={value.email}
+            onChange={(v) => set(`${path}.email`, v)}
+            error={emailError}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function ReviewCard({
+  title,
+  onEdit,
+  children,
+}: {
+  title: string;
+  onEdit: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-card border border-border px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="text-small font-semibold text-ink-900">{title}</h4>
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${title.toLowerCase()}`}
+          className="flex cursor-pointer items-center gap-1 rounded-control px-2 py-1 text-small font-semibold text-accent hover:bg-accent-tint"
+        >
+          <Pencil className="size-3.5" aria-hidden="true" /> Edit
+        </button>
+      </div>
+      <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-small md:grid-cols-[170px_1fr]">
+        {children}
+      </dl>
+    </div>
+  );
+}
+
+function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="text-ink-500">{label}</dt>
+      <dd className="text-ink-900">{children}</dd>
+    </>
   );
 }
 

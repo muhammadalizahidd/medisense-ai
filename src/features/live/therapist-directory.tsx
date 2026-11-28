@@ -2,6 +2,7 @@
 
 import { ArrowLeft, CalendarOff, Lock, Search } from "lucide-react";
 import Link from "next/link";
+import { useRowLink } from "@/components/ui/row-link";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
@@ -40,6 +41,7 @@ export function TherapistDirectory() {
     (e) => e.type === "care",
   );
   const [discipline, setDiscipline] = useState("");
+  const rowLink = useRowLink();
   const [status, setStatus] = useState("");
   const [service, setService] = useState("");
   const [sort, setSort] = useState("name");
@@ -189,14 +191,14 @@ export function TherapistDirectory() {
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((t) => (
-                <tr key={t.id}>
+                <tr key={t.id} {...rowLink(`/care/therapists/${t.id}`)}>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
                       <Avatar name={t.name} size={40} kind="staff" src={t.photoUrl} />
                       <span className="min-w-0">
                         <Link
                           href={`/care/therapists/${t.id}`}
-                          className="font-semibold text-ink-900"
+                          className="font-semibold text-accent underline-offset-2 hover:underline"
                         >
                           {t.name}
                         </Link>

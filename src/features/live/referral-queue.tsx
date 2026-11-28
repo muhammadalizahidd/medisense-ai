@@ -1,6 +1,15 @@
 "use client";
 
-import { AlertTriangle, Copy, ExternalLink, FileQuestion, Plus, Search, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FileQuestion,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
@@ -13,6 +22,7 @@ import { isFinal, type ReferralStatus } from "@/lib/live/referral";
 import { relativeTime } from "@/lib/live/time";
 import type { ReferralSummaryDto } from "@/lib/live/types";
 import { TableFrame } from "@/components/ui/table-frame";
+import { useRowLink } from "@/components/ui/row-link";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 
 export const referralTone: Record<ReferralStatus, TagTone> = {
@@ -58,6 +68,12 @@ export function ReferralQueue({
   const [filter, setFilter] = useState<Filter>("open");
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
+  const rowLink = useRowLink();
+  /** A figure filters the list to its stage; choosing it again goes back to every open referral. */
+  const pick = (f: Filter) => ({
+    selected: filter === f,
+    onSelect: () => setFilter(filter === f ? "open" : f),
+  });
   const all = data?.referrals ?? [];
   const count = (f: Filter) => all.filter(filters[f]).length;
   const rows = all
@@ -111,21 +127,29 @@ export function ReferralQueue({
             tone: "over",
             flagged: count("intake") > 0,
             caption: "Waiting for intake",
+            ...pick("intake"),
           },
-          { label: "Needs information", value: count("info"), caption: "Waiting on the submitter" },
+          {
+            label: "Needs information",
+            value: count("info"),
+            caption: "Waiting on the submitter",
+            ...pick("info"),
+          },
           {
             label: "Clinical triage",
             value: count("triage"),
             tone: "monitor",
             flagged: count("triage") > 0,
             caption: "Clinical Lead decision",
+            ...pick("triage"),
           },
           {
             label: "Funding review",
             value: count("funding"),
             caption: "Funding, agreement, consent",
+            ...pick("funding"),
           },
-          { label: "Waitlisted", value: count("waitlist") },
+          { label: "Waitlisted", value: count("waitlist"), ...pick("waitlist") },
           {
             label: "Accepted",
             value: all.filter((r) => r.status === "Accepted").length,
@@ -189,13 +213,19 @@ export function ReferralQueue({
                 <th className="px-4 py-3 font-medium">Owner</th>
                 <th className="px-4 py-3 font-medium">Updated</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="w-10 px-2 py-3">
+                  <span className="sr-only">Open</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-canvas">
+                <tr key={r.id} {...rowLink(`/care/referrals/${r.id}`)}>
                   <td className="px-4 py-3">
-                    <Link href={`/care/referrals/${r.id}`} className="font-semibold text-ink-900">
+                    <Link
+                      href={`/care/referrals/${r.id}`}
+                      className="font-semibold text-accent underline-offset-2 hover:underline"
+                    >
                       {r.name}
                     </Link>
                     <span className="block text-caption text-ink-500">
@@ -238,6 +268,9 @@ export function ReferralQueue({
                   <td className="px-4 py-3 text-ink-700">{relativeTime(r.updatedAt)}</td>
                   <td className="px-4 py-3">
                     <ReferralStatusTag status={r.status} />
+                  </td>
+                  <td className="px-2 py-3 text-ink-500">
+                    <ChevronRight className="row-link-chevron size-4" aria-hidden="true" />
                   </td>
                 </tr>
               ))}

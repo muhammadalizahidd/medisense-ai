@@ -240,7 +240,8 @@ export function QueueTab({
                 return (
                   <tr
                     key={l.id}
-                    className={cn("cursor-pointer", picked.includes(l.id) && "bg-accent-tint/40")}
+                    data-row-link=""
+                    className={cn(picked.includes(l.id) && "bg-accent-tint/40")}
                     onClick={() => setOpen(l)}
                   >
                     <td className="px-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>

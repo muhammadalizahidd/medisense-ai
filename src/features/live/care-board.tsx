@@ -13,6 +13,7 @@ import { useNow, useResource } from "@/lib/live/client";
 import { relativeTime } from "@/lib/live/time";
 import type { ClientStage, ClientSummaryDto, ReferralSummaryDto } from "@/lib/live/types";
 import { participantStatuses } from "@/lib/live/participant";
+import { useRowLink } from "@/components/ui/row-link";
 import { TableFrame } from "@/components/ui/table-frame";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
@@ -48,6 +49,7 @@ export function CareBoard({
   const [clinician, setClinician] = useState("");
   const [incomplete, setIncomplete] = useState(false);
   const [booking, setBooking] = useState<ClientSummaryDto | null>(null);
+  const rowLink = useRowLink();
   const work = usePatientWork();
   const now = useNow();
   const weekAgo = now === null ? Infinity : now - 7 * 86_400_000;
@@ -271,15 +273,15 @@ export function CareBoard({
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((c) => (
-                <tr
-                  key={c.id}
-                  className="transition-colors duration-(--duration-fast) hover:bg-canvas"
-                >
+                <tr key={c.id} {...rowLink(`/care/${c.id}`)}>
                   <td className="px-3 py-3">
                     <span className="flex items-center gap-3">
                       <Avatar name={c.name} size={40} kind="patient" src={c.photoUrl} />
                       <span className="min-w-0">
-                        <Link href={`/care/${c.id}`} className="font-semibold text-ink-900">
+                        <Link
+                          href={`/care/${c.id}`}
+                          className="font-semibold text-accent underline-offset-2 hover:underline"
+                        >
                           {c.name}
                         </Link>
                         {c.mrn && (

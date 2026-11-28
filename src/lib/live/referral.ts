@@ -147,6 +147,8 @@ export const referralSchema = z
       source: z.enum(fundingStreams),
       ndisNumber: text(20),
       planEndDate: day,
+      /** The plan end date has passed and the referrer says a new plan is on the way. */
+      planRenewing: z.boolean().optional(),
       planType: z.union([z.literal(""), z.enum(planTypes)]),
       fundingPeriods: z.union([z.literal(""), z.enum(yesNoUnsure)]),
       /** F05: only when the plan has funding periods. Dates only; no balance is inferred. */
@@ -200,61 +202,124 @@ export const referralSchema = z
     }),
   })
   .superRefine((r, ctx) => {
-    const issue = (path: (string | number)[], message: string) =>
+    for (const { path, message } of referralRules(r)) {
       ctx.addIssue({ code: "custom", path, message });
-    if (r.participant.dateOfBirth < "1900-01-01") {
-      issue(["participant", "dateOfBirth"], "Check the year of birth");
-    }
-    if (r.funding.source === "NDIS") {
-      if (!r.funding.ndisNumber) issue(["funding", "ndisNumber"], "Enter the NDIS number");
-      if (!r.funding.planEndDate) issue(["funding", "planEndDate"], "Enter the plan end date");
-      if (!r.funding.planType) issue(["funding", "planType"], "Choose the plan type");
-      if (r.funding.fundingPeriods === "Yes") {
-        if (!r.funding.periods.length) {
-          issue(["funding", "periods"], "Add at least one funding period");
-        }
-        r.funding.periods.forEach((p, i) => {
-          if (!p.start) issue(["funding", "periods", i, "start"], "Enter the start date");
-          if (!p.end) issue(["funding", "periods", i, "end"], "Enter the end date");
-          if (p.start && p.end && p.start > p.end) {
-            issue(["funding", "periods", i, "end"], "The end date must be after the start date");
-          }
-        });
-      }
-    }
-    if (r.location.type !== "Telehealth" && !r.location.sameAsHome && !r.location.address.street) {
-      issue(["location", "address", "street"], "Enter the address of the service location");
-    }
-    if (r.clinical.behaviours === "Yes" && !r.clinical.behavioursDetails) {
-      issue(["clinical", "behavioursDetails"], "Describe the behaviours of concern");
-    }
-    if (r.clinical.knownRisk === "Yes" && !r.clinical.riskDetails) {
-      issue(["clinical", "riskDetails"], "Describe the known risk");
-    }
-    if (r.clinical.personPresent && !r.clinical.personPresentDetails) {
-      issue(["clinical", "personPresentDetails"], "Say who needs to be present");
-    }
-    r.supports.forEach((s, i) => {
-      if (s.support === "Nursing" && !s.nursingType) {
-        issue(["supports", i, "nursingType"], "Choose the type of nursing support");
-      }
-      if (s.support === "Nursing" && s.nursingType === "Other" && !s.details) {
-        issue(["supports", i, "details"], "Describe the nursing support needed");
-      }
-      if (s.support === "Other" && !s.details) {
-        issue(["supports", i, "details"], "Describe the support needed");
-      }
-      if (s.frequency === "Other" && !s.frequencyOther) {
-        issue(["supports", i, "frequencyOther"], "Describe how often");
-      }
-    });
-    if (!r.participant.email && !r.booking.email) {
-      issue(["booking", "email"], "Give an email for the participant or the booking contact");
     }
   });
 
 export type ReferralInput = z.infer<typeof referralSchema>;
 export type ReferralSupportInput = z.infer<typeof referralSupportSchema>;
+
+/** A contact's details, as the form shows them. */
+export type ContactDetails = { name: string; email: string; phone: string };
+
+/**
+ * When the contact is someone the form already has, their details come from there instead of
+ * being typed twice: the participant, or the support coordinator once one is named.
+ */
+export function linkedContact(r: ReferralInput, role: string): ContactDetails | null {
+  if (role === "Participant") {
+    return {
+      name: `${r.participant.firstName} ${r.participant.lastName}`.trim(),
+      email: r.participant.email,
+      phone: r.participant.phone,
+    };
+  }
+  if (role === "Support coordinator" && r.supportCoordinator.name.trim()) {
+    return { ...r.supportCoordinator };
+  }
+  return null;
+}
+
+/**
+ * The referral as it's sent: linked contacts filled from the person they point to, and the
+ * booking contact copied from the signatory when the referrer said they're the same person.
+ */
+export function resolveContacts(r: ReferralInput, bookingSameAsSignatory: boolean): ReferralInput {
+  const signatory = { ...r.signatory, ...linkedContact(r, r.signatory.role) };
+  const own = bookingSameAsSignatory
+    ? {
+        ...r.booking,
+        role: signatory.role,
+        name: signatory.name,
+        email: signatory.email,
+        phone: signatory.phone,
+      }
+    : r.booking;
+  return { ...r, signatory, booking: { ...own, ...linkedContact(r, own.role) } };
+}
+
+/** True when two contacts are the same person, so a saved draft reopens with "same person" ticked. */
+export const sameContact = (a: ReferralInput["signatory"], b: ReferralInput["signatory"]) =>
+  a.role === b.role && a.name === b.name && a.email === b.email && a.phone === b.phone;
+
+export type RuleIssue = { path: (string | number)[]; message: string };
+
+/**
+ * The answers that depend on other answers, such as an NDIS number once NDIS is chosen. Zod skips
+ * a refinement while any field in the object fails, and consent fails until the last step, so the
+ * form calls this directly to check each step as it's left. The schema calls it for the server.
+ */
+export function referralRules(r: ReferralInput): RuleIssue[] {
+  const out: RuleIssue[] = [];
+  const issue = (path: (string | number)[], message: string) => out.push({ path, message });
+  // The form checks unsaved text, which the schema hasn't trimmed yet.
+  const blank = (v: string) => v.trim() === "";
+  if (r.participant.dateOfBirth && r.participant.dateOfBirth < "1900-01-01") {
+    issue(["participant", "dateOfBirth"], "Check the year of birth");
+  }
+  if (r.funding.source === "NDIS") {
+    if (blank(r.funding.ndisNumber)) issue(["funding", "ndisNumber"], "Enter the NDIS number");
+    if (!r.funding.planEndDate) issue(["funding", "planEndDate"], "Enter the plan end date");
+    if (!r.funding.planType) issue(["funding", "planType"], "Choose the plan type");
+    if (r.funding.fundingPeriods === "Yes") {
+      if (!r.funding.periods.length) {
+        issue(["funding", "periods"], "Add at least one funding period");
+      }
+      r.funding.periods.forEach((p, i) => {
+        if (!p.start) issue(["funding", "periods", i, "start"], "Enter the start date");
+        if (!p.end) issue(["funding", "periods", i, "end"], "Enter the end date");
+        if (p.start && p.end && p.start > p.end) {
+          issue(["funding", "periods", i, "end"], "The end date must be after the start date");
+        }
+      });
+    }
+  }
+  if (
+    r.location.type !== "Telehealth" &&
+    !r.location.sameAsHome &&
+    blank(r.location.address.street)
+  ) {
+    issue(["location", "address", "street"], "Enter the address of the service location");
+  }
+  if (r.clinical.behaviours === "Yes" && blank(r.clinical.behavioursDetails)) {
+    issue(["clinical", "behavioursDetails"], "Describe the behaviours of concern");
+  }
+  if (r.clinical.knownRisk === "Yes" && blank(r.clinical.riskDetails)) {
+    issue(["clinical", "riskDetails"], "Describe the known risk");
+  }
+  if (r.clinical.personPresent && blank(r.clinical.personPresentDetails)) {
+    issue(["clinical", "personPresentDetails"], "Say who needs to be present");
+  }
+  r.supports.forEach((s, i) => {
+    if (s.support === "Nursing" && !s.nursingType) {
+      issue(["supports", i, "nursingType"], "Choose the type of nursing support");
+    }
+    if (s.support === "Nursing" && s.nursingType === "Other" && blank(s.details)) {
+      issue(["supports", i, "details"], "Describe the nursing support needed");
+    }
+    if (s.support === "Other" && blank(s.details)) {
+      issue(["supports", i, "details"], "Describe the support needed");
+    }
+    if (s.frequency === "Other" && blank(s.frequencyOther)) {
+      issue(["supports", i, "frequencyOther"], "Describe how often");
+    }
+  });
+  if (blank(r.participant.email) && blank(r.booking.email)) {
+    issue(["booking", "email"], "Give an email for the participant or the booking contact");
+  }
+  return out;
+}
 
 /** A gap the completeness check found, with the field it belongs to. */
 export type Gap = { field: string; label: string };
