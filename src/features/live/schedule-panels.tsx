@@ -10,6 +10,7 @@ import {
   History,
   Mail,
   MessageSquare,
+  Moon,
   Plus,
   Send,
 } from "lucide-react";
@@ -163,7 +164,9 @@ export function ResourcesPanel({
                       return (
                         <td key={d.date} className="px-3 py-3 align-top">
                           {d.working === 0 ? (
-                            <span className="text-caption text-ink-500">Off roster</span>
+                            <span className="inline-flex items-center gap-1.5 rounded-tag border border-over/30 bg-over-bg px-2 py-1 text-label font-semibold text-over">
+                              <Moon className="size-3" aria-hidden="true" /> Off roster
+                            </span>
                           ) : d.leave ? (
                             <span className="inline-flex items-center gap-1 rounded-tag bg-watch-bg px-2 py-1 text-label font-semibold text-watch">
                               <CalendarOff className="size-3" aria-hidden="true" /> {d.leave}
