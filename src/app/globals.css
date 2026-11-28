@@ -1796,46 +1796,6 @@ html[data-embedded] *::-webkit-scrollbar {
   border-color: color-mix(in oklab, var(--color-border) 65%, transparent);
 }
 
-/* ==========================================================================
-   Sign-in screen · [data-login]. Always this brand green on a light page, whatever theme is
-   chosen: the shared tokens are set again here so every part inside follows.
-   ========================================================================== */
-[data-login] {
-  color-scheme: light;
-  --color-page: #fbfefd;
-  --color-canvas: #fbfefd;
-  --color-surface: #ffffff;
-  --color-raised: #ffffff;
-  --color-sunken: #f1f6f5;
-  --color-border: #e2e8ea;
-  --color-border-strong: #d3dbde;
-  --color-ink-900: #0b1b2b;
-  --color-ink-700: #34495a;
-  --color-ink-500: #61707c;
-  --color-ink-400: #7f8a93;
-  --color-accent: #0a765c;
-  --color-accent-hover: #086450;
-  --color-accent-tint: #e5f5ef;
-  --color-accent-fill: #097e67;
-  --color-accent-fill-hover: #086f5a;
-  --color-accent-fill-pressed: #075f4e;
-  --color-on-accent: #ffffff;
-  --color-focus: #097e67;
-  --color-over: #b0261e;
-  --color-over-bg: #fbe8e6;
-  --color-watch: #875500;
-  --color-watch-bg: #fbf0d9;
-  --login-brand: #0c3940;
-  --login-button: linear-gradient(100deg, #097e67, #0d8a69);
-  --login-green: #0d8a69;
-  --login-green-light: #5ec6a5;
-  --login-mint: #b4e3d6;
-  --login-mint-pale: #e1f4ee;
-  --login-tile: #eaf8f3;
-  --login-teal-deep: #11806b;
-  --login-teal: #2ca394;
-}
-
 /*
  * On a computer the phone is laid out at a large handset's real size (430 x 932 plus the bezel), so
  * screens look as they do in the hand, then the whole device is scaled down to fit the window, like

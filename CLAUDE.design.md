@@ -91,7 +91,7 @@
 - **Video room** stage is always dark (`bg-call-stage`, `bg-call-tile`, `text-call-ink`), whatever the theme. End call is `call-danger`. The recording badge is visible to everyone.
 - **Patient app** is designed at 390×844 first; on desktop it sits inside the PhoneFrame. Safe areas, bottom sheets, no visible scrollbars. Same tokens and themes as staff.
 - **Precautions** are a high-contrast callout (`bg-over-bg border border-over`, warning icon, bold "Precaution").
-- **Sign-in screen** (approved 28 Nov 2026, reference `design-reference/login-reference.webp`, plan `docs/login-redesign-plan.md`). On `/login` only: always the brand green (tokens under `[data-login]`), Plus Jakarta Sans, gradients on the button, waves and card corner, and a floating card shadow. No third-party sign-in buttons.
+- **Sign-in screen** (approved 28 Nov 2026, reference `design-reference/login-reference.webp`, plan `docs/login-redesign-plan.md`). On `/login` only: colours mixed from the theme accent (tokens under `[data-signin]` in `sign-in.css`; Green matches the reference), Plus Jakarta Sans, gradients on the button, waves and card corner, and a floating card shadow. No third-party sign-in buttons.
 - **Mobile apps** (inside the drawn device, `[data-app]`; approved 28 Nov 2026, reference `design-reference/mobile-home-reference.webp`, plan `docs/mobile-redesign-plan.md`). These override §2 and §3 inside the phone only:
   - Headings, greetings and big figures are bold **sans** (`type-app-hero`, `type-app-title`, `type-app-card`), not the display serif.
   - The next-thing hero card is `bg-accent-fill text-on-accent` (`<AppHeroCard>`), and the greeting's name is `text-accent`.
