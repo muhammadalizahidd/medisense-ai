@@ -6,7 +6,9 @@ import {
   frequencyFor,
   isFinal,
   needsRiskReview,
+  referralRules,
   referralSchema,
+  resolveContacts,
   sampleReferral,
   type ReferralInput,
 } from "./referral";
@@ -119,6 +121,87 @@ describe("referral form rules", () => {
     const r = complete();
     r.participant.email = "";
     expect(referralSchema.safeParse(r).success).toBe(false);
+  });
+});
+
+describe("rules checked step by step", () => {
+  /** Mid-form: consent and later steps are still blank, so the schema alone skips these rules. */
+  function midForm(): ReferralInput {
+    return { ...complete(), consent: emptyReferral().consent, supports: [] };
+  }
+  const paths = (r: ReferralInput) => referralRules(r).map((i) => i.path.join("."));
+
+  it("finds the NDIS answers before consent is given", () => {
+    const r = midForm();
+    r.funding.ndisNumber = "  ";
+    r.funding.planEndDate = "";
+    r.funding.planType = "";
+    expect(paths(r)).toEqual(
+      expect.arrayContaining(["funding.ndisNumber", "funding.planEndDate", "funding.planType"]),
+    );
+  });
+
+  it("finds the funding period dates before consent is given", () => {
+    const r = midForm();
+    r.funding.fundingPeriods = "Yes";
+    r.funding.periods = [{ start: "2027-01-01", end: "2026-12-01" }];
+    expect(paths(r)).toContain("funding.periods.0.end");
+  });
+
+  it("finds the booking email before consent is given", () => {
+    const r = midForm();
+    r.participant.email = "";
+    expect(paths(r)).toContain("booking.email");
+  });
+
+  it("finds the service address and safety details before consent is given", () => {
+    const r = midForm();
+    r.location = { ...r.location, type: "Home", sameAsHome: false };
+    r.clinical.knownRisk = "Yes";
+    r.clinical.riskDetails = " ";
+    expect(paths(r)).toEqual(
+      expect.arrayContaining(["location.address.street", "clinical.riskDetails"]),
+    );
+  });
+
+  it("has nothing to say about a complete referral", () => {
+    expect(referralRules(complete())).toEqual([]);
+  });
+});
+
+describe("linked contacts", () => {
+  it("takes the participant's details when they sign", () => {
+    const r = complete();
+    r.signatory = { role: "Participant", name: "", email: "", phone: "" };
+    const out = resolveContacts(r, false);
+    expect(out.signatory).toMatchObject({ name: "Sam Example", email: "sam.example@example.test" });
+  });
+
+  it("copies the signatory to booking when they're the same person", () => {
+    const r = complete();
+    r.booking = { ...r.booking, role: "Other", name: "", email: "", phone: "" };
+    const out = resolveContacts(r, true);
+    expect(out.booking).toMatchObject({
+      role: "Parent or guardian",
+      name: "Pat Example",
+      phone: "0400 000 000",
+      method: "Phone",
+    });
+  });
+
+  it("takes a named support coordinator's details", () => {
+    const r = complete();
+    r.supportCoordinator = { name: "Lee Coord", email: "lee@example.test", phone: "0400 111 222" };
+    r.signatory = { role: "Support coordinator", name: "", email: "", phone: "" };
+    expect(resolveContacts(r, false).signatory.name).toBe("Lee Coord");
+  });
+
+  it("asks for the participant's email when they book and have none", () => {
+    const r = complete();
+    r.participant.email = "";
+    r.signatory = { role: "Participant", name: "", email: "", phone: "" };
+    const paths = referralRules(resolveContacts(r, true)).map((i) => i.path.join("."));
+    expect(paths).toContain("booking.email");
   });
 });
 

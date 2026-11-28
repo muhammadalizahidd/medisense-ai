@@ -11,6 +11,9 @@ export type Metric = {
   flagged?: boolean;
   /** Chosen from the label when not given. */
   icon?: LucideIcon;
+  /** Makes the figure a filter for the list below it. */
+  onSelect?: () => void;
+  selected?: boolean;
 };
 
 const captionTone = { over: "text-over", watch: "text-watch", monitor: "text-watch" };
@@ -40,41 +43,54 @@ export function MetricBand({
         columns[count],
       )}
     >
-      {metrics.map((metric, index) => (
-        <div
-          key={index}
-          className={cn(
-            "flex flex-col gap-1.5 bg-surface px-5 py-4",
-            metric.flagged && "shadow-flag",
-          )}
-        >
-          <KpiLabel
-            label={typeof metric.label === "string" ? metric.label : ""}
-            icon={metric.icon}
-            tone={metric.tone}
-          >
-            {metric.label}
-          </KpiLabel>
-          <span
+      {metrics.map((metric, index) => {
+        const Tile = metric.onSelect ? "button" : "div";
+        return (
+          <Tile
+            key={index}
+            {...(metric.onSelect
+              ? {
+                  type: "button" as const,
+                  onClick: metric.onSelect,
+                  "aria-pressed": Boolean(metric.selected),
+                }
+              : {})}
             className={cn(
-              "type-display leading-none",
-              size === "stat" ? "text-h1-compact" : "text-h2",
+              "flex flex-col gap-1.5 bg-surface px-5 py-4",
+              metric.flagged && "shadow-flag",
+              metric.onSelect &&
+                "cursor-pointer text-left transition-colors duration-(--duration-fast) hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none",
+              metric.selected && "bg-accent-tint hover:bg-accent-tint",
             )}
           >
-            {metric.value}
-          </span>
-          {metric.caption && (
+            <KpiLabel
+              label={typeof metric.label === "string" ? metric.label : ""}
+              icon={metric.icon}
+              tone={metric.tone}
+            >
+              {metric.label}
+            </KpiLabel>
             <span
               className={cn(
-                "text-caption font-medium",
-                metric.tone ? captionTone[metric.tone] : "text-ink-500",
+                "type-display leading-none",
+                size === "stat" ? "text-h1-compact" : "text-h2",
               )}
             >
-              {metric.caption}
+              {metric.value}
             </span>
-          )}
-        </div>
-      ))}
+            {metric.caption && (
+              <span
+                className={cn(
+                  "text-caption font-medium",
+                  metric.tone ? captionTone[metric.tone] : "text-ink-500",
+                )}
+              >
+                {metric.caption}
+              </span>
+            )}
+          </Tile>
+        );
+      })}
     </section>
   );
 }

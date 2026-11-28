@@ -184,7 +184,7 @@ export function ClaimsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => v
             </thead>
             <tbody className="divide-y divide-border">
               {hub.claims.map((c) => (
-                <tr key={c.id} className="cursor-pointer" onClick={() => setOpen(c)}>
+                <tr key={c.id} data-row-link="" onClick={() => setOpen(c)}>
                   <td className={cn(td, "font-mono font-semibold text-ink-900")}>{c.ref}</td>
                   <td className={td}>
                     {c.participant}

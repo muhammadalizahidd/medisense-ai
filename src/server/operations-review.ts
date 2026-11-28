@@ -97,7 +97,9 @@ function validate(r: ReferralDoc, docs: { kind: string; name: string }[]): OpsFi
         confidence: null,
         field: "funding.planEndDate",
         label: "Plan end date has passed",
-        detail: "The plan may have been renewed: ask for the current plan.",
+        detail: f.planRenewing
+          ? "The referrer says the plan is being renewed: ask for the new plan."
+          : "The plan may have been renewed: ask for the current plan.",
         source: "Form field funding.planEndDate",
         evidence: f.planEndDate,
         original: f.planEndDate,

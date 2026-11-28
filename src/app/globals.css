@@ -1603,7 +1603,22 @@ input:-webkit-autofill:focus {
 }
 .table-frame > table tbody tr:hover {
   background: var(--color-canvas);
+}
+/* Only rows that open something get the accent bar and pointer, so the hover never promises a click that does nothing. */
+.table-frame > table tbody tr[data-row-link] {
+  cursor: pointer;
+}
+.table-frame > table tbody tr[data-row-link]:hover {
   box-shadow: inset 3px 0 0 var(--color-accent-fill);
+}
+.table-frame > table tbody tr[data-row-link]:hover .row-link-chevron {
+  color: var(--color-accent);
+  transform: translateX(2px);
+}
+.row-link-chevron {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 .table-frame > table tbody tr:nth-child(2) {
   animation-delay: 30ms;
@@ -1626,7 +1641,7 @@ input:-webkit-autofill:focus {
 .table-frame > table tbody tr a {
   transition: color var(--duration-fast) var(--ease-out);
 }
-.table-frame > table tbody tr:hover td:first-child a {
+.table-frame > table tbody tr[data-row-link]:hover td:first-child a {
   color: var(--color-accent);
 }
 @keyframes row-in {

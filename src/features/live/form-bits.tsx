@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { Field, inputClass } from "@/components/ui/sheet";
@@ -173,7 +173,12 @@ export function Choice<T extends string>({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-caption font-semibold text-ink-700">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-invalid={Boolean(error)}
+        className="flex flex-wrap gap-1.5"
+      >
         {options.map((o) => (
           <button
             key={o}
@@ -227,6 +232,7 @@ export function Tick({
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
+          aria-invalid={Boolean(error && !checked)}
           className="mt-0.5 size-4 flex-none accent-(--color-accent-fill)"
         />
         <span className="text-ink-900">{children}</span>
@@ -242,12 +248,32 @@ export function Tick({
 export function FormGroup({
   title,
   description,
+  icon: Icon,
   children,
 }: {
   title: string;
   description?: string;
+  /** Sets the group apart in its own panel, for steps that ask several separate questions. */
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
+  if (Icon) {
+    return (
+      <fieldset className="rounded-card border border-border bg-surface p-5">
+        <legend className="sr-only">{title}</legend>
+        <div className="flex items-start gap-3">
+          <span className="flex size-8 flex-none items-center justify-center rounded-control bg-sunken text-ink-700">
+            <Icon className="size-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-section font-semibold text-ink-900">{title}</h3>
+            {description && <p className="mt-0.5 text-small text-ink-700">{description}</p>}
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">{children}</div>
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="border-t border-border pt-5 first:border-0 first:pt-0">
       <legend className="sr-only">{title}</legend>
