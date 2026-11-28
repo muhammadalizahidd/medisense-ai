@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { td, th } from "./funding-bits";
 import { KpiBand, tableBox, tableHead, when } from "./ops-bits";
+import { TherapyTypeCards } from "./therapy-cards";
 
 const DAY = 86_400_000;
 
@@ -92,9 +93,17 @@ export function SessionList({
   };
   const services = [...new Set(all.map((r) => r.discipline))].sort();
   const query = q.trim().toLowerCase();
-  const rows = all
+  // Everything but the therapy type, so its cards can count each type under the other filters.
+  const base0 = all
     .filter(inRange)
-    .filter((r) => (!att || r.attendance === att) && (!mode || r.mode === mode))
+    .filter((r) => (!att || r.attendance === att) && (!mode || r.mode === mode));
+  const therapyCounts = [
+    ...base0.reduce(
+      (m, r) => m.set(r.discipline, (m.get(r.discipline) ?? 0) + 1),
+      new Map<string, number>(),
+    ),
+  ];
+  const rows = base0
     .filter((r) => !service || r.discipline === service)
     .filter(
       (r) =>
@@ -179,6 +188,12 @@ export function SessionList({
           },
         ]}
       />
+      <TherapyTypeCards
+        counts={therapyCounts}
+        value={service}
+        onChange={setService}
+        noun="session"
+      />
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
         <Segmented<Range>
           label="Date range"
@@ -220,12 +235,12 @@ export function SessionList({
         </div>
         <div className="w-52">
           <Select
-            aria-label="Service"
+            aria-label="Therapy type"
             className="h-9"
             value={service}
             onChange={(e) => setService(e.target.value)}
           >
-            <option value="">Any service</option>
+            <option value="">Any therapy type</option>
             {services.map((s) => (
               <option key={s}>{s}</option>
             ))}

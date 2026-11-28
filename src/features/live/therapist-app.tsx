@@ -380,7 +380,7 @@ function TodayTab({
               </AppCard>
             )}
 
-            <TherapistAiInbox />
+            <TherapistAiInbox inApp />
 
             <section aria-label="Your day">
               <AppStatTiles

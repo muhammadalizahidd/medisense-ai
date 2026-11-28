@@ -58,32 +58,48 @@ const done = (s: string) => ["Resolved", "Closed - No Action"].includes(s);
 
 /* ------------------------------------------------------------------ inbox (Today) */
 
-export function TherapistAiInbox() {
+/** The website shows this as a card; the therapist app as a row in its own list style. */
+export function TherapistAiInbox({ inApp }: { inApp?: boolean }) {
   const r = useResource<InboxDto>("/api/enhance", (e) => e.type === "care");
   const [open, setOpen] = useState(false);
   const d = r.data;
   const total = d ? d.concerns.length + d.checkins.length + d.logs.length + d.questions.length : 0;
+  const summary = d
+    ? `${d.concerns.length} concerns · ${d.checkins.length} check-ins · ${d.logs.length + d.questions.length} home coach`
+    : "Loading…";
+  const badge = (
+    <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-over-dot px-2 text-caption font-semibold text-surface">
+      {total}
+    </span>
+  );
   return (
     <>
-      <AppListCard>
-        <AppRow
-          leading={<IconBadge icon={Inbox} tone={kindTone.alert} size={48} />}
-          title="Patient updates to review"
-          subtitle={
-            d
-              ? `${d.concerns.length} concerns · ${d.checkins.length} check-ins · ${d.logs.length + d.questions.length} home coach`
-              : "Loading…"
-          }
-          meta={
-            total > 0 ? (
-              <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-over-dot px-2 text-caption font-semibold text-surface">
-                {total}
-              </span>
-            ) : undefined
-          }
+      {inApp ? (
+        <AppListCard>
+          <AppRow
+            leading={<IconBadge icon={Inbox} tone={kindTone.alert} size={48} />}
+            title="Patient updates to review"
+            subtitle={summary}
+            meta={total > 0 ? badge : undefined}
+            onClick={() => setOpen(true)}
+          />
+        </AppListCard>
+      ) : (
+        <button
+          type="button"
           onClick={() => setOpen(true)}
-        />
-      </AppListCard>
+          className="flex h-full w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-4 text-left"
+        >
+          <IconBadge icon={Inbox} tone="violet" size={44} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-section font-semibold text-ink-900">
+              Patient updates to review
+            </span>
+            <span className="block text-caption text-ink-500">{summary}</span>
+          </span>
+          {total > 0 && badge}
+        </button>
+      )}
       {open && d && <InboxSheet d={d} reload={r.reload} onClose={() => setOpen(false)} />}
     </>
   );

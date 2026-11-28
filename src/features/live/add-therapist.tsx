@@ -151,6 +151,8 @@ function AddTherapistSheet({ onClose, onAdded }: { onClose: () => void; onAdded:
       title="Add a therapist"
       description="Creates their profile and their sign-in. Matching checks the credentials before offering them."
       onClose={onClose}
+      size="lg"
+      fluid
       footer={
         <>
           <Button variant="primary" disabled={busy} onClick={save}>
@@ -160,133 +162,148 @@ function AddTherapistSheet({ onClose, onAdded }: { onClose: () => void; onAdded:
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <PhotoPicker name={form.name} value={photo} onChange={setPhoto} kind="staff" />
-        <TextField label="Full name" required value={form.name} onChange={set("name")} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Work email"
-            type="email"
-            required
-            value={form.email}
-            onChange={set("email")}
-            hint="Their sign-in"
-          />
-          <TextField label="Phone" type="tel" value={form.phone} onChange={set("phone")} />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Discipline">
-            <Select
-              value={form.discipline}
-              onChange={(e) => {
-                set("discipline")(e.target.value);
-                setScopes([]);
-              }}
-            >
-              {disciplines.map((d) => (
-                <option key={d} value={d}>
-                  {practitioner[d]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Service region">
-            <Select value={form.region} onChange={(e) => set("region")(e.target.value)}>
-              {regions.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <Choice
-          label="Seniority"
-          options={["Graduate", "Clinician", "Senior"] as const}
-          value={form.seniority}
-          onChange={(v) => setForm((f) => ({ ...f, seniority: v }))}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Caseload capacity (patients)"
-            required
-            value={form.capacity}
-            onChange={set("capacity")}
-          />
-          <Field label="Session length">
-            <Select
-              value={form.sessionMinutes}
-              onChange={(e) => set("sessionMinutes")(e.target.value)}
-            >
-              {["30", "45", "60", "90"].map((m) => (
-                <option key={m} value={m}>
-                  {m} minutes
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <div>
-          <p className="mb-1.5 text-caption font-semibold text-ink-700">
-            Working days (9 am to 5 pm; they can change hours later)
-          </p>
-          <div className="flex gap-1.5">
-            {weekdays.map((d) => {
-              const on = days.includes(d.n);
-              return (
-                <button
-                  key={d.n}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setDays((x) => (on ? x.filter((n) => n !== d.n) : [...x, d.n]))}
-                  className={`h-9 w-14 cursor-pointer rounded-full border text-small ${on ? "border-accent-fill bg-accent-fill font-semibold text-on-accent" : "border-border-strong bg-surface"}`}
-                >
-                  {d.label}
-                </button>
-              );
-            })}
+      {/* Two columns on a wide screen: who they are, then their work and credentials. */}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5">
+          <h3 className="text-section font-semibold text-ink-900">Profile</h3>
+          <PhotoPicker name={form.name} value={photo} onChange={setPhoto} kind="staff" />
+          <TextField label="Full name" required value={form.name} onChange={set("name")} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Work email"
+              type="email"
+              required
+              value={form.email}
+              onChange={set("email")}
+              hint="Their sign-in"
+            />
+            <TextField label="Phone" type="tel" value={form.phone} onChange={set("phone")} />
           </div>
-        </div>
-        <h3 className="mt-2 text-body font-semibold">Credentials</h3>
-        <TextField
-          label="Registration number"
-          required
-          value={form.registration}
-          onChange={set("registration")}
-          placeholder="For example, OCC0001234"
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Registration expiry"
-            type="date"
-            required
-            value={form.registrationExpiry}
-            onChange={set("registrationExpiry")}
-          />
-          <TextField
-            label="Worker screening expiry"
-            type="date"
-            required
-            value={form.screeningExpiry}
-            onChange={set("screeningExpiry")}
-          />
-        </div>
-        {assessments.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <p className="text-caption font-semibold text-ink-700">
-              Credentialed for these assessments
-            </p>
-            {assessments.map((a) => (
-              <Tick
-                key={a.name}
-                checked={scopes.includes(a.name)}
-                onChange={(on) =>
-                  setScopes((x) => (on ? [...x, a.name] : x.filter((s) => s !== a.name)))
-                }
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Therapy type">
+              <Select
+                value={form.discipline}
+                onChange={(e) => {
+                  set("discipline")(e.target.value);
+                  setScopes([]);
+                }}
               >
-                {a.name}
-              </Tick>
-            ))}
+                {disciplines.map((d) => (
+                  <option key={d} value={d}>
+                    {practitioner[d]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Service region">
+              <Select value={form.region} onChange={(e) => set("region")(e.target.value)}>
+                {regions.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </Select>
+            </Field>
           </div>
-        )}
+          <Choice
+            label="Seniority"
+            options={["Graduate", "Clinician", "Senior"] as const}
+            value={form.seniority}
+            onChange={(v) => setForm((f) => ({ ...f, seniority: v }))}
+          />
+        </section>
+        <div className="flex flex-col gap-5">
+          <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5">
+            <h3 className="text-section font-semibold text-ink-900">Work</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                label="Caseload capacity (patients)"
+                required
+                value={form.capacity}
+                onChange={set("capacity")}
+              />
+              <Field label="Session length">
+                <Select
+                  value={form.sessionMinutes}
+                  onChange={(e) => set("sessionMinutes")(e.target.value)}
+                >
+                  {["30", "45", "60", "90"].map((m) => (
+                    <option key={m} value={m}>
+                      {m} minutes
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <div>
+              <p className="mb-1.5 text-caption font-semibold text-ink-700">
+                Working days (9 am to 5 pm; they can change hours later)
+              </p>
+              <div className="flex gap-1.5">
+                {weekdays.map((d) => {
+                  const on = days.includes(d.n);
+                  return (
+                    <button
+                      key={d.n}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setDays((x) => (on ? x.filter((n) => n !== d.n) : [...x, d.n]))
+                      }
+                      className={`h-9 w-14 cursor-pointer rounded-full border text-small ${on ? "border-accent-fill bg-accent-fill font-semibold text-on-accent" : "border-border-strong bg-surface"}`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+          <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5">
+            <h3 className="text-section font-semibold text-ink-900">Credentials</h3>
+            <TextField
+              label="Registration number"
+              required
+              value={form.registration}
+              onChange={set("registration")}
+              placeholder="For example, OCC0001234"
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                label="Registration expiry"
+                type="date"
+                required
+                value={form.registrationExpiry}
+                onChange={set("registrationExpiry")}
+              />
+              <TextField
+                label="Worker screening expiry"
+                type="date"
+                required
+                value={form.screeningExpiry}
+                onChange={set("screeningExpiry")}
+              />
+            </div>
+            {assessments.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <p className="text-caption font-semibold text-ink-700">
+                  Credentialed for these assessments
+                </p>
+                {assessments.map((a) => (
+                  <Tick
+                    key={a.name}
+                    checked={scopes.includes(a.name)}
+                    onChange={(on) =>
+                      setScopes((x) => (on ? [...x, a.name] : x.filter((s) => s !== a.name)))
+                    }
+                  >
+                    {a.name}
+                  </Tick>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+      <div className="mt-4">
         {error && (
           <p role="alert" className="text-small text-over">
             {error}

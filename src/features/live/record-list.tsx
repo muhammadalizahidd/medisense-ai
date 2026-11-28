@@ -13,6 +13,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { th, td } from "./funding-bits";
 import { KpiBand, ops, tableBox, tableHead, textArea, when } from "./ops-bits";
+import { TherapyTypeCards } from "./therapy-cards";
+import { Paged } from "@/components/ui/table-pager";
 
 /** Module 11 CR-01: My clients and clinical record search, permission-aware. */
 export function RecordList({
@@ -40,6 +42,14 @@ export function RecordList({
   const all = data.records;
   const disciplines = [...new Set(all.flatMap((r) => r.episodes.map((e) => e.discipline)))].sort();
   const query = q.trim().toLowerCase();
+  const scoped = all.filter((r) => !(therapist && scope === "mine" && r.access === "none"));
+  // Patients per therapy type: each patient counts once under every therapy they have.
+  const therapyCounts = [
+    ...scoped.reduce((m, r) => {
+      for (const d of new Set(r.episodes.map((e) => e.discipline))) m.set(d, (m.get(d) ?? 0) + 1);
+      return m;
+    }, new Map<string, number>()),
+  ];
   const rows = all.filter((r) => {
     if (therapist && scope === "mine" && r.access === "none") return false;
     if (discipline && !r.episodes.some((e) => e.discipline === discipline)) return false;
@@ -61,7 +71,7 @@ export function RecordList({
           title="Clinical records"
           description={
             therapist
-              ? "Your assigned participants, with history, risks, consent and the full clinical timeline"
+              ? "Your assigned patients, with history, risks, consent and the full clinical timeline"
               : "Clinical records, shown at the level your role allows"
           }
           actions={<LiveBadge />}
@@ -71,7 +81,7 @@ export function RecordList({
         label="Record figures"
         items={[
           {
-            label: therapist ? "My participants" : "Records",
+            label: therapist ? "My patients" : "Records",
             value: open.length,
             sub: therapist ? "assigned or consultation access" : "you can open",
           },
@@ -81,7 +91,7 @@ export function RecordList({
               (s, r) => s + r.episodes.filter((e) => e.status === "Active").length,
               0,
             ),
-            sub: "across disciplines",
+            sub: "across therapy types",
           },
           {
             label: "History to review",
@@ -105,9 +115,15 @@ export function RecordList({
             value: open.filter(
               (r) => r.nextAppointment && Date.parse(r.nextAppointment) - now < 7 * 86_400_000,
             ).length,
-            sub: "participants with a visit",
+            sub: "patients with a visit",
           },
         ]}
+      />
+      <TherapyTypeCards
+        counts={therapyCounts}
+        value={discipline}
+        onChange={setDiscipline}
+        noun="patient"
       />
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
         {therapist && (
@@ -134,12 +150,12 @@ export function RecordList({
         )}
         <div className="w-48">
           <Select
-            aria-label="Discipline"
+            aria-label="Therapy type"
             className="h-9"
             value={discipline}
             onChange={(e) => setDiscipline(e.target.value)}
           >
-            <option value="">All disciplines</option>
+            <option value="">All therapy types</option>
             {disciplines.map((d) => (
               <option key={d}>{d}</option>
             ))}
@@ -164,7 +180,7 @@ export function RecordList({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search records"
-            placeholder="Name or participant ID (MRN)"
+            placeholder="Name or patient ID (MRN)"
             className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
           />
           {q && (
@@ -179,107 +195,110 @@ export function RecordList({
           )}
         </label>
       </div>
-      <div className={tableBox}>
-        <table className="w-full text-left text-small">
-          <thead className={tableHead}>
-            <tr>
-              <th className={th}>Participant</th>
-              <th className={th}>Courses of care</th>
-              <th className={th}>Next visit</th>
-              <th className={th}>Risks</th>
-              <th className={th}>History</th>
-              <th className={th}>Access</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((r) => (
-              <tr key={r.clientId} className="hover:bg-canvas">
-                <td className={td}>
-                  {r.access === "none" ? (
-                    <span className="flex items-center gap-2 font-semibold text-ink-700">
-                      <Lock className="size-3.5 text-ink-500" aria-hidden="true" />
-                      {r.name}
-                    </span>
-                  ) : (
-                    <a
-                      href={`${base}/${r.clientId}`}
-                      className="font-semibold text-ink-900 hover:text-accent hover:no-underline"
-                    >
-                      {r.name}
-                    </a>
-                  )}
-                  <span className="block text-caption text-ink-500">
-                    <span className="font-mono">{r.participantId}</span>
-                    {r.age ? ` · ${r.age}` : ""} · {r.suburb}
-                  </span>
-                </td>
-                <td className={td}>
-                  <span className="flex flex-wrap gap-1.5">
-                    {r.episodes.map((e, i) => (
-                      <span
-                        key={i}
-                        className={cn(
-                          "rounded-tag border px-2 py-0.5 text-caption",
-                          e.mine
-                            ? "border-accent bg-accent-tint text-accent"
-                            : "border-border-strong text-ink-700",
-                        )}
-                      >
-                        {e.support} · {e.status}
-                      </span>
-                    ))}
-                  </span>
-                </td>
-                <td className={cn(td, "whitespace-nowrap")}>
-                  {r.nextAppointment ? (
-                    when(r.nextAppointment)
-                  ) : (
-                    <span className="text-ink-500">—</span>
-                  )}
-                </td>
-                <td className={td}>
-                  {r.access === "none" ? (
-                    <span className="text-ink-500">—</span>
-                  ) : r.openRisks ? (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-caption font-semibold",
-                        r.highRisk ? "text-over" : "text-watch",
+      <Paged key={`${scope}|${discipline}|${status}|${query}`} rows={rows} noun="patients">
+        {(page) => (
+          <div className={tableBox}>
+            <table className="w-full text-left text-small">
+              <thead className={tableHead}>
+                <tr>
+                  <th className={th}>Patient</th>
+                  <th className={th}>Courses of care</th>
+                  <th className={th}>Next visit</th>
+                  <th className={th}>Risks</th>
+                  <th className={th}>History</th>
+                  <th className={th}>Access</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {page.map((r) => (
+                  <tr key={r.clientId} className="hover:bg-canvas">
+                    <td className={td}>
+                      {r.access === "none" ? (
+                        <span className="flex items-center gap-2 font-semibold text-ink-700">
+                          <Lock className="size-3.5 text-ink-500" aria-hidden="true" />
+                          {r.name}
+                        </span>
+                      ) : (
+                        <a
+                          href={`${base}/${r.clientId}`}
+                          className="font-semibold text-ink-900 hover:text-accent hover:no-underline"
+                        >
+                          {r.name}
+                        </a>
                       )}
-                    >
-                      <ShieldAlert className="size-3.5" aria-hidden="true" />
-                      {r.openRisks} open
-                    </span>
-                  ) : (
-                    <span className="text-caption text-ink-500">None recorded</span>
-                  )}
-                </td>
-                <td className={td}>
-                  {r.access === "none" ? (
-                    <span className="text-ink-500">—</span>
-                  ) : (
-                    <Tag tone={completenessTone[r.completeness]}>{r.completeness}</Tag>
-                  )}
-                </td>
-                <td className={td}>
-                  {r.access === "none" ? (
-                    <Button size="sm" onClick={() => setRequesting(r)}>
-                      Request access
-                    </Button>
-                  ) : (
-                    <span className="text-caption whitespace-nowrap text-ink-700">
-                      {(accessLabel[r.access].split(/[:(]/)[0] ?? "").trim()}
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                      <span className="block text-caption text-ink-500">
+                        <span className="font-mono">{r.participantId}</span>
+                        {r.age ? ` · ${r.age}` : ""} · {r.suburb}
+                      </span>
+                    </td>
+                    <td className={td}>
+                      <span className="flex flex-wrap gap-1.5">
+                        {r.episodes.map((e, i) => (
+                          <span
+                            key={i}
+                            className={cn(
+                              "rounded-tag border px-2 py-0.5 text-caption",
+                              e.mine
+                                ? "border-accent bg-accent-tint text-accent"
+                                : "border-border-strong text-ink-700",
+                            )}
+                          >
+                            {e.support} · {e.status}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                    <td className={cn(td, "whitespace-nowrap")}>
+                      {r.nextAppointment ? (
+                        when(r.nextAppointment)
+                      ) : (
+                        <span className="text-ink-500">—</span>
+                      )}
+                    </td>
+                    <td className={td}>
+                      {r.access === "none" ? (
+                        <span className="text-ink-500">—</span>
+                      ) : r.openRisks ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-caption font-semibold",
+                            r.highRisk ? "text-over" : "text-watch",
+                          )}
+                        >
+                          <ShieldAlert className="size-3.5" aria-hidden="true" />
+                          {r.openRisks} open
+                        </span>
+                      ) : (
+                        <span className="text-caption text-ink-500">None recorded</span>
+                      )}
+                    </td>
+                    <td className={td}>
+                      {r.access === "none" ? (
+                        <span className="text-ink-500">—</span>
+                      ) : (
+                        <Tag tone={completenessTone[r.completeness]}>{r.completeness}</Tag>
+                      )}
+                    </td>
+                    <td className={td}>
+                      {r.access === "none" ? (
+                        <Button size="sm" onClick={() => setRequesting(r)}>
+                          Request access
+                        </Button>
+                      ) : (
+                        <span className="text-caption whitespace-nowrap text-ink-700">
+                          {(accessLabel[r.access].split(/[:(]/)[0] ?? "").trim()}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Paged>
       <p className="mt-2! px-1 text-caption text-ink-500">
-        {rows.length} of {all.length} records · locked rows show the name only; nothing clinical is
-        revealed without access
+        Locked rows show the name only; nothing clinical is revealed without access.
       </p>
       {requesting && (
         <RequestAccess item={requesting} onClose={() => setRequesting(null)} onDone={reload} />
@@ -329,8 +348,8 @@ function RequestAccess({
       }
     >
       <p className="text-small text-ink-700">
-        You aren&apos;t assigned to this participant. A Clinical Lead reviews your reason and can
-        grant consultation access for 7 days. Every view is logged.
+        You aren&apos;t assigned to this patient. A Clinical Lead reviews your reason and can grant
+        consultation access for 7 days. Every view is logged.
       </p>
       <label className="mt-4 flex flex-col gap-1 text-caption font-semibold text-ink-700">
         Why do you need access?
