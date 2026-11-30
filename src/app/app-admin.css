@@ -124,14 +124,6 @@
 }
 
 /*
- * The shared rule clears the edge of resting cards; the Ask answer keeps its accent left rule.
- * Three attributes so it outranks that rule, which comes later in the cascade.
- */
-[data-app-kind="admin"] [data-app] [data-admin-answer] {
-  border-left-color: var(--color-accent-fill);
-}
-
-/*
  * The shared quick-link rule turns every button under it into an underlined link. The quick
  * sign-in sheet renders inside the link's wrapper, so its rows and its scrim get their own look back.
  */

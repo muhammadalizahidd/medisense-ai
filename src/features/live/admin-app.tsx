@@ -1217,7 +1217,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
             ) : (
               <article
                 data-admin-answer
-                className="rounded-card border-l-4 border-l-accent-fill bg-surface p-4 shadow-lift"
+                className="rounded-card bg-surface p-4 shadow-lift"
               >
                 <p className="text-caption font-bold text-accent">Medisense AI</p>
                 <h3 className="mt-1 type-app-row text-ink-900">{t.a.title}</h3>
