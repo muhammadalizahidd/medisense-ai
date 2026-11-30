@@ -1,20 +1,14 @@
 "use client";
 
 import { AiText, useAiEnabled } from "@/components/ai/ai-switch";
-import {
-  CheckCircle2,
-  ClipboardCheck,
-  FileSignature,
-  Lock,
-  MapPin,
-  TriangleAlert,
-} from "lucide-react";
+import { CheckCircle2, ClipboardCheck, FileSignature, MapPin, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { AiChip, AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
-import { AppScreen, AppSegmented } from "@/features/mobile/ui";
+import { AppScreen, AppSegmented, Glyph, IconBadge } from "@/features/mobile/ui";
+import { cardSurface } from "@/features/mobile/ui/styles";
 import { cn } from "@/lib/cn";
 import { outcomes, type AssessDto, type Outcome } from "@/lib/live/assess";
 import { api, useResource } from "@/lib/live/client";
@@ -36,9 +30,9 @@ function Pills<T extends string>({
   options: readonly T[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-caption font-semibold text-ink-700">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div className="flex flex-col gap-2">
+      <span className="text-small font-bold text-ink-700">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
         {options.map((o) => (
           <button
             key={o}
@@ -47,7 +41,7 @@ function Pills<T extends string>({
             aria-checked={value === o}
             onClick={() => onChange(o)}
             className={cn(
-              "cursor-pointer rounded-full border px-3 py-1.5 text-caption font-semibold transition-colors duration-140",
+              "min-h-11 cursor-pointer rounded-full border px-4 text-small font-bold transition-colors duration-(--duration-base) active:scale-[0.98]",
               value === o
                 ? "border-accent-fill bg-accent-fill text-on-accent"
                 : "border-border-strong bg-surface text-ink-700",
@@ -60,6 +54,10 @@ function Pills<T extends string>({
     </div>
   );
 }
+
+/** The app's 52px field, as in the therapist app's forms. */
+const field =
+  "min-h-13 w-full rounded-field border border-border-strong bg-surface px-4 text-app-body text-ink-900 placeholder:text-ink-400 focus:outline-2 focus:outline-accent";
 
 function Area({
   label,
@@ -75,14 +73,14 @@ function Area({
   placeholder?: string;
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-caption font-semibold text-ink-700">{label}</span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-small font-bold text-ink-700">{label}</span>
       <textarea
         value={value}
         rows={rows}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-control border border-border-strong bg-surface px-3 py-3 text-app-body"
+        className={cn(field, "min-h-24 py-3")}
       />
     </label>
   );
@@ -125,44 +123,85 @@ export function AssessmentAppScreen({
     }
   }
 
+  // Signing sits in the footer, with the "Before signing" card just above it in view.
+  const footer =
+    a && view === "sign" && a.canEdit && !a.signed ? (
+      <>
+        <Button
+          variant="secondary"
+          className="h-13! flex-1 rounded-full!"
+          disabled={a.blockers.length > 0 || a.status === "Pending Signature"}
+          loading={busy === "submit"}
+          onClick={() => post({ type: "submit" }, "Ready for signature")}
+        >
+          Mark ready
+        </Button>
+        <Button
+          variant="primary"
+          className="h-13! flex-1 rounded-full!"
+          disabled={a.blockers.length > 0}
+          loading={busy === "sign"}
+          onClick={() =>
+            post(
+              { type: "sign" },
+              "Signed and locked",
+              a.coSign.required ? "Sent for Clinical Lead co-signature" : undefined,
+            )
+          }
+        >
+          <FileSignature className="size-4" aria-hidden="true" />
+          Sign
+        </Button>
+      </>
+    ) : undefined;
+
   return (
     <AppScreen
       title={a ? `${a.purpose} assessment` : "Assessment"}
       eyebrow={a?.ref}
       onClose={onClose}
+      footer={footer}
     >
-      {!a ? (
-        <Skeleton className="h-60" />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3 rounded-card border border-border/60 bg-surface p-4 shadow-lift">
-            <div className="min-w-0">
-              <p className="truncate type-app-row text-ink-900">{a.participant}</p>
-              <p className="truncate text-body text-ink-500">
-                {a.support} · {a.templateTitle}
-              </p>
+      <div className="@container mx-auto w-full max-w-5xl">
+        {!a ? (
+          <Skeleton className="h-60" />
+        ) : (
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+            <div className={cn(cardSurface, "flex items-center gap-3 p-4")}>
+              <IconBadge icon="task" tone="violet" size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate type-app-row text-ink-900">{a.participant}</p>
+                <p className="truncate text-small text-ink-500">
+                  {a.support} · {a.templateTitle}
+                </p>
+              </div>
+              <Tag
+                tone={
+                  a.signed ? "healthy" : a.status === "Pending Signature" ? "watch" : "available"
+                }
+              >
+                {a.status}
+              </Tag>
             </div>
-            <Tag
-              tone={a.signed ? "healthy" : a.status === "Pending Signature" ? "watch" : "available"}
-            >
-              {a.status}
-            </Tag>
+            <AppSegmented
+              label="Assessment"
+              value={view}
+              onChange={setView}
+              items={[
+                {
+                  id: "visits",
+                  label: a.visits.length ? `Visits (${a.visits.length})` : "Visits",
+                },
+                { id: "report", label: "Report" },
+                { id: "sign", label: "Sign" },
+              ]}
+            />
+            {view === "visits" && <Visits a={a} busy={busy} post={post} />}
+            {view === "report" && <Report a={a} busy={busy} post={post} />}
+            {view === "sign" && <Sign a={a} busy={busy} post={post} />}
           </div>
-          <AppSegmented
-            label="Assessment"
-            value={view}
-            onChange={setView}
-            items={[
-              { id: "visits", label: "Visits", count: a.visits.length },
-              { id: "report", label: "Report" },
-              { id: "sign", label: "Sign" },
-            ]}
-          />
-          {view === "visits" && <Visits a={a} busy={busy} post={post} />}
-          {view === "report" && <Report a={a} busy={busy} post={post} />}
-          {view === "sign" && <Sign a={a} busy={busy} post={post} />}
-        </div>
-      )}
+        )}
+      </div>
     </AppScreen>
   );
 }
@@ -177,27 +216,22 @@ function Visits({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
   const editable = a.canEdit && !a.signed;
   return (
     <div className="flex flex-col gap-4">
-      <ol className="relative flex flex-col gap-3 border-l-2 border-border pl-4">
+      <ol className="ml-1.5 flex flex-col gap-3.5 border-l-2 border-border pl-4.5">
         {a.visits.map((v, i) => (
           <li key={v.id} className="relative">
-            <span
+            <i
               aria-hidden="true"
-              className={cn(
-                "absolute top-1 -left-5.5 size-3 rounded-full ring-4 ring-surface",
-                v.paused ? "bg-watch-dot" : "bg-healthy-dot",
-              )}
+              className="absolute top-1 -left-6.25 size-3 rounded-full border-2 border-page bg-accent-fill"
             />
-            <p className="flex items-center gap-1.5 text-small font-semibold text-ink-900">
+            <p className="flex items-center gap-1.5 text-app-body font-bold text-ink-900">
               Visit {i + 1} <span className="text-ink-500">·</span>
-              <MapPin className="size-3.5 text-ink-500" aria-hidden="true" /> {v.location}
+              <MapPin className="size-4 text-ink-500" aria-hidden="true" /> {v.location}
             </p>
-            <p className="text-caption text-ink-500">
+            <p className="text-small text-ink-500">
               {shortDate(v.date)}, {timeOfDay(v.date)} · {v.author}
             </p>
             <p className="mt-1 text-small text-ink-700">{v.summary}</p>
-            {v.paused && (
-              <p className="mt-1 text-caption font-semibold text-watch">Paused: {v.paused}</p>
-            )}
+            {v.paused && <p className="mt-1 text-small font-bold text-watch">Paused: {v.paused}</p>}
             {v.outstanding.length > 0 && (
               <p className="mt-0.5 text-caption text-ink-500">
                 Outstanding: {v.outstanding.join(", ")}
@@ -210,9 +244,9 @@ function Visits({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
         )}
       </ol>
       {editable && (
-        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3.5">
-          <p className="flex items-center gap-2 text-small font-semibold text-ink-900">
-            <ClipboardCheck className="size-4 text-accent" aria-hidden="true" /> Record this visit
+        <div className={cn(cardSurface, "flex flex-col gap-4 p-4")}>
+          <p className="flex items-center gap-2 type-app-row text-ink-900">
+            <ClipboardCheck className="size-5 text-accent" aria-hidden="true" /> Record this visit
           </p>
           <Pills label="Where" value={place} onChange={setPlace} options={places} />
           <Area
@@ -221,28 +255,29 @@ function Visits({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
             onChange={setSummary}
             placeholder="What you observed and who was there"
           />
-          <label className="flex flex-col gap-1">
-            <span className="text-caption font-semibold text-ink-700">Pause reason (optional)</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-small font-bold text-ink-700">Pause reason (optional)</span>
             <input
               value={paused}
               onChange={(e) => setPaused(e.target.value)}
               placeholder="Fatigue, refusal, safety, time"
-              className="h-10 rounded-control border border-border-strong bg-surface px-3 text-small"
+              className={field}
             />
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-caption font-semibold text-ink-700">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-small font-bold text-ink-700">
               Still to finish (comma separated)
             </span>
             <input
               value={outstanding}
               onChange={(e) => setOutstanding(e.target.value)}
               placeholder="e.g. Standardised measures"
-              className="h-10 rounded-control border border-border-strong bg-surface px-3 text-small"
+              className={field}
             />
           </label>
           <Button
             variant="primary"
+            className="h-13! w-full rounded-full!"
             loading={busy === "visit"}
             disabled={summary.trim().length < 3}
             onClick={async () => {
@@ -283,7 +318,7 @@ function Report({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
   return (
     <div className="flex flex-col gap-3">
       {!rep ? (
-        <p className="rounded-card border border-dashed border-border-strong p-4 text-center text-small text-ink-500">
+        <p className="rounded-card border border-dashed border-border-strong bg-surface p-5 text-body text-ink-700">
           <AiText
             on="No report yet. AI drafts it from the documented findings only, citing each one."
             off="No report yet. Write it from the documented findings."
@@ -295,7 +330,7 @@ function Report({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
         <div
           // An unreviewed draft goes with the switch; a reviewed one is the clinician's.
           data-ai-only={!rep.reviewedBy || undefined}
-          className="flex flex-col gap-3 rounded-card p-3.5 surface-draft"
+          className="flex flex-col gap-3 rounded-card p-4 surface-draft"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             {rep.reviewedBy ? (
@@ -329,12 +364,16 @@ function Report({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
         </div>
       )}
       {editable && (
-        <div className="grid grid-cols-2 gap-2">
+        // Flex, not a grid: with AI off the draft button is hidden and the other takes the row.
+        <div className="flex gap-2 *:flex-1">
           {edit !== null ? (
             <>
-              <Button onClick={() => setEdit(null)}>Cancel</Button>
+              <Button variant="ghost" className="h-13! rounded-full!" onClick={() => setEdit(null)}>
+                Cancel
+              </Button>
               <Button
                 variant="primary"
+                className="h-13! rounded-full!"
                 loading={busy === "review-report"}
                 disabled={edit.trim().length < 20}
                 onClick={async () => {
@@ -355,6 +394,8 @@ function Report({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
             <>
               <Button
                 data-ai-only
+                variant="secondary"
+                className="h-13! rounded-full!"
                 loading={busy === "ai-report"}
                 onClick={() => post({ type: "ai-report" }, "Draft ready", "Check every citation")}
               >
@@ -363,6 +404,7 @@ function Report({ a, busy, post }: { a: AssessDto; busy: string | null; post: Po
               </Button>
               <Button
                 variant="primary"
+                className="h-13! rounded-full!"
                 disabled={ai && !rep}
                 onClick={() => setEdit(rep?.text ?? "")}
               >
@@ -383,9 +425,9 @@ function Sign({ a, busy, post }: { a: AssessDto; busy: string | null; post: Post
   const [note, setNote] = useState(a.outcomeNote);
   if (a.signed)
     return (
-      <div className="flex flex-col items-center gap-2 rounded-card bg-healthy-bg p-5 text-center">
-        <Lock className="size-6 text-healthy" aria-hidden="true" />
-        <p className="type-display text-h2 text-ink-900">{a.signed.by}</p>
+      <div className="flex flex-col items-start gap-2 rounded-card bg-healthy-bg p-4">
+        <Glyph icon="lock" size={24} className="text-healthy" />
+        <p className="type-app-title text-ink-900">{a.signed.by}</p>
         <p className="text-small text-ink-700">
           Signed {shortDate(a.signed.at)}, {timeOfDay(a.signed.at)}. The record is locked; changes
           need an amendment.
@@ -403,6 +445,8 @@ function Sign({ a, busy, post }: { a: AssessDto; busy: string | null; post: Post
       <Area label="Why (your clinical reasoning)" value={note} onChange={setNote} />
       {a.canEdit && (
         <Button
+          variant="secondary"
+          className="w-full rounded-full!"
           loading={busy === "outcome"}
           disabled={note.trim().length < 5}
           onClick={() => post({ type: "outcome", outcome, note }, "Outcome saved")}
@@ -410,8 +454,8 @@ function Sign({ a, busy, post }: { a: AssessDto; busy: string | null; post: Post
           Save outcome
         </Button>
       )}
-      <div className="rounded-card border border-border bg-surface p-3.5">
-        <p className="mb-2 text-small font-semibold text-ink-900">Before signing</p>
+      <div className={cn(cardSurface, "p-4")}>
+        <p className="mb-2 type-app-row text-ink-900">Before signing</p>
         {a.blockers.length === 0 ? (
           <p className="flex items-center gap-2 text-small text-healthy">
             <CheckCircle2 className="size-4" aria-hidden="true" /> Nothing is blocking. Ready to
@@ -427,32 +471,6 @@ function Sign({ a, busy, post }: { a: AssessDto; busy: string | null; post: Post
           </ul>
         )}
       </div>
-      {a.canEdit && (
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            disabled={a.blockers.length > 0 || a.status === "Pending Signature"}
-            loading={busy === "submit"}
-            onClick={() => post({ type: "submit" }, "Ready for signature")}
-          >
-            Mark ready
-          </Button>
-          <Button
-            variant="primary"
-            disabled={a.blockers.length > 0}
-            loading={busy === "sign"}
-            onClick={() =>
-              post(
-                { type: "sign" },
-                "Signed and locked",
-                a.coSign.required ? "Sent for Clinical Lead co-signature" : undefined,
-              )
-            }
-          >
-            <FileSignature className="size-4" aria-hidden="true" />
-            Sign
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
