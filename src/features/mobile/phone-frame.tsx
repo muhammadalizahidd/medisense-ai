@@ -223,9 +223,9 @@ function StatusBar() {
 function BackToWebsite() {
   const me = useResource<{ user: unknown; home?: string }>("/api/auth/me");
   const home = me.data?.home;
-  // Until we know who is here, the switch page is the safe choice: it opens for anyone.
-  const signedOut = me.data && !me.data.user;
-  const href = signedOut ? "/login" : home && !home.startsWith("/mobile") ? home : null;
+  // The switch page opens for anyone, signed in or not, so it is the safe choice whenever the
+  // person's home is an app (a session read before signing in may be out of date).
+  const href = me.data?.user && home && !home.startsWith("/mobile") ? home : null;
   return (
     <ButtonLink href={href ?? "/login?switch=1"} prefetch={false}>
       <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" />

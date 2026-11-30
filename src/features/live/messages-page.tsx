@@ -251,7 +251,7 @@ export function MessagesPage({
                 options={[
                   { id: "all", label: "All" },
                   { id: "Office staff", label: "Staff" },
-                  { id: "Clinicians", label: "Clinicians" },
+                  { id: "Clinicians", label: "Therapists" },
                   { id: "Patients", label: "Patients" },
                 ]}
               />

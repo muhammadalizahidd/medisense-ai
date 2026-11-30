@@ -52,6 +52,7 @@ export function SignInScreen({
   testAccounts,
   oneClick = false,
   pendingUser = null,
+  current = null,
 }: {
   next: string | null;
   offline: boolean;
@@ -60,6 +61,8 @@ export function SignInScreen({
   testAccounts: DemoAccount[] | null;
   /** Local development: a demo account signs in with one click (no password in the browser). */
   oneClick?: boolean;
+  /** Already signed in (a patient who opened the website): a way back to where they belong. */
+  current?: { name: string; home: string } | null;
 }) {
   const [prefill, setPrefill] = useState<{ email: string; key: number } | null>(null);
   // Set once a temporary password is accepted, so the heading matches the "choose" step.
@@ -151,6 +154,15 @@ export function SignInScreen({
           </p>
           <span aria-hidden="true" className="si-rule" />
           <div className="si-body">
+            {current && !choosing && (
+              <p role="status" className="si-notice">
+                Signed in as {current.name}.{" "}
+                <a href={current.home} className="font-bold underline underline-offset-2">
+                  {current.home.startsWith("/mobile/patient") ? "Open the patient app" : "Continue"}
+                </a>{" "}
+                or sign in with another account below.
+              </p>
+            )}
             {offline && (
               <p role="status" className="si-notice">
                 Sign-in is unavailable because the database can&apos;t be reached. Try again

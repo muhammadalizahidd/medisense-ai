@@ -27,10 +27,10 @@ describe("page access", () => {
   });
 
   it("keeps patients in the patient app", () => {
-    expect(to("/team-capacity", "client")).toBe("/mobile/patient");
-    expect(to("/", "client")).toBe("/mobile/patient");
-    expect(to("/care/referrals", "client")).toBe("/mobile/patient");
-    expect(to("/therapist", "client")).toBe("/mobile/patient");
+    expect(to("/team-capacity", "client")).toBe("/login?switch=1");
+    expect(to("/", "client")).toBe("/login?switch=1");
+    expect(to("/care/referrals", "client")).toBe("/login?switch=1");
+    expect(to("/therapist", "client")).toBe("/login?switch=1");
   });
 
   it("keeps therapists out of admin and leadership screens", () => {

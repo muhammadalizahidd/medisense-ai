@@ -8,7 +8,7 @@ import { Field, Sheet } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
 import { api } from "@/lib/live/client";
 import {
-  disciplines,
+  offeredDisciplines,
   practitioner,
   regions,
   supportCatalogue,
@@ -189,7 +189,7 @@ function AddTherapistSheet({ onClose, onAdded }: { onClose: () => void; onAdded:
                   setScopes([]);
                 }}
               >
-                {disciplines.map((d) => (
+                {offeredDisciplines.map((d) => (
                   <option key={d} value={d}>
                     {practitioner[d]}
                   </option>

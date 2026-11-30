@@ -1,5 +1,5 @@
 """
-"Medisense in three minutes": a narrated product video in a browser frame, with camera zooms,
+The Medisense product tour (about seven minutes): a narrated product video in a browser frame, with camera zooms,
 highlights, a cursor and captions, timed to the voice lines from promo_voice.py.
 
     python scripts/demo-videos/promo_voice.py
@@ -24,7 +24,7 @@ from promo_voice import VOICE_DIR
 from record_features_web import NO_TOUR, ROOT
 
 OUT = ROOT / "New Demo Videos"
-NAME = "Medisense-in-3-Minutes"
+NAME = "Medisense-Product-Tour"
 STAGE_URL = f"{BASE}/__promo"
 FFMPEG = pathlib.Path.home() / "AppData/Local/Microsoft/WinGet/Links/ffmpeg.exe"
 W, H = 1920, 1080
@@ -41,11 +41,11 @@ body{background:radial-gradient(1400px 900px at 25% 15%,#f1f5fb,#dde5f1)}
 #view{position:relative;width:1512px;height:945px;overflow:hidden;background:#fff}
 #app{width:1440px;height:900px;border:0;transform:scale(1.05);transform-origin:0 0;display:block}
 #veil{position:absolute;inset:0;background:#f4f6fa;opacity:0;transition:opacity .45s;pointer-events:none}
-#hl{position:absolute;border:3px solid #3b82f6;border-radius:14px;box-shadow:0 0 0 7px rgba(59,130,246,.16);opacity:0;transition:all .7s cubic-bezier(.45,0,.2,1);pointer-events:none}
+#hl{position:absolute;border:3px solid #16a34a;border-radius:14px;box-shadow:0 0 0 7px rgba(22,163,74,.16);opacity:0;transition:all .7s cubic-bezier(.45,0,.2,1);pointer-events:none}
 #cursor{position:absolute;left:1500px;top:700px;width:28px;height:28px;z-index:5;transition:left 1s cubic-bezier(.45,0,.2,1),top 1s cubic-bezier(.45,0,.2,1);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 #cap{position:absolute;left:50%;bottom:40px;transform:translate(-50%,12px);background:rgba(17,24,39,.9);color:#fff;padding:15px 28px;border-radius:16px;font-size:27px;font-weight:600;display:flex;gap:14px;align-items:center;opacity:0;transition:opacity .45s,transform .45s;white-space:nowrap;z-index:8}
 #cap.on{opacity:1;transform:translate(-50%,0)}
-#cap i{width:11px;height:11px;border-radius:50%;background:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.25)}
+#cap i{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.25)}
 #card{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(1100px 700px at 50% 40%,#1d3b34,#0a1512);color:#f4f1ea;transition:opacity .8s}
 #card .e{font-size:16px;letter-spacing:.32em;text-transform:uppercase;opacity:.65}
 #card .t{font-family:Georgia,serif;font-size:84px;margin-top:18px}
@@ -176,28 +176,71 @@ def run(pr: Promo, lengths: dict[str, float]):
     js, wait = pr.js, pr.wait
     caps = {k: c for k, c, _ in SCENES}
 
-    def intro():
-        js("promo.card('Medisense · product tour', 'Medisense in three minutes', 'Clinical operations for allied health: from referral to report, with AI that drafts and people who decide.')")
-        pr.go("/", "Active patients", veil=False)
-        wait(6.5)
-        js("promo.lift()")
-        wait(1)
-        pr.zoom(["Good morning", "Team capacity"], 1.15)
+    def look(go, ready, first, second=None):
+        """Opens a page, then frames and outlines one part of it; optionally a second part."""
+        pr.go(go, ready)
+        js("promo.wide()")
+        pr.zoom(first[0], first[1] if len(first) > 1 else None, first[2] if len(first) > 2 else 24)
+        pr.mark(first[0], 14)
+        pr.point(first[0][0])
+        if second:
+            wait(second[0])
+            js("promo.unmark()")
+            js("promo.wide()")
+            wait(0.8)
+            pr.zoom(second[1], second[2] if len(second) > 2 else None, 24)
+            pr.mark(second[1], 14)
+            pr.point(second[1][0])
 
-    def dashboard():
-        pr.zoom(["Active patients", "293 of 351"], None, 24)
-        pr.mark(["Active patients", "293 of 351"], 18)
-        pr.point("Active patients")
-        wait(5)
-        js("promo.reveal('Live care')")
+    def intro():
+        js("promo.card('Medisense · product tour', 'Medisense', 'Clinical operations for allied health: from referral to report, with AI that drafts and people who decide.')")
+        pr.go("/", "Appointments and visits", veil=False)
+        wait(10)
+        js("promo.lift()")
+        wait(1.2)
+        pr.zoom(["Welcome"], None, 16)
+
+    def welcome():
+        pr.zoom(["Welcome"], None, 16)
+        pr.mark(["Book a visit", "View reports"], 10)
+        pr.point("Book a visit")
+
+    def visits():
+        js("promo.unmark()")
+        pr.zoom(["Appointments and visits", "Community visits"], None, 20)
+        pr.mark(["Total visits", "Community visits"], 12)
+        pr.point("Telehealth")
+        wait(6)
+        js("promo.unmark()")
+        pr.click("button", "This week")
+        pr.point("This week")
+        wait(4)
+        pr.click("button", "This month")
+        pr.point("This month")
+
+    def dash_tabs():
+        js("promo.unmark()")
+        js("promo.wide()")
+        pr.click("tab", "Team and caseload")
+        wait(1.5)
+        js("promo.reveal('Team and caseload')")
         wait(1)
-        pr.zoom(["Need a therapist", "This week's visits"], None, 30)
-        pr.mark(["Need a therapist", "Missed visits, 30 days"], 16)
-        pr.point("Need a therapist")
+        pr.zoom(["Team status", "Patients to review"], None, 24)
+        pr.mark(["Team status"], 12)
+        pr.point("Team status")
+        wait(5)
+        js("promo.unmark()")
+        pr.click("tab", "Notes and reminders")
+        wait(1.5)
+        pr.zoom(["Recent AI notes", "Automated reminders"], None, 24)
+        pr.mark(["Recent AI notes", "Automated reminders"], 12)
+        pr.point("Automated reminders")
 
     def ask():
         js("promo.unmark()")
         js("promo.wide()")
+        pr.click("tab", "Overview")
+        js("promo.scroll(0)")
         wait(1)
         pr.zoom(["Ask Medisense about"], 1.6, 60)
         pr.mark(["Ask Medisense about"], 8)
@@ -215,53 +258,117 @@ def run(pr: Promo, lengths: dict[str, float]):
         js("promo.unmark()")
         wait(1)
         js("promo.wide()")
-        wait(6)
 
     def patients():
-        pr.go("/care", "Needs a therapist")
+        pr.go("/care", "All Patients")
         js("promo.wide()")
-        pr.zoom(["Needs a therapist", "All patients"], None, 24)
-        pr.mark(["Needs a therapist", "All patients"], 16)
+        pr.zoom(["Needs a therapist", "All patients 1"], None, 24)
+        pr.mark(["Needs a therapist", "Added this week"], 14)
         pr.point("Needs a therapist")
         wait(4)
-        js("promo.unmark()")
-        pr.zoom(["Patient", "Treatment plan"], 1.25, 20)
         pr.click("button", "Needs a therapist")
-        wait(3)
-        pr.click("button", "All")
-
-    def schedule():
-        pr.go("/care/schedule", "on duty")
-        js("promo.wide()")
-        pr.zoom(["Manual", "Auto"], 1.7, 40)
-        pr.mark(["Manual", "Auto"], 10)
-        pr.point("AI Assisted")
-        wait(6.5)
         js("promo.unmark()")
-        pr.zoom(["on duty, busiest first", "8 am"], 1.2, 30)
-        pr.mark(["on duty, busiest first"], 10)
-        pr.point("on duty, busiest first")
-
-    def notes():
-        pr.go("/care/documentation", "AI drafts")
         js("promo.wide()")
-        pr.zoom(["AI drafts", "Signed"], None, 24)
-        pr.mark(["AI drafts"], 14)
-        pr.point("AI drafts")
+        wait(5)
+        pr.click("button", "All patients 1")
+
+    def referrals():
+        js("promo.wide()")
+        pr.click("tab", "Referrals")
+        wait(2.5)
+        pr.zoom(["All Patients", "Patient requests"], 1.7, 40)
+        pr.mark(["Referrals"], 8)
+        pr.point("Referrals")
         wait(5)
         js("promo.unmark()")
-        js("promo.reveal('AI draft used')")
+        pr.click("tab", "Patient requests")
+        pr.point("Patient requests")
         wait(1)
-        pr.zoom(["AI draft used"], 1.6, 90)
-        pr.mark(["AI draft used"], 8)
-        pr.point("AI draft used")
+        js("promo.wide()")
+
+    def therapists():
+        look("/care/therapists", "Add therapist", (["Therapists", "Add therapist"], 1.35))
+        wait(5)
+        js("promo.unmark()")
+        js("promo.wide()")
+        pr.point("Eligible for service")
+
+    def calendar():
+        look("/care/schedule", "Scheduling calendar", (["Manual", "Auto"], 1.7, 40),
+             (7, ["Day", "Next"], 1.4))
+        wait(2)
+        pr.click("button", "Week")
+        pr.point("Week")
+
+    def month():
+        js("promo.unmark()")
+        pr.click("button", "Month")
+        js("promo.wide()")
+        wait(2.5)
+        js("promo.reveal('Mon')")
+        pr.point("Month")
+
+    def resources():
+        look("/care/schedule/resources", "Week of", (["Resources and leave"], 1.5, 30))
+        wait(3)
+        js("promo.unmark()")
+        js("promo.wide()")
+        wait(0.8)
+        pr.zoom(["Off roster"], 1.6, 140)
+        pr.mark(["Off roster"], 6)
+        pr.point("Off roster")
+
+    def reminders():
+        look("/care/schedule/reminders", "Approved templates", (["Queued", "Suppressed"], 1.5, 30),
+             (5, ["Patient", "Status"], 1.15))
+        wait(4)
+        js("promo.unmark()")
+        pr.click("button", "Preview message")
+        js("promo.wide()")
+        wait(4)
+        pr.click("button", "Done")
+
+    def exceptions():
+        look("/care/schedule/exceptions", "Scheduling audit", (["Everything", "Funding not verified"], 1.3, 30))
+        wait(5)
+        js("promo.unmark()")
+        pr.point("Risk precaution")
+
+    def sessions():
+        look("/care/sessions", "Notes to sign", (["Today", "Sync issues"], None),
+             (6, ["Patient", "Attendance"], 1.15))
+
+    def notes():
+        look("/care/documentation", "AI drafts", (["Open notes", "Signed"], None))
+        wait(4)
+        js("promo.unmark()")
+        pr.mark(["AI drafts"], 10)
+        pr.point("AI drafts")
+        pr.click("button", "AI drafts")
+        wait(3)
+        js("promo.wide()")
+
+    def recordings():
+        look("/telehealth/recordings", "Review recording", (["Telehealth recordings"], 1.35, 60))
+        wait(4)
+        js("promo.unmark()")
+        pr.mark(["Transcript (consented)", "Access log"], 10)
+        pr.point("Restrict access")
+
+    def clinical():
+        look("/care/records", "Active courses of care", (["Records", "Next 7 days"], None),
+             (6, ["All therapy types", "Trauma Therapy"], None))
+
+    def therapist_today():
+        pr.as_user("sarah.thompson@medisense.test")
+        look("/therapist/today", "Today's visits", (["Welcome"], None, 16),
+             (5, ["Visits today", "Alerts"], None))
 
     def therapist_ai():
-        pr.as_user("sarah.thompson@medisense.test")
-        pr.go("/therapist/ai", "My patients")
+        pr.go("/therapist/ai", "Pre-visit check-ins")
         js("promo.wide()")
-        pr.zoom(["Patient updates to review", "Notes to write"], None, 24)
-        pr.mark(["Patient updates to review", "Notes to write"], 14)
+        pr.zoom(["Patient updates to review", "Alex Chen"], None, 24)
+        pr.mark(["Patient updates to review"], 14)
         wait(4)
         js("promo.unmark()")
         js("promo.reveal('Pre-visit check-ins')")
@@ -276,78 +383,124 @@ def run(pr: Promo, lengths: dict[str, float]):
         pr.point("Copilot")
         pr.as_user("neil.hensley@medisense.test")
 
+    def operations():
+        look("/care/operations", "Needs a decision", (["Needs you", "Care coordination"], 1.3, 30),
+             (5, ["Needs a decision", "Due today"], None))
+
     def agent():
-        pr.go("/care/ai-agent", "Daily operations briefing")
-        js("promo.wide()")
-        pr.zoom(["Daily operations briefing"], 1.3, 30)
-        pr.mark(["Daily operations briefing"], 12)
-        pr.point("Daily operations briefing")
-
-    def billing():
-        pr.go("/care/billing", "Invoiced and collected")
-        js("promo.wide()")
-        pr.zoom(["Outstanding", "Invoiced revenue"], None, 24)
-        pr.mark(["Outstanding", "Invoiced revenue"], 14)
-        pr.point("Outstanding")
-        wait(4.5)
+        look("/care/ai-agent", "Ask the work agent", (["Explain the briefing", "Which agreements are unsigned?"], None))
+        wait(5)
         js("promo.unmark()")
-        pr.zoom(["Invoiced and collected", "Payer mix"], 1.25, 30)
-        pr.point("Payer mix")
-
-    def reports():
-        pr.go("/care/reports", "Total visits")
         js("promo.wide()")
-        pr.zoom(["Date range", "Reset"], 1.35, 30)
-        pr.mark(["Date range"], 10)
-        pr.point("Date range")
-        wait(3.5)
-        js("promo.unmark()")
-        pr.zoom(["Total visits", "Community visits"], None, 24)
-        pr.mark(["Total visits", "Community visits"], 14)
-        pr.point("Home visits")
+        js("promo.reveal('A01')")
+        wait(1)
+        pr.zoom(["A01", "A04"], 1.3, 40)
+        pr.point("A01")
 
-    def report_table():
-        pr.go("/care/reports/system/types", "Download PDF")
-        js("promo.wide()")
-        pr.zoom(["Appointment Type Summary Report", "Export Excel"], 1.4, 30)
-        pr.mark(["Download PDF", "Export Excel"], 10)
-        pr.point("Download PDF")
+    def messages():
+        look("/care/messages", "Everyone else", (["Recent", "Patients"], 1.5, 30))
         wait(4)
         js("promo.unmark()")
-        js("promo.reveal('Total')")
+        pr.click("button", "Therapists")
+        pr.point("Therapists")
+        wait(3)
+        pr.click("button", "All")
+
+    def funding():
+        look("/care/funding", "Service agreements", (["Participants", "Policy settings"], 1.3, 30),
+             (5, ["Participants with a plan", "Open alerts"], None))
+
+    def billing():
+        look("/care/billing", "Invoiced and collected", (["Outstanding", "Invoiced revenue"], None),
+             (6, ["Invoiced and collected", "Payer mix"], 1.25))
+
+    def hr():
+        look("/care/hr", "Team compliance", (["Credentials and compliance", "Pay rates"], 1.4, 30))
+        wait(5)
+        js("promo.unmark()")
+        js("promo.wide()")
+        pr.point("Request renewal")
+
+    def reports():
+        look("/care/reports", "Reports overview", (["All branches", "Reset"], 1.35, 30))
+        wait(4)
+        js("promo.unmark()")
+        js("promo.wide()")
+        js("promo.reveal('Visits over time')")
         wait(1)
-        pr.zoom(["Appointment type", "Total"], 1.2, 30)
+        pr.zoom(["Visits over time", "Visit status"], None, 24)
+        pr.point("Visits over time")
+
+    def report_table():
+        look("/care/reports/system/types", "Download PDF", (["Appointment Type Summary Report", "Export Excel"], 1.4, 30))
+        pr.mark(["Download PDF", "Export Excel"], 10)
+        pr.point("Download PDF")
+        wait(5)
+        js("promo.unmark()")
+        js("promo.wide()")
         pr.click("button", "Home Visit")
         pr.point("Home Visit")
 
-    def oversight():
-        pr.go("/care/ai-oversight", "AI features")
+    def report_therapy():
+        look("/care/reports/system/therapy", "Download PDF", (["Therapy Service Summary Report", "Export Excel"], 1.4, 30))
+        wait(4)
+        js("promo.unmark()")
         js("promo.wide()")
-        pr.zoom(["AI features", "Applies to everyone"], 1.6, 40)
-        pr.mark(["AI features", "Applies to everyone"], 14)
-        pr.point("AI features", 0.9)
+        js("promo.reveal('Therapy type')")
+        wait(1)
+        pr.zoom(["Therapy type", "Community visits"], None, 24)
+
+    def users():
+        look("/care/users", "Create user", (["All staff", "Roles & permissions"], 1.4, 30))
+        wait(4)
+        js("promo.unmark()")
+        pr.click("tab", "Roles & permissions")
+        js("promo.wide()")
+        wait(2)
+        pr.point("Roles & permissions")
+
+    def oversight():
+        look("/care/ai-oversight", "AI features", (["AI features", "Applies to everyone"], 1.6, 40))
+        wait(6)
+        js("promo.unmark()")
+        js("promo.wide()")
+        js("promo.reveal('Safety escalations')")
+
+    def apps():
+        js("promo.wide()")
+        js("promo.scroll(0)")
+        pr.go("/", "Appointments and visits")
+        js("promo.wide()")
+        pr.zoom(["Admin", "Patient"], 2.2, 40)
+        pr.mark(["Admin", "Patient"], 8)
+        pr.point("Therapist")
 
     def patient_app():
         # The patient app signs in its own person; a staff session would be sent back to the office.
+        js("promo.unmark()")
         pr.ctx.clear_cookies()
-        pr.go("/mobile/patient", "Harper Nguyen")
-        pr.click("button", "Harper Nguyen")
+        pr.go("/mobile/patient", "Sign in as Harper")
+        js("promo.wide()")
+        pr.zoom(["Sign in as Harper"], 1.4, 260)
+        pr.point("Sign in as Harper")
+        wait(1.5)
+        pr.click("button", "Sign in as Harper")
         deadline = time.time() + 60
         while time.time() < deadline and not js("t => promo.has(t)", "Your next visit"):
             pr.p.wait_for_timeout(400)
         wait(1)
         js("promo.wide()")
-        pr.zoom(["Your next visit", "For you today"], 1.35, 40)
+        pr.zoom(["Your next visit"], 1.35, 160)
         pr.mark(["Your next visit"], 10)
         pr.point("Your next visit")
 
     def outro():
+        js("promo.unmark()")
         js("promo.wide()")
         js("promo.card('Medisense', 'Systems supporting therapists', 'More time with patients. medisense-mu.vercel.app')")
 
-    bodies = dict(intro=intro, dashboard=dashboard, ask=ask, patients=patients, schedule=schedule, notes=notes,
-                  therapist_ai=therapist_ai, agent=agent, billing=billing, reports=reports,
-                  report_table=report_table, oversight=oversight, patient_app=patient_app, outro=outro)
+    scope = dict(locals())
+    bodies = {k: scope[k] for k in caps}
     for key, _cap, _text in SCENES:
         pr.scene(key, caps[key] if key not in ("intro", "outro") else "", lengths[key], bodies[key])
     wait(1.5)
@@ -387,8 +540,16 @@ def main():
         warm = b.new_context(viewport={"width": 1440, "height": 900})
         warm.add_init_script(NO_TOUR)
         wp = warm.new_page()
-        for who, paths in (("neil.hensley@medisense.test", ["/", "/care", "/care/schedule", "/care/documentation", "/care/ai-agent", "/care/billing", "/care/reports", "/care/reports/system/types", "/care/ai-oversight"]),
-                           ("sarah.thompson@medisense.test", ["/therapist/ai"])):
+        for who, paths in (("neil.hensley@medisense.test", ["/", "/care", "/care/therapists", "/care/schedule",
+                                                            "/care/schedule/resources", "/care/schedule/reminders",
+                                                            "/care/schedule/exceptions", "/care/sessions",
+                                                            "/care/documentation", "/telehealth/recordings",
+                                                            "/care/records", "/care/operations", "/care/ai-agent",
+                                                            "/care/messages", "/care/funding", "/care/billing",
+                                                            "/care/hr", "/care/reports", "/care/reports/system/types",
+                                                            "/care/reports/system/therapy", "/care/users",
+                                                            "/care/ai-oversight"]),
+                           ("sarah.thompson@medisense.test", ["/therapist/today", "/therapist/ai"])):
             warm.add_cookies([{"name": "medisense_session", "value": staff_token(who), "url": BASE}])
             for path in paths:
                 try:
@@ -415,13 +576,15 @@ def main():
         total = time.time() - pr.t0
         video = page.video
         ctx.close()
+        # Ask for the file while Playwright is still running; afterwards it can't answer.
+        video_path = video.path() if video and not a.dry else None
         b.close()
     print("scenes:", [(k, round(t, 1)) for k, t in pr.marks])
-    if a.dry or not video:
+    if a.dry or not video_path:
         print("dry run", "ok" if ok else "stopped", f"{total:.0f}s")
         return
     raw = tmp / "raw.webm"
-    pathlib.Path(video.path()).rename(raw)
+    pathlib.Path(video_path).rename(raw)
     voice = tmp / "voice.wav"
     mix(pr.marks, lengths, total, voice)
     final = OUT / f"{NAME}{'' if ok else '-incomplete'}.mp4"

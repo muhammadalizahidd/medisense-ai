@@ -15,6 +15,7 @@ import {
   Syringe,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { retiredDisciplines } from "@/lib/live/catalogue";
 
 /** An icon for a therapy type or the support named after it ("Psychological Therapy"…). */
 export function therapyIcon(name: string): LucideIcon {
@@ -49,15 +50,16 @@ export function TherapyTypeCards({
   noun: string;
   label?: string;
 }) {
-  const total = counts.reduce((n, [, v]) => n + v, 0);
+  const shown = counts.filter(([name]) => !retiredDisciplines.includes(name));
+  const total = shown.reduce((n, [, v]) => n + v, 0);
   const cards: { id: string; name: string; count: number; Icon: LucideIcon }[] = [
     { id: "", name: "All therapy types", count: total, Icon: Activity },
-    ...[...counts]
+    ...[...shown]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name, count]) => ({ id: name, name, count, Icon: therapyIcon(name) })),
   ];
   return (
-    <section aria-label={label} className="flex flex-wrap gap-3">
+    <section aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {cards.map((c) => {
         const on = value === c.id;
         return (
@@ -67,7 +69,7 @@ export function TherapyTypeCards({
             aria-pressed={on}
             onClick={() => onChange(on ? "" : c.id)}
             className={cn(
-              "flex min-w-44 flex-1 cursor-pointer items-center gap-3 rounded-card border p-3 text-left transition-colors duration-(--duration-fast)",
+              "flex min-w-0 cursor-pointer items-center gap-3 rounded-card border p-3 text-left transition-colors duration-(--duration-fast)",
               on
                 ? "border-accent bg-accent-tint"
                 : "border-border bg-surface hover:border-accent hover:bg-sunken",

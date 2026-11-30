@@ -40,7 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html
       lang="en-AU"
-      data-theme="premium-light"
+      data-theme="navy-rail"
       data-scheme="light"
       data-accent="paired"
       data-type="instrument"

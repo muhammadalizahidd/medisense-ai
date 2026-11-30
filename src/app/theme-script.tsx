@@ -5,7 +5,7 @@
 //   1. the signed-in user's saved appearance (server writes it into window.__MS_APPEARANCE__
 //      or straight onto the <html> attributes in layout.tsx);
 //   2. the device copy in localStorage ("ms-appearance");
-//   3. defaults (Premium Light, paired accent, Instrument, comfortable, default size).
+//   3. defaults (Navy rail, paired accent, Instrument, comfortable, default size).
 // "system" follows prefers-color-scheme using the chosen light/dark pair, and keeps
 // following it live while the page is open.
 
@@ -59,8 +59,8 @@ export type Appearance = {
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "premium-light",
-  lightTheme: "premium-light",
+  theme: "navy-rail",
+  lightTheme: "navy-rail",
   darkTheme: "premium-dark",
   accent: "paired",
   type: "instrument",

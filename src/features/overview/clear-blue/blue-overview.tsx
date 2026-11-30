@@ -129,7 +129,7 @@ function TeamStatus({ className }: { className?: string }) {
         stacked
         size={132}
         centre={live.list.length}
-        centreCaption="Clinicians"
+        centreCaption="Therapists"
         slices={[
           { id: "healthy", label: "Healthy", value: count("healthy"), colour: colour.healthy },
           { id: "monitor", label: "Watch", value: count("monitor"), colour: colour.monitor },

@@ -14,6 +14,12 @@ export const disciplines = [
 
 export type Discipline = (typeof disciplines)[number];
 
+/** Kept for old records, but no longer offered: hidden from cards, pickers and reports. */
+export const retiredDisciplines: readonly string[] = ["Dietetics"];
+
+/** The therapy types Medisense offers today. */
+export const offeredDisciplines = disciplines.filter((d) => !retiredDisciplines.includes(d));
+
 /** What a therapist in each discipline is called. */
 export const practitioner: Record<Discipline, string> = {
   "Occupational Therapy": "Occupational Therapist",
