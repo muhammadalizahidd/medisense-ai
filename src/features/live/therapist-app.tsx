@@ -68,7 +68,7 @@ import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
 import { api, signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
-import { shortDate, timeOfDay } from "@/lib/live/time";
+import { greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
 import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
@@ -285,16 +285,7 @@ function TodayTab({
     (t) => t.mine && !["Completed", "Cancelled"].includes(t.status),
   );
   const overdue = myTasks.filter((t) => t.overdue).length;
-  const hour = now
-    ? Number(
-        new Intl.DateTimeFormat("en-AU", {
-          hour: "numeric",
-          hour12: false,
-          timeZone: "Australia/Brisbane",
-        }).format(now),
-      )
-    : 9;
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting = now ? greetingAt(now) : "Welcome";
 
   return (
     <>

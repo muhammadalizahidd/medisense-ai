@@ -1,7 +1,6 @@
 "use client";
 
 import { CalendarDays, ChartNoAxesCombined, HeartPulse, MapPin, UsersRound, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { jakarta } from "@/app/fonts";
 import { sessionChanged } from "@/lib/live/client";
@@ -38,6 +37,15 @@ const STAFF_AREAS = ["/mobile/therapist", "/mobile/staff", "/therapist", "/care"
  * One sign-in for everyone: admins and therapists with their work email, patients with the
  * MRN (medical record number) their care team gave them.
  */
+/**
+ * Opens the workspace with a full page load. A soft navigation can reuse pages the router kept
+ * from before signing in (or from the last account), which sent people back to this screen with
+ * the button stuck on "Signing in…" after a few sign-ins and sign-outs.
+ */
+function enter(href: string) {
+  window.location.replace(href);
+}
+
 export function SignInScreen({
   next,
   offline,
@@ -53,7 +61,6 @@ export function SignInScreen({
   /** Local development: a demo account signs in with one click (no password in the browser). */
   oneClick?: boolean;
 }) {
-  const router = useRouter();
   const [prefill, setPrefill] = useState<{ email: string; key: number } | null>(null);
   // Set once a temporary password is accepted, so the heading matches the "choose" step.
   const [choosing, setChoosing] = useState<SessionUser | null>(pendingUser);
@@ -85,8 +92,7 @@ export function SignInScreen({
     };
     if (res.ok && body.user) {
       sessionChanged();
-      router.replace(next ?? homeFor(body.user.role, body.user.staffRoles));
-      router.refresh();
+      enter(next ?? homeFor(body.user.role, body.user.staffRoles));
     }
   }
 
@@ -158,10 +164,7 @@ export function SignInScreen({
               staffOnly={staffArea}
               pendingUser={pendingUser}
               onChoosePassword={setChoosing}
-              onSignedIn={(user) => {
-                router.replace(next ?? homeFor(user.role, user.staffRoles));
-                router.refresh();
-              }}
+              onSignedIn={(user) => enter(next ?? homeFor(user.role, user.staffRoles))}
             />
           </div>
           {testAccounts && !choosing && (

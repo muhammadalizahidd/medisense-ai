@@ -290,9 +290,12 @@ const FIGURES: {
   })),
 ];
 
-function Figures({ o }: { o: SystemOverview }) {
+export function Figures({ o, className }: { o: SystemOverview; className?: string }) {
   return (
-    <section aria-label="Headline figures" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <section
+      aria-label="Headline figures"
+      className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", className)}
+    >
       {FIGURES.map((f) => {
         const now = f.value(o.summary.current);
         const before = o.summary.previous ? f.value(o.summary.previous) : null;

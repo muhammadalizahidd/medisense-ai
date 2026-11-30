@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { safeNext } from "./routes";
-import { ageFrom, ageLabel, atBrisbane, brisbaneDay, brisbaneMinutes, isoWeekday } from "./time";
+import {
+  ageFrom,
+  ageLabel,
+  atBrisbane,
+  brisbaneDay,
+  brisbaneMinutes,
+  greetingAt,
+  isoWeekday,
+  partOfDay,
+} from "./time";
 
 describe("Brisbane time", () => {
   it("puts 9 am Brisbane at 11 pm UTC the day before", () => {
@@ -50,5 +59,20 @@ describe("age label", () => {
     expect(ageLabel("2025-10-01", now)).toBe("13 months");
     expect(ageLabel("2019-03-14", now)).toBe("7 years");
     expect(ageLabel("2030-01-01", now)).toBeNull();
+  });
+});
+
+describe("greetingAt", () => {
+  // Brisbane is UTC+10 all year, so 9 am there is 23:00 UTC the day before.
+  const at = (hourBrisbane: number) => Date.UTC(2026, 11, 1, hourBrisbane - 10);
+  it("follows the time of day in Brisbane", () => {
+    expect(greetingAt(at(9))).toBe("Good morning");
+    expect(greetingAt(at(13))).toBe("Good afternoon");
+    expect(greetingAt(at(18))).toBe("Good evening");
+    expect(greetingAt(at(22))).toBe("Good night");
+    expect(greetingAt(at(3))).toBe("Good night");
+    expect(partOfDay(at(5))).toBe("morning");
+    expect(partOfDay(at(12))).toBe("afternoon");
+    expect(partOfDay(at(21))).toBe("night");
   });
 });

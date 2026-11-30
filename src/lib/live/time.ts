@@ -101,3 +101,21 @@ export function todayInput(now = new Date()) {
 export function nowInput(now = new Date()) {
   return new Date(now.getTime() + BRISBANE_OFFSET_MINUTES * MINUTE).toISOString().slice(0, 16);
 }
+
+/** Morning 5 am–noon, afternoon to 5 pm, evening to 9 pm, then night, in Brisbane. */
+export function partOfDay(
+  at: Date | string | number,
+): "morning" | "afternoon" | "evening" | "night" {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-AU", { timeZone: ZONE, hour: "numeric", hourCycle: "h23" }).format(
+      new Date(at),
+    ),
+  );
+  if (hour >= 5 && hour < 12) return "morning";
+  if (hour >= 12 && hour < 17) return "afternoon";
+  if (hour >= 17 && hour < 21) return "evening";
+  return "night";
+}
+
+/** "Good morning", "Good afternoon", "Good evening" or "Good night", by the time in Brisbane. */
+export const greetingAt = (at: Date | string | number) => `Good ${partOfDay(at)}`;

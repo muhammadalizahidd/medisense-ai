@@ -2,7 +2,6 @@
 
 import { ChevronDown, Compass, LayoutGrid, LogIn, LogOut, Palette, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
@@ -33,7 +32,6 @@ const accountLabel = {
 
 /** The signed-in person, and the way to move between the four workspaces. */
 export function WorkspaceMenu() {
-  const router = useRouter();
   const role = useDemoStore((s) => s.role);
   const setRole = useDemoStore((s) => s.setRole);
   const sample = roleUsers[role];
@@ -205,8 +203,8 @@ export function WorkspaceMenu() {
                 onClick={async () => {
                   await signOut();
                   setOpen(false);
-                  live.reload();
-                  router.push("/login");
+                  // A full load, so nothing the router kept from this account survives.
+                  window.location.replace("/login");
                 }}
                 className={cn(rowClass, "text-ink-700 hover:bg-over-bg hover:text-over")}
               >

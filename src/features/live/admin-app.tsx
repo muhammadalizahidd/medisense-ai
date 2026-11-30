@@ -65,7 +65,7 @@ import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
 import { signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskDto } from "@/lib/live/operations";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
-import { timeOfDay } from "@/lib/live/time";
+import { greetingAt, timeOfDay } from "@/lib/live/time";
 import type { ConversationDto, LiveOverviewDto, SessionUser, DemoAccount } from "@/lib/live/types";
 import { navigationFor } from "@/lib/navigation";
 import { AgentAnswer, agentCall } from "./agent-ui";
@@ -242,8 +242,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
   const tasks = useResource<{ tasks: TaskDto[] }>("/api/care/operations/mine");
   const first = ctx.user.name.split(" ")[0];
   const now = useNow() ?? 0;
-  const hour = now ? Number(brisbane(now, { hour: "numeric", hourCycle: "h23" })) : 9;
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greet = now ? greetingAt(now) : "Welcome";
   const o = overview.data;
   const open = (tasks.data?.tasks ?? []).filter(
     (t) => !["Completed", "Cancelled"].includes(t.status),

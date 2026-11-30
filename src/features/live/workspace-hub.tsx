@@ -30,7 +30,7 @@ import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { api, useNow, useResource } from "@/lib/live/client";
-import { shortDate, timeOfDay } from "@/lib/live/time";
+import { partOfDay, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import {
   deliveryModes,
@@ -60,7 +60,6 @@ import {
 } from "./workspace-sheets";
 import { DateInput } from "@/components/ui/date-picker";
 
-const tz = "Australia/Brisbane";
 const dayKey = (iso: string) => new Date(new Date(iso).getTime() + 36e6).toISOString().slice(0, 10);
 const addDay = (key: string, n: number) =>
   new Date(Date.parse(`${key}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -267,14 +266,7 @@ export function TherapistWorkspace() {
   );
 }
 
-function greeting(iso: string) {
-  const h = Number(
-    new Intl.DateTimeFormat("en-AU", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(
-      new Date(iso),
-    ),
-  );
-  return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
-}
+const greeting = (iso: string) => partOfDay(iso);
 
 /* ---------------------------------------------------------------------- home */
 
