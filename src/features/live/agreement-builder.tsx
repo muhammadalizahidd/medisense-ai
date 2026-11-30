@@ -47,6 +47,7 @@ import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { AgreementDocument } from "./agreement-document";
 import { Choice, TextArea, TextField } from "./form-bits";
 import { agreementTone, dayLabel, FCard, ManagementChip } from "./funding-bits";
+import { todayInput } from "@/lib/live/time";
 
 type Detail = {
   agreement: AgreementDto;
@@ -357,6 +358,7 @@ function Loaded({
                       <TextField
                         label="End"
                         type="date"
+                        min={form.start > todayInput() ? form.start : todayInput()}
                         value={form.end}
                         onChange={(v) => update({ end: v })}
                       />

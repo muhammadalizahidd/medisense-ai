@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
+import { DateInput } from "@/components/ui/date-picker";
 
 /**
  * A date typed as day, month and year, always in Australian order whatever the device's regional
@@ -97,17 +98,28 @@ export function TextField({
 }) {
   return (
     <Field label={required ? label : `${label} (optional)`} hint={hint} error={error}>
-      <input
-        type={type}
-        value={value}
-        max={max}
-        min={min}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        aria-invalid={Boolean(error)}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(inputClass, error && "border-over")}
-      />
+      {type === "date" ? (
+        <DateInput
+          value={value}
+          min={min}
+          max={max}
+          required={required}
+          aria-invalid={Boolean(error)}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          type={type}
+          value={value}
+          max={max}
+          min={min}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(error)}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(inputClass, error && "border-over")}
+        />
+      )}
     </Field>
   );
 }

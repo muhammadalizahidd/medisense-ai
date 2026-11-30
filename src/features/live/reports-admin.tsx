@@ -40,6 +40,8 @@ import { reportById, reports } from "@/lib/live/report-catalogue";
 import { datePresets, type Domain } from "@/lib/live/reports";
 import { Card, Kpi, KpiGrid, NA, ReportTable, td, th, type Ctx } from "./reports-bits";
 import { Measures, useSection } from "./reports-section";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 const when = (iso: string | null) =>
   iso
@@ -697,8 +699,8 @@ function ScheduleSheet({ c, s, onClose }: { c: Ctx; s: ScheduleDto | null; onClo
           )}
           {v.frequency === "One-time" && (
             <Field label="Date">
-              <input
-                type="date"
+              <DateInput
+                min={todayInput()}
                 className={inputClass}
                 value={v.oneTimeDate ?? ""}
                 onChange={(e) => p({ oneTimeDate: e.target.value })}

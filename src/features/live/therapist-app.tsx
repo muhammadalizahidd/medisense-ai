@@ -1,6 +1,7 @@
 "use client";
 
 import { useAiEnabled } from "@/components/ai/ai-switch";
+import { isAiOnlyRoute } from "@/lib/ai/routes";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { PatientAiTab, TherapistAiInbox, VisitCheckin } from "./enhance-therapist";
 import {
@@ -33,6 +34,7 @@ import {
   ChartColumn,
   UserRound,
   Stethoscope,
+  BotMessageSquare,
 } from "lucide-react";
 import { AssessmentAppSheet } from "./app-assessment";
 import { BookingAgent } from "./booking-agent";
@@ -2555,6 +2557,13 @@ const hub: {
         icon: FolderOpen,
         tone: "indigo",
       },
+      {
+        title: "AI assistants",
+        detail: "Check-ins, home coach, goal insights, copilot",
+        href: "/therapist/ai",
+        icon: BotMessageSquare,
+        tone: "blue",
+      },
     ],
   },
   {
@@ -2637,6 +2646,7 @@ function ClinicalTab({
   rows: TaskRow[] | null;
   onTab: (t: string) => void;
 }) {
+  const ai = useAiEnabled();
   const open = (rows ?? []).filter((t) => t.mine && !["Completed", "Cancelled"].includes(t.status));
   const late = open.filter((t) => t.overdue).length;
   const counts: Record<string, number | undefined> = {
@@ -2660,28 +2670,30 @@ function ClinicalTab({
           <section key={g.group} aria-label={g.group}>
             <AppSection title={g.group} />
             <AppListCard>
-              {g.items.map((it) => {
-                const n = counts[it.title];
-                return (
-                  <AppRow
-                    key={it.title}
-                    icon={it.icon}
-                    tone={it.tone}
-                    title={it.title}
-                    subtitle={it.detail}
-                    meta={
-                      n ? (
-                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-over-dot px-1.5 text-caption font-semibold text-surface">
-                          {n}
-                        </span>
-                      ) : undefined
-                    }
-                    onClick={() =>
-                      ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
-                    }
-                  />
-                );
-              })}
+              {g.items
+                .filter((it) => ai || !isAiOnlyRoute(it.href))
+                .map((it) => {
+                  const n = counts[it.title];
+                  return (
+                    <AppRow
+                      key={it.title}
+                      icon={it.icon}
+                      tone={it.tone}
+                      title={it.title}
+                      subtitle={it.detail}
+                      meta={
+                        n ? (
+                          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-over-dot px-1.5 text-caption font-semibold text-surface">
+                            {n}
+                          </span>
+                        ) : undefined
+                      }
+                      onClick={() =>
+                        ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
+                      }
+                    />
+                  );
+                })}
             </AppListCard>
           </section>
         ))}

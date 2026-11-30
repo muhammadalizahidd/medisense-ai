@@ -7,7 +7,12 @@
 /** The built-in office-staff roles. The slug is stable; the name can be changed by the Super Admin. */
 export const builtInRoles = [
   { slug: "intake-officer", name: "Intake Officer", description: "Referrals and patient intake." },
-  { slug: "scheduler", name: "Scheduler", description: "Booking visits and assigning therapists." },
+  {
+    slug: "scheduler",
+    name: "Scheduler",
+    description:
+      "Scheduling only: the calendar, booking visits, assigning therapists and the scheduling queue.",
+  },
   { slug: "finance", name: "Finance", description: "Funding checks and billing." },
   {
     slug: "finance-manager",
@@ -24,6 +29,27 @@ export const builtInRoles = [
     name: "Clinical Lead",
     description: "Clinical triage, record oversight and credential approval.",
   },
+  // Narrow roles, so a responsibility can be given on its own (added 2026-11-30).
+  {
+    slug: "therapist-coordinator",
+    name: "Therapist Coordinator",
+    description: "The therapist directory: add, deactivate, reset passwords and export.",
+  },
+  {
+    slug: "messaging",
+    name: "Messaging",
+    description: "Messages with staff, clinicians and patients.",
+  },
+  {
+    slug: "reports-viewer",
+    name: "Reports Viewer",
+    description: "Reports and analytics, and the system reports to download.",
+  },
+  {
+    slug: "patient-coordinator",
+    name: "Patient Coordinator",
+    description: "The patient list and the changes patients ask for in their app.",
+  },
 ] as const;
 
 export type BuiltInRoleSlug = (typeof builtInRoles)[number]["slug"];
@@ -34,7 +60,11 @@ const FIN: BuiltInRoleSlug = "finance";
 const FM: BuiltInRoleSlug = "finance-manager";
 const OPS: BuiltInRoleSlug = "operations-manager";
 const CL: BuiltInRoleSlug = "clinical-lead";
-const ALL: BuiltInRoleSlug[] = [INT, SCH, FIN, FM, OPS, CL];
+const TC: BuiltInRoleSlug = "therapist-coordinator";
+const MSG: BuiltInRoleSlug = "messaging";
+const RV: BuiltInRoleSlug = "reports-viewer";
+const PC: BuiltInRoleSlug = "patient-coordinator";
+const ALL: BuiltInRoleSlug[] = [INT, SCH, FIN, FM, OPS, CL, TC, MSG, RV, PC];
 
 export const permissionGroups = [
   "Roles and apps",
@@ -108,11 +138,11 @@ export const reportDomainDefaults: Record<
   { read: readonly BuiltInRoleSlug[]; detail: readonly BuiltInRoleSlug[] }
 > = {
   Referrals: { read: [INT, OPS], detail: [INT, OPS] },
-  Participants: { read: [INT, OPS, CL], detail: [INT, OPS, CL] },
-  Staff: { read: [OPS, CL], detail: [OPS, CL] },
-  Scheduling: { read: [SCH, OPS, CL], detail: [SCH, OPS, CL] },
+  Participants: { read: [INT, OPS, CL, RV], detail: [INT, OPS, CL, RV] },
+  Staff: { read: [OPS, CL, RV], detail: [OPS, CL, RV] },
+  Scheduling: { read: [OPS, CL, RV], detail: [OPS, CL, RV] },
   "Clinical Operations": { read: [OPS, CL], detail: [CL] },
-  Telehealth: { read: [SCH, OPS, CL], detail: [SCH, OPS, CL] },
+  Telehealth: { read: [OPS, CL, RV], detail: [OPS, CL, RV] },
   Finance: { read: [FIN, FM], detail: [FIN, FM] },
   Automation: { read: [OPS], detail: [OPS] },
   Audit: { read: [OPS], detail: [OPS] },
@@ -187,7 +217,7 @@ export const permissions: readonly PermissionDef[] = [
     R,
     "Handle patient requests and invites",
     "Work patient requests and the patient onboarding board, and invite patients to the app.",
-    [INT, SCH, CL],
+    [INT, CL, PC],
   ),
 
   // Scheduling and therapists
@@ -214,31 +244,31 @@ export const permissions: readonly PermissionDef[] = [
     S,
     "See the therapist directory",
     "Open therapist profiles and the directory.",
-    [SCH, OPS, CL],
+    [OPS, CL, TC],
   ),
   action(
     "therapists.add",
     S,
     "Add a therapist",
     "Create a therapist with credentials and a login.",
-    [SCH, OPS, CL],
+    [OPS, CL, TC],
   ),
   action(
     "therapists.deactivate",
     S,
     "Deactivate or reactivate a therapist",
     "Stop or restore a therapist's sign-in and new bookings.",
-    [SCH, OPS, CL],
+    [OPS, CL, TC],
   ),
   action(
     "therapists.reset-password",
     S,
     "Reset a therapist's password",
     "Issue a new temporary password to a therapist.",
-    [SCH, OPS, CL],
+    [OPS, CL, TC],
   ),
   action("therapists.export", S, "Export the therapist list", "Download the therapist list.", [
-    SCH,
+    TC,
     OPS,
     CL,
   ]),
@@ -476,13 +506,14 @@ export const permissions: readonly PermissionDef[] = [
     "Open clinical detail behind report figures.",
     [CL],
   ),
-  scope(
-    "reports.share.team",
-    P,
-    "Share reports with a team",
-    "Share a saved report with a team.",
-    ALL,
-  ),
+  scope("reports.share.team", P, "Share reports with a team", "Share a saved report with a team.", [
+    INT,
+    FIN,
+    FM,
+    OPS,
+    CL,
+    RV,
+  ]),
   scope(
     "reports.share.organisation",
     P,
@@ -532,7 +563,7 @@ export const permissions: readonly PermissionDef[] = [
     M,
     "Message anyone",
     "Start chats with office staff, clinicians and patients from Messages.",
-    ALL,
+    [INT, FIN, FM, OPS, CL, MSG],
   ),
   ...reportPermissions,
 ];

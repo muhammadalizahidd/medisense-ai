@@ -52,6 +52,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard } from "./funding-bits";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
+import { nowInput } from "@/lib/live/time";
+import { DateTimeInput } from "@/components/ui/date-picker";
 
 const allTabs = [
   { id: "overview", label: "Overview" },
@@ -1683,16 +1685,16 @@ function End({ p, post }: { p: SessionFull; post: Post }) {
           {p.canEdit && happened(p) && (
             <>
               <Field label="Actual start">
-                <input
-                  type="datetime-local"
+                <DateTimeInput
+                  max={nowInput()}
                   className={inputClass}
                   value={t.actualStart}
                   onChange={(x) => setT({ ...t, actualStart: x.target.value })}
                 />
               </Field>
               <Field label="Actual end">
-                <input
-                  type="datetime-local"
+                <DateTimeInput
+                  max={nowInput()}
                   className={inputClass}
                   value={t.actualEnd}
                   onChange={(x) => setT({ ...t, actualEnd: x.target.value })}

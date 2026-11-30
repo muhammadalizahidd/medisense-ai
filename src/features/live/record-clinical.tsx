@@ -44,6 +44,8 @@ import { EmptyNote } from "./bits";
 import { FCard, th, td } from "./funding-bits";
 import { dayOnly, tableBox, tableHead, textArea, when } from "./ops-bits";
 import type { Post } from "./record-page";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 const opts = (list: readonly string[]) => list.map((o) => <option key={o}>{o}</option>);
 
@@ -801,8 +803,8 @@ function RiskSheet({ onClose, post }: { onClose: () => void; post: Post }) {
         />
       </Field>
       <Field label="Review by">
-        <input
-          type="date"
+        <DateInput
+          min={todayInput()}
           className={inputClass}
           value={v.reviewDue}
           onChange={(e) => setV({ ...v, reviewDue: e.target.value })}
@@ -1383,8 +1385,8 @@ function ShareSheet({
         </Select>
       </Field>
       <Field label="Access ends" hint="Optional">
-        <input
-          type="date"
+        <DateInput
+          min={todayInput()}
           className={inputClass}
           value={expires}
           onChange={(e) => setExpires(e.target.value)}

@@ -26,6 +26,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard, td, th } from "./funding-bits";
 import { KpiBand, ops, tableBox, tableHead, textArea, when } from "./ops-bits";
+import { nowInput } from "@/lib/live/time";
+import { DateTimeInput } from "@/components/ui/date-picker";
 
 const tabs = [
   { id: "work", label: "Tasks" },
@@ -621,8 +623,8 @@ export function NewTask({
             </Select>
           </Field>
           <Field label="Due">
-            <input
-              type="datetime-local"
+            <DateTimeInput
+              min={nowInput()}
               className={inputClass}
               disabled={v.noDue}
               value={v.dueAt}

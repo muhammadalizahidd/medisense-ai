@@ -64,7 +64,7 @@ export async function currentUser(): Promise<UserDoc | null> {
   const id = sha256(token);
   // Every API call on a page asks this, and the database is far away: one round trip, kept for a
   // few seconds. Any change to a user clears it (see cache.ts); signing out clears it at once.
-  return cached(`auth:${id}`, 15_000, async () => {
+  const load = async () => {
     const { sessions } = await collections();
     const [row] = await sessions
       .aggregate<{ user: UserDoc[] }>([
@@ -78,7 +78,11 @@ export async function currentUser(): Promise<UserDoc | null> {
     if (!user || user.disabled) return null;
     // What this person may do is worked out once here and read by can() for the rest of the request.
     return loadPermissions(user);
-  });
+  };
+  const user = await cached(`auth:${id}`, 15_000, load);
+  // Someone still on a temporary password is read fresh every time: the moment they save their own,
+  // every server copy must let them in, not send them back to choose it again from a stale copy.
+  return user?.mustChangePassword ? load() : user;
 }
 
 export { AuthError };

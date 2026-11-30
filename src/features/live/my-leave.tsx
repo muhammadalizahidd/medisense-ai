@@ -19,6 +19,7 @@ import {
 import { relativeTime } from "@/lib/live/time";
 import { EmptyNote, ErrorNote, Panel, Skeleton } from "./bits";
 import { LEAVE_STATUS_TONE, leaveRange } from "./leave-board";
+import { DateInput } from "@/components/ui/date-picker";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -133,8 +134,7 @@ export function MyLeave() {
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
             First day
-            <input
-              type="date"
+            <DateInput
               min={type === "Personal leave" ? undefined : today}
               value={start}
               onChange={(e) => setFrom(e.target.value)}
@@ -143,8 +143,7 @@ export function MyLeave() {
           </label>
           <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
             Last day
-            <input
-              type="date"
+            <DateInput
               min={start}
               value={end}
               onChange={(e) => setTo(e.target.value)}

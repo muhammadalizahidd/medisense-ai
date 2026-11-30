@@ -76,7 +76,7 @@ describe("seeding the built-in roles", () => {
 
   it("gives every inserted role its own id", () => {
     const ids = planRoleSeed([]).inserts.map((r) => r._id.toHexString());
-    expect(new Set(ids).size).toBe(6);
+    expect(new Set(ids).size).toBe(builtInRoles.length);
     expect(ids.every((id) => ObjectId.isValid(id))).toBe(true);
   });
 

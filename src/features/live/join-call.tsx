@@ -20,7 +20,7 @@ import { Field } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
 import { useNow, useResource } from "@/lib/live/client";
 import type { TelehealthDto } from "@/lib/live/telehealth";
-import { slotLabel } from "@/lib/live/time";
+import { slotLabel, todayInput } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "./bits";
 import { TextField, Tick } from "./form-bits";
@@ -221,6 +221,7 @@ function Verify({
         <TextField
           label="Participant's date of birth"
           type="date"
+          max={todayInput()}
           required
           value={dob}
           onChange={setDob}

@@ -91,3 +91,13 @@ export function ageLabel(dateOfBirth: string | null, now = new Date()) {
   if (months < 1) return "Newborn";
   return `${months} ${months === 1 ? "month" : "months"}`;
 }
+
+/** Today in Brisbane as a date input value ("2026-11-30"), for `min` on dates that can't be in the past. */
+export function todayInput(now = new Date()) {
+  return brisbaneDay(now).toISOString().slice(0, 10);
+}
+
+/** Now in Brisbane as a datetime-local value ("2026-11-30T14:05"). */
+export function nowInput(now = new Date()) {
+  return new Date(now.getTime() + BRISBANE_OFFSET_MINUTES * MINUTE).toISOString().slice(0, 16);
+}

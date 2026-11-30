@@ -2,7 +2,7 @@
 
 import { PageGuideButton } from "./page-guide";
 import { WelcomeTour } from "./welcome-tour";
-import { ArrowUpRight, Bell, ChevronRight, History } from "lucide-react";
+import { ArrowUpRight, Bell, ChevronRight, History, Smartphone, Tablet } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +14,7 @@ import { api, useResource, useSession } from "@/lib/live/client";
 import { relativeTime } from "@/lib/live/time";
 import type { NotificationDto } from "@/lib/live/types";
 import { isStandalone, routeMeta } from "@/lib/navigation";
+import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { useUnreadMessages } from "@/features/live/conversations";
 import { useDemoStore } from "@/state/demo-store";
 import { QuickAdd } from "./quick-add";
@@ -252,6 +253,7 @@ export function TopBar() {
         </div>
 
         <div className="flex flex-none items-center justify-end gap-1">
+          <AppLinks />
           <PageGuideButton />
           <QuickAdd />
 
@@ -285,5 +287,39 @@ export function TopBar() {
         />
       )}
     </>
+  );
+}
+
+const APPS = [
+  { href: "/mobile/staff", label: "Admin app", icon: Tablet },
+  { href: "/mobile/therapist", label: "Therapist app", icon: Smartphone },
+  { href: "/mobile/patient", label: "Patient app", icon: Smartphone },
+] as const;
+
+/** The mobile apps, up in the header where they are easy to find; only those this person opens. */
+function AppLinks() {
+  const { user } = useSession();
+  if (user?.role !== "admin") return null;
+  const access = pageAccessFor(user);
+  const shown = APPS.filter((a) => canOpenPage(a.href, access));
+  if (!shown.length) return null;
+  return (
+    <nav
+      aria-label="Apps"
+      className="mr-1 hidden items-center gap-0.5 rounded-full border border-border bg-surface p-1 lg:flex"
+    >
+      {shown.map((a) => (
+        <Link
+          key={a.href}
+          href={a.href}
+          title={a.label}
+          className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-caption font-semibold text-ink-700 transition-colors duration-(--duration-fast) hover:bg-accent-tint hover:text-accent hover:no-underline"
+        >
+          <a.icon className="size-4 text-accent" aria-hidden="true" />
+          <span className="hidden 2xl:inline">{a.label}</span>
+          <span className="sr-only 2xl:hidden">{a.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

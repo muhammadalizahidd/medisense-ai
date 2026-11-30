@@ -73,6 +73,7 @@ import {
   td,
   th,
 } from "./funding-bits";
+import { todayInput } from "@/lib/live/time";
 
 type Data = { workspace: FundingWorkspaceDto };
 
@@ -1493,6 +1494,7 @@ function PlanSheet({
           <TextField
             label="Plan end"
             type="date"
+            min={v.start > todayInput() ? v.start : todayInput()}
             value={v.end}
             onChange={(x) => setV({ ...v, end: x })}
           />
@@ -1528,6 +1530,7 @@ function PlanSheet({
                 <TextField
                   label="End"
                   type="date"
+                  min={p.start || undefined}
                   value={p.end}
                   onChange={(x) =>
                     setV({

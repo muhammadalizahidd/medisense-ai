@@ -13,7 +13,7 @@ import {
   type ScheduleBoardDto,
   type ScheduleEventDto,
 } from "@/lib/live/scheduling";
-import { brisbaneDay, slotLabel } from "@/lib/live/time";
+import { brisbaneDay, slotLabel, todayInput } from "@/lib/live/time";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
@@ -795,6 +795,7 @@ export const leaveSchema = z.object({
 export async function addLeave(admin: UserDoc, input: z.infer<typeof leaveSchema>) {
   const { therapists, appointments } = await collections();
   if (input.to < input.from) throw new UserFacingError("The leave must end after it starts.");
+  if (input.from < todayInput()) throw new UserFacingError("Leave can't start in the past.");
   if (!ObjectId.isValid(input.therapistId)) throw new UserFacingError("Clinician not found.", 404);
   const t = await therapists.findOne({ _id: new ObjectId(input.therapistId) });
   if (!t) throw new UserFacingError("Clinician not found.", 404);

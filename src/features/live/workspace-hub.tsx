@@ -58,6 +58,7 @@ import {
   SupervisorSheet,
   wsAction,
 } from "./workspace-sheets";
+import { DateInput } from "@/components/ui/date-picker";
 
 const tz = "Australia/Brisbane";
 const dayKey = (iso: string) => new Date(new Date(iso).getTime() + 36e6).toISOString().slice(0, 10);
@@ -1430,15 +1431,13 @@ function ScheduleTab({ ws, openVisit }: { ws: WorkspaceDto; openVisit: (id: stri
         </FilterField>
         {range === "Custom" && (
           <>
-            <input
-              type="date"
+            <DateInput
               aria-label="From"
               className="h-8 rounded-control border border-border-strong px-2 text-small"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
-            <input
-              type="date"
+            <DateInput
               aria-label="To"
               className="h-8 rounded-control border border-border-strong px-2 text-small"
               value={to}

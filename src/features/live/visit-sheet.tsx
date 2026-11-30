@@ -17,11 +17,12 @@ import { Button } from "@/components/ui/button";
 import { RecordCard, RecordPopup } from "@/components/ui/record-popup";
 import { toast } from "@/components/ui/toast";
 import { api, useNow, useResource } from "@/lib/live/client";
-import { shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
+import { nowInput, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { ErrorNote, Skeleton } from "./bits";
 import { TextArea, TextField, Tick } from "./form-bits";
+import { DateTimeInput } from "@/components/ui/date-picker";
 
 type Briefing = {
   visitId: string;
@@ -500,8 +501,8 @@ export function VisitSheet({
               {late && (
                 <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
                   Actual check-in time (recording after the visit)
-                  <input
-                    type="datetime-local"
+                  <DateTimeInput
+                    max={nowInput()}
                     value={inAt}
                     onChange={(e) => setInAt(e.target.value)}
                     className="h-9 rounded-control border border-border-strong bg-raised px-3 text-small"
@@ -590,8 +591,8 @@ export function VisitSheet({
               {late && (
                 <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
                   Actual check-out time
-                  <input
-                    type="datetime-local"
+                  <DateTimeInput
+                    max={nowInput()}
                     value={outAt}
                     onChange={(e) => setOutAt(e.target.value)}
                     className="h-9 rounded-control border border-border-strong bg-raised px-3 text-small"

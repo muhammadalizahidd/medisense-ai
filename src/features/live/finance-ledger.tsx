@@ -54,6 +54,7 @@ import {
   th,
   type Filters,
 } from "./finance-bits";
+import { todayInput } from "@/lib/live/time";
 
 /* ------------------------------------------------------------------ invoices */
 
@@ -535,6 +536,7 @@ function PaymentSheet({ onClose, onDone }: { onClose: () => void; onDone: () => 
           <TextField
             label="Received on"
             type="date"
+            max={todayInput()}
             value={v.receivedOn}
             onChange={(x) => setV({ ...v, receivedOn: x })}
             required
@@ -1406,6 +1408,7 @@ export function RulesTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => vo
           <TextField
             label="Effective from"
             type="date"
+            min={todayInput()}
             value={rules.effectiveFrom}
             onChange={(x) => (setRules({ ...rules, effectiveFrom: x }), setDirty(true))}
           />

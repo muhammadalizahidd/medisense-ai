@@ -183,6 +183,10 @@ export const staffRoles = [
   "Finance Manager",
   "Operations Manager",
   "Clinical Lead",
+  "Therapist Coordinator",
+  "Messaging",
+  "Reports Viewer",
+  "Patient Coordinator",
 ] as const;
 export type StaffRole = (typeof staffRoles)[number];
 

@@ -60,6 +60,8 @@ import {
   tableHead,
   TableFoot,
 } from "./ops-bits";
+import { nowInput } from "@/lib/live/time";
+import { DateInput, DateTimeInput } from "@/components/ui/date-picker";
 
 type F = Parameters<typeof filterTasks>[1];
 const blank = (me: string, tab: QueueTab): F => ({
@@ -289,15 +291,13 @@ export function QueueTabView({
             {sel("Discipline", "discipline", options.discipline, "All disciplines", "w-44")}
             {sel("Location type", "location", options.location, "Any location", "w-36")}
             {sel("Automation source", "source", automationSources, "Any source", "w-36")}
-            <input
-              type="date"
+            <DateInput
               aria-label="Due from"
               value={f.from}
               onChange={(e) => setF({ from: e.target.value })}
               className="h-9 rounded-control border border-border-strong px-2 text-small"
             />
-            <input
-              type="date"
+            <DateInput
               aria-label="Due to"
               value={f.to}
               onChange={(e) => setF({ to: e.target.value })}
@@ -866,8 +866,8 @@ function NewTask({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Due (Brisbane)" error={errors.due}>
-            <input
-              type="datetime-local"
+            <DateTimeInput
+              min={nowInput()}
               className={inputClass}
               value={v.due}
               onChange={(e) => set({ due: e.target.value })}

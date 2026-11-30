@@ -355,11 +355,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       ],
     },
     { group: "Settings", live: true, hrefs: ["/care/ai-oversight", "/care/users"] },
-    {
-      group: "Apps",
-      live: true,
-      hrefs: ["/mobile/staff", "/mobile/therapist", "/mobile/patient"],
-    },
+    // The mobile apps sit in the header (AppLinks in top-bar.tsx), not in this menu.
     { group: "Admin", hrefs: ["/intake", "/forms"] },
     { group: "Clinical", hrefs: ["/patients-requiring-attention", "/patients", "/schedule"] },
     { group: "AI workspace", hrefs: ["/reports"] },

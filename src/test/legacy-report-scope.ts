@@ -55,9 +55,12 @@ export function legacyAdminScope(staffRoles: readonly string[]): ReportScope {
     teams.add("Intake");
   }
   if (has("Scheduler")) {
-    add(["Scheduling", "Telehealth"]);
-    share.add("Team");
+    // Scheduling only since 30 Nov 2026: no reports, but still the Scheduling team's queue.
     teams.add("Scheduling");
+  }
+  if (has("Reports Viewer")) {
+    add(["Participants", "Staff", "Scheduling", "Telehealth"]);
+    share.add("Team");
   }
   if (has("Clinical Lead")) {
     add(["Clinical Operations", "Staff", "Scheduling", "Participants", "Telehealth"]);

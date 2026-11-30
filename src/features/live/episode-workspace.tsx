@@ -44,6 +44,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard, td, th } from "./funding-bits";
 import { dayOnly, ops, tableBox, tableHead, textArea, when } from "./ops-bits";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 const tabs = [
   { id: "outcomes", label: "Outcomes" },
@@ -988,8 +990,8 @@ function Reports({ p, post, base }: { p: EpisodeFull; post: Post; base: string }
             </Select>
           </Field>
           <Field label="Due date">
-            <input
-              type="date"
+            <DateInput
+              min={todayInput()}
               className={inputClass}
               value={r.due.slice(0, 10)}
               onChange={(e) => setR({ ...r, due: new Date(e.target.value).toISOString() })}

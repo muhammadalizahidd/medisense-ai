@@ -17,6 +17,7 @@ import {
   type Support,
 } from "@/lib/live/catalogue";
 import { Choice, TextField, Tick } from "./form-bits";
+import { todayInput } from "@/lib/live/time";
 
 const weekdays = [
   { n: 1, label: "Mon" },
@@ -270,6 +271,7 @@ function AddTherapistSheet({ onClose, onAdded }: { onClose: () => void; onAdded:
               <TextField
                 label="Registration expiry"
                 type="date"
+                min={todayInput()}
                 required
                 value={form.registrationExpiry}
                 onChange={set("registrationExpiry")}
@@ -277,6 +279,7 @@ function AddTherapistSheet({ onClose, onAdded }: { onClose: () => void; onAdded:
               <TextField
                 label="Worker screening expiry"
                 type="date"
+                min={todayInput()}
                 required
                 value={form.screeningExpiry}
                 onChange={set("screeningExpiry")}

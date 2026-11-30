@@ -56,6 +56,7 @@ import {
   td,
   th,
 } from "./funding-bits";
+import { todayInput } from "@/lib/live/time";
 
 type Data = { overview: FundingOverviewDto };
 
@@ -975,6 +976,7 @@ export function PayerSheet({
           <TextField
             label="Effective from"
             type="date"
+            min={todayInput()}
             value={p.effectiveFrom}
             onChange={(v) => set("effectiveFrom", v)}
           />
@@ -1107,6 +1109,7 @@ function PayerActionSheet({
             <TextField
               label="Effective from"
               type="date"
+              min={todayInput()}
               value={from}
               onChange={setFrom}
               required
@@ -1374,6 +1377,7 @@ function PriceSheet({
           <TextField
             label="Effective from"
             type="date"
+            min={todayInput()}
             value={v.effectiveFrom}
             onChange={(x) => setV({ ...v, effectiveFrom: x })}
             required
@@ -1381,6 +1385,7 @@ function PriceSheet({
           <TextField
             label="Effective to"
             type="date"
+            min={v.effectiveFrom > todayInput() ? v.effectiveFrom : todayInput()}
             value={v.effectiveTo}
             onChange={(x) => setV({ ...v, effectiveTo: x })}
           />

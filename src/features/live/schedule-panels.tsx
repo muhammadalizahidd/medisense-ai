@@ -9,16 +9,18 @@ import {
   Eye,
   History,
   Mail,
+  MapPin,
   MessageSquare,
   Moon,
   Plus,
   Send,
+  Video,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Field, Sheet } from "@/components/ui/sheet";
-import { Tag } from "@/components/ui/tag";
+import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
 import {
@@ -26,7 +28,7 @@ import {
   type ScheduleBoardDto,
   type ScheduleEventDto,
 } from "@/lib/live/scheduling";
-import { relativeTime } from "@/lib/live/time";
+import { relativeTime, todayInput } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
 import { ErrorNote, Skeleton } from "./bits";
 import { TextField } from "./form-bits";
@@ -258,7 +260,7 @@ function LeaveSheet({
           <Button
             variant="primary"
             loading={busy}
-            disabled={to < from}
+            disabled={to < from || from < todayInput()}
             onClick={async () => {
               setBusy(true);
               try {
@@ -289,9 +291,28 @@ function LeaveSheet({
     >
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="From" type="date" value={from} onChange={setFrom} />
-          <TextField label="To" type="date" value={to} onChange={setTo} />
+          <TextField
+            label="From"
+            type="date"
+            required
+            min={todayInput()}
+            value={from}
+            onChange={setFrom}
+          />
+          <TextField
+            label="To"
+            type="date"
+            required
+            min={from > todayInput() ? from : todayInput()}
+            value={to}
+            onChange={setTo}
+          />
         </div>
+        {from < todayInput() && (
+          <p role="alert" className="text-caption font-semibold text-over">
+            Leave can&apos;t start in the past. Choose today or a later date.
+          </p>
+        )}
         <Field label="Leave type">
           <Select value={reason} onChange={(e) => setReason(e.target.value)}>
             {["Annual leave", "Sick leave", "Training", "Unpaid leave", "Other"].map((r) => (
@@ -345,7 +366,7 @@ export function RemindersPanel({
     board.events.reduce((n, e) => n + e.reminders.filter((r) => r.status === s).length, 0);
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+    <div className="flex flex-col gap-6">
       <section className="rounded-card border border-border bg-surface shadow-lift">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
           <div className="flex flex-wrap gap-2">
@@ -393,42 +414,77 @@ export function RemindersPanel({
             <p className="px-6 py-14 text-center text-small text-ink-500">No reminders match.</p>
           ) : (
             <table className="w-full text-left text-small">
-              <thead className="sticky top-0 bg-surface text-caption text-ink-500 shadow-[inset_0_-1px_0_var(--color-border)]">
+              <thead className="sticky top-0 z-[1] bg-sunken text-left label-caps text-ink-500 shadow-[inset_0_-1px_0_var(--color-border)]">
                 <tr>
-                  <th className="px-4 py-2.5 font-semibold">Due</th>
-                  <th className="px-4 py-2.5 font-semibold">Appointment</th>
-                  <th className="px-4 py-2.5 font-semibold">Reminder</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
-                  <th className="px-4 py-2.5" />
+                  <th className="px-4 py-3">Patient</th>
+                  <th className="px-4 py-3">Therapist</th>
+                  <th className="px-4 py-3">Appointment</th>
+                  <th className="px-4 py-3">Visit type</th>
+                  <th className="px-4 py-3">Reminder</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {rows.map(({ e, r }) => (
                   <tr key={`${e.id}-${r.trigger}`} className="transition-colors hover:bg-canvas">
-                    <td className="px-4 py-2.5 whitespace-nowrap text-ink-700">
-                      {fmt(r.due, {
-                        day: "numeric",
-                        month: "short",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
+                    <td className="px-4 py-3">
+                      <span className="block font-semibold text-ink-900">{e.patient}</span>
+                      <span className="font-mono text-caption text-ink-500">{e.ref}</span>
                     </td>
-                    <td className="px-4 py-2.5">
-                      <span className="font-mono text-caption font-semibold">{e.ref}</span>{" "}
-                      <span className="text-ink-700">· {e.patient}</span>
+                    <td className="px-4 py-3">
+                      <span className="block text-ink-900">{e.therapist}</span>
+                      <span className="text-caption text-ink-500">{e.discipline}</span>
                     </td>
-                    <td className="px-4 py-2.5">
-                      <span className="inline-flex items-center gap-1.5">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="block font-medium text-ink-900">
+                        {fmt(e.start, {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <span className="text-caption text-ink-500">
+                        {e.location}
+                        {e.series ? ` · visit ${e.series.index} of ${e.series.total}` : ""}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="flex flex-col items-start gap-1">
+                        <Tag tone={purposeTone(e.purpose)}>{e.purpose}</Tag>
+                        <span className="inline-flex items-center gap-1 text-caption text-ink-500">
+                          {e.modality === "Telehealth" ? (
+                            <Video className="size-3.5" aria-hidden="true" />
+                          ) : (
+                            <MapPin className="size-3.5" aria-hidden="true" />
+                          )}
+                          {e.modality}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink-900">
                         {r.channel === "SMS" ? (
-                          <MessageSquare className="size-3.5 text-ink-500" aria-hidden="true" />
+                          <MessageSquare className="size-3.5 text-accent" aria-hidden="true" />
                         ) : (
-                          <Mail className="size-3.5 text-ink-500" aria-hidden="true" />
+                          <Mail className="size-3.5 text-accent" aria-hidden="true" />
                         )}
                         {r.trigger}
                       </span>
-                      {r.note && <span className="block text-caption text-ink-500">{r.note}</span>}
+                      <span className="block text-caption whitespace-nowrap text-ink-500">
+                        {r.channel} · sends{" "}
+                        {fmt(r.due, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      {r.note && <span className="block text-caption text-over">{r.note}</span>}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-3">
                       <Tag
                         tone={
                           r.status === "Failed"
@@ -443,7 +499,7 @@ export function RemindersPanel({
                         {r.status}
                       </Tag>
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button
                         type="button"
                         aria-label="Preview message"
@@ -486,43 +542,85 @@ export function RemindersPanel({
           )}
         </div>
       </section>
-      <section className="h-fit rounded-card border border-border bg-surface shadow-lift">
-        <header className="flex items-center gap-2 border-b border-border px-5 py-3.5">
+      <section className="rounded-card border border-border bg-surface shadow-lift">
+        <header className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3.5">
           <BellRing className="size-4 text-accent" aria-hidden="true" />
-          <h3 className="text-section font-semibold">
-            {preview ? "Message preview" : "Approved templates"}
-          </h3>
+          <h3 className="text-section font-semibold">Approved templates</h3>
+          <span className="ml-auto text-caption text-ink-500">
+            No diagnosis or clinical detail goes in a reminder.
+          </span>
         </header>
-        {preview ? (
-          <div className="flex flex-col gap-3 p-5">
-            <p className="text-caption text-ink-500">
-              {preview.trigger} · {preview.e.ref} · {preview.e.patient}
-            </p>
+        <ul className="grid gap-px overflow-hidden rounded-b-card bg-border sm:grid-cols-2 xl:grid-cols-4">
+          {Object.keys(templates).map((t) => (
+            <li key={t} className="bg-surface px-5 py-4">
+              <p className="text-small font-semibold text-ink-900">{t}</p>
+              <p className="mt-0.5 text-caption text-ink-500">
+                Day, time, clinician first name, and how to confirm or change.
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {preview && (
+        <Sheet
+          title="Message preview"
+          description={`${preview.trigger} · ${preview.e.patient} with ${preview.e.therapist}`}
+          onClose={() => setPreview(null)}
+          footer={
+            <Button variant="primary" onClick={() => setPreview(null)}>
+              Done
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-2 gap-3 rounded-card border border-border bg-canvas p-4 text-small">
+              <div>
+                <dt className="text-caption text-ink-500">Patient</dt>
+                <dd className="font-semibold text-ink-900">{preview.e.patient}</dd>
+              </div>
+              <div>
+                <dt className="text-caption text-ink-500">Therapist</dt>
+                <dd className="font-semibold text-ink-900">{preview.e.therapist}</dd>
+              </div>
+              <div>
+                <dt className="text-caption text-ink-500">Appointment</dt>
+                <dd className="text-ink-900">
+                  {fmt(preview.e.start, {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-caption text-ink-500">Visit type</dt>
+                <dd>
+                  <Tag tone={purposeTone(preview.e.purpose)}>{preview.e.purpose}</Tag>
+                </dd>
+              </div>
+            </dl>
             <div className="rounded-card rounded-tl-[4px] bg-accent-tint px-4 py-3 text-small text-ink-900">
               {templates[preview.trigger]?.(preview.e)}
             </div>
             <p className="text-caption text-ink-500">
               No diagnosis or clinical detail goes in a reminder. Nothing is sent from the demo.
             </p>
-            <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>
-              Back to templates
-            </Button>
           </div>
-        ) : (
-          <ul className="divide-y divide-border">
-            {Object.keys(templates).map((t) => (
-              <li key={t} className="px-5 py-3">
-                <p className="text-small font-semibold text-ink-900">{t}</p>
-                <p className="text-caption text-ink-500">
-                  Safe summary: day, time, clinician first name, how to confirm or change.
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </Sheet>
+      )}
     </div>
   );
+}
+
+/** Assessments stand out from routine treatment, so the clinician can prepare. */
+function purposeTone(purpose: string): TagTone {
+  const p = purpose.toLowerCase();
+  if (p.includes("assessment")) return "available";
+  if (p.includes("review")) return "watch";
+  if (p.includes("treatment") || p.includes("therapy")) return "healthy";
+  return "neutral";
 }
 
 /* ---------------------------------------------------- exceptions & audit */

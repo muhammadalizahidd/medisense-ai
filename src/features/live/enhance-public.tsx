@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { useResource } from "@/lib/live/client";
 import { changeOptions, type ChatMessage, type OversightDto } from "@/lib/live/enhance";
-import { shortDate, timeOfDay } from "@/lib/live/time";
+import { shortDate, timeOfDay, todayInput } from "@/lib/live/time";
 import { Card, ChatThread, Field, Pick } from "./enhance-ui";
+import { DateInput } from "@/components/ui/date-picker";
 
 /* Public and admin pieces of AI Enhancements 02 and 07, and the admin's oversight view. */
 
@@ -68,8 +69,8 @@ export function CheckinByLink({ token }: { token: string }) {
           <span className="text-caption font-semibold text-ink-700">
             Participant&apos;s date of birth
           </span>
-          <input
-            type="date"
+          <DateInput
+            max={todayInput()}
             value={dob}
             onChange={(e) => setDob(e.target.value)}
             className="rounded-control border border-border-strong bg-surface px-3 py-2 text-small"

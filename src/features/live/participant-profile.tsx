@@ -61,7 +61,7 @@ import {
   type ParticipantProfileDto,
   type ParticipantStatus,
 } from "@/lib/live/participant";
-import { ageLabel, relativeTime, shortDate } from "@/lib/live/time";
+import { ageLabel, relativeTime, shortDate, todayInput } from "@/lib/live/time";
 import type { ClientDetailDto, NeedDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { ErrorNote, needLabel, needTone, Panel, Skeleton } from "./bits";
@@ -831,6 +831,7 @@ function DetailsSheet({
         <TextField
           label="Date of birth"
           type="date"
+          max={todayInput()}
           required
           value={d.dateOfBirth}
           onChange={(v) => set("dateOfBirth", v)}
@@ -1311,6 +1312,7 @@ function ContactSheet({
         <TextField
           label="Authority expires"
           type="date"
+          min={todayInput()}
           value={c.authorityExpires}
           onChange={(v) => set("authorityExpires", v)}
         />
@@ -1374,6 +1376,7 @@ function VerifySheet({
         <TextField
           label="Authority expires"
           type="date"
+          min={todayInput()}
           value={expires}
           onChange={setExpires}
           hint="Delegated access stops on this date until it's verified again."

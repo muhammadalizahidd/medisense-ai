@@ -10,6 +10,8 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/live/client";
 import type { WorkspaceAction, WorkspaceDto, WsVisit } from "@/lib/live/workspace";
 import { textArea } from "./ops-bits";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 /** Posts a workspace action; a toast either way. Returns null on failure. */
 export async function wsAction<T = Record<string, unknown>>(
@@ -77,8 +79,8 @@ export function FollowUpSheet({
     >
       <div className="flex flex-col gap-4">
         <Field label="Recommended date" hint="Suggested: one week after this visit">
-          <input
-            type="date"
+          <DateInput
+            min={todayInput()}
             className={inputClass}
             value={date}
             onChange={(e) => setDate(e.target.value)}

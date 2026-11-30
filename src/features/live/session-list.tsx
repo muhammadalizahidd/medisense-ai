@@ -30,7 +30,6 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { td, th } from "./funding-bits";
 import { KpiBand, tableBox, tableHead, when } from "./ops-bits";
-import { TherapyTypeCards } from "./therapy-cards";
 
 const DAY = 86_400_000;
 
@@ -93,16 +92,9 @@ export function SessionList({
   };
   const services = [...new Set(all.map((r) => r.discipline))].sort();
   const query = q.trim().toLowerCase();
-  // Everything but the therapy type, so its cards can count each type under the other filters.
   const base0 = all
     .filter(inRange)
     .filter((r) => (!att || r.attendance === att) && (!mode || r.mode === mode));
-  const therapyCounts = [
-    ...base0.reduce(
-      (m, r) => m.set(r.discipline, (m.get(r.discipline) ?? 0) + 1),
-      new Map<string, number>(),
-    ),
-  ];
   const rows = base0
     .filter((r) => !service || r.discipline === service)
     .filter(
@@ -188,12 +180,6 @@ export function SessionList({
           },
         ]}
       />
-      <TherapyTypeCards
-        counts={therapyCounts}
-        value={service}
-        onChange={setService}
-        noun="session"
-      />
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
         <Segmented<Range>
           label="Date range"
@@ -273,7 +259,6 @@ export function SessionList({
             <table className="w-full text-left text-small">
               <thead className={tableHead}>
                 <tr>
-                  <th className={th}>Session</th>
                   <th className={th}>Patient</th>
                   <th className={th}>When</th>
                   <th className={th}>Mode</th>
@@ -288,19 +273,16 @@ export function SessionList({
                     <td className={td}>
                       <a
                         href={`${base}/${r.id}`}
-                        className="font-semibold text-ink-900 hover:text-accent hover:no-underline"
+                        className="flex items-center gap-1.5 font-semibold text-ink-900 hover:text-accent hover:no-underline"
                       >
-                        {r.purpose}
-                      </a>
-                      <span className="flex items-center gap-1.5 font-mono text-caption text-ink-500">
+                        {r.participant}
                         {r.restricted && (
-                          <Lock className="size-3" aria-label="Restricted discipline" />
+                          <Lock
+                            className="size-3 text-ink-500"
+                            aria-label="Restricted discipline"
+                          />
                         )}
-                        {r.ref}
-                      </span>
-                    </td>
-                    <td className={td}>
-                      <span className="block text-ink-900">{r.participant}</span>
+                      </a>
                       <span className="font-mono text-caption text-ink-500">{r.participantId}</span>
                     </td>
                     <td className={cn(td, "whitespace-nowrap")}>
@@ -329,7 +311,7 @@ export function SessionList({
                 ))}
                 {!page.length && (
                   <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-small text-ink-500">
+                    <td colSpan={6} className="px-5 py-12 text-center text-small text-ink-500">
                       No sessions match these filters.
                     </td>
                   </tr>
