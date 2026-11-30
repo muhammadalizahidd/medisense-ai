@@ -2,13 +2,7 @@
 
 import { FileSignature, FileText, Receipt, Target } from "lucide-react";
 import { useState } from "react";
-import {
-  AppCard,
-  AppEmpty,
-  AppHeader,
-  AppSection,
-  AppWebView,
-} from "@/features/mobile/phone-frame";
+import { AppCard, AppEmpty, AppLargeTitle, AppSection, AppWebView } from "@/features/mobile/ui";
 import { api, useResource } from "@/lib/live/client";
 import { money } from "@/lib/live/clinical";
 import { shortDate } from "@/lib/live/time";
@@ -29,8 +23,8 @@ export function PatientProgress({
 }) {
   return (
     <>
-      {!bare && <AppHeader eyebrow="My care" title="Your progress" />}
-      <div className={bare ? "" : "px-4 pb-4"}>
+      {!bare && <AppLargeTitle eyebrow="My care" title="Your progress" />}
+      <div className={cn("flex flex-col gap-3", !bare && "px-4 pb-4")}>
         {!data ? (
           <Skeleton className="h-40" />
         ) : (

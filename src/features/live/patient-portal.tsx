@@ -1,56 +1,40 @@
 "use client";
 
 import { CheckinButton, PatientCareAi } from "./enhance-patient";
-import {
-  BadgeCheck,
-  BookOpen,
-  CalendarCheck,
-  CalendarPlus,
-  ChevronRight,
-  CircleCheck,
-  ClipboardList,
-  Coins,
-  CreditCard,
-  Eye,
-  FileText,
-  FileUp,
-  HeartHandshake,
-  IdCard,
-  ListChecks,
-  LockKeyhole,
-  MessageCircleQuestion,
-  Pencil,
-  Receipt,
-  Send,
-  ShieldCheck,
-  Target,
-  UsersRound,
-  Video,
-  type LucideIcon,
-} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Tag, type TagTone } from "@/components/ui/tag";
 import { Avatar } from "@/components/ui/premium";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { cardSurface } from "@/features/mobile/ui/styles";
+import type { IconName } from "@/features/mobile/icons";
 import {
   AppCard,
+  AppChips,
   AppEmpty,
-  AppHeader,
-  AppListCard,
+  AppFacts,
+  AppLargeTitle,
+  AppList,
+  AppPage,
+  AppProgress,
   AppRow,
+  AppScreen,
   AppSection,
-  AppStatTiles,
-  CountPill,
-  DateTile,
-  kindTone,
+  AppSegmented,
   AppSheet,
-  IconBadge,
-  type BadgeTone,
   AppWebView,
-} from "@/features/mobile/phone-frame";
-import { api, ApiError, useResource } from "@/lib/live/client";
+  CountPill,
+  Glyph,
+  IconBadge,
+  kindTone,
+  SkeletonHero,
+  SkeletonList,
+  type BadgeTone,
+} from "@/features/mobile/ui";
+import { api, ApiError, useNow, useResource } from "@/lib/live/client";
 import { money } from "@/lib/live/clinical";
+import type { AppointmentDto } from "@/lib/live/types";
 import {
   accessibilityOptions,
   activityStatuses,
@@ -65,8 +49,8 @@ import {
   type PortalDto,
   type PortalPlan,
 } from "@/lib/live/portal";
-import { shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
-import { Skeleton } from "./bits";
+import { practitioner } from "@/lib/live/catalogue";
+import { brisbaneDay, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 
 /* ------------------------------------------------------------------ shared */
 
@@ -102,7 +86,7 @@ async function send(portal: Portal, body: Record<string, unknown>, done?: string
 }
 
 const field =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2.5 text-small text-ink-900 placeholder:text-ink-500 focus-visible:outline-2 focus-visible:outline-accent";
+  "w-full rounded-control border border-border-strong bg-surface px-3 py-3 text-app-body text-ink-900 placeholder:text-ink-500 focus-visible:outline-2 focus-visible:outline-accent";
 
 function Label({ text, children, hint }: { text: string; children: ReactNode; hint?: string }) {
   return (
@@ -114,123 +98,7 @@ function Label({ text, children, hint }: { text: string; children: ReactNode; hi
   );
 }
 
-/** One answer from a short list: large tap targets, never a native select. */
-function Pills<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly T[];
-  value: T | "";
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="mb-3">
-      <p className="mb-1.5 text-caption font-semibold text-ink-700">{label}</p>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-        {options.map((o) => (
-          <button
-            key={o}
-            type="button"
-            role="radio"
-            aria-checked={value === o}
-            onClick={() => onChange(o)}
-            className={cn(
-              "min-h-9 cursor-pointer rounded-full border px-3 text-caption font-semibold transition-colors active:scale-97",
-              value === o
-                ? "border-accent-fill bg-accent-tint text-accent"
-                : "border-border-strong bg-surface text-ink-700",
-            )}
-          >
-            {o}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Sections inside a tab: scrolls sideways on a phone. */
-function Segments<T extends string>({
-  items,
-  value,
-  onChange,
-}: {
-  items: { id: T; label: string; count?: number }[];
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div role="tablist" className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
-      {items.map((i) => (
-        <button
-          key={i.id}
-          type="button"
-          role="tab"
-          aria-selected={value === i.id}
-          onClick={() => onChange(i.id)}
-          className={cn(
-            "flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold transition-colors",
-            value === i.id
-              ? "bg-accent-fill text-on-accent"
-              : "bg-surface text-ink-700 ring-1 ring-border",
-          )}
-        >
-          {i.label}
-          {i.count ? (
-            <span
-              className={cn(
-                "rounded-full px-1.5 text-label",
-                value === i.id ? "bg-on-accent/20" : "bg-accent-tint text-accent",
-              )}
-            >
-              {i.count}
-            </span>
-          ) : null}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Tag({
-  tone,
-  children,
-}: {
-  tone: "healthy" | "watch" | "over" | "available" | "plain";
-  children: ReactNode;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex flex-none items-center gap-1 rounded-tag px-2 py-0.5 text-label font-semibold",
-        tone === "healthy" && "bg-healthy-bg text-healthy",
-        tone === "watch" && "bg-watch-bg text-watch",
-        tone === "over" && "bg-over-bg text-over",
-        tone === "available" && "bg-available-bg text-available",
-        tone === "plain" && "border border-border-strong text-ink-700",
-      )}
-    >
-      {tone !== "plain" && (
-        <i
-          aria-hidden="true"
-          className={cn(
-            "size-1.5 rounded-full",
-            tone === "healthy" && "bg-healthy-dot",
-            tone === "watch" && "bg-watch-dot",
-            tone === "over" && "bg-over-dot",
-            tone === "available" && "bg-available-dot",
-          )}
-        />
-      )}
-      {children}
-    </span>
-  );
-}
-
-function toneFor(status: string): "healthy" | "watch" | "over" | "available" | "plain" {
+function toneFor(status: string): TagTone {
   if (
     /approved|accepted|paid|active|confirmed|completed|verified|submitted|received|acknowledged|current/i.test(
       status,
@@ -244,67 +112,28 @@ function toneFor(status: string): "healthy" | "watch" | "over" | "available" | "
   if (/reject|declined|not accepted|cancel|expired|revoked|unable|overdue/i.test(status))
     return "over";
   if (/upcoming|progress|telehealth/i.test(status)) return "available";
-  return "plain";
+  return "outline";
 }
 
-function Row({
-  icon: Icon,
-  title,
-  meta,
-  aside,
-  onClick,
-  tone = "blue",
-}: {
-  tone?: BadgeTone;
-  icon: LucideIcon;
-  title: ReactNode;
-  meta?: ReactNode;
-  aside?: ReactNode;
-  onClick?: () => void;
-}) {
-  const body = (
-    <>
-      <IconBadge icon={Icon} tone={tone} size={40} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-small font-semibold text-ink-900">{title}</span>
-        {meta && <span className="mt-0.5 block text-caption text-ink-500">{meta}</span>}
-      </span>
-      {aside}
-      {onClick && <ChevronRight className="size-4 flex-none text-ink-500" aria-hidden="true" />}
-    </>
-  );
-  return onClick ? (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full cursor-pointer items-center gap-3 py-3 text-left first:pt-0 last:pb-0 active:opacity-70"
-    >
-      {body}
-    </button>
-  ) : (
-    <div className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">{body}</div>
-  );
+/** A heading inside a card or a sheet. */
+function SubHeading({ children }: { children: ReactNode }) {
+  return <h4 className="mt-4 mb-2 type-app-row text-ink-900">{children}</h4>;
 }
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+/** What a section says while it has nothing to list. */
+function Note({ children }: { children: ReactNode }) {
   return (
-    <dl className="divide-y divide-border">
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
-          <dt className="text-caption text-ink-500">{k}</dt>
-          <dd className="text-right text-small font-medium text-ink-900">{v || "Not recorded"}</dd>
-        </div>
-      ))}
-    </dl>
+    <AppCard>
+      <p className="text-app-body text-ink-700">{children}</p>
+    </AppCard>
   );
 }
 
 function Loading() {
   return (
-    <div className="flex flex-col gap-3 px-4">
-      <Skeleton className="h-28" />
-      <Skeleton className="h-40" />
-      <Skeleton className="h-28" />
+    <div className="flex flex-col gap-3">
+      <SkeletonHero />
+      <SkeletonList rows={3} />
     </div>
   );
 }
@@ -319,274 +148,487 @@ const actionTone: Record<string, BadgeTone> = {
   "Check-in": kindTone.task,
 };
 
-const actionIcon: Record<string, LucideIcon> = {
-  Referral: FileText,
-  Plan: BookOpen,
-  Visit: CalendarCheck,
-  Invoice: Receipt,
-  "Check-in": ListChecks,
+const actionIcon: Record<string, IconName> = {
+  Referral: "referral",
+  Plan: "plan",
+  Visit: "confirmed",
+  Invoice: "invoice",
+  "Check-in": "task",
 };
 
 /** Where an action leads. Referrals and invoices open their own part of the Me tab. */
 const target = (a: PortalDto["actions"][number]) =>
   a.kind === "Referral" ? "me/referrals" : a.kind === "Invoice" ? "me/payments" : a.tab;
 
-/** The dashboard's "needs your attention" list and three at-a-glance tiles. */
-export function PortalHomeCards({ onTab }: { onTab: (tab: string) => void }) {
-  const portal = usePortal();
-  const d = portal.data;
-  if (!d) return <Skeleton className="mb-3 h-32" />;
+/** Three at-a-glance tiles on the home screen. */
+export function PortalTiles({ onTab }: { onTab: (tab: string) => void }) {
+  const d = usePortal().data;
+  if (!d) return null;
   const upcoming = d.appointments.filter((a) => a.status === "Upcoming").length;
   const unread = d.documents.filter((x) => x.unread).length;
   const due = d.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0);
+  const tiles: {
+    key: string;
+    label: string;
+    icon: IconName;
+    tint: string;
+    badge?: number;
+    body: ReactNode;
+    open: () => void;
+  }[] = [
+    {
+      key: "visits",
+      label: `${upcoming} visits`,
+      icon: "visits",
+      tint: "text-accent",
+      body: `${upcoming} Visits`,
+      open: () => onTab("visits"),
+    },
+    {
+      key: "files",
+      label: `${unread} new files`,
+      icon: "folder",
+      tint: "text-accent",
+      badge: unread,
+      body: "New files",
+      open: () => onTab("me/documents"),
+    },
+    {
+      key: "pay",
+      label: `${money(due)} to pay`,
+      icon: "wallet",
+      tint: "text-accent",
+      body: (
+        <>
+          {money(due)}
+          <span className="-mt-1.5 block text-small font-medium text-ink-500">To pay</span>
+        </>
+      ),
+      open: () => onTab("me/payments"),
+    },
+  ];
+  // The mock-up's tiles: a bare icon over its label, three across.
   return (
-    <>
-      <AppStatTiles
-        tiles={[
-          {
-            label: "Visits",
-            value: upcoming,
-            icon: CalendarCheck,
-            tone: kindTone.visit,
-            onClick: () => onTab("visits"),
-          },
-          {
-            label: "New files",
-            value: unread,
-            icon: FileText,
-            tone: kindTone.document,
-            onClick: () => onTab("me/documents"),
-          },
-          {
-            label: "To pay",
-            value: money(due),
-            icon: Coins,
-            tone: kindTone.money,
-            onClick: () => onTab("me/payments"),
-          },
-        ]}
-      />
-      <section aria-label="Needs your attention">
-        <AppSection
-          title="For you today"
-          subtitle="Needs your attention"
-          action={
-            d.actions.length ? (
-              <CountPill onClick={() => d.actions[0] && onTab(target(d.actions[0]))}>
-                {d.actions.length} {d.actions.length === 1 ? "item" : "items"}
-              </CountPill>
+    <div data-app-tiles className="grid grid-cols-3 gap-3">
+      {tiles.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          aria-label={t.label}
+          onClick={t.open}
+          className={cn(
+            cardSurface,
+            "relative flex h-25 cursor-pointer flex-col items-center justify-center gap-2 px-1 text-center text-app-body font-semibold text-ink-900 active:scale-[0.98]",
+          )}
+        >
+          {t.badge ? (
+            <span className="absolute top-2.5 right-3 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-surface bg-over px-1 text-caption leading-none font-bold text-on-accent">
+              {t.badge}
+            </span>
+          ) : null}
+          <Glyph icon={t.icon} size={32} className={t.tint} />
+          <span>{t.body}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type ForYouRow = {
+  key: string;
+  icon: IconName;
+  tone: BadgeTone;
+  title: string;
+  detail: string;
+  open: () => void;
+};
+
+const FOR_YOU_SHOWN = 4;
+
+/** Everything waiting on the patient, in one list: the most urgent four, with the rest a tap away. */
+export function PortalForYou({
+  onTab,
+  toRate,
+  onRate,
+}: {
+  onTab: (tab: string) => void;
+  toRate: AppointmentDto[];
+  onRate: (visit: AppointmentDto) => void;
+}) {
+  const d = usePortal().data;
+  const [all, setAll] = useState(false);
+  if (!d) return <SkeletonList rows={3} />;
+  const rows: ForYouRow[] = [
+    ...d.actions.map((a) => ({
+      key: a.title + a.detail,
+      icon: actionIcon[a.kind] ?? "done",
+      tone: actionTone[a.kind] ?? "blue",
+      title: a.title,
+      detail: a.detail,
+      open: () => onTab(target(a)),
+    })),
+    ...toRate.map((v) => ({
+      key: v.id,
+      icon: "rate" as const,
+      tone: "amber" as const,
+      title: "How was your visit?",
+      detail: `${v.therapistName.split(" ")[0]} · ${shortDate(v.start)}`,
+      open: () => onRate(v),
+    })),
+  ];
+  const list = (shown: ForYouRow[], after?: () => void) => (
+    <AppList>
+      {shown.map((r) => (
+        <AppRow
+          key={r.key}
+          icon={r.icon}
+          tone={r.tone}
+          title={r.title}
+          titleLines={2}
+          subtitle={
+            /^[A-Z]{2,4}-/.test(r.detail) ? (
+              <span className="font-mono text-caption">{r.detail}</span>
             ) : (
-              <Tag tone="healthy">All done</Tag>
+              r.detail
             )
           }
+          onClick={() => {
+            after?.();
+            r.open();
+          }}
         />
-        {d.actions.length === 0 ? (
-          <AppCard>
-            <p className="text-small text-ink-700">
-              Nothing needs you right now. We&apos;ll let you know when something does.
-            </p>
-          </AppCard>
+      ))}
+    </AppList>
+  );
+  return (
+    <>
+      <AppSection
+        title="For you today"
+        subtitle="Needs your attention"
+        action={
+          rows.length ? (
+            <CountPill onClick={() => setAll(true)}>
+              {rows.length} {rows.length === 1 ? "item" : "items"}
+            </CountPill>
+          ) : (
+            <Tag tone="healthy">All done</Tag>
+          )
+        }
+      >
+        {rows.length === 0 ? (
+          <Note>Nothing needs you right now. We&apos;ll let you know when something does.</Note>
         ) : (
-          <AppListCard>
-            {d.actions.map((a) => (
-              <AppRow
-                key={a.title + a.detail}
-                icon={actionIcon[a.kind] ?? CircleCheck}
-                tone={actionTone[a.kind] ?? "blue"}
-                title={a.title}
-                subtitle={
-                  /^[A-Z]{2,4}-/.test(a.detail) ? (
-                    <span className="font-mono text-caption">{a.detail}</span>
-                  ) : (
-                    a.detail
-                  )
-                }
-                onClick={() => onTab(target(a))}
-              />
-            ))}
-          </AppListCard>
+          list(rows.slice(0, FOR_YOU_SHOWN))
         )}
-      </section>
+      </AppSection>
+      {all && (
+        <AppSheet size="large" title="For you today" onClose={() => setAll(false)}>
+          {list(rows, () => setAll(false))}
+        </AppSheet>
+      )}
     </>
   );
 }
 
 /* ------------------------------------------------------------------ visits (Module 20) */
 
+type VisitView = "Upcoming" | "Past" | "Requests";
+
 export function PortalVisits() {
   const portal = usePortal();
-  const [view, setView] = useState<"Upcoming" | "Completed" | "Cancelled" | "Requests">("Upcoming");
+  const now = useNow();
+  const [view, setView] = useState<VisitView>("Upcoming");
   const [open, setOpen] = useState<string | null>(null);
   const [booking, setBooking] = useState(false);
   const d = portal.data;
-  const list = d?.appointments.filter((a) => a.status === view) ?? [];
-  const ordered = view === "Upcoming" ? list : [...list].reverse();
+  const upcoming = d?.appointments.filter((a) => a.status === "Upcoming") ?? [];
+  const past =
+    d?.appointments
+      .filter((a) => a.status !== "Upcoming")
+      .sort((a, b) => b.start.localeCompare(a.start)) ?? [];
   const visit = d?.appointments.find((a) => a.id === open) ?? null;
+  const daysAway = (a: PortalAppointment) =>
+    now === null
+      ? 0
+      : Math.round(
+          (brisbaneDay(new Date(a.start)).getTime() - brisbaneDay(new Date(now)).getTime()) / DAY,
+        );
+  // The mock-up's groups: the nearest visit by day name, then this week, then later.
+  const groups: { title: string; list: PortalAppointment[] }[] = [
+    {
+      title: upcoming[0] && daysAway(upcoming[0]) <= 0 ? "Today" : "Tomorrow",
+      list: upcoming.filter((a) => daysAway(a) <= 1),
+    },
+    { title: "This week", list: upcoming.filter((a) => daysAway(a) > 1 && daysAway(a) < 7) },
+    { title: "Later", list: upcoming.filter((a) => daysAway(a) >= 7) },
+  ];
+  const months = past.reduce<{ title: string; list: PortalAppointment[] }[]>((acc, a) => {
+    const title = monthName(a.start);
+    const last = acc[acc.length - 1];
+    if (last?.title === title) last.list.push(a);
+    else acc.push({ title, list: [a] });
+    return acc;
+  }, []);
   return (
     <>
-      <AppHeader
-        eyebrow="Visits"
-        title="Your appointments"
-        aside={
-          <Button size="sm" variant="primary" onClick={() => setBooking(true)}>
-            <CalendarPlus className="size-4" aria-hidden="true" /> Request
-          </Button>
-        }
-      />
-      <div className="px-4 pb-4">
+      <header className="flex items-center gap-3 px-4 pt-3">
+        {d && <Avatar name={d.profile.legalName} kind="patient" size={44} />}
+        <div className="min-w-0 flex-1">
+          <p className="text-small text-ink-500">
+            {d ? `${upcoming.length} upcoming` : "Appointments"}
+          </p>
+          <h2 className="type-app-title text-ink-900">Visits</h2>
+        </div>
+      </header>
+      <AppPage className="gap-4!">
+        <AppSegmented
+          label="Which visits"
+          value={view}
+          onChange={setView}
+          items={[
+            { id: "Upcoming", label: "Upcoming" },
+            { id: "Past", label: "Past" },
+            {
+              id: "Requests",
+              label: d?.bookingRequests.length
+                ? `Requests (${d.bookingRequests.length})`
+                : "Requests",
+            },
+          ]}
+        />
         {!d ? (
           <Loading />
+        ) : view === "Requests" ? (
+          d.bookingRequests.length === 0 ? (
+            <AppEmpty
+              icon="book"
+              title="No visit requests"
+              action={
+                <Button size="sm" onClick={() => setBooking(true)}>
+                  Request a visit
+                </Button>
+              }
+            >
+              Ask for a visit and Scheduling will offer you a time.
+            </AppEmpty>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <AppList>
+                {d.bookingRequests.map((b) => (
+                  <AppRow
+                    key={b.id}
+                    icon="book"
+                    title={`${b.service} · ${b.mode}`}
+                    titleLines={2}
+                    subtitle={`${b.window} · sent ${shortDate(b.at)}`}
+                    subtitleLines={2}
+                    status={<Tag tone="watch">{b.status}</Tag>}
+                  />
+                ))}
+              </AppList>
+              <p className="text-small text-ink-500">
+                A request isn&apos;t a booking. Scheduling confirms the time with you.
+              </p>
+            </div>
+          )
+        ) : view === "Past" ? (
+          past.length === 0 ? (
+            <AppEmpty icon="confirmed" title="No past visits">
+              Visits you&apos;ve had or cancelled appear here.
+            </AppEmpty>
+          ) : (
+            months.map((m) => (
+              <VisitGroup
+                key={m.title}
+                title={m.title}
+                aside={`${m.list.length} ${m.list.length === 1 ? "visit" : "visits"}`}
+                list={m.list}
+                onOpen={setOpen}
+              />
+            ))
+          )
+        ) : upcoming.length === 0 ? (
+          <AppEmpty icon="confirmed" title="No upcoming visits">
+            When a visit is booked it appears here.
+          </AppEmpty>
         ) : (
-          <>
-            <Segments
-              value={view}
-              onChange={setView}
-              items={[
-                {
-                  id: "Upcoming",
-                  label: "Upcoming",
-                  count: d.appointments.filter((a) => a.status === "Upcoming").length,
-                },
-                {
-                  id: "Completed",
-                  label: "Completed",
-                  count: d.appointments.filter((a) => a.status === "Completed").length,
-                },
-                {
-                  id: "Cancelled",
-                  label: "Cancelled",
-                  count: d.appointments.filter((a) => a.status === "Cancelled").length,
-                },
-                { id: "Requests", label: "My requests", count: d.bookingRequests.length },
-              ]}
-            />
-            {view === "Requests" ? (
-              d.bookingRequests.length === 0 ? (
-                <AppEmpty
-                  icon={CalendarPlus}
-                  title="No visit requests"
-                  action={
-                    <Button size="sm" onClick={() => setBooking(true)}>
-                      Request a visit
-                    </Button>
-                  }
-                >
-                  Ask for a visit and Scheduling will offer you a time.
-                </AppEmpty>
-              ) : (
-                <AppCard>
-                  <div className="divide-y divide-border">
-                    {d.bookingRequests.map((b) => (
-                      <Row
-                        key={b.id}
-                        icon={CalendarPlus}
-                        title={`${b.service} · ${b.mode}`}
-                        meta={`${b.window} · sent ${shortDate(b.at)}`}
-                        aside={<Tag tone="watch">{b.status}</Tag>}
-                      />
-                    ))}
-                  </div>
-                  <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
-                    A request isn&apos;t a booking. Scheduling confirms the time with you.
-                  </p>
-                </AppCard>
-              )
-            ) : ordered.length === 0 ? (
-              <AppEmpty icon={CalendarCheck} title={`No ${view.toLowerCase()} visits`}>
-                {view === "Upcoming"
-                  ? "When a visit is booked it appears here."
-                  : "Nothing to show yet."}
-              </AppEmpty>
-            ) : (
-              ordered.map((a, i) => (
-                <VisitCard
-                  key={a.id}
-                  a={a}
-                  hero={view === "Upcoming" && i === 0}
-                  onOpen={() => setOpen(a.id)}
-                />
-              ))
-            )}
-          </>
+          groups
+            .filter((g) => g.list.length > 0)
+            .map((g) => (
+              <VisitGroup
+                key={g.title}
+                title={g.title}
+                aside={
+                  g.list.length === 1 && g.list[0]
+                    ? shortDate(g.list[0].start)
+                    : `${g.list.length} visits`
+                }
+                single={g.list.length === 1}
+                list={g.list}
+                onOpen={setOpen}
+              />
+            ))
         )}
+      </AppPage>
+      {/* The mock-up's request button, pinned to the phone's corner above the tab bar. */}
+      <div className="pointer-events-none absolute right-5 bottom-27 z-20">
+        <button
+          type="button"
+          aria-label="Request a visit"
+          onClick={() => setBooking(true)}
+          className="pointer-events-auto flex h-12.5 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-5.5 text-small font-bold text-on-accent shadow-overlay active:scale-[0.98]"
+        >
+          <Glyph icon="add" size={20} weight="bold" />
+          Request
+        </button>
       </div>
-      {visit && <VisitSheet portal={portal} a={visit} onClose={() => setOpen(null)} />}
+      {visit && <VisitScreen portal={portal} a={visit} onClose={() => setOpen(null)} />}
       {booking && d && <BookingSheet portal={portal} d={d} onClose={() => setBooking(false)} />}
     </>
   );
 }
 
-function VisitCard({
-  a,
-  hero,
-  onOpen,
-}: {
-  a: PortalAppointment;
-  hero?: boolean;
-  onOpen: () => void;
-}) {
-  const upcoming = a.status === "Upcoming";
+const DAY = 86_400_000;
+
+const monthName = (iso: string) =>
+  new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", month: "long" }).format(
+    new Date(iso),
+  );
+
+/** "Occupational Therapist" reads as "Occupational therapist" under a name. */
+const roleFor = (service: string) => {
+  const title = (practitioner as Record<string, string>)[service] ?? service;
+  return title.charAt(0) + title.slice(1).toLowerCase();
+};
+
+const monthYear = (iso: string) =>
+  new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Brisbane",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(iso));
+
+/** The visit's day among its neighbours, as the mock-up's date strip. A picture, not a control. */
+function DayStrip({ iso, marks }: { iso: string; marks: string[] }) {
+  const days = [-2, -1, 0, 1, 2, 3].map((k) => new Date(new Date(iso).getTime() + k * DAY));
+  const fmt = (d: Date, o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", ...o }).format(d);
+  const key = (d: Date) => fmt(d, { year: "numeric", month: "numeric", day: "numeric" });
+  const visitDays = new Set(marks.map((m) => key(new Date(m))));
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        "mb-3 flex w-full cursor-pointer flex-col overflow-hidden rounded-card border text-left shadow-lift active:scale-99",
-        hero ? "border-accent-fill bg-accent-fill text-on-accent" : "border-border bg-surface",
-      )}
-    >
-      <span className="flex items-center gap-3 p-3">
-        <DateTile iso={a.start} small />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-start justify-between gap-2">
-            <span className={cn("text-body font-semibold", !hero && "text-ink-900")}>
-              {a.service}
-            </span>
-            <Tag tone={upcoming ? (a.confirmed ? "healthy" : "available") : toneFor(a.status)}>
-              {upcoming ? (a.confirmed ? "Confirmed" : "Booked") : a.status}
-            </Tag>
-          </span>
-          <span className={cn("mt-0.5 block text-small", !hero && "text-ink-700")}>
-            {timeOfDay(a.start)} to {timeOfDay(a.end)}
-          </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-tag border px-2 py-0.5 text-label font-semibold",
-                hero ? "border-on-accent/40" : "border-border-strong text-ink-700",
-              )}
-            >
-              {a.mode === "Telehealth" && <Video className="size-3" aria-hidden="true" />}
-              {a.mode}
-            </span>
-            {a.changeRequest?.status === "Pending" && (
-              <Tag tone="watch">{a.changeRequest.type} requested</Tag>
+    <div aria-hidden="true" className="no-scrollbar -mx-0.5 flex gap-2 overflow-x-auto px-0.5 pb-1">
+      {days.map((d, k) => {
+        const on = k === 2;
+        const has = !on && visitDays.has(key(d));
+        return (
+          <span
+            key={k}
+            className={cn(
+              "flex h-17 w-13.5 flex-none flex-col items-center justify-center gap-0.5 rounded-control shadow-lift",
+              on ? "bg-accent-fill text-on-accent" : "bg-surface text-ink-900",
+              !on && !has && "opacity-45",
             )}
+          >
+            <b className="text-app-title leading-none font-extrabold">
+              {fmt(d, { day: "numeric" })}
+            </b>
+            <span className={cn("text-caption font-semibold", on ? "opacity-85" : "text-ink-500")}>
+              {fmt(d, { weekday: "short" })}
+            </span>
+            {has && <i className="mt-0.5 size-1.5 rounded-full bg-app-2" />}
           </span>
-        </span>
-      </span>
-      <span
-        className={cn(
-          "flex items-center gap-2.5 border-t px-3 py-2.5",
-          hero ? "border-on-accent/25" : "border-border",
-        )}
-      >
-        <Avatar name={a.clinician} size={28} kind="staff" />
-        <span
-          className={cn(
-            "flex-1 truncate text-small font-medium",
-            hero ? "text-on-accent" : "text-ink-700",
-          )}
-        >
-          {a.clinician}
-        </span>
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </span>
-    </button>
+        );
+      })}
+    </div>
   );
 }
 
-function VisitSheet({
+/** A clinician's photo in a rounded square, as the mock-up's visit rows show them. */
+function SquarePhoto({ name, size }: { name: string; size: 56 | 80 }) {
+  return (
+    <span
+      className={cn(
+        "block flex-none overflow-hidden rounded-card",
+        size === 56 ? "size-14" : "size-20",
+      )}
+    >
+      <Avatar name={name} kind="staff" size={size} className="rounded-none ring-0" />
+    </span>
+  );
+}
+
+const whereFor = (a: PortalAppointment) =>
+  a.mode === "Telehealth" ? "Video visit" : a.mode === "Home" ? "Home" : a.detail;
+
+/** The one status a visit shows, with its time, as in the mock-up's rows. */
+function VisitChip({ a }: { a: PortalAppointment }) {
+  const time = `${timeOfDay(a.start)}–${timeOfDay(a.end)}`;
+  if (a.changeRequest?.status === "Pending")
+    return <Tag tone="available">{`${a.changeRequest.type} requested · ${time}`}</Tag>;
+  if (a.status !== "Upcoming")
+    return (
+      <Tag tone={a.status === "Cancelled" ? "over" : "healthy"}>{`${a.status} · ${time}`}</Tag>
+    );
+  return (
+    <Tag tone={a.confirmed ? "healthy" : "watch"}>
+      {`${a.confirmed ? "Confirmed" : "Booked"} · ${time}`}
+    </Tag>
+  );
+}
+
+/** A heading with its date or count, then one card of visits. */
+function VisitGroup({
+  title,
+  aside,
+  single = false,
+  list,
+  onOpen,
+}: {
+  title: string;
+  aside: string;
+  single?: boolean;
+  list: PortalAppointment[];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="type-app-section text-ink-900">{title}</h3>
+        <span
+          className={cn(
+            "text-small",
+            single ? "font-bold text-accent" : "font-medium text-ink-500",
+          )}
+        >
+          {aside}
+        </span>
+      </div>
+      <AppList>
+        {list.map((a) => (
+          <AppRow
+            key={a.id}
+            leading={<SquarePhoto name={a.clinician} size={56} />}
+            title={single ? a.clinician : shortDate(a.start)}
+            subtitle={
+              <>
+                <span className="block">
+                  {single ? roleFor(a.service) : a.clinician} · {whereFor(a)}
+                </span>
+                <span className="mt-1.5 block">
+                  <VisitChip a={a} />
+                </span>
+              </>
+            }
+            subtitleLines={3}
+            onClick={() => onOpen(a.id)}
+          />
+        ))}
+      </AppList>
+    </section>
+  );
+}
+
+function VisitScreen({
   portal,
   a,
   onClose,
@@ -621,30 +663,47 @@ function VisitSheet({
     return (
       <AppWebView title={`Video visit · ${a.service}`} href={room} onClose={() => setRoom(null)} />
     );
-  if (room)
-    return (
-      <AppWebView
-        title={`Video visit · ${a.clinician}`}
-        href={room}
-        onClose={() => setRoom(null)}
-      />
-    );
   return (
-    <AppSheet
-      title={mode === "view" ? a.service : mode === "Cancel" ? "Ask to cancel" : "Ask to change"}
-      onClose={onClose}
-      footer={
-        mode === "view" ? (
+    <>
+      <AppScreen
+        title="Visit details"
+        alwaysTitle
+        header={<span className="block h-1" />}
+        onClose={onClose}
+        footer={
           upcoming ? (
-            <>
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-center gap-6">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setMode("Change")}
+                  className="h-11 cursor-pointer px-3 text-app-body font-bold text-accent disabled:cursor-default disabled:opacity-45"
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setMode("Cancel")}
+                  className="h-11 cursor-pointer px-3 text-app-body font-bold text-over disabled:cursor-default disabled:opacity-45"
+                >
+                  Cancel
+                </button>
+              </div>
               {a.telehealthJoinOpen ? (
-                <Button variant="primary" className="flex-1" loading={busy} onClick={openRoom}>
-                  <Video className="size-4" aria-hidden="true" /> Join
+                <Button
+                  variant="primary"
+                  className="h-13! w-full rounded-full!"
+                  loading={busy}
+                  onClick={openRoom}
+                >
+                  <Glyph icon="video" size={18} /> Join
                 </Button>
               ) : !a.confirmed ? (
                 <Button
                   variant="primary"
-                  className="flex-1"
+                  className="h-13! w-full rounded-full!"
                   loading={busy}
                   onClick={async () => {
                     setBusy(true);
@@ -652,51 +711,58 @@ function VisitSheet({
                     setBusy(false);
                   }}
                 >
-                  <CalendarCheck className="size-4" aria-hidden="true" /> I&apos;ll be there
+                  <Glyph icon="confirmed" size={18} /> I&apos;ll be there
                 </Button>
               ) : null}
-              <Button className="flex-1" disabled={pending} onClick={() => setMode("Change")}>
-                Change
-              </Button>
-              <Button variant="danger" disabled={pending} onClick={() => setMode("Cancel")}>
-                Cancel
-              </Button>
-            </>
+            </div>
           ) : undefined
-        ) : (
-          <>
-            <Button className="flex-1" onClick={() => setMode("view")}>
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1"
-              loading={busy}
-              disabled={reason.trim().length < 3 || (mode === "Cancel" && !ack)}
-              onClick={async () => {
-                setBusy(true);
-                const ok = await send(portal, {
-                  type: "change",
-                  appointmentId: a.id,
-                  kind: mode,
-                  reason,
-                  acknowledge: ack,
-                });
-                setBusy(false);
-                if (ok) setMode("view");
-              }}
-            >
-              <Send className="size-4" aria-hidden="true" /> Send request
-            </Button>
-          </>
-        )
-      }
-    >
-      {mode === "view" ? (
-        <>
-          <Facts
+        }
+      >
+        <div className="flex items-center gap-4">
+          <SquarePhoto name={a.clinician} size={80} />
+          <div className="min-w-0">
+            <p className="type-app-title text-ink-900">{a.clinician}</p>
+            <p className="text-body text-ink-500">{roleFor(a.service)}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <span
+                data-tag
+                className="inline-flex h-5.5 items-center rounded-tag bg-available-bg px-2 text-caption leading-none font-semibold text-available"
+              >
+                {a.service}
+              </span>
+              {pending && a.changeRequest ? (
+                <Tag tone="available">{a.changeRequest.type} requested</Tag>
+              ) : (
+                <Tag
+                  tone={
+                    a.confirmed && upcoming ? "healthy" : upcoming ? "watch" : toneFor(a.status)
+                  }
+                >
+                  {a.confirmed && upcoming ? "Confirmed by you" : upcoming ? "Booked" : a.status}
+                </Tag>
+              )}
+            </div>
+          </div>
+        </div>
+        <section aria-label="Schedule" className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="type-app-section text-ink-900">Schedule</h3>
+            <span className="text-small font-medium text-ink-500">{monthYear(a.start)}</span>
+          </div>
+          <DayStrip
+            iso={a.start}
+            marks={
+              portal.data?.appointments
+                .filter((x) => x.status === "Upcoming")
+                .map((x) => x.start) ?? []
+            }
+          />
+        </section>
+        <div className="flex flex-col gap-3">
+          <AppFacts
             rows={[
               ["When", `${slotLabel(a.start)} AEST (Brisbane)`],
+              ["Time", `${timeOfDay(a.start)} – ${timeOfDay(a.end)}`],
               ["Clinician", a.clinician],
               ["Where", `${a.mode} · ${a.detail}`],
               [
@@ -705,85 +771,108 @@ function VisitSheet({
                   {a.ref}
                 </span>,
               ],
-              [
-                "Status",
-                <Tag key="s" tone={a.confirmed && upcoming ? "healthy" : toneFor(a.status)}>
-                  {a.confirmed && upcoming ? "Confirmed by you" : a.status}
-                </Tag>,
-              ],
             ]}
           />
           {pending && a.changeRequest && (
-            <p className="mt-3 rounded-control bg-watch-bg px-3 py-2 text-caption text-watch">
+            <p className="rounded-card bg-watch-bg px-4 py-3 text-small text-ink-900">
               {a.changeRequest.type} requested {shortDate(a.changeRequest.at)}. The visit stays
               booked until Scheduling replies.
             </p>
           )}
           {upcoming && <CheckinButton appointmentId={a.id} />}
-          {upcoming && (
-            <>
-              <AppSection title="Before your visit" />
-              <ul className="flex flex-col gap-1.5">
-                {a.prep.map((p) => {
-                  const on = ticked.includes(p);
-                  return (
-                    <li key={p}>
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() =>
-                          setTicked(on ? ticked.filter((x) => x !== p) : [...ticked, p])
-                        }
-                        className={cn(
-                          "flex w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-small",
-                          on
-                            ? "border-healthy bg-healthy-bg text-ink-900"
-                            : "border-border bg-surface text-ink-700",
-                        )}
-                      >
-                        <CircleCheck
-                          className={cn("size-4 flex-none", on ? "text-healthy" : "text-ink-500")}
-                          aria-hidden="true"
-                        />
-                        {p}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
           {upcoming && a.mode === "Telehealth" && (
-            <Button
-              size="sm"
-              variant="soft"
-              className="mt-2 w-full"
-              loading={busy}
-              onClick={openRoom}
-            >
-              <Video className="size-3.5" aria-hidden="true" /> Test my camera and microphone
+            <Button variant="soft" className="rounded-full!" loading={busy} onClick={openRoom}>
+              <Glyph icon="video" size={18} /> Test my camera and microphone
             </Button>
           )}
-          <AppSection title="What happened" />
-          <ol className="relative ml-2 border-l border-border pl-4">
+        </div>
+        {upcoming && (
+          <section aria-label="Before your visit" className="flex flex-col gap-2.5">
+            <h3 className="type-app-section text-ink-900">Before your visit</h3>
+            <ul className="flex flex-col gap-2">
+              {a.prep.map((p) => {
+                const on = ticked.includes(p);
+                return (
+                  <li key={p}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setTicked(on ? ticked.filter((x) => x !== p) : [...ticked, p])}
+                      className={cn(
+                        cardSurface,
+                        "flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-app-body active:scale-[0.98]",
+                        on ? "text-ink-500 line-through" : "text-ink-900",
+                      )}
+                    >
+                      <Glyph
+                        icon="done"
+                        weight={on ? "fill" : "regular"}
+                        className={on ? "text-healthy" : "text-ink-400"}
+                      />
+                      {p}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        <section aria-label="What happened" className="flex flex-col gap-3">
+          <h3 className="type-app-section text-ink-900">What happened</h3>
+          <ol className="ml-1.5 flex flex-col gap-3.5 border-l-2 border-border pl-4.5">
             {a.events.map((e, i) => (
-              <li key={i} className="relative pb-3 last:pb-0">
+              <li key={i} className="relative">
                 <i
                   aria-hidden="true"
-                  className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-surface bg-accent"
+                  className={cn(
+                    "absolute top-1 -left-6.25 size-3 rounded-full border-2 border-page",
+                    / requested$/.test(e.action) ? "bg-app-3" : "bg-accent-fill",
+                  )}
                 />
-                <p className="text-small font-semibold text-ink-900">{e.action}</p>
-                <p className="text-caption text-ink-500">
+                <p className="text-app-body font-bold text-ink-900">{e.action}</p>
+                <p className="text-small text-ink-500">
                   {shortDate(e.at)} · {e.actor}
                   {e.reason ? ` · ${e.reason}` : ""}
                 </p>
               </li>
             ))}
           </ol>
-        </>
-      ) : (
-        <>
-          <p className="mb-3 text-small text-ink-700">
+        </section>
+      </AppScreen>
+      {mode !== "view" && (
+        <AppSheet
+          size="large"
+          title={mode === "Cancel" ? "Ask to cancel" : "Ask to change"}
+          onClose={() => setMode("view")}
+          footer={
+            <>
+              <Button className="flex-1" onClick={() => setMode("view")}>
+                Back
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1"
+                loading={busy}
+                disabled={reason.trim().length < 3 || (mode === "Cancel" && !ack)}
+                onClick={async () => {
+                  setBusy(true);
+                  const ok = await send(portal, {
+                    type: "change",
+                    appointmentId: a.id,
+                    kind: mode,
+                    reason,
+                    acknowledge: ack,
+                  });
+                  setBusy(false);
+                  if (ok) setMode("view");
+                }}
+              >
+                <Glyph icon="send" size={18} /> Send request
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-app-body text-ink-700">
             {mode === "Cancel"
               ? "Your visit stays booked until Scheduling confirms the cancellation."
               : "Tell us what would suit better. Scheduling offers a new time; nothing moves until you agree."}
@@ -796,10 +885,10 @@ function VisitSheet({
             />
           </Label>
           {mode === "Cancel" && (
-            <label className="flex items-start gap-2.5 rounded-control border border-border-strong p-3 text-small">
+            <label className="flex items-start gap-3 rounded-control border border-border-strong p-3 text-app-body">
               <input
                 type="checkbox"
-                className="mt-0.5"
+                className="mt-1"
                 checked={ack}
                 onChange={(e) => setAck(e.target.checked)}
               />
@@ -809,9 +898,9 @@ function VisitSheet({
               </span>
             </label>
           )}
-        </>
+        </AppSheet>
       )}
-    </AppSheet>
+    </>
   );
 }
 
@@ -840,8 +929,10 @@ function BookingSheet({
   const [busy, setBusy] = useState(false);
   const site = ["School", "Daycare", "Day Program"].includes(mode);
   return (
-    <AppSheet
+    <AppScreen
       title="Request a visit"
+      alwaysTitle
+      header={<span className="block h-1" />}
       onClose={onClose}
       footer={
         <Button
@@ -866,17 +957,24 @@ function BookingSheet({
             if (ok) onClose();
           }}
         >
-          <Send className="size-4" aria-hidden="true" /> Send request
+          <Glyph icon="send" size={18} /> Send request
         </Button>
       }
     >
-      <Pills
+      <AppChips
+        className="mb-3"
         label="Service"
         options={services.length ? services : ["Therapy"]}
         value={service}
         onChange={setService}
       />
-      <Pills label="Where" options={bookingModes} value={mode} onChange={setMode} />
+      <AppChips
+        className="mb-3"
+        label="Where"
+        options={bookingModes}
+        value={mode}
+        onChange={setMode}
+      />
       <Label text="When suits you?" hint="For example: weekday mornings, after 3 pm, not Fridays">
         <input className={field} value={window} onChange={(e) => setWindow(e.target.value)} />
       </Label>
@@ -923,7 +1021,7 @@ function BookingSheet({
       <p className="text-caption text-ink-500">
         This is a request. Scheduling checks therapist availability and confirms a time with you.
       </p>
-    </AppSheet>
+    </AppScreen>
   );
 }
 
@@ -935,66 +1033,37 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
   const d = portal.data;
   return (
     <>
-      <AppHeader eyebrow="My care" title="Your plan" />
-      <div className="px-4 pb-4">
-        {d && d.plans[0] && (
-          <section
-            aria-label="Your care plan"
-            className="mb-3 overflow-hidden rounded-card bg-accent-fill p-4 text-on-accent shadow-lift"
-          >
-            <div className="flex items-center gap-3">
-              <Avatar
-                name={d.plans[0].clinician}
-                size={48}
-                kind="staff"
-                className="ring-2 ring-on-accent/30"
-              />
-              <div className="min-w-0">
-                <p className="text-small opacity-85">{d.plans[0].service}</p>
-                <p className="truncate type-display text-h2 leading-tight">
-                  With {d.plans[0].clinician}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-3 divide-x divide-on-accent/20 border-t border-on-accent/25 pt-3 text-center">
-              <div>
-                <p className="type-display text-[24px] leading-8">{d.plans[0].goals.length}</p>
-                <p className="text-caption opacity-85">Goals</p>
-              </div>
-              <div>
-                <p className="type-display text-[24px] leading-8">{d.plans[0].activities.length}</p>
-                <p className="text-caption opacity-85">Activities</p>
-              </div>
-              <div>
-                <p className="type-display text-[24px] leading-8">
-                  {shortDate(d.plans[0].reviewDate).split(" ").slice(1).join(" ")}
-                </p>
-                <p className="text-caption opacity-85">Review</p>
-              </div>
-            </div>
-          </section>
-        )}
-        <PatientCareAi />
-        <Segments
+      <AppLargeTitle title="My care" />
+      <AppPage className="gap-4!">
+        <AppSegmented
+          label="My care"
           value={view}
           onChange={setView}
           items={[
-            { id: "plan", label: "My plan", count: d?.plans.filter((p) => !p.acknowledged).length },
+            {
+              id: "plan",
+              label: withCount("My plan", d?.plans.filter((p) => !p.acknowledged).length),
+            },
             {
               id: "checkin",
-              label: "Check-in",
-              count: d?.questionnaires.filter((q) => q.status !== "Submitted").length,
+              label: withCount(
+                "Check-in",
+                d?.questionnaires.filter((q) => q.status !== "Submitted").length,
+              ),
             },
-            { id: "progress", label: "Reports and goals" },
+            { id: "progress", label: "Progress" },
           ]}
         />
         {view === "progress" ? (
-          progress
+          <div className="flex flex-col gap-3">
+            <PatientCareAi />
+            {progress}
+          </div>
         ) : !d ? (
           <Loading />
         ) : view === "plan" ? (
           d.plans.length === 0 ? (
-            <AppEmpty icon={Target} title="No plan shared yet">
+            <AppEmpty icon="goal" title="No plan shared yet">
               Your therapist shares your plan here once it&apos;s agreed with you.
             </AppEmpty>
           ) : (
@@ -1003,10 +1072,12 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
         ) : (
           d.questionnaires.map((q) => <CheckIn key={q.id} portal={portal} q={q} />)
         )}
-      </div>
+      </AppPage>
     </>
   );
 }
+
+const withCount = (label: string, n?: number) => (n ? `${label} (${n})` : label);
 
 function Spark({ points, target }: { points: { value: number }[]; target: string }) {
   if (points.length < 2) return null;
@@ -1056,114 +1127,146 @@ function PlanCard({ portal, p }: { portal: Portal; p: PortalPlan }) {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <AppCard
-        title={p.service}
-        action={
-          p.acknowledged ? (
-            <Tag tone="healthy">Acknowledged</Tag>
-          ) : (
-            <Tag tone="watch">Please read</Tag>
-          )
-        }
-      >
-        <p className="-mt-1 mb-3 text-caption text-ink-500">
-          With {p.clinician} · version {p.version}
-          {p.reviewDate && ` · review ${shortDate(`${p.reviewDate.slice(0, 10)}T00:00:00Z`)}`}
+      <div className="flex flex-col gap-3">
+        <AppList>
+          <AppRow
+            leading={<Avatar name={p.clinician} kind="staff" size={52} />}
+            title={p.service}
+            titleLines={2}
+            subtitle={`With ${p.clinician} · version ${p.version}`}
+            subtitleLines={2}
+            status={
+              p.acknowledged ? (
+                <Tag tone="healthy">Acknowledged</Tag>
+              ) : (
+                <Tag tone="watch">Please read</Tag>
+              )
+            }
+          />
+        </AppList>
+        <p className="flex flex-wrap gap-2">
+          {p.reviewDate && (
+            <span
+              data-tag
+              className="inline-flex h-5.5 items-center gap-1.5 rounded-tag bg-available-bg px-2 text-caption leading-none font-semibold text-available"
+            >
+              <Glyph icon="visits" size={14} />
+              Review {shortDate(`${p.reviewDate.slice(0, 10)}T00:00:00Z`)}
+            </span>
+          )}
+          <Tag tone={toneFor(p.state)}>{p.state}</Tag>
         </p>
         {p.precautions && (
-          <p className="mb-3 rounded-control border border-over bg-over-bg px-3 py-2 text-caption text-over">
-            <strong>Precaution:</strong> {p.precautions}
+          <p className="flex gap-3 rounded-card border border-over bg-over-bg p-3.5 text-small text-ink-900">
+            <Glyph icon="alert" size={20} weight="fill" className="text-over" />
+            <span>
+              <strong>Precaution:</strong> {p.precautions}
+            </span>
           </p>
         )}
-        <AppSection title="Your goals" />
-        <ul className="flex flex-col gap-2">
-          {p.goals.map((g) => (
-            <li key={g.id} className="rounded-control bg-canvas p-3">
-              <p className="flex gap-2 text-small font-semibold">
-                <Target className="mt-0.5 size-4 flex-none text-accent" aria-hidden="true" />
-                {g.title}
-              </p>
-              <div className="mt-2 grid grid-cols-3 items-stretch gap-2 text-center">
-                {(
-                  [
-                    ["Started", g.baseline],
-                    ["Now", g.current || g.baseline],
-                    ["Aim", g.target],
-                  ] as const
-                ).map(([k, v]) => (
-                  <div key={k} className="rounded-control bg-surface px-2 py-1.5">
-                    <p className="text-label text-ink-500">{k}</p>
-                    <p className="text-caption leading-tight font-semibold text-balance hyphens-auto text-ink-900">
-                      {v ? `${v}${g.unit ? ` ${g.unit}` : ""}` : "Not recorded"}
-                    </p>
-                  </div>
-                ))}
-              </div>
-              <Spark points={g.points} target={g.target} />
-            </li>
-          ))}
-        </ul>
-        {p.activities.length > 0 && (
-          <>
-            <AppSection title="Home activities" />
-            <ul className="flex flex-col gap-2">
-              {p.activities.map((a) => (
-                <li key={a.id} className="rounded-control border border-border p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-small font-semibold text-ink-900">{a.name}</p>
-                      <p className="text-caption text-ink-500">
-                        {a.frequency} · {a.dose}
-                      </p>
-                    </div>
-                    <Button size="sm" variant="soft" onClick={() => setLogging(a)}>
-                      Log
-                    </Button>
-                  </div>
-                  {a.instructions && (
-                    <p className="mt-2 text-caption text-ink-700">{a.instructions}</p>
-                  )}
-                  {a.logs[0] && (
-                    <div className="mt-2 flex flex-col gap-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <Tag tone="plain">Self-reported</Tag>
-                        <Tag tone={toneFor(a.logs[0].status)}>{a.logs[0].status}</Tag>
-                      </span>
-                      <span className="text-caption text-ink-500">
-                        {shortDate(a.logs[0].at)} · {a.logs[0].review}
-                      </span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        <div className="mt-4 flex gap-2 border-t border-border pt-3">
-          {!p.acknowledged && (
-            <Button
-              variant="primary"
-              className="flex-1"
-              loading={busy}
-              onClick={async () => {
-                setBusy(true);
-                await send(portal, { type: "acknowledge", planId: p.id, version: p.version });
-                setBusy(false);
-              }}
-            >
-              <BadgeCheck className="size-4" aria-hidden="true" /> I&apos;ve read my plan
-            </Button>
-          )}
-          <Button className="flex-1" onClick={() => setAsking(true)}>
-            <MessageCircleQuestion className="size-4" aria-hidden="true" /> Ask a question
-          </Button>
+      </div>
+      <section aria-label="Your goals" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h3 className="type-app-section text-ink-900">Your goals</h3>
+          <span className="text-small font-medium text-ink-500">{p.goals.length}</span>
         </div>
-        {p.acknowledged && (
-          <p className="mt-2 text-caption text-ink-500">
-            You acknowledged version {p.version} on {shortDate(p.acknowledged)}.
-          </p>
+        {p.goals.map((g) => (
+          <div key={g.id} className={cn(cardSurface, "p-4")}>
+            <p className="flex gap-2.5 text-app-row font-extrabold text-ink-900">
+              <Glyph icon="goal" size={20} className="text-accent" />
+              {g.title}
+            </p>
+            {g.description && <p className="mt-1 text-small text-ink-700">{g.description}</p>}
+            <div className="mt-3 grid grid-cols-3 items-stretch gap-2 text-center">
+              {(
+                [
+                  ["Started", g.baseline, false],
+                  ["Now", g.current || g.baseline, true],
+                  ["Aim", g.target, false],
+                ] as const
+              ).map(([k, v, now]) => (
+                <div
+                  key={k}
+                  className={cn("rounded-control px-1 py-2", now ? "bg-accent-tint" : "bg-sunken")}
+                >
+                  <p className={cn("text-small", now ? "text-accent" : "text-ink-500")}>{k}</p>
+                  <p className="text-small leading-tight font-bold text-balance text-ink-900">
+                    {v ? `${v}${g.unit ? ` ${g.unit}` : ""}` : "Not recorded"}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <Spark points={g.points} target={g.target} />
+          </div>
+        ))}
+      </section>
+      {p.activities.length > 0 && (
+        <section aria-label="Home activities" className="flex flex-col gap-3">
+          <h3 className="type-app-section text-ink-900">Home activities</h3>
+          {p.activities.map((a) => (
+            <div key={a.id} className={cn(cardSurface, "p-4")}>
+              <div className="flex items-center gap-3.5">
+                <IconBadge icon="careTeam" tone="accent" size={44} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-app-body font-bold text-ink-900">{a.name}</p>
+                  <p className="text-small text-ink-500">
+                    {a.frequency} · {a.dose}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  className="rounded-full!"
+                  onClick={() => setLogging(a)}
+                >
+                  Log
+                </Button>
+              </div>
+              {a.instructions && <p className="mt-2.5 text-small text-ink-700">{a.instructions}</p>}
+              {a.logs[0] && (
+                <div className="mt-2.5 flex flex-col gap-1.5">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Tag tone="outline">Self-reported</Tag>
+                    <Tag tone={toneFor(a.logs[0].status)}>
+                      {a.logs[0].status} · {shortDate(a.logs[0].at)}
+                    </Tag>
+                  </span>
+                  <span className="text-small text-ink-500">{a.logs[0].review}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      {p.acknowledged && (
+        <p className="flex items-center gap-1.5 text-small text-ink-500">
+          <Glyph icon="lock" size={16} />
+          You acknowledged version {p.version} on {shortDate(p.acknowledged)}.
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-2.5">
+        <Button className="h-13! rounded-full!" onClick={() => setAsking(true)}>
+          <Glyph icon="question" size={18} /> Ask a question
+        </Button>
+        {p.acknowledged ? (
+          <Button variant="soft" className="h-13! rounded-full!" disabled>
+            <Glyph icon="check" size={18} /> Read
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            className="h-13! rounded-full!"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              await send(portal, { type: "acknowledge", planId: p.id, version: p.version });
+              setBusy(false);
+            }}
+          >
+            <Glyph icon="check" size={18} /> I&apos;ve read my plan
+          </Button>
         )}
-      </AppCard>
+      </div>
       {logging && (
         <ActivitySheet portal={portal} planId={p.id} a={logging} onClose={() => setLogging(null)} />
       )}
@@ -1213,7 +1316,8 @@ function ActivitySheet({
         </Button>
       }
     >
-      <Pills
+      <AppChips
+        className="mb-3"
         label="How did it go today?"
         options={activityStatuses}
         value={status}
@@ -1233,7 +1337,7 @@ function ActivitySheet({
       </p>
       {a.logs.length > 0 && (
         <>
-          <AppSection title="Recent logs" />
+          <SubHeading>Recent logs</SubHeading>
           <ul className="divide-y divide-border">
             {a.logs.slice(0, 5).map((l, i) => (
               <li key={i} className="flex items-center justify-between gap-2 py-2 text-caption">
@@ -1276,7 +1380,7 @@ function ClarifySheet({
             if (ok) onClose();
           }}
         >
-          <Send className="size-4" aria-hidden="true" /> Send to {p.clinician.split(" ")[0]}
+          <Glyph icon="send" size={18} /> Send to {p.clinician.split(" ")[0]}
         </Button>
       }
     >
@@ -1297,6 +1401,7 @@ function ClarifySheet({
 function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"][number] }) {
   const [answers, setAnswers] = useState(q.items.map((i) => ({ answer: i.answer, na: i.na })));
   const [busy, setBusy] = useState<"draft" | "submit" | null>(null);
+  const [step, setStep] = useState(0);
   const done = q.status === "Submitted";
   const left = q.items.filter(
     (it, i) => it.required && !answers[i]?.na && !answers[i]?.answer.trim(),
@@ -1306,67 +1411,113 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
     await send(portal, { type: "questionnaire", id: q.id, answers, submit });
     setBusy(null);
   };
+  const service = q.title.split(" · ")[1] ?? q.title;
+  if (done)
+    return (
+      <AppCard title={q.title} action={<Tag tone={toneFor(q.status)}>{q.status}</Tag>}>
+        <p className="-mt-1 mb-3 text-small text-ink-500">
+          Self-reported · your therapist reviews it{q.at ? ` · last saved ${shortDate(q.at)}` : ""}
+        </p>
+        <ol className="flex flex-col divide-y divide-border">
+          {q.items.map((it, i) => (
+            <li key={it.q} className="py-2.5 first:pt-0 last:pb-0">
+              <p className="text-small text-ink-500">
+                {i + 1}. {it.q}
+              </p>
+              <p className="mt-0.5 text-app-body font-semibold text-ink-900">
+                {answers[i]?.na ? "Not applicable" : answers[i]?.answer}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </AppCard>
+    );
+  const i = Math.min(step, q.items.length - 1);
+  const it = q.items[i];
+  if (!it) return null;
+  const last = i === q.items.length - 1;
   return (
-    <AppCard title={q.title} action={<Tag tone={toneFor(q.status)}>{q.status}</Tag>}>
-      <p className="-mt-1 mb-3 text-caption text-ink-500">
-        Self-reported · your therapist reviews it{q.at ? ` · last saved ${shortDate(q.at)}` : ""}
+    <section aria-label={q.title} className="flex flex-col">
+      <p className="text-small font-bold text-ink-500">
+        Question {i + 1} of {q.items.length} · {service}
+        {q.status === "Draft" ? " · draft saved" : ""}
       </p>
-      <ol className="flex flex-col gap-3">
-        {q.items.map((it, i) => (
-          <li key={it.q}>
-            <p className="mb-1.5 text-small font-semibold text-ink-900">
-              {i + 1}. {it.q}
-              {it.required && <span className="text-over"> *</span>}
-            </p>
-            <textarea
-              aria-label={it.q}
-              disabled={done || answers[i]?.na}
-              className={cn(field, "min-h-16 disabled:bg-sunken")}
-              value={answers[i]?.answer ?? ""}
-              onChange={(e) =>
-                setAnswers(answers.map((x, j) => (j === i ? { ...x, answer: e.target.value } : x)))
-              }
-            />
-            {!done && (
-              <label className="mt-1 flex items-center gap-2 text-caption text-ink-500">
-                <input
-                  type="checkbox"
-                  checked={answers[i]?.na ?? false}
-                  onChange={(e) =>
-                    setAnswers(
-                      answers.map((x, j) => (j === i ? { ...x, na: e.target.checked } : x)),
-                    )
-                  }
-                />
-                Not applicable
-              </label>
-            )}
-          </li>
-        ))}
-      </ol>
-      {!done && (
-        <>
-          <p className="mt-3 text-caption text-ink-500">
-            {left ? `${left} required question${left === 1 ? "" : "s"} left.` : "Ready to send."}{" "}
-            Concerns about safety go straight to your therapist.
-          </p>
-          <div className="mt-3 flex gap-2 border-t border-border pt-3">
-            <Button className="flex-1" loading={busy === "draft"} onClick={() => save(false)}>
-              Save draft
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1"
-              loading={busy === "submit"}
-              disabled={left > 0}
-              onClick={() => save(true)}
-            >
-              Submit
-            </Button>
-          </div>
-        </>
+      <div className="mt-2">
+        <AppProgress
+          value={((i + 1) / q.items.length) * 100}
+          label={`Question ${i + 1} of ${q.items.length}`}
+          showLabel={false}
+        />
+      </div>
+      <label htmlFor={`${q.id}-${i}`} className="mt-7 type-app-title text-ink-900">
+        {it.q}
+        {it.required && <span className="text-over"> *</span>}
+      </label>
+      <textarea
+        id={`${q.id}-${i}`}
+        disabled={answers[i]?.na}
+        className={cn(field, "mt-5 min-h-30 disabled:bg-sunken")}
+        value={answers[i]?.answer ?? ""}
+        onChange={(e) =>
+          setAnswers(answers.map((x, j) => (j === i ? { ...x, answer: e.target.value } : x)))
+        }
+      />
+      <label className="mt-4 flex items-center gap-2.5 text-app-body text-ink-700">
+        <input
+          type="checkbox"
+          className="size-5.5 accent-(--color-accent-fill)"
+          checked={answers[i]?.na ?? false}
+          onChange={(e) =>
+            setAnswers(answers.map((x, j) => (j === i ? { ...x, na: e.target.checked } : x)))
+          }
+        />
+        Not applicable
+      </label>
+      <p className="mt-6 rounded-card bg-sunken p-4 text-small text-ink-700">
+        {left ? `${left} required question${left === 1 ? "" : "s"} left.` : "Ready to send."}{" "}
+        Concerns about safety go straight to your therapist.
+      </p>
+      <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2.5">
+        {i === 0 ? (
+          <Button
+            className="h-13! rounded-full!"
+            loading={busy === "draft"}
+            onClick={() => save(false)}
+          >
+            Save draft
+          </Button>
+        ) : (
+          <Button className="h-13! rounded-full!" onClick={() => setStep(i - 1)}>
+            Back
+          </Button>
+        )}
+        {last ? (
+          <Button
+            variant="primary"
+            className="h-13! rounded-full!"
+            loading={busy === "submit"}
+            disabled={left > 0}
+            onClick={() => save(true)}
+          >
+            Submit
+          </Button>
+        ) : (
+          <Button variant="primary" className="h-13! rounded-full!" onClick={() => setStep(i + 1)}>
+            Next
+          </Button>
+        )}
+      </div>
+      {i > 0 && (
+        <button
+          type="button"
+          disabled={busy === "draft"}
+          onClick={() => save(false)}
+          className="mx-auto mt-2 h-11 cursor-pointer px-3 text-small font-bold text-accent"
+        >
+          {busy === "draft" ? "Saving…" : "Save draft"}
+        </button>
       )}
-    </AppCard>
+    </section>
   );
 }
 
@@ -1374,83 +1525,123 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
 
 export type MeView = "profile" | "funding" | "documents" | "payments" | "referrals";
 
+const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[] = [
+  { id: "profile", title: "Profile", icon: "me", tone: "ink" },
+  { id: "funding", title: "Funding and team", icon: "wallet", tone: kindTone.money },
+  { id: "documents", title: "Documents", icon: "document", tone: kindTone.document },
+  { id: "payments", title: "Payments", icon: "money", tone: kindTone.money },
+  { id: "referrals", title: "Referrals", icon: "referral", tone: kindTone.referral },
+];
+
+/** What is waiting in each part of Me, shown on its menu row. */
+function waitingIn(d: PortalDto, view: MeView) {
+  if (view === "profile") return d.requests.filter((r) => r.status === "Pending").length;
+  if (view === "documents") return d.documents.filter((x) => x.unread).length;
+  if (view === "payments")
+    return d.invoices.filter((i) => i.due > 0 && i.status !== "Payment processing").length;
+  if (view === "referrals") return d.referrals.filter((r) => r.actionNeeded).length;
+  return 0;
+}
+
+/** The mock-up's labelled badge on a Me row: "1 pending", "2 new", or the count. */
+function MeBadge({ view, count }: { view: MeView; count: number }) {
+  const label =
+    view === "profile" ? `${count} pending` : view === "documents" ? `${count} new` : `${count}`;
+  if (view === "referrals" || view === "payments") return <Tag tone="watch">{label}</Tag>;
+  return (
+    <span
+      data-tag
+      className="inline-flex h-5.5 items-center rounded-tag bg-available-bg px-2 text-caption leading-none font-semibold text-available"
+    >
+      {label}
+      <span className="sr-only"> waiting</span>
+    </span>
+  );
+}
+
 export function PortalMe({
   footer,
-  initialView = "profile",
+  initialView,
 }: {
   footer: ReactNode;
+  /** Opens that part straight away, for a shortcut from the home screen. */
   initialView?: MeView;
 }) {
   const portal = usePortal();
-  const [view, setView] = useState<MeView>(initialView);
+  const [view, setView] = useState<MeView | null>(initialView ?? null);
   const d = portal.data;
+  const screen = meScreens.find((s) => s.id === view);
+  const due =
+    d?.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0) ?? 0;
   return (
     <>
-      <div className="px-4 pt-14 pb-3 md:pt-15">
-        <div className="flex flex-col items-center rounded-card border border-border bg-surface px-4 py-5 text-center">
+      <div className="px-4 pt-3 pb-5">
+        <div className={cn(cardSurface, "flex items-center gap-4 p-4")}>
           <Avatar
             name={d?.profile.legalName ?? "You"}
-            size={92}
+            size={76}
             kind="patient"
             className="ring-4 ring-accent-tint"
           />
-          <p className="mt-3 type-display text-h1 leading-tight text-ink-900">
-            {d ? d.profile.preferredName || d.profile.legalName.split(" ")[0] || "You" : "You"}
-          </p>
-          {d && (
-            <p className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 text-caption">
-              <span className="rounded-full border border-border-strong px-2.5 py-0.5 font-mono text-ink-700">
-                {d.profile.mrn}
-              </span>
-              <Tag tone={toneFor(d.profile.status)}>{d.profile.status}</Tag>
-            </p>
-          )}
+          <div className="min-w-0">
+            <h2 className="type-app-title text-ink-900">
+              {d ? d.profile.preferredName || d.profile.legalName.split(" ")[0] || "You" : "You"}
+            </h2>
+            {d && (
+              <p className="mt-1.5 flex flex-wrap items-center gap-2">
+                <span
+                  data-tag
+                  className="inline-flex h-5.5 items-center rounded-tag border border-border-strong px-2 font-mono text-caption leading-none text-ink-700"
+                >
+                  {d.profile.mrn}
+                </span>
+                <Tag tone={toneFor(d.profile.status)}>{d.profile.status}</Tag>
+              </p>
+            )}
+          </div>
         </div>
       </div>
-      <div className="px-4 pb-4">
-        <Segments
-          value={view}
-          onChange={setView}
-          items={[
-            {
-              id: "profile",
-              label: "Profile",
-              count: d?.requests.filter((r) => r.status === "Pending").length,
-            },
-            { id: "funding", label: "Funding and team" },
-            {
-              id: "documents",
-              label: "Documents",
-              count: d?.documents.filter((x) => x.unread).length,
-            },
-            {
-              id: "payments",
-              label: "Payments",
-              count: d?.invoices.filter((i) => i.due > 0 && i.status !== "Payment processing")
-                .length,
-            },
-            {
-              id: "referrals",
-              label: "Referrals",
-              count: d?.referrals.filter((r) => r.actionNeeded).length,
-            },
-          ]}
-        />
-        {!d ? (
-          <Loading />
-        ) : view === "profile" ? (
-          <ProfileView portal={portal} d={d} />
-        ) : view === "funding" ? (
-          <FundingView portal={portal} d={d} />
-        ) : view === "documents" ? (
-          <DocumentsView portal={portal} d={d} />
-        ) : view === "payments" ? (
-          <PaymentsView portal={portal} d={d} />
-        ) : (
-          <ReferralsView portal={portal} d={d} />
-        )}
+      <AppPage className="gap-4! pt-0">
+        <AppList label="My record">
+          {meScreens.map((s) => {
+            const waiting = d ? waitingIn(d, s.id) : 0;
+            return (
+              <AppRow
+                key={s.id}
+                icon={s.icon}
+                tone={s.tone}
+                title={s.title}
+                meta={
+                  s.id === "payments" && due > 0 ? (
+                    <span className="font-bold text-ink-900">{money(due)}</span>
+                  ) : waiting ? (
+                    <MeBadge view={s.id} count={waiting} />
+                  ) : undefined
+                }
+                onClick={() => setView(s.id)}
+              />
+            );
+          })}
+        </AppList>
         {footer}
-      </div>
+      </AppPage>
+      {screen && (
+        <AppScreen title={screen.title} onClose={() => setView(null)}>
+          {!d ? (
+            <Loading />
+          ) : view === "profile" ? (
+            <ProfileView portal={portal} d={d} />
+          ) : view === "funding" ? (
+            <FundingView portal={portal} d={d} />
+          ) : view === "documents" ? (
+            <DocumentsView portal={portal} d={d} />
+          ) : view === "payments" ? (
+            <PaymentsView portal={portal} d={d} />
+          ) : (
+            <ReferralsView portal={portal} d={d} />
+          )}
+        </AppScreen>
+      )}
     </>
   );
 }
@@ -1462,15 +1653,15 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const p = d.profile;
   return (
     <>
-      <AppCard
+      <AppSection
         title="My details"
         action={
           <Button size="sm" variant="ghost" onClick={() => setSheet("details")}>
-            <Pencil className="size-3.5" aria-hidden="true" /> Edit
+            <Glyph icon="edit" size={16} /> Edit
           </Button>
         }
       >
-        <Facts
+        <AppFacts
           rows={[
             ["Legal name", p.legalName],
             ["Preferred name", p.preferredName],
@@ -1481,31 +1672,28 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
             ["Preferred visit location", p.preferredLocation],
           ]}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          className="mt-3 w-full"
-          onClick={() => setSheet("identity")}
-        >
-          <IdCard className="size-4" aria-hidden="true" /> Correct my legal name or date of birth
+        <Button size="sm" variant="ghost" className="w-full" onClick={() => setSheet("identity")}>
+          <Glyph icon="idCard" size={18} /> Correct my legal name or date of birth
         </Button>
-      </AppCard>
-      <AppCard
+      </AppSection>
+      <AppSection
         title="Contact"
         action={
           <Button size="sm" variant="ghost" onClick={() => setSheet("contact")}>
-            <Pencil className="size-3.5" aria-hidden="true" /> Change
+            <Glyph icon="edit" size={16} /> Change
           </Button>
         }
       >
-        <Facts
+        <AppFacts
           rows={[
             [
               "Email",
               <span key="e" className="flex items-center justify-end gap-1.5 break-all">
                 {p.email}
                 {p.emailVerified && (
-                  <ShieldCheck className="size-3.5 flex-none text-healthy" aria-label="Verified" />
+                  <span className="flex" role="img" aria-label="Verified">
+                    <Glyph icon="shield" size={16} className="text-healthy" />
+                  </span>
                 )}
               </span>,
             ],
@@ -1514,7 +1702,9 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
               <span key="m" className="flex items-center justify-end gap-1.5">
                 {p.phone || "Not recorded"}
                 {p.phoneVerified && p.phone && (
-                  <ShieldCheck className="size-3.5 flex-none text-healthy" aria-label="Verified" />
+                  <span className="flex" role="img" aria-label="Verified">
+                    <Glyph icon="shield" size={16} className="text-healthy" />
+                  </span>
                 )}
               </span>,
             ],
@@ -1526,16 +1716,16 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
             ],
           ]}
         />
-      </AppCard>
-      <AppCard
+      </AppSection>
+      <AppSection
         title="How we contact you"
         action={
           <Button size="sm" variant="ghost" onClick={() => setSheet("prefs")}>
-            <Pencil className="size-3.5" aria-hidden="true" /> Edit
+            <Glyph icon="edit" size={16} /> Edit
           </Button>
         }
       >
-        <Facts
+        <AppFacts
           rows={[
             ["Preferred channel", d.prefs.channel],
             ["Best time", d.prefs.time],
@@ -1545,7 +1735,7 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
             ["Visit reminders", d.prefs.reminders ? "On" : "Off"],
           ]}
         />
-      </AppCard>
+      </AppSection>
       <AppCard
         title="My requests"
         action={
@@ -1679,7 +1869,13 @@ function DetailsSheet({
       <Label text="Preferred name">
         <input className={field} value={preferredName} onChange={(e) => setName(e.target.value)} />
       </Label>
-      <Pills label="Pronouns" options={pronounOptions} value={pronouns} onChange={setPronouns} />
+      <AppChips
+        className="mb-3"
+        label="Pronouns"
+        options={pronounOptions}
+        value={pronouns}
+        onChange={setPronouns}
+      />
       <label className="mb-3 flex items-center gap-2 text-small">
         <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> Postal
         address is the same as home
@@ -1689,7 +1885,8 @@ function DetailsSheet({
           <input className={field} value={postal} onChange={(e) => setPostal(e.target.value)} />
         </Label>
       )}
-      <Pills
+      <AppChips
+        className="mb-3"
         label="Preferred visit location"
         options={bookingModes}
         value={
@@ -1720,7 +1917,8 @@ function IdentitySheet({ portal, onClose }: { portal: Portal; onClose: () => voi
       disabled={!to.trim()}
       onSave={() => send(portal, { type: "identity", field: f, to, reason })}
     >
-      <Pills
+      <AppChips
+        className="mb-3"
         label="What needs correcting?"
         options={opts}
         value={f}
@@ -1820,7 +2018,8 @@ function ContactSheet({
     >
       {!sent ? (
         <>
-          <Pills
+          <AppChips
+            className="mb-3"
             label="Which one?"
             options={["Mobile phone", "Email"] as const}
             value={f}
@@ -1910,17 +2109,25 @@ function PrefsSheet({ portal, d, onClose }: { portal: Portal; d: PortalDto; onCl
         })
       }
     >
-      <Pills
+      <AppChips
+        className="mb-3"
         label="Preferred channel"
         options={contactChannels}
         value={channel}
         onChange={setChannel}
       />
-      <Pills label="Best time to contact" options={contactTimes} value={time} onChange={setTime} />
+      <AppChips
+        className="mb-3"
+        label="Best time to contact"
+        options={contactTimes}
+        value={time}
+        onChange={setTime}
+      />
       <Label text="Preferred language">
         <input className={field} value={language} onChange={(e) => setLanguage(e.target.value)} />
       </Label>
-      <Pills
+      <AppChips
+        className="mb-3"
         label="Do you need an interpreter?"
         options={["Yes", "No", "Unsure"] as const}
         value={interpreter}
@@ -1965,17 +2172,17 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const f = d.funding;
   return (
     <>
-      <AppCard
+      <AppSection
         title="Funding"
         action={f ? <Tag tone={toneFor(f.status)}>{f.status}</Tag> : undefined}
       >
         {!f ? (
-          <p className="text-small text-ink-700">
+          <Note>
             No funding plan is recorded yet. Our team adds it once your NDIS plan is confirmed.
-          </p>
+          </Note>
         ) : (
           <>
-            <Facts
+            <AppFacts
               rows={[
                 ["Program", f.program],
                 [
@@ -1989,7 +2196,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
                         className="-my-1"
                         onClick={() => setConfirm(true)}
                       >
-                        <Eye className="size-3.5" aria-hidden="true" /> Show
+                        <Glyph icon="show" size={16} /> Show
                       </Button>
                     )}
                   </span>,
@@ -2003,51 +2210,78 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
                 ["Checked by our team", f.verified ? "Yes" : "Not yet"],
               ]}
             />
-            <p className="mt-3 flex items-center gap-1.5 text-caption text-ink-500">
-              <LockKeyhole className="size-3.5" aria-hidden="true" /> Your NDIS number is hidden by
-              default. Viewing it is recorded.
+            <p className="flex items-center gap-2 text-small text-ink-500">
+              <Glyph icon="lock" size={16} /> Your NDIS number is hidden by default. Viewing it is
+              recorded.
             </p>
           </>
         )}
-      </AppCard>
-      <AppCard title="My care team">
+      </AppSection>
+      <AppSection title="My care team">
         {d.careTeam.length === 0 ? (
-          <p className="text-small text-ink-700">
-            Your care team appears here once a therapist accepts.
-          </p>
+          <Note>Your care team appears here once a therapist accepts.</Note>
         ) : (
-          <div className="divide-y divide-border">
+          <AppList>
             {d.careTeam.map((c) => (
-              <Row
+              <AppRow
                 key={c.service + c.clinician}
-                icon={HeartHandshake}
+                icon="careTeam"
+                tone="accent"
                 title={c.service}
-                meta={c.clinician}
-                aside={<Tag tone={toneFor(c.status)}>{c.status}</Tag>}
+                subtitle={c.clinician}
+                status={<Tag tone={toneFor(c.status)}>{c.status}</Tag>}
               />
             ))}
-          </div>
+          </AppList>
         )}
-      </AppCard>
-      <AppCard title="People who can act for me">
+      </AppSection>
+      <AppSection title="People who can act for me">
         {d.representatives.length === 0 ? (
-          <p className="text-small text-ink-700">
+          <Note>
             No representatives are recorded. Ask your care team to add a guardian or nominee.
-          </p>
+          </Note>
         ) : (
-          <div className="divide-y divide-border">
-            {d.representatives.map((r) => (
-              <Row
-                key={r.name + r.role}
-                icon={UsersRound}
-                title={r.name}
-                meta={`${r.relationship || r.role}${r.expires ? ` · until ${shortDate(`${r.expires}T00:00:00Z`)}` : ""}${r.scope.length ? ` · ${r.scope.join(", ")}` : ""}`}
-                aside={<Tag tone={toneFor(r.status)}>{r.status}</Tag>}
-              />
-            ))}
-          </div>
+          <ul className="flex flex-wrap gap-3.5">
+            {d.representatives.map((r) => {
+              const ended = /expired|revoked/i.test(r.status);
+              return (
+                <li
+                  key={r.name + r.role}
+                  className={cn(
+                    "flex w-36 flex-col items-center text-center",
+                    ended && "opacity-60",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "flex size-16 items-center justify-center rounded-full text-app-title font-extrabold",
+                      ended ? "bg-sunken text-ink-700" : "bg-app-2-tint text-app-2-ink",
+                    )}
+                  >
+                    {r.name
+                      .split(" ")
+                      .map((w) => w[0])
+                      .join("")
+                      .slice(0, 2)}
+                  </span>
+                  <p className="mt-1.5 text-small font-bold text-ink-900">{r.name}</p>
+                  <p className="text-caption text-ink-500">
+                    {r.relationship || r.role}
+                    {r.expires ? ` · until ${shortDate(`${r.expires}T00:00:00Z`)}` : ""}
+                  </p>
+                  {r.scope.length > 0 && (
+                    <p className="text-caption text-ink-500">{r.scope.join(", ")}</p>
+                  )}
+                  <span className="mt-1.5">
+                    <Tag tone={toneFor(r.status)}>{r.status}</Tag>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </AppCard>
+      </AppSection>
       <AppCard title="My consents">
         <ul className="divide-y divide-border">
           {d.consents.map((c) => (
@@ -2056,7 +2290,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
                 <p className="text-small font-semibold text-ink-900">{c.label}</p>
                 <Tag
                   tone={
-                    c.state === "Given" ? "healthy" : c.state === "Not asked" ? "plain" : "over"
+                    c.state === "Given" ? "healthy" : c.state === "Not asked" ? "outline" : "over"
                   }
                 >
                   {c.state}
@@ -2128,25 +2362,27 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const [open, setOpen] = useState<PortalDto["documents"][number] | null>(null);
   return (
     <>
-      <AppCard
+      <AppSection
         title="Shared with me"
         action={
           <Button size="sm" variant="soft" onClick={() => setUpload(true)}>
-            <FileUp className="size-3.5" aria-hidden="true" /> Upload
+            <Glyph icon="upload" size={16} /> Upload
           </Button>
         }
       >
         {d.documents.length === 0 ? (
-          <p className="text-small text-ink-700">
+          <Note>
             Reports and summaries your clinician releases to you appear here. Clinical notes stay
             with your clinicians.
-          </p>
+          </Note>
         ) : (
-          <div className="divide-y divide-border">
+          <AppList>
             {d.documents.map((x) => (
-              <Row
+              <AppRow
                 key={x.id}
-                icon={x.kind === "Agreement" ? ClipboardList : FileText}
+                icon={x.kind === "Agreement" ? "task" : "document"}
+                tone={kindTone.document}
+                titleLines={2}
                 title={
                   <span className="flex items-center gap-1.5">
                     {x.unread && (
@@ -2155,40 +2391,41 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
                     {x.title}
                   </span>
                 }
-                meta={`${x.kind}${x.version ? ` · ${x.version}` : ""} · ${shortDate(x.date)}`}
+                subtitle={`${x.kind}${x.version ? ` · ${x.version}` : ""} · ${shortDate(x.date)}`}
                 onClick={() => {
                   setOpen(x);
                   if (x.unread) void send(portal, { type: "read", id: x.id }, "Marked as read");
                 }}
               />
             ))}
-          </div>
+          </AppList>
         )}
-      </AppCard>
-      <AppCard title="Uploaded by me">
+      </AppSection>
+      <AppSection title="Uploaded by me">
         {d.uploads.length === 0 ? (
-          <p className="text-small text-ink-700">
+          <Note>
             Upload your NDIS plan, a referral or a previous assessment. PDF, JPG, PNG or Word, up to
             10 MB.
-          </p>
+          </Note>
         ) : (
-          <div className="divide-y divide-border">
+          <AppList>
             {d.uploads.map((u, i) => (
-              <Row
+              <AppRow
                 key={u.name + i}
-                icon={FileUp}
+                icon="upload"
+                tone={kindTone.document}
                 title={u.name}
-                meta={`${u.category} · ${shortDate(u.at)}`}
-                aside={<Tag tone="watch">In review</Tag>}
+                subtitle={`${u.category} · ${shortDate(u.at)}`}
+                status={<Tag tone="watch">In review</Tag>}
               />
             ))}
-          </div>
+          </AppList>
         )}
-      </AppCard>
+      </AppSection>
       {upload && <UploadSheet portal={portal} onClose={() => setUpload(false)} />}
       {open && (
         <AppSheet title={open.title} onClose={() => setOpen(null)}>
-          <Facts
+          <AppFacts
             rows={[
               ["Type", open.kind],
               ["Version", open.version || "Current"],
@@ -2243,7 +2480,13 @@ function UploadSheet({ portal, onClose }: { portal: Portal; onClose: () => void 
           That file type or size isn&apos;t accepted.
         </p>
       )}
-      <Pills label="What is it?" options={docCategories} value={category} onChange={setCategory} />
+      <AppChips
+        className="mb-3"
+        label="What is it?"
+        options={docCategories}
+        value={category}
+        onChange={setCategory}
+      />
       <label className="flex items-start gap-2.5 rounded-control border border-border-strong p-3 text-small">
         <input
           type="checkbox"
@@ -2264,48 +2507,48 @@ function PaymentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const paid = d.invoices.reduce((s, i) => s + i.paid, 0);
   return (
     <>
-      <div className="mb-3 grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         {(
           [
             ["Balance due", money(due)],
             ["Paid to date", money(paid)],
           ] as const
         ).map(([k, v]) => (
-          <div key={k} className="rounded-card border border-border bg-surface p-3 shadow-lift">
-            <p className="text-label text-ink-500">{k}</p>
+          <div key={k} className="rounded-card border border-border/60 bg-surface p-4 shadow-lift">
+            <p className="text-caption text-ink-500">{k}</p>
             <p className="mt-1 text-section font-semibold">{v}</p>
           </div>
         ))}
       </div>
-      <AppCard title="Invoices">
+      <AppSection title="Invoices">
         {d.invoices.length === 0 ? (
-          <p className="text-small text-ink-700">
+          <Note>
             Invoices for self-funded or self-managed services appear here. NDIA-managed claims
             don&apos;t.
-          </p>
+          </Note>
         ) : (
-          <div className="divide-y divide-border">
+          <AppList>
             {d.invoices.map((i) => (
-              <Row
+              <AppRow
                 key={i.id}
-                icon={Receipt}
-                title={
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-mono">{i.number}</span>
-                    <Tag tone={i.due > 0 && i.status === "Issued" ? "watch" : toneFor(i.status)}>
-                      {i.due > 0 && ["Issued", "Part-Paid"].includes(i.status)
-                        ? `Due ${money(i.due)}`
-                        : i.status}
-                    </Tag>
-                  </span>
+                icon="invoice"
+                tone={kindTone.money}
+                title={<span className="font-mono">{i.number}</span>}
+                subtitle={`${i.issuedAt ? shortDate(i.issuedAt) : "Not issued"} · ${money(i.total)}${i.payment ? ` · ${i.payment}` : ""}`}
+                subtitleLines={2}
+                status={
+                  <Tag tone={i.due > 0 && i.status === "Issued" ? "watch" : toneFor(i.status)}>
+                    {i.due > 0 && ["Issued", "Part-Paid"].includes(i.status)
+                      ? `Due ${money(i.due)}`
+                      : i.status}
+                  </Tag>
                 }
-                meta={`${i.issuedAt ? shortDate(i.issuedAt) : "Not issued"} · ${money(i.total)}${i.payment ? ` · ${i.payment}` : ""}`}
                 onClick={() => setOpen(i)}
               />
             ))}
-          </div>
+          </AppList>
         )}
-      </AppCard>
+      </AppSection>
       {paying && <PaySheet portal={portal} inv={paying} onClose={() => setPaying(null)} />}
       {open && !paying && (
         <InvoiceSheet
@@ -2356,14 +2599,14 @@ function InvoiceSheet({
                 if (ok) setQuery(false);
               }}
             >
-              <Send className="size-4" aria-hidden="true" /> Send to Finance
+              <Glyph icon="send" size={18} /> Send to Finance
             </Button>
           </>
         ) : (
           <>
             {payable && (
               <Button variant="primary" className="flex-1" onClick={onPay}>
-                <CreditCard className="size-4" aria-hidden="true" /> Pay {money(inv.due)}
+                <Glyph icon="card" size={18} /> Pay {money(inv.due)}
               </Button>
             )}
             {!inv.disputed && (
@@ -2388,7 +2631,7 @@ function InvoiceSheet({
         </Label>
       ) : (
         <>
-          <Facts
+          <AppFacts
             rows={[
               [
                 "Status",
@@ -2400,7 +2643,7 @@ function InvoiceSheet({
               ["Issued", inv.issuedAt ? shortDate(inv.issuedAt) : "Not issued"],
             ]}
           />
-          <AppSection title="Services" />
+          <SubHeading>Services</SubHeading>
           <ul className="divide-y divide-border rounded-control border border-border px-3">
             {inv.lines.map((l, k) => (
               <li key={k} className="flex items-start justify-between gap-3 py-2.5 text-small">
@@ -2465,7 +2708,7 @@ function PaySheet({
       onClose={onClose}
       onSave={() => send(portal, { type: "pay", invoiceId: inv.id, method })}
     >
-      <Facts
+      <AppFacts
         rows={[
           ["Invoice total", money(inv.total)],
           ["Already paid", money(inv.paid)],
@@ -2473,7 +2716,8 @@ function PaySheet({
         ]}
       />
       <div className="mt-3">
-        <Pills
+        <AppChips
+          className="mb-3"
           label="Pay by"
           options={["Card", "Bank transfer"] as const}
           value={method}
@@ -2481,8 +2725,8 @@ function PaySheet({
         />
       </div>
       <p className="flex items-center gap-1.5 text-caption text-ink-500">
-        <CreditCard className="size-3.5" aria-hidden="true" /> Payment is simulated in this demo.
-        Card details are never stored by Medisense.
+        <Glyph icon="card" size={16} /> Payment is simulated in this demo. Card details are never
+        stored by Medisense.
       </p>
     </SaveSheet>
   );
@@ -2493,7 +2737,7 @@ function ReferralsView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
   if (d.referrals.length === 0)
     return (
-      <AppEmpty icon={ClipboardList} title="No referrals on file" compact>
+      <AppEmpty icon="task" title="No referrals on file" compact>
         Referrals made with your MRN appear here with their progress.
       </AppEmpty>
     );
@@ -2518,7 +2762,7 @@ function ReferralsView({ portal, d }: { portal: Portal; d: PortalDto }) {
                 className="mt-2"
                 onClick={() => setAnswering(r.ref)}
               >
-                <Send className="size-3.5" aria-hidden="true" /> Send information
+                <Glyph icon="send" size={16} /> Send information
               </Button>
             </div>
           )}
@@ -2535,7 +2779,7 @@ function ReferralsView({ portal, d }: { portal: Portal; d: PortalDto }) {
           </ul>
           {r.timeline.length > 0 && (
             <>
-              <AppSection title="Progress" />
+              <SubHeading>Progress</SubHeading>
               <ol className="relative ml-2 border-l border-border pl-4">
                 {r.timeline.map((t, i) => (
                   <li key={i} className="relative pb-2.5 last:pb-0">

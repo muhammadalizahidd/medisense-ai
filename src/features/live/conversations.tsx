@@ -64,14 +64,14 @@ export function ConversationList({
             aria-current={selected === c.id ? "true" : undefined}
             onClick={() => onSelect(c.id)}
             className={cn(
-              "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-canvas",
+              "flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-sunken active:bg-sunken",
               selected === c.id && "bg-accent-tint",
             )}
           >
-            <Avatar name={c.title} size={44} />
+            <Avatar name={c.title} size={48} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-body font-semibold">{c.title}</span>
+                <span className="truncate type-app-row">{c.title}</span>
                 {c.lastAt && (
                   <span className="flex-none text-caption text-ink-500">
                     {relativeTime(c.lastAt)}
@@ -81,14 +81,14 @@ export function ConversationList({
               <span className="flex items-center justify-between gap-2">
                 <span
                   className={cn(
-                    "truncate text-caption",
+                    "truncate text-body",
                     c.unread ? "font-semibold text-ink-900" : "text-ink-500",
                   )}
                 >
                   {c.lastMessage ?? c.subtitle}
                 </span>
                 {c.unread > 0 && (
-                  <span className="flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-accent-fill px-1.5 text-label font-semibold text-on-accent">
+                  <span className="flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-accent-fill px-1.5 text-caption font-semibold text-on-accent">
                     <span className="sr-only">Unread: </span>
                     {c.unread}
                   </span>

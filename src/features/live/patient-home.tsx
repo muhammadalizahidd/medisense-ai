@@ -2,41 +2,34 @@
 
 import type { ReactNode } from "react";
 
-import {
-  BellRing,
-  CalendarCheck,
-  CalendarClock,
-  CalendarDays,
-  Check,
-  Clock,
-  HeartHandshake,
-  MessageCircle,
-  RefreshCw,
-  Star,
-  Stethoscope,
-} from "lucide-react";
 import { Avatar } from "@/components/ui/premium";
 import { Tag } from "@/components/ui/tag";
 import {
   AppCard,
   AppEmpty,
-  AppHeader,
   AppHeroCard,
-  AppListCard,
+  AppLandingHeader,
+  AppList,
+  AppPage,
   AppRow,
   AppSection,
+  CountBadge,
   DateTile,
-  heroIconButton,
-  heroPillButton,
+  Glyph,
+  HeroIconButton,
+  HeroPillButton,
+  IconBadge,
   kindTone,
   ProfileButton,
-} from "@/features/mobile/phone-frame";
+  SkeletonHero,
+  SkeletonList,
+  SkeletonTiles,
+} from "@/features/mobile/ui";
 import { useLiveStatus, useNow } from "@/lib/live/client";
 import { practitioner } from "@/lib/live/catalogue";
-import { brisbaneDay, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
+import { brisbaneDay, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, ClientHomeDto, ConversationDto, NeedDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
-import { Skeleton } from "./bits";
 
 const DAY = 86_400_000;
 
@@ -71,30 +64,28 @@ function NextVisit({
   return (
     <AppHeroCard
       label="Your next visit"
-      icon={CalendarDays}
+      icon="visit"
       chip={soon}
-      watermark={CalendarDays}
+      watermark="visit"
       footer={
         <>
-          <Avatar name={visit.therapistName} size={44} className="ring-2 ring-on-accent/30" />
+          <Avatar name={visit.therapistName} size={40} className="ring-2 ring-on-accent/30" />
           <span className="min-w-0 flex-1">
-            <span className="block text-body leading-5 font-semibold">{visit.therapistName}</span>
-            <span className="block text-small opacity-85">Your clinician</span>
+            <span className="block truncate text-small leading-5 font-semibold">
+              {visit.therapistName}
+            </span>
+            <span className="block text-caption opacity-85">Your clinician</span>
           </span>
           {onMessage && (
-            <button
-              type="button"
+            <HeroIconButton
+              label={`Message ${visit.therapistName}`}
+              icon="messages"
               onClick={onMessage}
-              aria-label={`Message ${visit.therapistName}`}
-              className={heroIconButton}
-            >
-              <MessageCircle className="size-5" aria-hidden="true" />
-            </button>
+            />
           )}
-          <button type="button" onClick={onChange} className={heroPillButton}>
-            <RefreshCw className="size-4.5" aria-hidden="true" />
+          <HeroPillButton icon="change" onClick={onChange}>
             Change
-          </button>
+          </HeroPillButton>
         </>
       }
     >
@@ -102,15 +93,15 @@ function NextVisit({
         <DateTile iso={visit.start} />
         <div className="min-w-0 flex-1 border-l border-on-accent/25 pl-4">
           <p className="flex items-center gap-2 text-app-figure font-bold">
-            <Clock className="size-5.5 flex-none" strokeWidth={1.75} aria-hidden="true" />
+            <Glyph icon="time" size={22} />
             {timeOfDay(visit.start)}
           </p>
-          <p className="mt-1.5 flex items-center gap-2 text-body">
-            <Stethoscope className="size-5.5 flex-none" strokeWidth={1.75} aria-hidden="true" />
+          <p className="mt-2 flex items-center gap-2 text-app-body">
+            <Glyph icon="discipline" size={22} />
             <span className="min-w-0 truncate">{visit.discipline}</span>
           </p>
           {visit.series && (
-            <p className="mt-1 pl-7.5 text-caption opacity-85">
+            <p className="mt-1 pl-8 text-caption opacity-85">
               Visit {visit.series.index} of {visit.series.total}
             </p>
           )}
@@ -149,17 +140,12 @@ function Journey({ need }: { need: NeedDto }) {
   ];
   const current = asked ? 2 : 1;
   return (
-    <section className="mb-3 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
-      <header className="flex items-start gap-3 border-b border-border px-4 py-3.5">
-        <span
-          aria-hidden="true"
-          className="flex size-10 flex-none items-center justify-center rounded-control bg-accent-tint text-accent"
-        >
-          <HeartHandshake className="size-5" strokeWidth={1.75} />
-        </span>
+    <section className="overflow-hidden rounded-card border border-border/60 bg-surface shadow-lift">
+      <header className="flex items-start gap-3 border-b border-border p-4">
+        <IconBadge icon="careTeam" tone="accent" size={40} />
         <div className="min-w-0 flex-1">
-          <h3 className="text-small leading-5 font-semibold text-ink-900">{need.support}</h3>
-          <p className="truncate text-caption text-ink-500">
+          <h4 className="type-app-row text-ink-900">{need.support}</h4>
+          <p className="truncate text-body text-ink-500">
             {need.frequency} · {need.location}
           </p>
         </div>
@@ -183,14 +169,14 @@ function Journey({ need }: { need: NeedDto }) {
               <span
                 aria-hidden="true"
                 className={cn(
-                  "relative flex size-6 flex-none items-center justify-center rounded-full text-label font-bold",
+                  "relative flex size-6 flex-none items-center justify-center rounded-full text-caption font-bold",
                   done && "bg-accent-fill text-on-accent",
                   now && "bg-surface text-accent ring-2 ring-accent-fill",
                   !done && !now && "bg-sunken text-ink-500",
                 )}
               >
                 {done ? (
-                  <Check className="size-3.5" strokeWidth={3} />
+                  <Glyph icon="check" size={14} weight="bold" />
                 ) : now ? (
                   <i className="size-2 animate-pulse rounded-full bg-accent-fill" />
                 ) : (
@@ -200,7 +186,7 @@ function Journey({ need }: { need: NeedDto }) {
               <div className="min-w-0 pt-0.5">
                 <p
                   className={cn(
-                    "text-small leading-5",
+                    "text-body leading-5",
                     done || now ? "font-semibold text-ink-900" : "font-medium text-ink-500",
                   )}
                 >
@@ -228,26 +214,30 @@ function Journey({ need }: { need: NeedDto }) {
   );
 }
 
-/** Three numbers at a glance: services, visits booked, unread messages. */
-/** The patient's home: the next visit, their care team, anything waiting, and visits to rate. */
+/** The patient's home: the next visit, what needs them, their care team and what is coming. */
 export function PatientHome({
-  top,
+  notice,
+  assistant,
+  tiles,
+  forYou,
   first,
   data,
   conversations,
   onChat,
   onChange,
-  onRate,
   onOpenVisits,
   onTab,
 }: {
-  top?: ReactNode;
+  /** Anything that must come before the next visit, such as a caregiver notice. */
+  notice?: ReactNode;
+  assistant?: ReactNode;
+  tiles?: ReactNode;
+  forYou?: ReactNode;
   first: string;
   data: ClientHomeDto | null;
   conversations: ConversationDto[];
   onChat: (id: string) => void;
   onChange: (visit: AppointmentDto) => void;
-  onRate: (visit: AppointmentDto) => void;
   onOpenVisits: () => void;
   onTab: (tab: string) => void;
 }) {
@@ -261,8 +251,7 @@ export function PatientHome({
 
   return (
     <>
-      <AppHeader
-        variant="landing"
+      <AppLandingHeader
         eyebrow={todayLabel(now)}
         title={greeting(now)}
         name={first}
@@ -277,109 +266,106 @@ export function PatientHome({
           />
         }
       />
-      <div className="px-4 pb-4">
+      <AppPage className="pt-0">
         {!data ? (
-          <>
-            <Skeleton className="mb-3 h-20" />
-            <Skeleton className="mb-3 h-36" />
-            <Skeleton className="h-24" />
-          </>
+          <div className="flex flex-col gap-3">
+            <SkeletonHero />
+            <SkeletonTiles />
+            <SkeletonList rows={3} />
+          </div>
         ) : (
           <>
-            {next ? (
-              <NextVisit
-                visit={next}
-                now={now}
-                onMessage={
-                  chatFor(next.therapistName)
-                    ? () => onChat(chatFor(next.therapistName) ?? "")
-                    : undefined
-                }
-                onChange={() => onChange(next)}
-              />
-            ) : (
-              !data.discharged &&
-              waiting.length === 0 && (
-                <AppEmpty icon={CalendarClock} title="No visits booked yet">
-                  {data.needs.length === 0
-                    ? "There are no services on your record yet. Once your care team adds one, it shows here."
-                    : "Your next visit will appear here as soon as it's booked."}
-                </AppEmpty>
-              )
-            )}
+            <div className="flex flex-col gap-3">
+              {notice}
+              {next ? (
+                <NextVisit
+                  visit={next}
+                  now={now}
+                  onMessage={
+                    chatFor(next.therapistName)
+                      ? () => onChat(chatFor(next.therapistName) ?? "")
+                      : undefined
+                  }
+                  onChange={() => onChange(next)}
+                />
+              ) : (
+                !data.discharged &&
+                waiting.length === 0 && (
+                  <AppEmpty icon="visits" title="No visits booked yet" compact>
+                    {data.needs.length === 0
+                      ? "There are no services on your record yet. Once your care team adds one, it shows here."
+                      : "Your next visit will appear here as soon as it's booked."}
+                  </AppEmpty>
+                )
+              )}
+              {data.discharged && (
+                <AppCard title="Your care has finished">
+                  <p className="text-app-body text-ink-700">
+                    {data.discharged.reason}. Thank you for choosing Medisense. Your visits and
+                    notes stay here.
+                  </p>
+                </AppCard>
+              )}
+              {tiles}
+            </div>
 
-            {data.discharged && (
-              <AppCard title="Your care has finished">
-                <p className="text-small text-ink-700">
-                  {data.discharged.reason}. Thank you for choosing Medisense. Your visits and notes
-                  stay here.
-                </p>
-              </AppCard>
-            )}
-            {top}
-            {data.toRate.length > 0 && (
-              <AppListCard label="Visits to rate">
-                {data.toRate.map((v) => (
-                  <AppRow
-                    key={v.id}
-                    icon={Star}
-                    tone="amber"
-                    title="How was your visit?"
-                    subtitle={`${v.therapistName.split(" ")[0]} · ${shortDate(v.start)}`}
-                    onClick={() => onRate(v)}
-                  />
-                ))}
-              </AppListCard>
-            )}
+            {forYou}
 
-            {data.team.length > 0 && (
-              <>
-                <AppSection title="Your care team" />
-                <AppListCard>
-                  {data.team.map((t) => {
-                    const unread = unreadFor(t.conversationId);
-                    return (
-                      <AppRow
-                        key={t.therapistName}
-                        leading={<Avatar name={t.therapistName} size={48} />}
-                        title={t.therapistName}
-                        subtitle={`Your ${practitioner[t.discipline].toLowerCase()}`}
-                        disabled={!t.conversationId}
-                        onClick={() => t.conversationId && onChat(t.conversationId)}
-                        trailing={
-                          unread > 0 ? (
-                            <span className="flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-over-dot px-1.5 text-label font-bold text-surface">
-                              {unread}
-                            </span>
-                          ) : (
-                            <MessageCircle
-                              className="size-6 flex-none text-accent"
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                          )
-                        }
-                      />
-                    );
-                  })}
-                </AppListCard>
-              </>
+            {assistant}
+
+            {(data.team.length > 0 || data.upcoming.length > 1) && (
+              <AppSection title="Your care team">
+                {data.team.length > 0 && (
+                  <AppList>
+                    {data.team.map((t) => {
+                      const unread = unreadFor(t.conversationId);
+                      return (
+                        <AppRow
+                          key={t.therapistName}
+                          leading={<Avatar name={t.therapistName} size={40} />}
+                          title={t.therapistName}
+                          subtitle={`Your ${practitioner[t.discipline].toLowerCase()}`}
+                          disabled={!t.conversationId}
+                          onClick={() => t.conversationId && onChat(t.conversationId)}
+                          trailing={
+                            unread > 0 ? (
+                              <span className="relative size-6 flex-none">
+                                <CountBadge count={unread} className="inset-0 m-auto" />
+                              </span>
+                            ) : (
+                              <Glyph icon="messages" size={24} className="text-accent" />
+                            )
+                          }
+                        />
+                      );
+                    })}
+                  </AppList>
+                )}
+                {data.upcoming.length > 1 && (
+                  <AppList>
+                    <AppRow
+                      icon="visit"
+                      tone={kindTone.visit}
+                      title={`${data.upcoming.length - 1} more visits booked`}
+                      subtitle={next && `After ${slotLabel(next.start)}`}
+                      onClick={onOpenVisits}
+                    />
+                  </AppList>
+                )}
+              </AppSection>
             )}
 
             {waiting.length > 0 && (
-              <>
-                <AppSection
-                  title={next ? "Also getting started" : "Getting you started"}
-                  action={
-                    <span className="text-caption text-ink-500">{waiting.length} in progress</span>
-                  }
-                />
+              <AppSection
+                title={next ? "Also getting started" : "Getting you started"}
+                subtitle={`${waiting.length} in progress`}
+              >
                 {waiting.map((n) => (
                   <Journey key={n.id} need={n} />
                 ))}
-                <div className="mb-3 flex gap-3 rounded-card bg-accent-tint px-4 py-3.5">
-                  <BellRing className="mt-0.5 size-4.5 flex-none text-accent" aria-hidden="true" />
-                  <p className="text-caption leading-5 text-ink-700">
+                <div className="flex gap-3 rounded-card bg-accent-tint p-4">
+                  <Glyph icon="bell" size={20} className="text-accent" />
+                  <p className="text-body text-ink-700">
                     <span className="block font-semibold text-ink-900">
                       Nothing for you to do right now
                     </span>
@@ -387,23 +373,11 @@ export function PatientHome({
                     care team any time.
                   </p>
                 </div>
-              </>
-            )}
-
-            {data.upcoming.length > 1 && (
-              <AppListCard>
-                <AppRow
-                  icon={CalendarCheck}
-                  tone={kindTone.visit}
-                  title={`${data.upcoming.length - 1} more visits booked`}
-                  meta={next && <span className="text-caption">after {slotLabel(next.start)}</span>}
-                  onClick={onOpenVisits}
-                />
-              </AppListCard>
+              </AppSection>
             )}
           </>
         )}
-      </div>
+      </AppPage>
     </>
   );
 }

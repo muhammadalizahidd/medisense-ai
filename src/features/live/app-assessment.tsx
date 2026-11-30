@@ -14,7 +14,7 @@ import { AiChip, AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
-import { AppSheet } from "@/features/mobile/phone-frame";
+import { AppScreen, AppSegmented } from "@/features/mobile/ui";
 import { cn } from "@/lib/cn";
 import { outcomes, type AssessDto, type Outcome } from "@/lib/live/assess";
 import { api, useResource } from "@/lib/live/client";
@@ -82,7 +82,7 @@ function Area({
         rows={rows}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-control border border-border-strong bg-surface px-3 py-2 text-small"
+        className="rounded-control border border-border-strong bg-surface px-3 py-3 text-app-body"
       />
     </label>
   );
@@ -93,7 +93,7 @@ function Area({
  * the therapist app. Same rules as the web: AI drafts from documented findings only, signing is
  * blocked until nothing is missing, and a signed assessment locks.
  */
-export function AssessmentAppSheet({
+export function AssessmentAppScreen({
   id,
   start = "visits",
   onClose,
@@ -126,18 +126,19 @@ export function AssessmentAppSheet({
   }
 
   return (
-    <AppSheet
-      title={a ? `${a.purpose || "Assessment"} · ${a.ref}` : "Assessment"}
+    <AppScreen
+      title={a ? `${a.purpose} assessment` : "Assessment"}
+      eyebrow={a?.ref}
       onClose={onClose}
     >
       {!a ? (
         <Skeleton className="h-60" />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2 rounded-card bg-sunken px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-card border border-border/60 bg-surface p-4 shadow-lift">
             <div className="min-w-0">
-              <p className="truncate text-small font-semibold text-ink-900">{a.participant}</p>
-              <p className="truncate text-caption text-ink-500">
+              <p className="truncate type-app-row text-ink-900">{a.participant}</p>
+              <p className="truncate text-body text-ink-500">
                 {a.support} · {a.templateTitle}
               </p>
             </div>
@@ -147,39 +148,22 @@ export function AssessmentAppSheet({
               {a.status}
             </Tag>
           </div>
-          <div
-            role="tablist"
-            aria-label="Assessment"
-            className="grid grid-cols-3 gap-1 rounded-control bg-sunken p-1"
-          >
-            {(
-              [
-                ["visits", `Visits · ${a.visits.length}`],
-                ["report", "Report"],
-                ["sign", "Sign"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={view === k}
-                onClick={() => setView(k)}
-                className={cn(
-                  "cursor-pointer rounded-control py-1.5 text-caption font-semibold",
-                  view === k ? "bg-surface text-ink-900 shadow-hairline" : "text-ink-500",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <AppSegmented
+            label="Assessment"
+            value={view}
+            onChange={setView}
+            items={[
+              { id: "visits", label: "Visits", count: a.visits.length },
+              { id: "report", label: "Report" },
+              { id: "sign", label: "Sign" },
+            ]}
+          />
           {view === "visits" && <Visits a={a} busy={busy} post={post} />}
           {view === "report" && <Report a={a} busy={busy} post={post} />}
           {view === "sign" && <Sign a={a} busy={busy} post={post} />}
         </div>
       )}
-    </AppSheet>
+    </AppScreen>
   );
 }
 

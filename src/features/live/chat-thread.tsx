@@ -220,6 +220,7 @@ export function ChatThread({
                     </span>
                   )}
                   <Bubble
+                    compact={compact}
                     mine={mine}
                     body={m.body}
                     attachment={m.attachment}
@@ -235,6 +236,7 @@ export function ChatThread({
             {pending.map((p) => (
               <li key={p.tempId} className="mt-1 flex flex-col">
                 <Bubble
+                  compact={compact}
                   mine
                   body={p.body}
                   time={timeOfDay(p.at)}
@@ -273,7 +275,7 @@ export function ChatThread({
         onSubmit={submit}
         className={cn(
           "flex items-end gap-2 border-t border-border bg-surface",
-          compact ? "p-2.5" : "p-3",
+          compact ? "px-4 py-3" : "p-3",
         )}
       >
         <textarea
@@ -284,13 +286,21 @@ export function ChatThread({
           maxLength={2000}
           aria-label="Write a message"
           placeholder="Write a message…"
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-card border border-border-strong bg-canvas px-4 py-2.5 text-small outline-none focus:border-accent focus:bg-surface focus:shadow-focus"
+          className={cn(
+            "max-h-32 flex-1 resize-none border border-border-strong bg-canvas px-4 outline-none focus:border-accent focus:bg-surface focus:shadow-focus",
+            compact
+              ? "min-h-12 rounded-sheet py-3 text-app-body"
+              : "min-h-11 rounded-card py-2.5 text-small",
+          )}
         />
         <button
           type="submit"
           aria-label="Send message"
           disabled={!draft.trim()}
-          className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent shadow-hairline transition-transform duration-150 enabled:hover:scale-105 enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+          className={cn(
+            "flex flex-none cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent shadow-hairline transition-transform duration-150 enabled:hover:scale-105 enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40",
+            compact ? "size-12" : "size-11",
+          )}
         >
           <SendHorizontal className="size-5" aria-hidden="true" />
         </button>
@@ -370,7 +380,9 @@ function Bubble({
   attachment = null,
   time,
   state,
+  compact,
 }: {
+  compact?: boolean;
   mine: boolean;
   body: string;
   attachment?: MessageAttachment | null;
@@ -388,7 +400,8 @@ function Bubble({
   return (
     <div
       className={cn(
-        "bubble-in max-w-4/5 px-3.5 py-2 text-small shadow-hairline",
+        "bubble-in max-w-4/5 py-2 shadow-hairline",
+        compact ? "px-4 text-app-body" : "px-3.5 text-small",
         mine
           ? "self-end rounded-card rounded-br-tag bg-accent-fill text-on-accent"
           : "self-start rounded-card rounded-bl-tag bg-surface text-ink-900",

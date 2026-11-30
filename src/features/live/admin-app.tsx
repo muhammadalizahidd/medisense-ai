@@ -11,12 +11,10 @@ import {
   CalendarPlus,
   ChevronRight,
   CircleUserRound,
-  House,
   LayoutGrid,
   ListChecks,
   LogOut,
   type LucideIcon,
-  MessageCircle,
   MessageCircleQuestion,
   MessageSquarePlus,
   Search,
@@ -59,6 +57,7 @@ import {
   PhoneFrame,
   type BadgeTone,
 } from "@/features/mobile/phone-frame";
+import type { AppTab } from "@/features/mobile/ui";
 import { cn } from "@/lib/cn";
 import type { Answer } from "@/lib/knowledge/state";
 import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
@@ -78,13 +77,13 @@ import { BookVisitPanel } from "./quick-book";
 import { SignInForm } from "./sign-in-form";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
-const tabs = [
-  { id: "home", label: "Home", icon: House },
-  { id: "schedule", label: "Schedule", icon: CalendarDays },
-  { id: "ask", label: "Ask AI", icon: MessageCircleQuestion },
-  { id: "messages", label: "Chat", icon: MessageCircle },
-  { id: "work", label: "Work", icon: LayoutGrid },
-  { id: "me", label: "Me", icon: CircleUserRound },
+const tabs: AppTab[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "schedule", label: "Schedule", icon: "visits" },
+  { id: "ask", label: "Ask AI", icon: "ask" },
+  { id: "messages", label: "Chat", icon: "messages" },
+  { id: "work", label: "Work", icon: "work" },
+  { id: "me", label: "Me", icon: "me" },
 ];
 
 const frame = {
@@ -130,13 +129,15 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   const [chat, setChat] = useState<string | null>(null);
   const signedIn = user?.role === "admin";
   const unread = useUnreadMessages(signedIn);
-  const named = tabs.map((t) => (!ai && t.id === "ask" ? { ...t, label: "Booking" } : t));
+  const named = tabs.map((t) =>
+    !ai && t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t,
+  );
   const withBadges = named.map((t) => (t.id === "messages" ? { ...t, badge: unread } : t));
 
   if (loading) {
     return (
       <PhoneFrame {...frame} tabs={named} active={tab} onTab={setTab}>
-        <div className="p-4 pt-14">
+        <div className="p-4">
           <Skeleton className="h-40" />
         </div>
       </PhoneFrame>
@@ -1354,7 +1355,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
   const superAdmin = ctx.user.staffRoles.includes("Super Admin");
   return (
     <>
-      <div className="px-4 pt-14 pb-4">
+      <div className="px-4 pt-3 pb-4">
         <section className="rounded-card border border-border bg-surface p-5">
           <div className="flex items-center gap-4">
             <Avatar

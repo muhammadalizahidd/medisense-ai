@@ -116,18 +116,32 @@
   --text-app-hero--line-height: 1.12;
   --text-app-figure: 1.75rem;
   --text-app-figure--line-height: 1.1;
-  --text-app-page: 1.625rem;
+  --text-app-page: 1.75rem;
   --text-app-page--line-height: 1.2;
   --text-app-title: 1.25rem;
   --text-app-title--line-height: 1.3;
   --text-app-brand: 1.25rem;
   --text-app-brand--line-height: 1.2;
+  --text-app-nav: 1.0625rem;
+  --text-app-nav--line-height: 1.3;
+  --text-app-row: 1rem;
+  --text-app-row--line-height: 1.375;
+  --text-app-body: 0.9375rem;
+  --text-app-body--line-height: 1.47;
 
   /* ---- Kind hues: one colour per kind of thing in the mobile apps, in every theme ---- */
   --color-kind-blue: #1d7fd6;
   --color-kind-orange: #e07a10;
   --color-kind-violet: #7a5af8;
   --color-kind-teal: #0e9f8e;
+
+  /* ---- Patient app brand pair: set by the patient themes, neutral elsewhere ---- */
+  --color-app-2: #0e9f8e;
+  --color-app-2-tint: #e6f5f3;
+  --color-app-2-ink: #0b6b60;
+  --color-app-3: #e07a10;
+  --color-app-3-tint: #fdf0e1;
+  --color-app-3-ink: #8a4a06;
 
   /* ---- Spacing, layout, density (4px grid uses Tailwind --spacing: 0.25rem) ---- */
   --spacing: 0.25rem;
@@ -1385,12 +1399,36 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-@utility type-app-card {
+@utility type-app-large {
   font-family: var(--font-sans);
-  font-size: var(--text-section);
-  line-height: var(--text-section--line-height);
+  font-size: var(--text-app-page);
+  line-height: var(--text-app-page--line-height);
   font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility type-app-nav {
+  font-family: var(--font-sans);
+  font-size: var(--text-app-nav);
+  line-height: var(--text-app-nav--line-height);
+  font-weight: 600;
   letter-spacing: -0.005em;
+}
+@utility type-app-row {
+  font-family: var(--font-sans);
+  font-size: var(--text-app-row);
+  line-height: var(--text-app-row--line-height);
+  font-weight: 600;
+}
+@utility type-app-section {
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+/* The old name of the row style, until the last screen has moved. */
+@utility type-app-card {
+  @apply type-app-row;
 }
 /* A soft tinted tile holding its own hue. Mixing with the ink keeps contrast in light and dark. */
 @utility icon-soft {
@@ -1786,6 +1824,94 @@ html[data-embedded] *::-webkit-scrollbar {
   }
 }
 
+/* Clears a real phone's notch, or the drawn device's status bar. */
+@utility app-safe-top {
+  padding-top: env(safe-area-inset-top);
+  @media (min-width: 48rem) {
+    padding-top: 2.75rem;
+  }
+}
+
+/*
+ * Mobile app motion: a tab fades in, a pushed screen slides from the right while the one below
+ * eases back, and a sheet rises over a fading scrim. Reduced motion keeps only a plain fade.
+ */
+@keyframes app-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes app-push-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes app-pop-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes app-under-out {
+  to {
+    transform: translateX(-20%);
+    opacity: 0.6;
+  }
+}
+@keyframes app-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes app-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility app-tab-in {
+  animation: app-fade-in var(--duration-base) var(--ease-out) both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation-name: app-tab-in;
+  }
+}
+@utility app-push-in {
+  animation: app-fade-in var(--duration-sheet) var(--ease-out) both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation-name: app-push-in;
+  }
+}
+@utility app-pop-out {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: app-pop-out var(--duration-base) var(--ease-out) both;
+  }
+}
+@utility app-under-out {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: app-under-out var(--duration-sheet) var(--ease-out) both;
+  }
+}
+@utility app-sheet-in {
+  animation: app-fade-in var(--duration-sheet) var(--ease-out) both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation-name: app-sheet-in;
+  }
+}
+@utility app-scrim-in {
+  animation: app-fade-in var(--duration-sheet) var(--ease-out) both;
+}
+
+/* A pushed screen covers the whole phone, so the status bar sits above it. */
+[data-app]:has([data-app-screen]) [data-status-bar] {
+  z-index: 50;
+}
+
+/* The tab underneath eases back while a screen is pushed over it. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-app-content]:has(~ [data-app-screen]) {
+    animation: app-under-out var(--duration-sheet) var(--ease-out) both;
+  }
+}
+
 /* ==========================================================================
    Mobile apps · inside the drawn device only ([data-app]). Bold sans headings, sentence case,
    pill actions and softly raised cards. Desktop screens are untouched.
@@ -1812,63 +1938,739 @@ html[data-embedded] *::-webkit-scrollbar {
 }
 
 /*
- * On a computer the phone is laid out at a large handset's real size (430 x 932 plus the bezel), so
- * screens look as they do in the hand, then the whole device is scaled down to fit the window, like
- * zooming the browser out. Each step starts where a 954px device and the page's 80px of buttons and
- * margin fit; a window shorter than the first step scrolls.
+ * The apps are touch-sized, so the computer's 90% root size doesn't apply while one is on screen.
+ * The person's text size still does.
+ */
+@media (min-width: 64rem) {
+  :root:has([data-app]) {
+    font-size: 100%;
+  }
+  :root[data-text="large"]:has([data-app]) {
+    font-size: 106.25%;
+  }
+  :root[data-text="larger"]:has([data-app]) {
+    font-size: 112.5%;
+  }
+}
+
+/*
+ * On a computer the phone is laid out at a handset's real size (390 x 844 plus the 11px bezel,
+ * so 866 tall), then the whole device is zoomed to fill the window's height, like zooming the
+ * browser. Up to 1023px wide the page's buttons sit above the phone, so zoom = (h - 80) / 866;
+ * wider, they sit beside it and only a thin margin is kept, so zoom = (h - 24) / 866. Steps of
+ * 0.025 from 0.5 to 1.6. A large screen also needs room for the description beside the phone.
  */
 @media (min-width: 48rem) {
   [data-app="phone"] {
     zoom: 0.5;
   }
 }
-@media (min-width: 48rem) and (min-height: 605px) {
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 535px) {
+  [data-app="phone"] {
+    zoom: 0.525;
+  }
+}
+@media (min-width: 1024px) and (min-height: 479px) {
+  [data-app="phone"] {
+    zoom: 0.525;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 557px) {
   [data-app="phone"] {
     zoom: 0.55;
   }
 }
-@media (min-width: 48rem) and (min-height: 653px) {
+@media (min-width: 1024px) and (min-height: 501px) {
+  [data-app="phone"] {
+    zoom: 0.55;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 578px) {
+  [data-app="phone"] {
+    zoom: 0.575;
+  }
+}
+@media (min-width: 1024px) and (min-height: 522px) {
+  [data-app="phone"] {
+    zoom: 0.575;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 600px) {
   [data-app="phone"] {
     zoom: 0.6;
   }
 }
-@media (min-width: 48rem) and (min-height: 701px) {
+@media (min-width: 1024px) and (min-height: 544px) {
+  [data-app="phone"] {
+    zoom: 0.6;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 622px) {
+  [data-app="phone"] {
+    zoom: 0.625;
+  }
+}
+@media (min-width: 1024px) and (min-height: 566px) {
+  [data-app="phone"] {
+    zoom: 0.625;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 643px) {
   [data-app="phone"] {
     zoom: 0.65;
   }
 }
-@media (min-width: 48rem) and (min-height: 748px) {
+@media (min-width: 1024px) and (min-height: 587px) {
+  [data-app="phone"] {
+    zoom: 0.65;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 665px) {
+  [data-app="phone"] {
+    zoom: 0.675;
+  }
+}
+@media (min-width: 1024px) and (min-height: 609px) {
+  [data-app="phone"] {
+    zoom: 0.675;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 687px) {
   [data-app="phone"] {
     zoom: 0.7;
   }
 }
-@media (min-width: 48rem) and (min-height: 796px) {
+@media (min-width: 1024px) and (min-height: 631px) {
+  [data-app="phone"] {
+    zoom: 0.7;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 708px) {
+  [data-app="phone"] {
+    zoom: 0.725;
+  }
+}
+@media (min-width: 1024px) and (min-height: 652px) {
+  [data-app="phone"] {
+    zoom: 0.725;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 730px) {
   [data-app="phone"] {
     zoom: 0.75;
   }
 }
-@media (min-width: 48rem) and (min-height: 844px) {
+@media (min-width: 1024px) and (min-height: 674px) {
+  [data-app="phone"] {
+    zoom: 0.75;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 752px) {
+  [data-app="phone"] {
+    zoom: 0.775;
+  }
+}
+@media (min-width: 1024px) and (min-height: 696px) {
+  [data-app="phone"] {
+    zoom: 0.775;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 773px) {
   [data-app="phone"] {
     zoom: 0.8;
   }
 }
-@media (min-width: 48rem) and (min-height: 891px) {
+@media (min-width: 1024px) and (min-height: 717px) {
+  [data-app="phone"] {
+    zoom: 0.8;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 795px) {
+  [data-app="phone"] {
+    zoom: 0.825;
+  }
+}
+@media (min-width: 1024px) and (min-height: 739px) {
+  [data-app="phone"] {
+    zoom: 0.825;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 817px) {
   [data-app="phone"] {
     zoom: 0.85;
   }
 }
-@media (min-width: 48rem) and (min-height: 939px) {
+@media (min-width: 1024px) and (min-height: 761px) {
+  [data-app="phone"] {
+    zoom: 0.85;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 838px) {
+  [data-app="phone"] {
+    zoom: 0.875;
+  }
+}
+@media (min-width: 1024px) and (min-height: 782px) {
+  [data-app="phone"] {
+    zoom: 0.875;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 860px) {
   [data-app="phone"] {
     zoom: 0.9;
   }
 }
-@media (min-width: 48rem) and (min-height: 987px) {
+@media (min-width: 1024px) and (min-height: 804px) {
+  [data-app="phone"] {
+    zoom: 0.9;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 882px) {
+  [data-app="phone"] {
+    zoom: 0.925;
+  }
+}
+@media (min-width: 1024px) and (min-height: 826px) {
+  [data-app="phone"] {
+    zoom: 0.925;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 903px) {
   [data-app="phone"] {
     zoom: 0.95;
   }
 }
-@media (min-width: 48rem) and (min-height: 1035px) {
+@media (min-width: 1024px) and (min-height: 847px) {
+  [data-app="phone"] {
+    zoom: 0.95;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 925px) {
+  [data-app="phone"] {
+    zoom: 0.975;
+  }
+}
+@media (min-width: 1024px) and (min-height: 869px) {
+  [data-app="phone"] {
+    zoom: 0.975;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 946px) {
   [data-app="phone"] {
     zoom: 1;
   }
+}
+@media (min-width: 1024px) and (min-height: 890px) {
+  [data-app="phone"] {
+    zoom: 1;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 968px) {
+  [data-app="phone"] {
+    zoom: 1.025;
+  }
+}
+@media (min-width: 1024px) and (min-height: 912px) {
+  [data-app="phone"] {
+    zoom: 1.025;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 990px) {
+  [data-app="phone"] {
+    zoom: 1.05;
+  }
+}
+@media (min-width: 1024px) and (min-height: 934px) {
+  [data-app="phone"] {
+    zoom: 1.05;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1011px) {
+  [data-app="phone"] {
+    zoom: 1.075;
+  }
+}
+@media (min-width: 1024px) and (min-height: 955px) {
+  [data-app="phone"] {
+    zoom: 1.075;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1033px) {
+  [data-app="phone"] {
+    zoom: 1.1;
+  }
+}
+@media (min-width: 1024px) and (min-height: 977px) {
+  [data-app="phone"] {
+    zoom: 1.1;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1055px) {
+  [data-app="phone"] {
+    zoom: 1.125;
+  }
+}
+@media (min-width: 1024px) and (min-height: 999px) {
+  [data-app="phone"] {
+    zoom: 1.125;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1076px) {
+  [data-app="phone"] {
+    zoom: 1.15;
+  }
+}
+@media (min-width: 1034px) and (min-height: 1020px) {
+  [data-app="phone"] {
+    zoom: 1.15;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1098px) {
+  [data-app="phone"] {
+    zoom: 1.175;
+  }
+}
+@media (min-width: 1045px) and (min-height: 1042px) {
+  [data-app="phone"] {
+    zoom: 1.175;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1120px) {
+  [data-app="phone"] {
+    zoom: 1.2;
+  }
+}
+@media (min-width: 1055px) and (min-height: 1064px) {
+  [data-app="phone"] {
+    zoom: 1.2;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1141px) {
+  [data-app="phone"] {
+    zoom: 1.225;
+  }
+}
+@media (min-width: 1065px) and (min-height: 1085px) {
+  [data-app="phone"] {
+    zoom: 1.225;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1163px) {
+  [data-app="phone"] {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 1075px) and (min-height: 1107px) {
+  [data-app="phone"] {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1185px) {
+  [data-app="phone"] {
+    zoom: 1.275;
+  }
+}
+@media (min-width: 1086px) and (min-height: 1129px) {
+  [data-app="phone"] {
+    zoom: 1.275;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1206px) {
+  [data-app="phone"] {
+    zoom: 1.3;
+  }
+}
+@media (min-width: 1096px) and (min-height: 1150px) {
+  [data-app="phone"] {
+    zoom: 1.3;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1228px) {
+  [data-app="phone"] {
+    zoom: 1.325;
+  }
+}
+@media (min-width: 1106px) and (min-height: 1172px) {
+  [data-app="phone"] {
+    zoom: 1.325;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1250px) {
+  [data-app="phone"] {
+    zoom: 1.35;
+  }
+}
+@media (min-width: 1117px) and (min-height: 1194px) {
+  [data-app="phone"] {
+    zoom: 1.35;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1271px) {
+  [data-app="phone"] {
+    zoom: 1.375;
+  }
+}
+@media (min-width: 1127px) and (min-height: 1215px) {
+  [data-app="phone"] {
+    zoom: 1.375;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1293px) {
+  [data-app="phone"] {
+    zoom: 1.4;
+  }
+}
+@media (min-width: 1137px) and (min-height: 1237px) {
+  [data-app="phone"] {
+    zoom: 1.4;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1315px) {
+  [data-app="phone"] {
+    zoom: 1.425;
+  }
+}
+@media (min-width: 1148px) and (min-height: 1259px) {
+  [data-app="phone"] {
+    zoom: 1.425;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1336px) {
+  [data-app="phone"] {
+    zoom: 1.45;
+  }
+}
+@media (min-width: 1158px) and (min-height: 1280px) {
+  [data-app="phone"] {
+    zoom: 1.45;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1358px) {
+  [data-app="phone"] {
+    zoom: 1.475;
+  }
+}
+@media (min-width: 1168px) and (min-height: 1302px) {
+  [data-app="phone"] {
+    zoom: 1.475;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1379px) {
+  [data-app="phone"] {
+    zoom: 1.5;
+  }
+}
+@media (min-width: 1178px) and (min-height: 1323px) {
+  [data-app="phone"] {
+    zoom: 1.5;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1401px) {
+  [data-app="phone"] {
+    zoom: 1.525;
+  }
+}
+@media (min-width: 1189px) and (min-height: 1345px) {
+  [data-app="phone"] {
+    zoom: 1.525;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1423px) {
+  [data-app="phone"] {
+    zoom: 1.55;
+  }
+}
+@media (min-width: 1199px) and (min-height: 1367px) {
+  [data-app="phone"] {
+    zoom: 1.55;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1444px) {
+  [data-app="phone"] {
+    zoom: 1.575;
+  }
+}
+@media (min-width: 1209px) and (min-height: 1388px) {
+  [data-app="phone"] {
+    zoom: 1.575;
+  }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 1466px) {
+  [data-app="phone"] {
+    zoom: 1.6;
+  }
+}
+@media (min-width: 1220px) and (min-height: 1410px) {
+  [data-app="phone"] {
+    zoom: 1.6;
+  }
+}
+
+/* ==========================================================================
+   Patient app themes. Two looks of their own (Medisense, the default, and Green), keyed by
+   data-app-theme on <html> and applied only under [data-app-kind="patient"], so the website and
+   the other apps are untouched. Values come from design-reference/mockup/patient-app.html.
+   ========================================================================== */
+[data-app-kind="patient"] {
+  --font-sans: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-features: "tnum";
+  --color-page: #eef9fb;
+  --color-canvas: #d6e9ee;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-sunken: #e3f4f7;
+  --color-border: #d9eef2;
+  --color-border-strong: #bcdde4;
+  --color-ink-900: #1b1a2e;
+  --color-ink-700: #3e3d55;
+  --color-ink-500: #5e5d75;
+  --color-ink-400: #8a89a0;
+  --color-topbar: #eef9fb;
+  --color-draft: #f4fbfc;
+  --color-draft-rule: #bcdde4;
+  --color-healthy: #1f7a44;
+  --color-healthy-bg: #e3f3e8;
+  --color-healthy-dot: #1f7a44;
+  --color-watch: #8a5a10;
+  --color-watch-bg: #fcf1de;
+  --color-watch-dot: #8a5a10;
+  --color-over: #b42318;
+  --color-over-bg: #fde8e6;
+  --color-over-dot: #b42318;
+  --color-available: #0b6a82;
+  --color-available-bg: #ddf4fa;
+  --color-available-dot: #0b6a82;
+  --color-live: #0b6a82;
+  --color-live-dot: #0b6a82;
+  --color-chart-grid: #d9eef2;
+  --color-chart-axis: #5e5d75;
+  --color-accent: #c2124f;
+  --color-accent-hover: #b8104f;
+  --color-accent-tint: #fce4ee;
+  --color-accent-fill: #d4145f;
+  --color-accent-fill-hover: #b8104f;
+  --color-accent-fill-pressed: #9e0d44;
+  --color-on-accent: #ffffff;
+  --color-focus: #c2124f;
+  --color-app-2: #27b5d9;
+  --color-app-2-tint: #ddf4fa;
+  --color-app-2-ink: #0b6a82;
+  --color-app-3: #f26a21;
+  --color-app-3-tint: #fee9dc;
+  --color-app-3-ink: #a8460f;
+  --color-kind-blue: #1d6fb8;
+  --color-kind-violet: #5b3fc4;
+  --color-kind-teal: #0b6a82;
+  --color-kind-orange: #a8460f;
+  --radius-tag: 8px;
+  --radius-control: 14px;
+  --radius-field: 14px;
+  --radius-card: 14px;
+  --radius-sheet: 26px;
+  --shadow-lift: 0 1px 3px rgb(27 26 46 / 0.08), 0 1px 1px rgb(27 26 46 / 0.04);
+  --shadow-overlay: 0 10px 30px rgb(27 26 46 / 0.18);
+  --text-app-hero: 2rem;
+  --text-app-hero--line-height: 1.16;
+  --text-app-page: 1.75rem;
+  --text-app-page--line-height: 1.21;
+  --text-app-title: 1.25rem;
+  --text-app-row: 1rem;
+  --text-app-row--line-height: 1.31;
+  --text-app-body: 0.9375rem;
+  font-family: var(--font-sans);
+}
+:root[data-app-theme="green"] [data-app-kind="patient"] {
+  --color-page: #f3f7f5;
+  --color-canvas: #dfe6e2;
+  --color-sunken: #eaf1ed;
+  --color-border: #e1eae5;
+  --color-border-strong: #c6d4cc;
+  --color-ink-900: #14211b;
+  --color-ink-700: #3c4a43;
+  --color-ink-500: #5f6e67;
+  --color-ink-400: #8a9892;
+  --color-topbar: #f3f7f5;
+  --color-draft: #f5f9f7;
+  --color-draft-rule: #c6d4cc;
+  --color-available: #1d5fa8;
+  --color-available-bg: #e5effb;
+  --color-available-dot: #1d5fa8;
+  --color-live: #1d5fa8;
+  --color-live-dot: #1d5fa8;
+  --color-chart-grid: #e1eae5;
+  --color-chart-axis: #5f6e67;
+  --color-accent: #17663b;
+  --color-accent-hover: #17663b;
+  --color-accent-tint: #e4f2e9;
+  --color-accent-fill: #1d7a47;
+  --color-accent-fill-hover: #17663b;
+  --color-accent-fill-pressed: #12552f;
+  --color-focus: #17663b;
+  --color-app-2: #3f8a78;
+  --color-app-2-tint: #e2f0ec;
+  --color-app-2-ink: #235a4d;
+  --color-app-3: #e9a23b;
+  --color-app-3-tint: #fcf1de;
+  --color-app-3-ink: #8a5a10;
+  --color-kind-teal: #235a4d;
+  --color-kind-orange: #8a5a10;
+  --shadow-lift: 0 1px 3px rgb(20 33 27 / 0.08), 0 1px 1px rgb(20 33 27 / 0.04);
+  --shadow-overlay: 0 10px 30px rgb(20 33 27 / 0.18);
+}
+
+/* Type: the mock-up's heavier, tighter headings. */
+[data-app-kind="patient"] .type-app-hero {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+[data-app-kind="patient"] :is(.type-app-large, .type-app-title) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+[data-app-kind="patient"] .type-app-row {
+  font-weight: 700;
+}
+[data-app-kind="patient"] .text-app-brand {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* Cards rest on the tint with a small shadow and no edge. */
+[data-app-kind="patient"] [data-app] :where(.rounded-card.shadow-lift) {
+  border-color: transparent;
+}
+
+/* The hero is rounder than a card, as in the mock-up. */
+[data-app-kind="patient"] [data-app-hero] {
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: none;
+}
+
+/* Segmented switches: the chosen option is filled. */
+[data-app-kind="patient"] [data-app-seg] {
+  height: 3rem;
+  padding: 5px;
+}
+[data-app-kind="patient"] [data-app-seg] > button {
+  color: var(--color-accent);
+}
+[data-app-kind="patient"] [data-app-seg] > button[aria-selected="true"] {
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent);
+  box-shadow: none;
+}
+[data-app-kind="patient"] [data-app-seg] > button[aria-selected="true"] span {
+  color: var(--color-on-accent);
+}
+
+/* The tab bar: a soft lifted edge, wider pills and bolder labels. */
+[data-app-kind="patient"] [data-app-tabs] {
+  border-top-color: transparent;
+  box-shadow: 0 -1px 12px rgb(27 26 46 / 0.07);
+}
+[data-app-kind="patient"] [data-app-tabs] [data-app-tab-pill] {
+  width: 4rem;
+  height: 2.125rem;
+}
+[data-app-kind="patient"] [data-app-tabs] [aria-current="page"] > span:last-child {
+  font-weight: 700;
+}
+
+/* Full-width actions are 52px pills. */
+[data-app-kind="patient"] [data-app] [data-btn="md"] {
+  min-height: 3.25rem;
+}
+
+/* Status chips: the mock-up's taller, bolder pill with a dot. */
+[data-app-kind="patient"] [data-app] [data-tag] {
+  height: 1.625rem;
+  padding-inline: 0.625rem;
+  gap: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+}
+
+/* The calendar leaf on the next-visit card. */
+[data-app-kind="patient"] [data-date-tile="lg"] {
+  width: 4.875rem;
+  height: 5.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+}
+[data-app-kind="patient"] [data-date-tile="lg"] > span:first-child {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+[data-app-kind="patient"] [data-date-tile="lg"] > span:nth-child(2) {
+  font-size: 1.875rem;
+  line-height: 2rem;
+  font-weight: 800;
+}
+[data-app-kind="patient"] [data-date-tile="lg"] > span:last-child {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The next-visit card carries no watermark in the mock-up. */
+[data-app-kind="patient"] [data-app-hero] > svg.pointer-events-none {
+  display: none;
+}
+
+/* The landing header's waves take the theme's second colour. */
+[data-app-kind="patient"] header > svg.fill-accent-tint {
+  fill: var(--color-app-2-tint);
+}
+
+/* Medisense gives each home tile its own brand colour; Green keeps them all green. */
+:root:not([data-app-theme="green"]) [data-app-kind="patient"] [data-app-tiles] > :nth-child(2) svg {
+  color: var(--color-app-2-ink);
+}
+:root:not([data-app-theme="green"]) [data-app-kind="patient"] [data-app-tiles] > :nth-child(3) svg {
+  color: var(--color-app-3-ink);
+}
+
+/* Illustration colours for the welcome slides, per theme. */
+[data-app-kind="patient"] {
+  --color-art-blob: #d3f0f6;
+  --color-art-blob-2: #b8e6f0;
+  --color-art-leaf: #1b9cc0;
+  --color-art-leaf-2: #7fd3e8;
+  --color-art-skin: #e9b48f;
+  --color-art-skin-2: #c98d68;
+  --color-art-hair: #2b2420;
+  --color-art-hair-2: #e7e4df;
+}
+:root[data-app-theme="green"] [data-app-kind="patient"] {
+  --color-art-blob: #e4f2e9;
+  --color-art-blob-2: #d3eadb;
+  --color-art-leaf: #2f8f57;
+  --color-art-leaf-2: #7cc49a;
+}
+
+/* In Medisense the second way in is outlined in aqua. */
+:root:not([data-app-theme="green"]) [data-app-kind="patient"] [data-app-outline] {
+  border-color: var(--color-app-2);
+}
+
+/* The demo sign-in sits under the buttons as a quiet underlined link. */
+[data-app-kind="patient"] [data-quick-link] button {
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  padding-inline: 0.75rem;
+  font-weight: 700;
+  color: var(--color-ink-500);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  box-shadow: none;
+}
+[data-app-kind="patient"] [data-quick-link] button > svg:not(.animate-spin) {
+  display: none;
 }

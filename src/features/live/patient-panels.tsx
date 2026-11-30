@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
-import { AppCard } from "@/features/mobile/phone-frame";
+import { AppCard } from "@/features/mobile/ui";
 import { api, useResource } from "@/lib/live/client";
 import { slotLabel } from "@/lib/live/time";
 import type { AppointmentDto, ClientHomeDto } from "@/lib/live/types";

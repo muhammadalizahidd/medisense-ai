@@ -9,6 +9,8 @@
 // "system" follows prefers-color-scheme using the chosen light/dark pair, and keeps
 // following it live while the page is open.
 
+import { appThemeInitScript } from "@/features/mobile/app-theme-init";
+
 export const THEMES = {
   "premium-light": { dark: false, pair: "blue", name: "Premium Light" },
   "clinical-blue": { dark: false, pair: "blue", name: "Clinical Blue" },
@@ -100,7 +102,8 @@ if(s.theme==="system"&&mq.addEventListener)mq.addEventListener("change",apply);
 }catch(e){}})();`;
 
 export function ThemeScript() {
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+  // The patient app's own theme rides along, so it is set before first paint as well.
+  return <script dangerouslySetInnerHTML={{ __html: script + appThemeInitScript }} />;
 }
 
 /** The appearance saved on this device, merged with the defaults. */

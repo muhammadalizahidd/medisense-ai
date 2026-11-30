@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   BellRing,
   Check,
   CircleAlert,
@@ -12,7 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AppCard } from "@/features/mobile/phone-frame";
+import { AppCard, AppNavBar } from "@/features/mobile/ui";
 import type { ReferralStatus } from "@/lib/live/referral";
 import { relativeTime } from "@/lib/live/time";
 import type { PublicReferralDto } from "@/lib/live/types";
@@ -48,25 +47,13 @@ export function ReferralOverlay({
   }, [onClose, onSent]);
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-canvas">
-      <header className="flex items-center gap-3 border-b border-border bg-surface px-3 pt-12 pb-3">
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={onClose}
-          className="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-canvas"
-        >
-          <ArrowLeft className="size-5" aria-hidden="true" />
-        </button>
-        <div>
-          <p className="text-body font-semibold">Make a referral</p>
-          <p className="text-caption text-ink-500">
-            {signedIn
-              ? "Your details are filled in from your record."
-              : "No account needed. Your draft is saved."}
-          </p>
-        </div>
-      </header>
+    <div data-app-screen className="absolute inset-0 z-30 flex flex-col bg-page app-safe-top">
+      <AppNavBar title="Make a referral" onBack={onClose} alwaysTitle />
+      <p className="border-b border-border px-4 pb-2 text-center text-small text-ink-500">
+        {signedIn
+          ? "Your details are filled in from your record."
+          : "No account needed. Your draft is saved."}
+      </p>
       <iframe title="Referral form" src="/refer/app" className="min-h-0 w-full flex-1 border-0" />
     </div>
   );
