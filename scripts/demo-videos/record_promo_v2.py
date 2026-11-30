@@ -139,6 +139,8 @@ function union(texts, pad){
   return { x: (x0 - pad) * K, y: (y0 - pad) * K, w: (x1 - x0 + 2 * pad) * K, h: (y1 - y0 + 2 * pad) * K };
 }
 let subTimer = null;
+// The stage never scrolls, whatever happens inside the app.
+window.addEventListener('scroll', () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); }, { passive: true });
 window.promo = {
   go(path){ $('app').src = path; $('url').textContent = 'medisense-mu.vercel.app' + (path === '/' ? '' : path); },
   veil(on){ $('veil').style.opacity = on ? '1' : '0'; },
@@ -146,7 +148,9 @@ window.promo = {
   quiet(){ const d = doc(); if (!d || d.readyState !== 'complete') return false; const m = d.querySelector('main') || d.body; if (!m) return false;
     if (m.querySelector('.animate-pulse, [aria-busy="true"]')) return false;
     return [...d.images].every(i => i.complete); },
-  reveal(text){ const el = find(text); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return Boolean(el); },
+  // Scrolls the app only: scrollIntoView would also move this stage and show its dark backdrop.
+  reveal(text){ const el = find(text); if (!el) return false; const w = $('app').contentWindow; const r = el.getBoundingClientRect();
+    w.scrollBy({ top: r.top - w.innerHeight / 2 + r.height / 2, behavior: 'smooth' }); return true; },
   scroll(y){ $('app').contentWindow.scrollTo({ top: y, behavior: 'smooth' }); },
   mark(texts, pad){ const r = union(texts, pad); const hl = $('hl');
     if (!r) { hl.style.opacity = '0'; return null; }
@@ -335,7 +339,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     tmp = OUT / f".tmp-{NAME}"
     shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir()
+    tmp.mkdir(exist_ok=True)
     # The signed-in person's saved appearance wins over the device's, so hold the theme on <html>
     # for the whole take instead (nobody's saved setting changes).
     theme = (
