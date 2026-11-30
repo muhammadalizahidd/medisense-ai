@@ -136,7 +136,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
 
   if (loading) {
     return (
-      <PhoneFrame {...frame} tabs={named} active={tab} onTab={setTab}>
+      <PhoneFrame {...frame} kind="admin" tabs={named} active={tab} onTab={setTab}>
         <div className="p-4">
           <Skeleton className="h-40" />
         </div>
@@ -146,7 +146,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
 
   if (!signedIn || !user) {
     return (
-      <PhoneFrame {...frame} tabs={tabs} active="home" onTab={() => undefined}>
+      <PhoneFrame {...frame} kind="admin" tabs={tabs} active="home" onTab={() => undefined}>
         <AppHeader eyebrow="Medisense" title="Admin sign-in" />
         <div className="p-4">
           {user && (
@@ -184,6 +184,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   return (
     <PhoneFrame
       {...frame}
+      kind="admin"
       tabs={withBadges}
       active={tab}
       onTab={setTab}

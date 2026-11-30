@@ -1,0 +1,4 @@
+/*
+ * admin app styling, scoped to [data-app-kind="admin"]. Only this app's redesign edits this file.
+ * Colours come from the shared app tokens in globals.css (var(--color-...)); never a raw hex.
+ */

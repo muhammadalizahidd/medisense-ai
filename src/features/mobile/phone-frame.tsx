@@ -190,7 +190,7 @@ export function PhoneFrame({
   onTab: (id: string) => void;
   overlay?: ReactNode;
   /** The patient app has its own two themes and typeface; the other apps follow the website. */
-  kind?: "patient";
+  kind?: "patient" | "therapist" | "admin";
   /** No tab bar, for a screen before sign-in. */
   hideTabs?: boolean;
   children: ReactNode;
@@ -206,7 +206,7 @@ export function PhoneFrame({
             "flex min-h-dvh items-center justify-center gap-16 bg-canvas md:pt-16 md:pb-3 lg:px-10",
             tablet && "md:px-6",
             !tablet && "lg:pt-3 lg:pb-3",
-            kind === "patient" && jakarta.variable,
+            kind && jakarta.variable,
           )}
         >
           <div className="fixed top-4 left-4 z-10 hidden md:block">
@@ -222,7 +222,7 @@ export function PhoneFrame({
           </div>
           {/* Beside the floating Guide button: it themes the website and the app alike. */}
           <div className="fixed top-3 right-28 z-30 hidden md:block">
-            {kind === "patient" ? <AppThemeMenu /> : <ThemeMenu floating />}
+            {kind ? <AppThemeMenu /> : <ThemeMenu floating />}
           </div>
 
           <div className={cn("hidden max-w-96", !tablet && "lg:block")}>

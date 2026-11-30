@@ -118,7 +118,7 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
 
   if (loading) {
     return (
-      <PhoneFrame {...frame} tabs={tabs} active={tab} onTab={setTab}>
+      <PhoneFrame {...frame} kind="therapist" tabs={tabs} active={tab} onTab={setTab}>
         <AppPage className="gap-3!">
           <SkeletonHero />
           <SkeletonList rows={3} />
@@ -129,7 +129,7 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
 
   if (!signedIn) {
     return (
-      <PhoneFrame {...frame} tabs={tabs} active="today" onTab={() => undefined}>
+      <PhoneFrame {...frame} kind="therapist" tabs={tabs} active="today" onTab={() => undefined}>
         <p className="flex items-center gap-2 px-4 pt-3 text-app-brand font-bold tracking-tight text-ink-900">
           <BrandMark />
           Medisense
@@ -155,6 +155,7 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
   return (
     <PhoneFrame
       {...frame}
+      kind="therapist"
       tabs={withBadges}
       active={tab}
       onTab={setTab}
