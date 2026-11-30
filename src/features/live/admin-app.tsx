@@ -1215,10 +1215,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
             {!t.a ? (
               <Thinking label="Reading your records…" />
             ) : (
-              <article
-                data-admin-answer
-                className="rounded-card bg-surface p-4 shadow-lift"
-              >
+              <article data-admin-answer className="rounded-card bg-surface p-4 shadow-lift">
                 <p className="text-caption font-bold text-accent">Medisense AI</p>
                 <h3 className="mt-1 type-app-row text-ink-900">{t.a.title}</h3>
                 <p className="mt-1 text-body text-ink-700">{t.a.intro}</p>
