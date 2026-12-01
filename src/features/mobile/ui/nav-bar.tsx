@@ -48,13 +48,11 @@ export function AppNavBar({
         {onBack && (
           <button
             type="button"
-            aria-label="Back"
-            data-tip="Back"
-            data-tip-pos="below"
             onClick={onBack}
-            className="flex size-11 cursor-pointer items-center justify-center rounded-full text-ink-900 active:scale-[0.98]"
+            className="flex h-11 cursor-pointer items-center gap-0.5 rounded-full pr-3 pl-1 text-app-body font-semibold text-accent active:scale-[0.98]"
           >
-            <Glyph icon="back" size={24} />
+            <Glyph icon="back" size={22} />
+            Back
           </button>
         )}
       </div>
