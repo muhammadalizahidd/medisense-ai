@@ -1,11 +1,17 @@
 import "server-only";
 import { ObjectId } from "mongodb";
-import type {
-  AccessRequestDto,
-  FamilyDto,
-  FamilyPatientDto,
-  LinkRequestInput,
+import {
+  accessScopes,
+  type AccessRequestDto,
+  type AccessScope,
+  type FamilyDto,
+  type FamilyPatientDto,
+  type LinkRequestInput,
 } from "@/lib/live/family";
+
+/** Stored scopes narrowed to the ones the portal knows, so an old value never grants anything. */
+const knownScopes = (scope: string[]): AccessScope[] =>
+  accessScopes.filter((s) => scope.includes(s));
 import { clearCache } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -54,6 +60,8 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
         name: record.name,
         mrn: record.mrn ?? "",
         relationship: own?.equals(id) ? "Self" : (link?.relationship ?? "Parent or guardian"),
+        // The patient's own record has everything; a linked person only what was granted.
+        scope: own?.equals(id) ? null : knownScopes(link?.scope ?? []),
         active: Boolean(user.clientId?.equals(id)),
         nextVisit: next
           ? {
@@ -180,6 +188,7 @@ export async function accessRequests(): Promise<AccessRequestDto[]> {
         ? { clientId: record._id.toHexString(), name: record.name, mrn: record.mrn ?? "" }
         : null,
       relationship: r.relationship,
+      scope: r.scope ?? [],
       note: r.note,
       status: r.status,
       requestedAt: r.requestedAt.toISOString(),
@@ -193,12 +202,29 @@ export async function accessRequests(): Promise<AccessRequestDto[]> {
 export async function decideAccess(
   admin: UserDoc,
   id: string,
-  decision: "Approve" | "Reject" | "Revoke",
+  decision: "Approve" | "Reject" | "Revoke" | "Scope",
   reason: string,
+  scope: AccessScope[] = [],
 ) {
   const { patientAccess } = await collections();
   const row = await patientAccess.findOne({ _id: new ObjectId(id) });
   if (!row) throw new UserFacingError("Request not found.", 404);
+  // Changing what an approved link may use; the link itself stays approved.
+  if (decision === "Scope") {
+    if (row.status !== "Approved")
+      throw new UserFacingError("Only an approved link can have its access changed.");
+    await patientAccess.updateOne(
+      { _id: row._id },
+      { $set: { scope, decidedBy: { id: admin._id, name: admin.name }, decidedAt: new Date() } },
+    );
+    clearCache();
+    await audit(
+      admin,
+      `Changed what a family access link may use (${scope.join(", ") || "nothing"})`,
+      row.clientId,
+    );
+    return { message: "Access updated." };
+  }
   if (decision === "Revoke") {
     if (row.status !== "Approved")
       throw new UserFacingError("Only an approved link can be revoked.");

@@ -18,6 +18,6 @@ export async function POST(request: Request) {
     const user = await requireUser("admin");
     mustCan(user, "patient-requests.process");
     const body = await readJson(request, accessDecisionSchema);
-    return decideAccess(user, body.id, body.decision, body.reason);
+    return decideAccess(user, body.id, body.decision, body.reason, body.scope);
   });
 }

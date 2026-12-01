@@ -399,7 +399,7 @@ export function ConcernSheet({
   const [safety, setSafety] = useState<string | null>(null);
   if (safety)
     return (
-      <AppSheet title="We've told your care team" onClose={onDone}>
+      <AppSheet title="We've Told Your Care Team" onClose={onDone}>
         <div className="rounded-card border border-over bg-over-bg p-3 text-small text-over">
           <p className="font-semibold">Please read</p>
           <p className="mt-1 text-ink-900">{safety}</p>
@@ -408,7 +408,7 @@ export function ConcernSheet({
     );
   return (
     <AppSheet
-      title="Report a concern"
+      title="Report a Concern"
       onClose={onClose}
       footer={
         <Button
@@ -557,7 +557,7 @@ export function ConcernSheet({
 
 function FollowUps({ d, onClose }: { d: PatientEnhanceDto; onClose: () => void }) {
   return (
-    <AppSheet title="My follow-ups" onClose={onClose}>
+    <AppSheet title="My Follow-ups" onClose={onClose}>
       {d.concerns.length === 0 ? (
         <p className="text-small text-ink-500">Nothing reported yet.</p>
       ) : (
@@ -1226,7 +1226,7 @@ function CheckinSheet({
   };
   if (existing?.status === "Submitted")
     return (
-      <AppSheet title="Pre-visit check-in" onClose={onClose}>
+      <AppSheet title="Pre-visit Check-in" onClose={onClose}>
         <p className="text-small text-ink-700">
           Sent {shortDate(existing.submittedAt ?? "")} by {existing.reporter.name}. Your therapist
           will read it before your visit
@@ -1236,7 +1236,7 @@ function CheckinSheet({
     );
   return (
     <AppSheet
-      title="Pre-visit check-in"
+      title="Pre-visit Check-in"
       onClose={onClose}
       footer={
         <div className="flex gap-2">

@@ -9,7 +9,7 @@ async function Go({
   searchParams,
 }: {
   to: string;
-  tab: string;
+  tab?: string;
   searchParams: Params;
 }): Promise<never> {
   const query = new URLSearchParams();
@@ -18,15 +18,16 @@ async function Go({
       query.append(key, v);
     }
   }
-  query.set("tab", tab);
-  return redirect(`${to}?${query.toString()}`);
+  if (tab) query.set("tab", tab);
+  const q = query.toString();
+  return redirect(q ? `${to}?${q}` : to);
 }
 
 /**
  * Sends an old page to the tab that replaced it, keeping the rest of the address, so a page opened
  * inside a phone or tablet app (embed=1) stays without the staff menu.
  */
-export function TabRedirect(props: { to: string; tab: string; searchParams: Params }) {
+export function TabRedirect(props: { to: string; tab?: string; searchParams: Params }) {
   return (
     <Suspense fallback={null}>
       <Go {...props} />

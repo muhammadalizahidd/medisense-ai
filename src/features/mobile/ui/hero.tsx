@@ -72,6 +72,7 @@ export function HeroIconButton({
     <button
       type="button"
       aria-label={label}
+      data-tip={label}
       onClick={onClick}
       className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full bg-on-accent/15 active:scale-[0.98]"
     >

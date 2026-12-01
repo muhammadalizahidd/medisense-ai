@@ -48,6 +48,8 @@ export function ProfileButton({
     <button
       type="button"
       aria-label="My profile"
+      data-tip="My profile"
+      data-tip-pos="below-end"
       onClick={onClick}
       className="relative flex-none cursor-pointer rounded-full active:scale-95"
     >
@@ -94,6 +96,8 @@ export function AppLandingHeader({
           <button
             type="button"
             aria-label={bellCount ? `Notifications, ${bellCount} unread` : "Notifications"}
+            data-tip="Notifications"
+            data-tip-pos="below"
             onClick={onBell}
             className="relative flex size-11 flex-none cursor-pointer items-center justify-center rounded-full text-ink-900 active:scale-95"
           >

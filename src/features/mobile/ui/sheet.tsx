@@ -62,6 +62,8 @@ export function AppSheet({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
+            data-tip="Close"
+            data-tip-pos="below"
             className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full bg-sunken text-ink-700"
           >
             <Glyph icon="close" size={20} />

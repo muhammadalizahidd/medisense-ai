@@ -100,7 +100,7 @@ export function AskMedisenseScreen({
                 </div>
               </div>
             </AppCard>
-            <AppSection title="Try asking">
+            <AppSection title="Try Asking">
               <AppList>
                 {suggestions.map((q) => (
                   <AppRow

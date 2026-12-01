@@ -71,6 +71,7 @@ export function ChatComposer({
       <button
         type="submit"
         aria-label="Send"
+        data-tip="Send"
         disabled={!ready}
         className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent active:scale-[0.98] disabled:cursor-default disabled:bg-sunken disabled:text-ink-500"
       >

@@ -3,6 +3,7 @@
 import { PageGuideButton } from "./page-guide";
 import { WelcomeTour } from "./welcome-tour";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Bell,
   ChevronRight,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { AiIcon } from "@/components/ai/provenance";
@@ -168,6 +169,27 @@ function Notifications() {
   );
 }
 
+/**
+ * Back on every page but the home page: to the page before, or one level up when this page was
+ * opened directly (a new tab or a link from outside).
+ */
+function BackButton({ pathname }: { pathname: string }) {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (window.history.length > 1) router.back();
+        else router.push(pathname.split("/").slice(0, -1).join("/") || "/");
+      }}
+      className="flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-small font-medium text-ink-700 transition-colors duration-(--duration-fast) hover:text-ink-900 active:scale-[0.98]"
+    >
+      <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      Back
+    </button>
+  );
+}
+
 export function TopBar() {
   const pathname = usePathname();
   const { section, page } = routeMeta(pathname);
@@ -209,6 +231,7 @@ export function TopBar() {
     <>
       <header className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-8 print:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-4">
+          {pathname !== "/" && <BackButton pathname={pathname} />}
           <nav aria-label="Breadcrumb" className="flex flex-none items-center gap-1.5 text-small">
             <span className="hidden text-ink-500 2xl:inline">{text(section)}</span>
             <ChevronRight

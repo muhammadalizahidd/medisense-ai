@@ -51,7 +51,7 @@ import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 const tabs: AppTab[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "visits", label: "Visits", icon: "visits" },
-  { id: "care", label: "My care", icon: "care" },
+  { id: "care", label: "My Care", icon: "care" },
   { id: "messages", label: "Messages", icon: "messages" },
   { id: "me", label: "Me", icon: "me" },
 ];
@@ -137,7 +137,7 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
 
   if (!signedIn) {
     const signInSheet = signingIn ? (
-      <AppSheet title="Welcome back" onClose={() => setSigningIn(null)}>
+      <AppSheet title="Welcome Back" onClose={() => setSigningIn(null)}>
         <SignInForm
           key={`${formKey}-${signingIn}`}
           initialMode={signingIn}
@@ -170,7 +170,7 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
               <BrandMark />
               Medisense
             </p>
-            <AppLargeTitle eyebrow="Referral progress" title="Your referral" />
+            <AppLargeTitle eyebrow="Referral progress" title="Your Referral" />
             <AppPage className="gap-4! pt-4">
               {user && (
                 <p className="rounded-control bg-watch-bg px-3 py-2 text-body text-watch">
@@ -263,7 +263,7 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
                 />
               </AppSheet>
             ) : cancelling ? (
-              <AppSheet size="large" title="Cancel or change" onClose={() => setCancelling(null)}>
+              <AppSheet size="large" title="Cancel or Change" onClose={() => setCancelling(null)}>
                 <CancelVisitPanel
                   visit={cancelling}
                   staff={false}

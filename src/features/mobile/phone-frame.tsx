@@ -3,7 +3,6 @@
 import { IconContext, type IconProps } from "@phosphor-icons/react";
 import { ArrowLeft, Check, HeartPulse, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
-import { jakarta } from "@/app/fonts";
 import { type AppKind, AppKindContext } from "./app-kind";
 import { ThemeMenu } from "@/components/shell/theme-menu";
 import { ButtonLink } from "@/components/ui/button";
@@ -130,7 +129,6 @@ export function PhoneFrame({
               "flex min-h-dvh items-center justify-center gap-16 bg-canvas md:pt-16 md:pb-3 lg:px-10",
               tablet && "md:px-6",
               !tablet && "lg:pt-3 lg:pb-3",
-              kind && jakarta.variable,
             )}
           >
             <div className="fixed top-4 left-4 z-10 hidden md:block">
@@ -177,7 +175,7 @@ export function PhoneFrame({
             {tablet ? (
               <div
                 data-app
-                className="relative flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
+                className="relative isolate flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
               >
                 <span
                   aria-hidden="true"
@@ -198,7 +196,7 @@ export function PhoneFrame({
             ) : (
               <div
                 data-app="phone"
-                className="relative flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
+                className="relative isolate flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
               >
                 <span
                   aria-hidden="true"
