@@ -106,9 +106,11 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   const [chat, setChat] = useState<string | null>(null);
   const signedIn = user?.role === "admin";
   const unread = useUnreadMessages(signedIn);
-  const named = tabs.map((t) =>
-    !ai && t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t,
-  );
+  // With AI on, Ask AI opens from the floating AI bubble instead of the tab bar. With AI off the
+  // same screen is plain Booking, so it keeps its tab.
+  const named = ai
+    ? tabs.filter((t) => t.id !== "ask")
+    : tabs.map((t) => (t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t));
   const withBadges = named.map((t) => (t.id === "messages" ? { ...t, badge: unread } : t));
 
   if (loading) {
@@ -168,11 +170,14 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
       active={tab}
       onTab={setTab}
       overlay={
-        chat ? (
-          <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
-        ) : (
-          (sheet ?? undefined)
-        )
+        <>
+          {ai && tab !== "ask" && <AiBubble onOpen={() => setTab("ask")} />}
+          {chat ? (
+            <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
+          ) : (
+            sheet
+          )}
+        </>
       }
     >
       {tab === "schedule" ? (
@@ -189,6 +194,94 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
         <HomeTab ctx={ctx} />
       )}
     </PhoneFrame>
+  );
+}
+
+/**
+ * The way into Ask AI: a small bubble on the screen that can be dragged anywhere on the device.
+ * It starts bottom left, above the tab bar, and is drawn in the theme's accent (pink in Medisense,
+ * green in Green). Sheets and chats cover it.
+ */
+function AiBubble({ onOpen }: { onOpen: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // Where it was dropped, in the device's own pixels; null until it is first moved.
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const drag = useRef<{
+    px: number;
+    py: number;
+    x: number;
+    y: number;
+    scale: number;
+    moved: boolean;
+  } | null>(null);
+  const dragged = useRef(false);
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    const el = e.currentTarget;
+    const box = el.offsetParent;
+    if (!(box instanceof HTMLElement)) return;
+    el.setPointerCapture(e.pointerId);
+    // The device may be zoomed to fit the window, so pointer moves are scaled back to its pixels.
+    const scale = box.getBoundingClientRect().width / box.offsetWidth || 1;
+    drag.current = {
+      px: e.clientX,
+      py: e.clientY,
+      x: el.offsetLeft,
+      y: el.offsetTop,
+      scale,
+      moved: false,
+    };
+    dragged.current = false;
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = drag.current;
+    const el = ref.current;
+    const box = el?.offsetParent;
+    if (!d || !el || !(box instanceof HTMLElement)) return;
+    const dx = (e.clientX - d.px) / d.scale;
+    const dy = (e.clientY - d.py) / d.scale;
+    if (!d.moved && Math.hypot(dx, dy) < 6) return;
+    d.moved = true;
+    const edge = 8;
+    setPos({
+      x: Math.min(Math.max(d.x + dx, edge), box.clientWidth - el.offsetWidth - edge),
+      y: Math.min(Math.max(d.y + dy, edge + 36), box.clientHeight - el.offsetHeight - edge),
+    });
+  }
+
+  function onPointerUp() {
+    dragged.current = drag.current?.moved ?? false;
+    drag.current = null;
+  }
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-ai-only
+      data-admin-ai-bubble
+      aria-label="Ask AI. Drag to move."
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onClick={() => {
+        // A drag ends with a click; only a tap opens Ask AI.
+        if (dragged.current) {
+          dragged.current = false;
+          return;
+        }
+        onOpen();
+      }}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      className={cn(
+        "absolute z-20 flex size-14 cursor-grab touch-none items-center justify-center rounded-full bg-accent-fill text-app-body font-extrabold tracking-tight text-on-accent shadow-overlay ring-4 ring-surface select-none hover:bg-accent-fill-hover active:cursor-grabbing",
+        !pos && "bottom-28 left-4",
+      )}
+    >
+      AI
+    </button>
   );
 }
 
