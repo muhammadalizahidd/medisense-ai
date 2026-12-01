@@ -12,6 +12,7 @@ import {
 } from "@/components/shell/chrome";
 import { PresenterLauncher } from "@/components/shell/presenter-launcher";
 import { Toaster } from "@/components/ui/toast";
+import { SignOutConfirmHost } from "@/components/shell/sign-out-confirm";
 import { DashboardLoading } from "@/components/ui/page";
 import { NamePhotos } from "@/components/ui/name-photos";
 import { NoteAssistEverywhere } from "@/components/ai/note-assist-everywhere";
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           <AiSwitchSync />
         </Suspense>
         <Toaster />
+        <SignOutConfirmHost />
         <AppearanceSync />
         <NoteAssistEverywhere />
         <NamePhotos />

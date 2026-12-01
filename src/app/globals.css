@@ -20,6 +20,9 @@
 @custom-variant ai-off (&:where(html[data-ai="off"] *));
 
 @theme {
+  /* ---- Brand: the Medisense leaf mark, the same in every theme (never overridden) ---- */
+  --color-brand-leaf: #c2124f;
+  --color-brand-leaf-2: #d4145f;
   /* ---- Colour: Premium Light + Blue (defaults; themes override below) ---- */
   --color-page: #f6f4ef;
   --color-canvas: #f6f4ef;
@@ -2461,6 +2464,11 @@ html[data-embedded] *::-webkit-scrollbar {
   --color-accent-fill-pressed: #9e0d44;
   --color-on-accent: #ffffff;
   --color-focus: #c2124f;
+  --color-sidebar: #1b1a2e;
+  --color-sidebar-ink: #ffffff;
+  --color-sidebar-muted: #bdbccd;
+  --color-sidebar-hover: #2b2a42;
+  --color-sidebar-border: #34334c;
   --color-app-2: #27b5d9;
   --color-app-2-tint: #ddf4fa;
   --color-app-2-ink: #0b6a82;
@@ -2591,11 +2599,14 @@ html[data-embedded] *::-webkit-scrollbar {
 [data-app]:has([data-app-center]) [data-app-fab] {
   bottom: 10rem;
 }
-/* The hump behind the tab bar's middle AI button carries the bar's top shadow on its raised part
-   only; the part inside the bar is clipped so no shadow falls on the bar. */
-[data-app-kind] [data-app-tabs] [data-app-hump] {
-  box-shadow: 0 -1px 12px rgb(27 26 46 / 0.07);
-  clip-path: inset(-16px -16px 20px -16px);
+/* With the AI button cradled in the middle, the bar is drawn in pieces (with a curved notch), so
+   its lifted edge is a drop shadow that follows the curve, and the pills narrow to fit six slots. */
+[data-app-kind] [data-app-tabs][data-notched] {
+  box-shadow: none;
+  filter: drop-shadow(0 -2px 6px rgb(27 26 46 / 0.07));
+}
+[data-app-kind] [data-app-tabs][data-notched] [data-app-tab-pill] {
+  width: 3.5rem;
 }
 [data-app-kind] [data-app-tabs] [data-app-tab-pill] {
   width: 3.5rem;

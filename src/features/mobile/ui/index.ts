@@ -10,7 +10,14 @@ export { DeviceContext, useFrameDevice, type Device } from "./device";
 export { AppEmpty } from "./empty";
 export { AppFacts } from "./facts";
 export { AppFeatureCard, type FeatureAction } from "./feature-card";
-export { AppLandingHeader, AppLargeTitle, BrandMark, ProfileButton } from "./header";
+export {
+  AppLandingHeader,
+  AppLargeTitle,
+  AppTopBar,
+  AppTopBarShown,
+  BrandMark,
+  ProfileButton,
+} from "./header";
 export { AppHeroCard, HeroIconButton, HeroPillButton } from "./hero";
 export { Glyph, type IconRef } from "./icon";
 export { IconBadge, kindTone, type BadgeTone } from "./icon-badge";

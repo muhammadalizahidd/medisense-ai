@@ -1,17 +1,27 @@
 "use client";
 
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
+
 import {
   ArrowRight,
   CalendarCheck,
   Check,
   ChevronsUpDown,
+  ChevronDown,
   CalendarDays,
   ChevronRight,
   ClipboardList,
   CreditCard,
   FileText,
-  HeartPulse,
+  HeartHandshake,
+  Mail,
+  Phone,
+  Receipt,
+  Upload,
+  Baby,
+  Building2,
   House,
+  School,
   LogOut,
   MapPin,
   MessageCircle,
@@ -24,10 +34,29 @@ import {
   Users,
   Video,
   type LucideIcon,
+  CircleCheck,
+  Inbox,
+  Landmark,
+  Wallet,
+  CircleX,
+  CircleDashed,
+  KeyRound,
+  Bell,
+  Hourglass,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useCallback, useState, type ReactNode } from "react";
 import { WelcomeHero } from "@/components/shell/welcome-hero";
+import { PageGuideButton } from "@/components/shell/page-guide";
+import { ThemeMenu } from "@/components/shell/theme-menu";
+import { useAiEnabled } from "@/components/ai/ai-switch";
+import { AiGlyph } from "@/features/mobile/ai-glyph";
+import { PatientAssistant, usePatientEnhance } from "./enhance-patient";
+import { PasswordForm, usePatientSignIn } from "./patient-panels";
+import { usePortalLook } from "./portal-look";
+import { MedisenseMark } from "@/components/ui/brand";
+import { Paged } from "@/components/ui/table-pager";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Segmented } from "@/components/ui/segmented";
@@ -35,8 +64,13 @@ import { Sheet } from "@/components/ui/sheet";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { api, ApiError, signOut, useResource, useSession } from "@/lib/live/client";
-import { linkRelationships, type FamilyDto, type FamilyPatientDto } from "@/lib/live/family";
+import { api, ApiError, useNow, useResource, useSession } from "@/lib/live/client";
+import {
+  linkRelationships,
+  type AccessScope,
+  type FamilyDto,
+  type FamilyPatientDto,
+} from "@/lib/live/family";
 import type { PortalAppointment, PortalDto, PortalPlan } from "@/lib/live/portal";
 import { relativeTime, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { ClientHomeDto } from "@/lib/live/types";
@@ -49,7 +83,7 @@ import { TextArea, TextField } from "./form-bits";
 
 type View =
   | "home"
-  | "patients"
+  | "family"
   | "appointments"
   | "telehealth"
   | "care"
@@ -61,7 +95,7 @@ type View =
 
 const NAV: { id: View; label: string; icon: LucideIcon }[] = [
   { id: "home", label: "Home", icon: House },
-  { id: "patients", label: "My patients", icon: Users },
+  { id: "family", label: "My family", icon: Users },
   { id: "appointments", label: "Appointments", icon: CalendarDays },
   { id: "telehealth", label: "Telehealth", icon: Video },
   { id: "care", label: "Care plan and goals", icon: Target },
@@ -72,10 +106,20 @@ const NAV: { id: View; label: string; icon: LucideIcon }[] = [
   { id: "account", label: "Account and security", icon: ShieldCheck },
 ];
 
+/** The module each page needs when looking at a linked patient. */
+const VIEW_SCOPE: Partial<Record<View, AccessScope>> = {
+  appointments: "Appointments",
+  telehealth: "Telehealth",
+  care: "Care plan",
+  documents: "Documents",
+  messages: "Messages",
+  payments: "Payments",
+};
+
 const TITLES: Record<View, { title: string; line: string }> = {
   home: { title: "Home", line: "" },
-  patients: {
-    title: "My patients",
+  family: {
+    title: "My family",
     line: "Everyone on your account, and requests to add someone you care for.",
   },
   appointments: {
@@ -104,19 +148,16 @@ const TITLES: Record<View, { title: string; line: string }> = {
 };
 
 /** The open page, kept in the address (?view=…) so refresh and back work. */
+/**
+ * The page in the address: /patient/home, /patient/appointments and so on. Switching pages pushes
+ * the address without a reload; Next keeps usePathname in step, so links, Back and Forward work.
+ */
 function useView() {
-  const [view, setViewState] = useState<View>("home");
-  useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get("view");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
-    if (NAV.some((n) => n.id === wanted)) setViewState(wanted as View);
-  }, []);
+  const pathname = usePathname();
+  const wanted = pathname.split("/")[2] ?? "";
+  const view: View = NAV.some((n) => n.id === wanted) ? (wanted as View) : "home";
   const setView = useCallback((next: View) => {
-    setViewState(next);
-    const url = new URL(window.location.href);
-    if (next === "home") url.searchParams.delete("view");
-    else url.searchParams.set("view", next);
-    window.history.pushState(null, "", url);
+    window.history.pushState(null, "", `/patient/${next}`);
     window.scrollTo({ top: 0 });
   }, []);
   return [view, setView] as const;
@@ -144,6 +185,8 @@ async function act(body: Record<string, unknown>, reload: () => void, done?: str
 export function PatientWebPortal() {
   const { user, loading } = useSession();
   const [view, setView] = useView();
+  const [look, setLook] = usePortalLook();
+  const [asking, setAsking] = useState(false);
   const signedIn = user?.role === "client";
   const home = useResource<ClientHomeDto>(signedIn ? "/api/care/me" : null, (e) =>
     ["care", "notification"].includes(e.type),
@@ -159,6 +202,11 @@ export function PatientWebPortal() {
   );
   const patients = family.data?.patients ?? [];
   const viewing = patients.find((x) => x.active);
+  // On a linked patient, only the pages staff shared are offered (the server enforces it too).
+  const allowed = (v: View) => {
+    const need = VIEW_SCOPE[v];
+    return !need || !viewing?.scope || viewing.scope.includes(need);
+  };
   const unread = (chats.data?.conversations ?? []).reduce((n, c) => n + c.unread, 0);
   const newDocs = (portal.data?.documents ?? []).filter((d) => d.unread).length;
   const due = (portal.data?.invoices ?? []).reduce((n, i) => n + i.due, 0);
@@ -195,28 +243,35 @@ export function PatientWebPortal() {
   const badges: Partial<Record<View, number>> = { messages: unread, documents: newDocs };
   const page = TITLES[view];
   return (
-    <div className="min-h-dvh bg-page lg:grid lg:grid-cols-[288px_minmax(0,1fr)]">
-      <aside className="border-b border-border bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-b-0">
+    // The patient app's palette (navy, sky teal and pink) and typeface, unless the person picked
+    // another theme from Appearance; then the portal follows that theme like the rest of the site.
+    <div
+      data-app-kind={look === "medisense" ? "patient" : undefined}
+      className="min-h-dvh bg-page font-sans lg:grid lg:grid-cols-[288px_minmax(0,1fr)]"
+    >
+      <aside className="border-r border-sidebar-border bg-sidebar text-sidebar-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <div className="flex items-center gap-3 px-6 pt-6 pb-5">
-          <span className="grid size-10 place-items-center rounded-control bg-accent-fill text-on-accent">
-            <HeartPulse className="size-5" aria-hidden="true" />
-          </span>
+          <MedisenseMark className="h-9 w-10" />
           <span>
-            <span className="block text-section font-semibold text-ink-900">Medisense</span>
-            <span className="block text-caption text-ink-500">Patient portal</span>
+            <span className="block text-section font-extrabold tracking-tight text-sidebar-ink">
+              Medisense
+            </span>
+            <span className="block text-caption font-semibold tracking-[0.18em] text-sidebar-muted uppercase">
+              Patient portal
+            </span>
           </span>
         </div>
         <PatientSwitcher
           patients={patients}
           fallbackName={home.data?.name ?? user.name}
           fallbackMrn={home.data?.mrn ?? portal.data?.profile.mrn ?? ""}
-          onManage={() => setView("patients")}
+          onManage={() => setView("family")}
         />
         <nav
           aria-label="Portal"
           className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:overflow-y-auto"
         >
-          {NAV.map((n) => {
+          {NAV.filter((n) => allowed(n.id)).map((n) => {
             const on = view === n.id;
             const count = badges[n.id] ?? 0;
             return (
@@ -228,8 +283,8 @@ export function PatientWebPortal() {
                 className={cn(
                   "flex h-10 flex-none cursor-pointer items-center gap-3 rounded-control px-3 text-left text-small font-medium whitespace-nowrap transition-colors",
                   on
-                    ? "bg-accent-fill text-on-accent"
-                    : "text-ink-700 hover:bg-accent-tint hover:text-accent",
+                    ? "bg-accent-fill text-on-accent shadow-lift"
+                    : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink",
                 )}
               >
                 <n.icon className="size-4.5 flex-none" aria-hidden="true" />
@@ -248,33 +303,42 @@ export function PatientWebPortal() {
             );
           })}
         </nav>
-        <div className="hidden flex-col gap-1 border-t border-border p-3 lg:flex">
-          <Link
-            href="/mobile/patient"
-            className="flex h-10 items-center gap-3 rounded-control px-3 text-small font-medium text-ink-700 hover:bg-accent-tint hover:text-accent hover:no-underline"
-          >
-            <Smartphone className="size-4.5" aria-hidden="true" /> Open the phone app
-          </Link>
+        <div className="hidden flex-col gap-1 border-t border-sidebar-border p-3 lg:flex">
           <button
             type="button"
-            onClick={async () => {
-              await signOut();
-              window.location.replace("/login");
-            }}
-            className="flex h-10 cursor-pointer items-center gap-3 rounded-control px-3 text-left text-small font-medium text-ink-700 hover:bg-over-bg hover:text-over"
+            onClick={() => confirmSignOut(() => window.location.replace("/login"))}
+            className="flex h-10 cursor-pointer items-center gap-3 rounded-control px-3 text-left text-small font-medium text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink"
           >
             <LogOut className="size-4.5" aria-hidden="true" /> Sign out
           </button>
         </div>
       </aside>
 
-      <main className="mx-auto w-full max-w-[1240px] px-4 py-6 md:px-8 lg:py-8">
+      <main className="w-full min-w-0 px-4 pt-4 pb-18 md:px-6 md:pt-5 xl:px-10">
+        <PortalTopBar
+          page={view === "home" ? "Home" : page.title}
+          name={user.name}
+          email={user.email}
+          viewing={viewing && viewing.relationship !== "Self" ? viewing.name : null}
+          onAccount={() => setView("account")}
+          brand={{
+            active: look === "medisense",
+            onChange: (on) => setLook(on ? "medisense" : "theme"),
+          }}
+          onAsk={() => setAsking(true)}
+        />
+        {asking && <PortalAssistant onClose={() => setAsking(false)} onView={setView} />}
         {viewing && viewing.relationship !== "Self" && (
           <div className="mb-5 flex flex-wrap items-center gap-3 rounded-card border border-accent/40 bg-accent-tint px-4 py-3 text-small text-ink-900">
             <Users className="size-4 text-accent" aria-hidden="true" />
             <span className="flex-1">
               You&apos;re looking at <strong>{viewing.name}</strong>&apos;s record as their{" "}
               {viewing.relationship.toLowerCase()}.
+              {viewing.scope && (
+                <span className="block text-caption text-ink-700">
+                  Shared with you: {viewing.scope.join(", ")}
+                </span>
+              )}
             </span>
             <button
               type="button"
@@ -286,10 +350,13 @@ export function PatientWebPortal() {
           </div>
         )}
         {view !== "home" && (
-          <header className="mb-6">
-            <h1 className="type-display text-h1 text-ink-900">{page.title}</h1>
-            <p className="mt-1 text-body text-ink-700">{page.line}</p>
-          </header>
+          <PageBanner
+            icon={NAV.find((n) => n.id === view)?.icon ?? House}
+            title={page.title}
+            line={page.line}
+            visits={portal.data?.appointments ?? []}
+            action={view === "account" ? <PasswordAction /> : undefined}
+          />
         )}
         {(home.error && !home.data) || (portal.error && !portal.data) ? (
           <ErrorNote
@@ -307,7 +374,12 @@ export function PatientWebPortal() {
               <Skeleton className="h-64" />
             </div>
           </div>
-        ) : view === "patients" ? (
+        ) : !allowed(view) ? (
+          <EmptyNote title="Not shared with you.">
+            {viewing?.name ?? "This patient"}&apos;s {TITLES[view].title.toLowerCase()} isn&apos;t
+            part of the access Medisense approved for you.
+          </EmptyNote>
+        ) : view === "family" ? (
           <MyPatientsView family={family.data} reload={family.reload} />
         ) : view === "home" ? (
           <>
@@ -343,6 +415,361 @@ export function PatientWebPortal() {
   );
 }
 
+/* -------------------------------------------------------------------- top bar */
+
+/** Breadcrumb on the left; the Guide and the person's menu in the top right, on every page. */
+function PortalTopBar({
+  page,
+  name,
+  email,
+  viewing,
+  onAccount,
+  brand,
+  onAsk,
+}: {
+  page: string;
+  name: string;
+  email: string;
+  viewing: string | null;
+  onAccount: () => void;
+  brand: { active: boolean; onChange: (on: boolean) => void };
+  onAsk: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ai = useAiEnabled();
+  return (
+    <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex h-16 items-center justify-between gap-4 bg-accent-fill px-4 text-on-accent shadow-lift md:-mx-6 md:-mt-5 md:px-6 xl:-mx-10 xl:px-10">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-small">
+        <House className="size-4 flex-none text-on-accent/80" aria-hidden="true" />
+        <span className="hidden text-on-accent/80 sm:inline">Patient portal</span>
+        <ChevronRight
+          className="hidden size-3.5 flex-none text-on-accent/60 sm:block"
+          aria-hidden="true"
+        />
+        <span className="truncate font-semibold text-on-accent" aria-current="page">
+          {page}
+        </span>
+        {viewing && (
+          <span className="ml-1 hidden truncate rounded-full bg-on-accent/15 px-2.5 py-0.5 text-caption font-semibold text-on-accent md:inline">
+            Viewing {viewing}
+          </span>
+        )}
+      </nav>
+      <div className="flex flex-none items-center gap-1.5">
+        <Link
+          href="/mobile/patient"
+          title="Open the mobile app"
+          aria-label="Mobile app"
+          className="flex h-9 items-center gap-1.5 rounded-control px-2 text-small font-medium text-on-accent transition-colors hover:bg-on-accent/15 hover:text-on-accent hover:no-underline"
+        >
+          <Smartphone className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="hidden whitespace-nowrap xl:inline">Mobile app</span>
+        </Link>
+        <button
+          type="button"
+          onClick={onAsk}
+          title={ai ? "Ask about your visits, plan and invoices" : "Book or change a visit"}
+          className="flex h-9 cursor-pointer items-center gap-2 rounded-full bg-on-accent px-3.5 text-small font-semibold text-accent shadow-lift transition-transform duration-140 hover:scale-[1.03] active:scale-[0.98]"
+        >
+          {ai ? (
+            <AiGlyph size={16} aria-hidden="true" />
+          ) : (
+            <CalendarDays className="size-4" aria-hidden="true" />
+          )}
+          <span className="hidden whitespace-nowrap md:inline">
+            {ai ? "Ask Medisense" : "Book a visit"}
+          </span>
+        </button>
+        <ThemeMenu onAccent brand={brand} />
+        <PageGuideButton onAccent />
+        <span className="mx-1 hidden h-6 w-px bg-on-accent/25 sm:block" aria-hidden="true" />
+        <div className="relative">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="flex cursor-pointer items-center gap-2.5 rounded-full border border-on-accent/25 bg-on-accent/10 py-1 pr-3 pl-1 transition-colors hover:bg-on-accent/20"
+          >
+            <Avatar name={name} size={32} kind="patient" />
+            <span className="hidden text-left leading-tight sm:block">
+              <span className="block text-small font-semibold text-on-accent">{name}</span>
+              <span className="block text-caption text-on-accent/75">Patient</span>
+            </span>
+            <ChevronDown className="size-4 text-on-accent/80" aria-hidden="true" />
+          </button>
+          {open && (
+            <div
+              role="menu"
+              className="absolute top-full right-0 z-40 mt-2 w-64 rounded-card border border-border bg-raised p-1.5 shadow-overlay"
+            >
+              <div className="border-b border-border px-3 pt-2 pb-3">
+                <p className="truncate text-small font-semibold text-ink-900">{name}</p>
+                <p className="truncate text-caption text-ink-500">{email}</p>
+              </div>
+              {(
+                [[ShieldCheck, "Account and security", onAccount]] as [
+                  LucideIcon,
+                  string,
+                  () => void,
+                ][]
+              ).map(([Icon, label, go]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    go();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-left text-small text-ink-700 hover:bg-accent-tint hover:text-accent"
+                >
+                  <Icon className="size-4" aria-hidden="true" /> {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  confirmSignOut(() => window.location.replace("/login"));
+                }}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-left text-small text-ink-700 hover:bg-over-bg hover:text-over"
+              >
+                <LogOut className="size-4" aria-hidden="true" /> Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- visit types */
+
+type VisitKind = { label: string; icon: LucideIcon; chip: string };
+
+/** How a visit happens, named the way patients say it, with one colour per kind. */
+function visitKind(mode: string): VisitKind {
+  const m = mode.toLowerCase();
+  if (/tele|video/.test(m))
+    return { label: "Telehealth", icon: Video, chip: "bg-kind-violet/12 text-kind-violet" };
+  if (/^home/.test(m))
+    return { label: "Home visit", icon: House, chip: "bg-accent-tint text-accent" };
+  if (/school/.test(m))
+    return { label: "School visit", icon: School, chip: "bg-kind-blue/12 text-kind-blue" };
+  if (/daycare/.test(m))
+    return { label: "Daycare", icon: Baby, chip: "bg-kind-orange/12 text-kind-orange" };
+  if (/day program/.test(m))
+    return { label: "Day Program", icon: Users, chip: "bg-kind-teal/12 text-kind-teal" };
+  if (/clinic/.test(m))
+    return { label: "Clinic", icon: Building2, chip: "bg-kind-blue/12 text-kind-blue" };
+  return { label: "Community", icon: MapPin, chip: "bg-sunken text-ink-700" };
+}
+
+function VisitKindChip({ mode, onAccent = false }: { mode: string; onAccent?: boolean }) {
+  const k = visitKind(mode);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-semibold whitespace-nowrap",
+        onAccent ? "bg-on-accent/15 text-on-accent" : k.chip,
+      )}
+    >
+      <k.icon className="size-3.5" aria-hidden="true" />
+      {k.label}
+    </span>
+  );
+}
+
+/** Visits grouped by kind, most first: upcoming and completed counts for each. */
+function visitMix(visits: PortalAppointment[]) {
+  const by = new Map<string, { kind: VisitKind; upcoming: number; done: number }>();
+  for (const v of visits) {
+    const kind = visitKind(v.mode);
+    const row = by.get(kind.label) ?? { kind, upcoming: 0, done: 0 };
+    if (v.status === "Upcoming") row.upcoming += 1;
+    else if (v.status === "Completed") row.done += 1;
+    by.set(kind.label, row);
+  }
+  return [...by.values()]
+    .filter((r) => r.upcoming + r.done > 0)
+    .sort((a, b) => b.upcoming + b.done - (a.upcoming + a.done));
+}
+
+/**
+ * The coloured banner at the top of every portal page, like Home's welcome: the page, what it is
+ * for, and the person's upcoming visits by kind (home visits, telehealth and so on).
+ */
+function PageBanner({
+  icon: Icon,
+  title,
+  line,
+  visits,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  line: string;
+  visits: PortalAppointment[];
+  /** A page's main action, shown on the right instead of the visit types. */
+  action?: ReactNode;
+}) {
+  const mix = action ? [] : visitMix(visits).filter((r) => r.upcoming > 0);
+  return (
+    <section
+      aria-label={title}
+      className="relative isolate mb-7 overflow-hidden rounded-card bg-accent-fill text-on-accent"
+    >
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -right-16 -z-10 h-[360px] w-[360px] text-on-accent opacity-[0.07]"
+        viewBox="0 0 420 420"
+        fill="none"
+      >
+        <circle cx="210" cy="210" r="200" stroke="currentColor" strokeWidth="36" />
+        <circle cx="210" cy="210" r="120" stroke="currentColor" strokeWidth="24" />
+        <circle cx="210" cy="210" r="48" fill="currentColor" />
+      </svg>
+      <div className="flex flex-col gap-4 px-6 py-5 md:px-8 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="grid size-13 flex-none place-items-center rounded-card bg-on-accent/15">
+            <Icon className="size-6" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <h1 className="text-h2 leading-tight font-bold tracking-tight">{title}</h1>
+            <p className="mt-0.5 text-small text-on-accent/85">{line}</p>
+          </span>
+        </div>
+        {action}
+        {mix.length > 0 && (
+          <div className="flex flex-col gap-2 lg:items-end">
+            <span className="text-caption font-semibold tracking-wide text-on-accent/75 uppercase">
+              Upcoming visits by type
+            </span>
+            <ul className="flex flex-wrap gap-2 lg:justify-end">
+              {mix.slice(0, 4).map(({ kind, upcoming }) => (
+                <li
+                  key={kind.label}
+                  className="inline-flex items-center gap-2 rounded-full bg-surface py-1 pr-3 pl-1 text-small font-semibold text-ink-900 shadow-lift"
+                >
+                  <span className={cn("grid size-7 place-items-center rounded-full", kind.chip)}>
+                    <kind.icon className="size-3.5" aria-hidden="true" />
+                  </span>
+                  {kind.label}
+                  <span className="text-accent tabular-nums">{upcoming}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Home: every kind of visit the person has, as coloured tiles with upcoming and done counts. */
+function VisitTypes({ visits, onOpen }: { visits: PortalAppointment[]; onOpen: () => void }) {
+  const mix = visitMix(visits);
+  if (mix.length === 0) return null;
+  return (
+    <section aria-labelledby="types-title">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="types-title" className="text-section font-semibold text-ink-900">
+          How you&apos;re seen
+        </h2>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex cursor-pointer items-center gap-1 text-caption font-semibold text-accent"
+        >
+          All appointments <ChevronRight className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {mix.slice(0, 4).map(({ kind, upcoming, done }) => (
+          <li
+            key={kind.label}
+            className="flex h-full items-center gap-4 rounded-card border border-border bg-surface p-4 shadow-lift"
+          >
+            <span
+              className={cn("grid size-12 flex-none place-items-center rounded-card", kind.chip)}
+            >
+              <kind.icon className="size-6" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-small font-semibold text-ink-900">{kind.label}</span>
+              <span className="block text-caption text-ink-500">
+                <span className="font-semibold text-ink-900 tabular-nums">{upcoming}</span> upcoming
+                · <span className="tabular-nums">{done}</span> done
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------- assistant */
+
+/** Where an answer's action button leads in the portal. */
+const ASSIST_VIEW: Record<string, View> = {
+  care: "care",
+  messages: "messages",
+  invoice: "payments",
+  claim: "payments",
+  payments: "payments",
+  documents: "documents",
+  upload: "documents",
+  visits: "appointments",
+  appointments: "appointments",
+  telehealth: "telehealth",
+};
+
+/**
+ * Ask Medisense in the web portal: the same assistant as the patient app (answers from the
+ * patient's own records, plus the guided booking agent), in a side panel. With AI off only the
+ * booking agent is offered.
+ */
+function PortalAssistant({ onClose, onView }: { onClose: () => void; onView: (v: View) => void }) {
+  const r = usePatientEnhance();
+  const ai = useAiEnabled();
+  return (
+    <Sheet
+      title={ai ? "Ask Medisense" : "Book or change a visit"}
+      description={
+        ai ? "Answers from your own Medisense records, with a link to where you act." : undefined
+      }
+      onClose={onClose}
+      size="lg"
+      fluid
+    >
+      <div className="-mx-1.5 flex h-[68vh] flex-col overflow-y-auto px-1.5 pt-0.5 pb-2">
+        {r.data?.accessDenied ? (
+          <p className="text-small text-ink-700">{r.data.accessDenied}</p>
+        ) : !r.data ? (
+          <div role="status" aria-label="Loading" className="flex flex-col gap-3">
+            <Skeleton className="h-10 rounded-full" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+        ) : (
+          <PatientAssistant
+            d={r.data}
+            reload={r.reload}
+            onAction={(t) => {
+              onClose();
+              onView(ASSIST_VIEW[t] ?? "home");
+            }}
+          />
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 /* -------------------------------------------------------------------- family */
 
 /** Switch the session to another patient on this account, then load everything for them. */
@@ -375,18 +802,20 @@ function PatientSwitcher({
         type="button"
         onClick={() => (many ? setOpen(!open) : onManage())}
         aria-expanded={many ? open : undefined}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-canvas p-3 text-left transition-colors hover:border-accent"
+        className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-sidebar-border bg-sidebar-hover p-3 text-left transition-colors hover:border-accent-fill"
       >
         <Avatar name={current?.name ?? fallbackName} size={44} kind="patient" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-small font-semibold text-ink-900">
+          <span className="block truncate text-small font-semibold text-sidebar-ink">
             {current?.name ?? fallbackName}
           </span>
-          <span className="block truncate font-mono text-caption text-ink-500">
+          <span className="block truncate font-mono text-caption text-sidebar-muted">
             {current?.mrn ?? fallbackMrn}
           </span>
         </span>
-        {many && <ChevronsUpDown className="size-4 flex-none text-ink-500" aria-hidden="true" />}
+        {many && (
+          <ChevronsUpDown className="size-4 flex-none text-sidebar-muted" aria-hidden="true" />
+        )}
       </button>
       {open && (
         <ul
@@ -525,145 +954,275 @@ function MyPatientsView({
   if (!family) return <Skeleton className="h-64" />;
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm({ ...form, [k]: v });
+  const formRef = "link-form";
+  const steps: [LucideIcon, string, string][] = [
+    [
+      ClipboardList,
+      "Send the details",
+      "The patient's name, MRN and date of birth, and how you're related.",
+    ],
+    [ShieldCheck, "Medisense checks", "Staff confirm the record and your authority to see it."],
+    [CircleCheck, "You're linked", "Switch to them from the menu, with only what was shared."],
+  ];
   return (
-    <div className="grid gap-6 xl:grid-cols-5">
-      <div className="flex flex-col gap-6 xl:col-span-3">
-        <Card title="On your account">
-          <ul className="flex flex-col gap-3">
-            {family.patients.map((x) => (
-              <li
-                key={x.clientId}
-                className="flex flex-wrap items-center gap-3 rounded-control border border-border p-3"
-              >
-                <Avatar name={x.name} size={44} kind="patient" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-small font-semibold text-ink-900">{x.name}</span>
-                  <span className="block text-caption text-ink-500">
-                    {x.relationship === "Self" ? "You" : x.relationship} ·{" "}
-                    <span className="font-mono">{x.mrn}</span>
-                  </span>
+    <div className="flex flex-col gap-8">
+      <section aria-labelledby="account-title">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 id="account-title" className="text-section font-semibold text-ink-900">
+            On your account
+          </h2>
+          <span className="text-caption text-ink-500">
+            {family.patients.length} {family.patients.length === 1 ? "person" : "people"}
+          </span>
+        </div>
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {family.patients.map((x) => (
+            <li
+              key={x.clientId}
+              className={cn(
+                "flex h-full flex-col rounded-card border bg-surface p-5 shadow-lift",
+                x.active ? "border-accent" : "border-border",
+              )}
+            >
+              <div className="flex items-start gap-4">
+                <Avatar name={x.name} size={56} kind="patient" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-section font-semibold text-ink-900">{x.name}</p>
+                  <p className="font-mono text-caption text-ink-500">{x.mrn}</p>
+                  <p className="mt-1.5">
+                    <Tag tone={x.relationship === "Self" ? "healthy" : "available"}>
+                      {x.relationship === "Self" ? "You" : x.relationship}
+                    </Tag>
+                  </p>
+                </div>
+                {x.active && <Tag tone="healthy">Viewing</Tag>}
+              </div>
+              <div className="mt-4 flex items-center gap-3 rounded-control bg-canvas px-3 py-2.5">
+                <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-tint text-accent">
+                  <CalendarDays className="size-4" aria-hidden="true" />
                 </span>
-                {x.active ? (
-                  <Tag tone="healthy">Viewing</Tag>
-                ) : (
+                <span className="min-w-0 text-small">
+                  {x.nextVisit ? (
+                    <>
+                      <span className="block font-semibold text-ink-900">
+                        {slotLabel(x.nextVisit.start)}
+                      </span>
+                      <span className="block truncate text-caption text-ink-500">
+                        {x.nextVisit.discipline}
+                        {x.nextVisit.therapistName ? ` · ${x.nextVisit.therapistName}` : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-ink-500">No visit booked</span>
+                  )}
+                </span>
+              </div>
+              {x.scope && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {x.scope.map((sc) => (
+                    <Tag key={sc} tone="outline">
+                      {sc}
+                    </Tag>
+                  ))}
+                </div>
+              )}
+              <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+                <span className="text-caption text-ink-500">
+                  {x.upcoming} upcoming visit{x.upcoming === 1 ? "" : "s"}
+                </span>
+                {!x.active && (
                   <Button
                     size="sm"
+                    variant="primary"
                     onClick={() => void switchTo(x.relationship === "Self" ? null : x.clientId)}
                   >
-                    Open
+                    Open <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Button>
                 )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card title="Your requests">
-          {family.requests.length === 0 ? (
-            <p className="text-small text-ink-500">No requests yet.</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {family.requests.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-3 py-3 text-small">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-ink-900">{r.patientName}</span>
-                    <span className="block text-caption text-ink-500">
-                      {r.relationship} · asked {relativeTime(r.requestedAt)}
-                      {r.reason ? ` · ${r.reason}` : ""}
+              </div>
+            </li>
+          ))}
+          <li>
+            <a
+              href={`#${formRef}`}
+              className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-border-strong bg-surface/60 p-5 text-center text-ink-700 transition-colors hover:border-accent hover:text-accent hover:no-underline"
+            >
+              <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent">
+                <UserPlus className="size-6" aria-hidden="true" />
+              </span>
+              <span className="text-small font-semibold">Add someone you care for</span>
+              <span className="max-w-56 text-caption text-ink-500">
+                A child, or someone you&apos;re the authorised representative of
+              </span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <div className="grid items-start gap-6 xl:grid-cols-5">
+        <div className="flex flex-col gap-6 xl:col-span-3">
+          <Card title="How linking works">
+            <ol className="grid gap-4 md:grid-cols-3">
+              {steps.map(([Icon, title, body], n) => (
+                <li key={title} className="rounded-control border border-border bg-canvas p-4">
+                  <span className="flex items-center gap-2">
+                    <span className="grid size-9 place-items-center rounded-full bg-accent-fill text-on-accent">
+                      <Icon className="size-4.5" aria-hidden="true" />
                     </span>
+                    <span className="text-caption font-bold text-accent">Step {n + 1}</span>
                   </span>
-                  <Tag
-                    tone={
-                      r.status === "Pending"
-                        ? "watch"
-                        : r.status === "Rejected" || r.status === "Revoked"
-                          ? "over"
-                          : "healthy"
-                    }
-                  >
-                    {r.status === "Pending" ? "Being checked" : r.status}
-                  </Tag>
+                  <p className="mt-3 text-small font-semibold text-ink-900">{title}</p>
+                  <p className="mt-1 text-caption text-ink-500">{body}</p>
                 </li>
               ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-      <Card title="Link an existing patient" className="xl:col-span-2">
-        <p className="-mt-2 mb-4 text-small text-ink-700">
-          For a child or someone you&apos;re the authorised representative of. We check the details
-          and your relationship before anything is shared. An MRN alone never opens a record.
-        </p>
-        {sent ? (
-          <div className="flex flex-col gap-3">
-            <p
-              role="status"
-              className="rounded-control bg-healthy-bg px-3 py-3 text-small text-healthy"
-            >
-              {sent}
+            </ol>
+            <p className="mt-4 flex items-center gap-2 text-caption text-ink-500">
+              <ShieldCheck className="size-4 text-accent" aria-hidden="true" />
+              An MRN alone never opens a record, and staff can remove access at any time.
             </p>
-            <Button onClick={() => setSent(null)}>Link someone else</Button>
+          </Card>
+          <Card title="Your requests">
+            {family.requests.length === 0 ? (
+              <div className="flex items-center gap-4 rounded-control border border-dashed border-border-strong p-4">
+                <span className="grid size-10 flex-none place-items-center rounded-full bg-sunken text-ink-500">
+                  <Inbox className="size-5" aria-hidden="true" />
+                </span>
+                <span className="text-small text-ink-500">
+                  No requests yet. Requests you send appear here while Medisense checks them.
+                </span>
+              </div>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {family.requests.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex items-start gap-3 rounded-control border border-border p-3"
+                  >
+                    <span className="grid size-9 flex-none place-items-center rounded-full bg-accent-tint text-accent">
+                      <UserPlus className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1 text-small">
+                      <span className="block font-semibold text-ink-900">{r.patientName}</span>
+                      <span className="block text-caption text-ink-500">
+                        {r.relationship} · asked {relativeTime(r.requestedAt)}
+                      </span>
+                      {r.reason && (
+                        <span className="mt-1 block text-caption text-ink-700">{r.reason}</span>
+                      )}
+                    </span>
+                    <Tag
+                      tone={
+                        r.status === "Pending"
+                          ? "watch"
+                          : r.status === "Rejected" || r.status === "Revoked"
+                            ? "over"
+                            : "healthy"
+                      }
+                    >
+                      {r.status === "Pending" ? "Being checked" : r.status}
+                    </Tag>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <section
+          id={formRef}
+          aria-labelledby="link-title"
+          className="scroll-mt-6 overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:col-span-2"
+        >
+          <header className="flex items-center gap-3 bg-ink-900 px-5 py-4 text-on-accent">
+            <span className="grid size-10 place-items-center rounded-control bg-accent-fill">
+              <UserPlus className="size-5" aria-hidden="true" />
+            </span>
+            <span>
+              <h2 id="link-title" className="text-section font-semibold">
+                Link an existing patient
+              </h2>
+              <p className="text-caption text-on-accent/70">
+                Checked by Medisense before anything is shared
+              </p>
+            </span>
+          </header>
+          <div className="p-5">
+            {sent ? (
+              <div className="flex flex-col items-center gap-3 py-6 text-center">
+                <span className="grid size-14 place-items-center rounded-full bg-healthy-bg text-healthy">
+                  <CircleCheck className="size-7" aria-hidden="true" />
+                </span>
+                <p className="text-section font-semibold text-ink-900">Request sent</p>
+                <p className="text-small text-ink-500">{sent}</p>
+                <Button onClick={() => setSent(null)}>Link someone else</Button>
+              </div>
+            ) : (
+              <form
+                className="flex flex-col gap-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  try {
+                    const r = await api<{ message: string }>("/api/me/patients", { body: form });
+                    setSent(r.message);
+                    setForm({ ...form, patientName: "", mrn: "", dob: "", note: "" });
+                    reload();
+                  } catch (err) {
+                    toast(err instanceof ApiError ? err.message : "Couldn't send the request.", {
+                      tone: "error",
+                    });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <TextField
+                  label="Patient's full name"
+                  required
+                  value={form.patientName}
+                  onChange={(v) => set("patientName", v)}
+                />
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                  <TextField
+                    label="Patient's MRN"
+                    required
+                    placeholder="MRN-12112026-0001"
+                    value={form.mrn}
+                    onChange={(v) => set("mrn", v.toUpperCase())}
+                  />
+                  <TextField
+                    label="Date of birth"
+                    type="date"
+                    required
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={form.dob}
+                    onChange={(v) => set("dob", v)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-caption font-semibold text-ink-700">Your relationship</span>
+                  <Segmented
+                    label="Your relationship"
+                    value={form.relationship}
+                    onChange={(v) => set("relationship", v)}
+                    options={linkRelationships.map((r) => ({ id: r, label: r }))}
+                  />
+                </div>
+                <TextArea
+                  label="Anything we should know"
+                  rows={3}
+                  assist={false}
+                  value={form.note}
+                  onChange={(v) => set("note", v)}
+                />
+                <Button type="submit" variant="primary" loading={busy}>
+                  <UserPlus className="size-4" aria-hidden="true" /> Send request
+                </Button>
+              </form>
+            )}
           </div>
-        ) : (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              try {
-                const r = await api<{ message: string }>("/api/me/patients", { body: form });
-                setSent(r.message);
-                setForm({ ...form, patientName: "", mrn: "", dob: "", note: "" });
-                reload();
-              } catch (err) {
-                toast(err instanceof ApiError ? err.message : "Couldn't send the request.", {
-                  tone: "error",
-                });
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <TextField
-              label="Patient's full name"
-              required
-              value={form.patientName}
-              onChange={(v) => set("patientName", v)}
-            />
-            <TextField
-              label="Patient's MRN"
-              required
-              placeholder="MRN-12112026-0001"
-              value={form.mrn}
-              onChange={(v) => set("mrn", v.toUpperCase())}
-            />
-            <TextField
-              label="Patient's date of birth"
-              type="date"
-              required
-              max={new Date().toISOString().slice(0, 10)}
-              value={form.dob}
-              onChange={(v) => set("dob", v)}
-            />
-            <div className="flex flex-col gap-1">
-              <span className="text-caption font-semibold text-ink-700">Your relationship</span>
-              <Segmented
-                label="Your relationship"
-                value={form.relationship}
-                onChange={(v) => set("relationship", v)}
-                options={linkRelationships.map((r) => ({ id: r, label: r }))}
-              />
-            </div>
-            <TextArea
-              label="Anything we should know"
-              value={form.note}
-              onChange={(v) => set("note", v)}
-            />
-            <Button type="submit" variant="primary" loading={busy}>
-              <UserPlus className="size-4" aria-hidden="true" /> Send request
-            </Button>
-          </form>
-        )}
-      </Card>
+        </section>
+      </div>
     </div>
   );
 }
@@ -729,6 +1288,27 @@ function DateBlock({ iso, tone = "light" }: { iso: string; tone?: "light" | "acc
   );
 }
 
+/** An icon for each kind of thing waiting for the patient. */
+function actionIcon(kind: string): LucideIcon {
+  const k = kind.toLowerCase();
+  if (/visit|appointment|booking/.test(k)) return CalendarCheck;
+  if (/plan|goal|activity/.test(k)) return Target;
+  if (/invoice|payment/.test(k)) return CreditCard;
+  if (/referral/.test(k)) return ClipboardList;
+  if (/document|report|upload/.test(k)) return FileText;
+  if (/question|check/.test(k)) return ClipboardList;
+  if (/message/.test(k)) return MessageCircle;
+  return ShieldCheck;
+}
+
+/** An icon for a document by its kind. */
+function documentIcon(kind: string): LucideIcon {
+  const k = kind.toLowerCase();
+  if (/agreement/.test(k)) return ShieldCheck;
+  if (/summary/.test(k)) return ClipboardList;
+  return FileText;
+}
+
 function statusTone(s: string): TagTone {
   const v = s.toLowerCase();
   if (/(paid|complete|confirmed|active|accepted|signed|verified|approved)/.test(v))
@@ -785,8 +1365,8 @@ function HomeView({
             : "Your care, visits and messages, all in one place."
         }
         actions={[
-          { href: "/my?view=appointments", label: "My appointments", icon: CalendarDays },
-          { href: "/my?view=messages", label: "Message my team", icon: MessageCircle },
+          { href: "/patient/appointments", label: "My appointments", icon: CalendarDays },
+          { href: "/patient/messages", label: "Message my team", icon: MessageCircle },
         ]}
       />
 
@@ -855,14 +1435,7 @@ function HomeView({
                         <span className="min-w-0 flex-1 truncate text-ink-700">
                           {a.service} · {a.clinician}
                         </span>
-                        <span className="flex items-center gap-1.5 text-caption text-ink-500">
-                          {isVideo(a) ? (
-                            <Video className="size-3.5" aria-hidden="true" />
-                          ) : (
-                            <MapPin className="size-3.5" aria-hidden="true" />
-                          )}
-                          {a.mode}
-                        </span>
+                        <VisitKindChip mode={a.mode} />
                         <Tag tone={a.confirmed ? "healthy" : "watch"}>
                           {a.confirmed ? "Confirmed" : "Please confirm"}
                         </Tag>
@@ -876,50 +1449,17 @@ function HomeView({
             <EmptyNote title="No visits booked.">Ask your care team for your next visit.</EmptyNote>
           )}
         </Card>
-        <Card
-          title="For you today"
-          action={d.actions.length > 0 && <Tag tone="watch">{d.actions.length} to do</Tag>}
-        >
-          {d.actions.length === 0 ? (
-            <p className="text-small text-ink-500">You&apos;re all up to date.</p>
-          ) : (
-            <ul className="-mx-2 flex flex-col">
-              {d.actions.slice(0, 5).map((a, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => go(tabFor(a.tab, a.kind))}
-                    className="flex w-full cursor-pointer items-start gap-3 rounded-control px-2 py-2.5 text-left hover:bg-accent-tint"
-                  >
-                    <span
-                      className="mt-1 size-2 flex-none rounded-full bg-watch-dot"
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-small font-semibold text-ink-900">{a.title}</span>
-                      <span className="block truncate text-caption text-ink-500">{a.detail}</span>
-                    </span>
-                    <ChevronRight
-                      className="mt-0.5 size-4 flex-none text-ink-500"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-3">
         <Card title="Your care team" action={<More onClick={() => go("messages")}>Messages</More>}>
           <ul className="flex flex-col gap-3">
             {home.team.length === 0 ? (
               <p className="text-small text-ink-500">Your therapist appears here once assigned.</p>
             ) : (
               home.team.map((t) => (
-                <li key={t.therapistName + t.discipline} className="flex items-center gap-3">
-                  <Avatar name={t.therapistName} size={40} />
+                <li
+                  key={t.therapistName + t.discipline}
+                  className="flex items-center gap-3 rounded-control border border-border bg-canvas p-3"
+                >
+                  <Avatar name={t.therapistName} size={44} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-small font-semibold text-ink-900">
                       {t.therapistName}
@@ -933,11 +1473,81 @@ function HomeView({
               ))
             )}
           </ul>
+          <div className="mt-auto grid grid-cols-3 gap-2 pt-4">
+            {(
+              [
+                [Video, "Telehealth", "telehealth"],
+                [FileText, "Documents", "documents"],
+                [CreditCard, "Payments", "payments"],
+              ] as [LucideIcon, string, View][]
+            ).map(([Icon, label, v]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => go(v)}
+                className="flex cursor-pointer flex-col items-center gap-2 rounded-control border border-border bg-canvas px-2 py-3 text-caption font-semibold text-ink-700 transition-colors hover:border-accent hover:text-accent"
+              >
+                <span className="grid size-9 place-items-center rounded-full bg-accent-tint text-accent">
+                  <Icon className="size-4.5" aria-hidden="true" />
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
         </Card>
+      </div>
+
+      <VisitTypes visits={d.appointments} onOpen={() => go("appointments")} />
+
+      <section aria-labelledby="todo-title">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="todo-title" className="text-section font-semibold text-ink-900">
+            For you today
+          </h2>
+          {d.actions.length > 0 && <Tag tone="watch">{d.actions.length} to do</Tag>}
+        </div>
+        {d.actions.length === 0 ? (
+          <p className="rounded-card border border-border bg-surface p-5 text-small text-ink-500">
+            You&apos;re all up to date.
+          </p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {d.actions.slice(0, 6).map((a, i) => {
+              const Icon = actionIcon(a.kind);
+              return (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => go(tabFor(a.tab, a.kind))}
+                    className="group flex h-full w-full cursor-pointer items-start gap-4 rounded-card border border-border bg-surface p-4 text-left shadow-lift transition-all hover:-translate-y-0.5 hover:border-accent"
+                  >
+                    <span className="grid size-11 flex-none place-items-center rounded-control bg-accent-tint text-accent transition-colors group-hover:bg-accent-fill group-hover:text-on-accent">
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-small leading-snug font-semibold text-ink-900">
+                        {a.title}
+                      </span>
+                      <span className="mt-0.5 line-clamp-2 block text-caption text-ink-500">
+                        {a.detail}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="mt-1 size-4 flex-none text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <div className="grid gap-6">
         <Card
           title="How your goals are going"
           action={<More onClick={() => go("care")}>Care plan</More>}
-          className="xl:col-span-2"
         >
           {goals.length === 0 ? (
             <p className="text-small text-ink-500">
@@ -1002,14 +1612,7 @@ function NextVisit({ a, reload }: { a: PortalAppointment; reload: () => void }) 
           <span className="flex items-center gap-1.5">
             <Avatar name={a.clinician} size={22} /> {a.clinician}
           </span>
-          <span className="flex items-center gap-1.5">
-            {isVideo(a) ? (
-              <Video className="size-4" aria-hidden="true" />
-            ) : (
-              <MapPin className="size-4" aria-hidden="true" />
-            )}
-            {a.mode}
-          </span>
+          <VisitKindChip mode={a.mode} onAccent />
           {a.confirmed && (
             <span className="flex items-center gap-1.5">
               <CalendarCheck className="size-4" aria-hidden="true" /> Confirmed
@@ -1097,13 +1700,31 @@ function AppointmentsView({ d, reload }: { d: PortalDto; reload: () => void }) {
           They appear here as soon as they&apos;re booked.
         </EmptyNote>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {list.map((a) => (
-            <li key={a.id}>
-              <VisitRow a={a} reload={reload} onChange={() => setChanging(a)} />
-            </li>
-          ))}
-        </ul>
+        <Paged key={tab} rows={list} noun="visits">
+          {(page) => (
+            <div className="overflow-x-auto rounded-card border border-border bg-surface shadow-lift">
+              <table className="w-full text-small">
+                <thead className="bg-sunken">
+                  <tr>
+                    {["Date and time", "Service", "Therapist", "Where", "Status", ""].map((h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-3 text-left label-caps whitespace-nowrap text-ink-500"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {page.map((a) => (
+                    <VisitRow key={a.id} a={a} reload={reload} onChange={() => setChanging(a)} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Paged>
       )}
       {d.bookingRequests.length > 0 && (
         <Card title="Visits you've asked for">
@@ -1137,68 +1758,83 @@ function VisitRow({
   const [busy, setBusy] = useState(false);
   const upcoming = a.status === "Upcoming";
   const pending = a.changeRequest?.status === "Pending";
+  const day = (o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", ...o }).format(
+      new Date(a.start),
+    );
   return (
-    <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 shadow-lift md:flex-row md:items-center">
-      <DateBlock iso={a.start} />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="text-section font-semibold text-ink-900">{timeOfDay(a.start)}</span>
-          <span className="text-body text-ink-700">{a.service}</span>
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-ink-500">
-          <span className="flex items-center gap-1.5">
-            <Avatar name={a.clinician} size={20} /> {a.clinician}
+    <tr className="align-middle transition-colors hover:bg-canvas">
+      <td className="px-4 py-3">
+        <span className="flex items-center gap-3">
+          <span className="grid w-11 flex-none place-items-center rounded-control bg-accent-tint py-1 text-center text-accent">
+            <span className="text-[10px] leading-none font-bold uppercase">
+              {day({ weekday: "short" })}
+            </span>
+            <span className="text-section leading-tight font-bold">{day({ day: "numeric" })}</span>
           </span>
-          <span className="flex items-center gap-1.5">
-            {isVideo(a) ? (
-              <Video className="size-4" aria-hidden="true" />
-            ) : (
-              <MapPin className="size-4" aria-hidden="true" />
-            )}
-            {a.mode}
+          <span>
+            <span className="block font-semibold whitespace-nowrap text-ink-900">
+              {timeOfDay(a.start)}
+            </span>
+            <span className="block text-caption whitespace-nowrap text-ink-500">
+              {day({ month: "short", year: "numeric" })}
+            </span>
           </span>
-          <span className="font-mono">{a.ref}</span>
-        </p>
-        {pending && (
-          <p className="mt-2 text-caption font-semibold text-watch">
-            You asked to {a.changeRequest?.type.toLowerCase()} this visit · waiting for the office
-          </p>
-        )}
-      </div>
-      <div className="flex flex-none flex-wrap items-center gap-2">
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <span className="block font-medium text-ink-900">{a.service}</span>
+        <span className="font-mono text-caption text-ink-500">{a.ref}</span>
+      </td>
+      <td className="px-4 py-3">
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          <Avatar name={a.clinician} size={28} />
+          {a.clinician}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <VisitKindChip mode={a.mode} />
+      </td>
+      <td className="px-4 py-3">
         {!upcoming ? (
           <Tag tone={statusTone(a.status)}>{a.status}</Tag>
+        ) : pending ? (
+          <Tag tone="watch">{a.changeRequest?.type} requested</Tag>
         ) : a.confirmed ? (
           <Tag tone="healthy">Confirmed</Tag>
         ) : (
           <Tag tone="watch">Please confirm</Tag>
         )}
-        {upcoming && a.telehealthJoinOpen && <JoinButton id={a.id} />}
-        {upcoming && !a.confirmed && !a.telehealthJoinOpen && (
-          <Button
-            size="sm"
-            variant="primary"
-            loading={busy}
-            onClick={async () => {
-              setBusy(true);
-              await act(
-                { type: "confirm", appointmentId: a.id },
-                reload,
-                "Thanks, your visit is confirmed.",
-              );
-              setBusy(false);
-            }}
-          >
-            I&apos;ll be there
-          </Button>
-        )}
+      </td>
+      <td className="px-4 py-3 text-right">
         {upcoming && (
-          <Button size="sm" disabled={pending} onClick={onChange}>
-            Change or cancel
-          </Button>
+          <span className="inline-flex items-center justify-end gap-2">
+            {a.telehealthJoinOpen && <JoinButton id={a.id} />}
+            {!a.confirmed && !a.telehealthJoinOpen && (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await act(
+                    { type: "confirm", appointmentId: a.id },
+                    reload,
+                    "Thanks, your visit is confirmed.",
+                  );
+                  setBusy(false);
+                }}
+              >
+                I&apos;ll be there
+              </Button>
+            )}
+            <Button size="sm" disabled={pending} onClick={onChange}>
+              Change
+            </Button>
+          </span>
         )}
-      </div>
-    </div>
+      </td>
+    </tr>
   );
 }
 
@@ -1441,68 +2077,205 @@ function PlanCard({ p, reload }: { p: PortalPlan; reload: () => void }) {
 
 /* -------------------------------------------------------------------- documents */
 
+/** One colour per kind of document: reports, summaries, agreements, letters. */
+function documentLook(kind: string) {
+  const k = kind.toLowerCase();
+  if (/agreement/.test(k)) return { strip: "bg-kind-teal", tile: "bg-kind-teal/12 text-kind-teal" };
+  if (/summary/.test(k))
+    return { strip: "bg-kind-violet", tile: "bg-kind-violet/12 text-kind-violet" };
+  if (/report/.test(k)) return { strip: "bg-accent-fill", tile: "bg-accent-tint text-accent" };
+  return { strip: "bg-kind-blue", tile: "bg-kind-blue/12 text-kind-blue" };
+}
+
 function DocumentsView({ d, reload }: { d: PortalDto; reload: () => void }) {
+  const fresh = d.documents.filter((x) => x.unread).length;
+  const waiting = d.uploads.filter((u) => /wait|review|pending|received/i.test(u.status)).length;
   return (
-    <div className="grid gap-6 xl:grid-cols-3">
-      <Card title="Shared with you" className="xl:col-span-2">
+    <div className="flex flex-col gap-8">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {(
+          [
+            [
+              FileText,
+              "Shared with you",
+              d.documents.length,
+              "letters, reports and forms",
+              "bg-accent-fill text-on-accent",
+              "bg-on-accent/15",
+              "text-on-accent/80",
+            ],
+            [
+              Bell,
+              "New to read",
+              fresh,
+              fresh ? "open them below" : "all read",
+              "bg-sidebar text-sidebar-ink",
+              "bg-sidebar-hover",
+              "text-sidebar-muted",
+            ],
+            [
+              Upload,
+              "Your uploads",
+              d.uploads.length,
+              "sent from the phone app",
+              "border border-border bg-surface text-ink-900",
+              "bg-kind-blue/12 text-kind-blue",
+              "text-ink-500",
+            ],
+            [
+              Hourglass,
+              "Waiting for review",
+              waiting,
+              "checked by the office",
+              "border border-border bg-surface text-ink-900",
+              "bg-watch-bg text-watch",
+              "text-ink-500",
+            ],
+          ] as [LucideIcon, string, number, string, string, string, string][]
+        ).map(([Icon, label, n, sub, box, tile, muted]) => (
+          <li
+            key={label}
+            className={cn("relative isolate overflow-hidden rounded-card p-5 shadow-lift", box)}
+          >
+            <span className={cn("grid size-10 place-items-center rounded-control", tile)}>
+              <Icon className="size-5" aria-hidden="true" />
+            </span>
+            <p className="mt-4 text-[2rem] leading-none font-bold tabular-nums">{n}</p>
+            <p className="mt-1.5 text-small font-semibold">{label}</p>
+            <p className={cn("text-caption", muted)}>{sub}</p>
+          </li>
+        ))}
+      </ul>
+
+      <section aria-labelledby="shared-title">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 id="shared-title" className="text-section font-semibold text-ink-900">
+            Shared with you
+          </h2>
+          {fresh > 0 && <Tag tone="available">{fresh} new</Tag>}
+        </div>
         {d.documents.length === 0 ? (
-          <p className="text-small text-ink-500">Nothing shared yet.</p>
+          <EmptyNote title="Nothing shared yet.">
+            Letters and reports appear here once your care team releases them.
+          </EmptyNote>
         ) : (
-          <ul className="divide-y divide-border">
-            {d.documents.map((doc) => (
-              <li key={doc.id} className="flex items-center gap-3 py-3">
-                <span className="grid size-10 flex-none place-items-center rounded-control bg-accent-tint text-accent">
-                  <FileText className="size-5" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-small font-semibold text-ink-900">
-                    {doc.title}
-                    {doc.unread && <Tag tone="available">New</Tag>}
-                  </span>
-                  <span className="block text-caption text-ink-500">
-                    {doc.kind} · {shortDate(doc.date)} · version {doc.version}
-                  </span>
-                </span>
-                {doc.href && (
-                  <a
-                    href={doc.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
-                      doc.unread &&
-                      void act({ type: "read", id: doc.id }, reload, "Marked as read.")
-                    }
-                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong px-3 text-caption font-semibold text-ink-900 hover:border-accent hover:text-accent hover:no-underline"
-                  >
-                    Open <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </a>
-                )}
-              </li>
-            ))}
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {d.documents.map((doc) => {
+              const Icon = documentIcon(doc.kind);
+              const look = documentLook(doc.kind);
+              return (
+                <li
+                  key={doc.id}
+                  className="flex h-full flex-col overflow-hidden rounded-card border border-border bg-surface shadow-lift transition-transform hover:-translate-y-0.5"
+                >
+                  <span className={cn("h-1.5", look.strip)} aria-hidden="true" />
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-start gap-4">
+                      <span
+                        className={cn(
+                          "grid size-14 flex-none place-items-center rounded-card",
+                          look.tile,
+                        )}
+                      >
+                        <Icon className="size-7" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2">
+                          <span className="text-caption font-semibold tracking-wide text-ink-500 uppercase">
+                            {doc.kind}
+                          </span>
+                          {doc.unread && <Tag tone="available">New</Tag>}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-small leading-snug font-semibold text-ink-900">
+                          {doc.title}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {doc.date && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2.5 py-0.5 text-caption font-medium text-ink-700">
+                          <CalendarDays className="size-3" aria-hidden="true" />
+                          {shortDate(doc.date)}
+                        </span>
+                      )}
+                      {doc.version && (
+                        <span className="rounded-full bg-sunken px-2.5 py-0.5 text-caption font-medium text-ink-700">
+                          {doc.version}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
+                      <span className="flex items-center gap-1.5 text-caption text-ink-500">
+                        <ShieldCheck className="size-3.5 text-healthy" aria-hidden="true" />
+                        Released by your care team
+                      </span>
+                      {doc.href && (
+                        <a
+                          href={doc.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={() =>
+                            doc.unread &&
+                            void act({ type: "read", id: doc.id }, reload, "Marked as read.")
+                          }
+                          className="inline-flex h-9 items-center gap-1.5 rounded-control bg-accent-fill px-3.5 text-caption font-semibold text-on-accent hover:bg-accent-fill-hover hover:text-on-accent hover:no-underline"
+                        >
+                          Open <ArrowRight className="size-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
-      </Card>
-      <Card title="Your uploads">
-        {d.uploads.length === 0 ? (
-          <p className="text-small text-ink-500">
-            Nothing uploaded yet. Use the phone app to take a photo of a document.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {d.uploads.map((u, i) => (
-              <li key={i} className="flex items-center justify-between gap-2 text-small">
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold text-ink-900">{u.name}</span>
-                  <span className="text-caption text-ink-500">
+      </section>
+
+      <section aria-labelledby="uploads-title">
+        <h2 id="uploads-title" className="mb-3 text-section font-semibold text-ink-900">
+          Your uploads
+        </h2>
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {d.uploads.map((u, i) => (
+            <li
+              key={i}
+              className="flex h-full flex-col rounded-card border border-border bg-surface p-5 shadow-lift"
+            >
+              <div className="flex items-start gap-4">
+                <span className="grid size-12 flex-none place-items-center rounded-card bg-kind-blue/12 text-kind-blue">
+                  <FileText className="size-6" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-small font-semibold text-ink-900">
+                    {u.name}
+                  </span>
+                  <span className="block text-caption text-ink-500">
                     {u.category} · {relativeTime(u.at)}
                   </span>
                 </span>
+              </div>
+              <div className="mt-auto pt-4">
                 <Tag tone={statusTone(u.status)}>{u.status}</Tag>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              </div>
+            </li>
+          ))}
+          <li>
+            <Link
+              href="/mobile/patient"
+              className="flex h-full min-h-32 flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-border-strong bg-surface/60 p-5 text-center text-ink-700 transition-colors hover:border-accent hover:text-accent hover:no-underline"
+            >
+              <span className="grid size-11 place-items-center rounded-full bg-accent-tint text-accent">
+                <Upload className="size-5" aria-hidden="true" />
+              </span>
+              <span className="text-small font-semibold">Upload a document</span>
+              <span className="text-caption text-ink-500">
+                Take a photo in the phone app; the office checks it
+              </span>
+            </Link>
+          </li>
+        </ul>
+      </section>
     </div>
   );
 }
@@ -1523,55 +2296,78 @@ function MessagesView({ myId }: { myId: string }) {
       </EmptyNote>
     );
   return (
-    <div className="grid h-[calc(100dvh-12rem)] min-h-[520px] overflow-hidden rounded-card border border-border bg-surface shadow-lift md:grid-cols-[320px_minmax(0,1fr)]">
-      <ul className="overflow-y-auto border-b border-border md:border-r md:border-b-0">
-        {list.map((c) => {
-          const on = c.id === current?.id;
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => setOpen(c.id)}
-                className={cn(
-                  "flex w-full cursor-pointer items-center gap-3 border-b border-border px-4 py-3 text-left transition-colors",
-                  on ? "bg-accent-tint" : "hover:bg-canvas",
-                )}
-              >
-                <Avatar name={c.title} size={40} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-small font-semibold text-ink-900">
-                      {c.title}
-                    </span>
-                    {c.lastAt && (
-                      <span className="flex-none text-caption text-ink-500">
-                        {relativeTime(c.lastAt)}
-                      </span>
-                    )}
+    <div className="grid h-[calc(100dvh-19.5rem)] min-h-[440px] overflow-hidden rounded-card border border-border bg-surface shadow-lift md:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col border-b border-border md:border-r md:border-b-0">
+        <div className="flex h-[66px] flex-none items-center justify-between gap-3 border-b border-border px-4">
+          <span className="text-section font-semibold text-ink-900">Conversations</span>
+          <span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent">
+            {list.length}
+          </span>
+        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {list.map((c) => {
+            const on = c.id === current?.id;
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(c.id)}
+                  className={cn(
+                    "relative flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors",
+                    on ? "bg-accent-tint" : "hover:bg-canvas",
+                  )}
+                >
+                  {on && (
+                    <span
+                      className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent-fill"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="rounded-full">
+                    <Avatar name={c.title} size={40} />
                   </span>
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-caption text-ink-500">
-                      {c.lastMessage ?? c.subtitle}
-                    </span>
-                    {c.unread > 0 && (
-                      <span className="grid h-5 min-w-5 flex-none place-items-center rounded-full bg-accent-fill px-1.5 text-caption font-semibold text-on-accent">
-                        {c.unread}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-small font-semibold text-ink-900">
+                        {c.title}
                       </span>
-                    )}
+                      {c.lastAt && (
+                        <span className="flex-none text-caption text-ink-500">
+                          {relativeTime(c.lastAt)}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-caption text-ink-500">
+                        {c.lastMessage ?? c.subtitle}
+                      </span>
+                      {c.unread > 0 && (
+                        <span className="grid h-5 min-w-5 flex-none place-items-center rounded-full bg-accent-fill px-1.5 text-caption font-semibold text-on-accent">
+                          {c.unread}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {current && (
         <section className="flex min-h-0 flex-col">
-          <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-            <Avatar name={current.title} size={36} />
-            <span>
-              <span className="block text-small font-semibold text-ink-900">{current.title}</span>
-              <span className="block text-caption text-ink-500">{current.subtitle}</span>
+          <header className="flex h-[66px] flex-none items-center gap-3 bg-accent-fill px-5 text-on-accent">
+            <span className="rounded-full ring-2 ring-on-accent/50">
+              <Avatar name={current.title} size={42} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-section font-semibold">{current.title}</span>
+              <span className="block truncate text-caption text-on-accent/80">
+                {current.subtitle}
+              </span>
+            </span>
+            <span className="hidden items-center gap-1.5 rounded-full bg-on-accent/15 px-3 py-1 text-caption font-semibold sm:inline-flex">
+              <ShieldCheck className="size-3.5" aria-hidden="true" /> Secure chat
             </span>
           </header>
           <div className="flex min-h-0 flex-1 flex-col">
@@ -1585,80 +2381,226 @@ function MessagesView({ myId }: { myId: string }) {
 
 /* -------------------------------------------------------------------- payments */
 
+/** The bar colour for an invoice's status. */
+const STRIP: Record<TagTone, string> = {
+  healthy: "bg-healthy",
+  watch: "bg-watch",
+  over: "bg-over",
+  available: "bg-available",
+  neutral: "bg-accent-fill",
+} as Record<TagTone, string>;
+
 function PaymentsView({ d }: { d: PortalDto }) {
   const due = d.invoices.reduce((n, i) => n + i.due, 0);
+  const paid = d.invoices.reduce((n, i) => n + i.paid, 0);
+  const billed = d.invoices.reduce((n, i) => n + i.total, 0);
+  const share = billed > 0 ? Math.round((paid / billed) * 100) : 0;
+  const owing = d.invoices.filter((i) => i.due > 0);
+  const f = d.funding;
+  const now = useNow();
+  const daysLeft =
+    f?.end && now !== null ? Math.ceil((Date.parse(f.end) - now) / 86_400_000) : null;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card title="Funding">
-          {d.funding ? (
-            <dl className="grid grid-cols-2 gap-3 text-small">
-              {[
-                ["Program", d.funding.program],
-                ["Managed by", d.funding.type],
-                ["Plan ends", d.funding.end ? shortDate(d.funding.end) : "—"],
-                ["Status", d.funding.status],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-caption text-ink-500">{k}</dt>
-                  <dd className="font-semibold text-ink-900">{v || "—"}</dd>
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <section
+          aria-label="Funding"
+          className="relative isolate overflow-hidden rounded-card bg-sidebar p-6 text-sidebar-ink shadow-lift xl:col-span-2"
+        >
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-14 -bottom-24 -z-10 h-72 w-72 text-sidebar-ink opacity-[0.06]"
+            viewBox="0 0 256 256"
+            fill="none"
+          >
+            <circle cx="128" cy="128" r="112" stroke="currentColor" strokeWidth="28" />
+            <circle cx="128" cy="128" r="56" stroke="currentColor" strokeWidth="20" />
+          </svg>
+          <div className="flex items-start justify-between gap-3">
+            <span className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-control bg-accent-fill text-on-accent">
+                <Landmark className="size-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-caption font-semibold tracking-wide text-sidebar-muted uppercase">
+                  Your funding
+                </span>
+                <span className="block text-h2 leading-tight font-bold">
+                  {f?.program || "No funding on file"}
+                </span>
+              </span>
+            </span>
+            {f?.status && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-healthy-bg px-2.5 py-1 text-caption font-semibold text-healthy">
+                <span className="size-1.5 rounded-full bg-healthy" aria-hidden="true" />
+                {f.status}
+              </span>
+            )}
+          </div>
+          {f && (
+            <dl className="mt-6 grid grid-cols-3 gap-3">
+              {(
+                [
+                  ["Managed by", f.type || "—"],
+                  ["Plan ends", f.end ? shortDate(f.end) : "—"],
+                  [
+                    "Time left",
+                    daysLeft === null ? "—" : daysLeft > 0 ? `${daysLeft} days` : "Ended",
+                  ],
+                ] as [string, string][]
+              ).map(([k, v]) => (
+                <div key={k} className="rounded-control bg-sidebar-hover px-3 py-2.5">
+                  <dt className="text-caption text-sidebar-muted">{k}</dt>
+                  <dd className="text-small font-semibold">{v}</dd>
                 </div>
               ))}
             </dl>
-          ) : (
-            <p className="text-small text-ink-500">No funding on file.</p>
           )}
-        </Card>
-        <Card title="To pay">
-          <p className="type-display text-h1 text-ink-900">{money(due)}</p>
-          <p className="mt-1 text-small text-ink-500">
-            across {d.invoices.filter((i) => i.due > 0).length} invoice(s)
+        </section>
+
+        <section
+          aria-label="To pay"
+          className="relative isolate flex flex-col overflow-hidden rounded-card bg-accent-fill p-6 text-on-accent shadow-lift"
+        >
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-16 -right-16 -z-10 h-56 w-56 text-on-accent opacity-[0.08]"
+            viewBox="0 0 256 256"
+            fill="none"
+          >
+            <circle cx="128" cy="128" r="112" stroke="currentColor" strokeWidth="28" />
+          </svg>
+          <span className="flex items-center gap-2 text-small font-semibold text-on-accent/85">
+            <span className="grid size-9 place-items-center rounded-control bg-on-accent/15">
+              <Wallet className="size-4.5" aria-hidden="true" />
+            </span>
+            To pay
+          </span>
+          <p className="mt-4 text-[2.25rem] leading-none font-bold tracking-tight tabular-nums">
+            {money(due)}
           </p>
-        </Card>
-        <Card title="Paid so far">
-          <p className="type-display text-h1 text-ink-900">
-            {money(d.invoices.reduce((n, i) => n + i.paid, 0))}
+          <p className="mt-2 text-small text-on-accent/85">
+            {owing.length === 0
+              ? "Nothing owing. Thank you."
+              : `Across ${owing.length} invoice${owing.length === 1 ? "" : "s"}`}
           </p>
-          <p className="mt-1 text-small text-ink-500">{d.invoices.length} invoice(s) issued</p>
-        </Card>
-      </div>
-      <Card title="Invoices">
-        {d.invoices.length === 0 ? (
-          <p className="text-small text-ink-500">No invoices yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-small">
-              <thead className="bg-sunken">
-                <tr>
-                  {["Invoice", "Issued", "Paid by", "Total", "Due", "Status"].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left label-caps text-ink-500">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {d.invoices.map((i) => (
-                  <tr key={i.id}>
-                    <td className="px-4 py-3 font-mono font-semibold text-ink-900">{i.number}</td>
-                    <td className="px-4 py-3 text-ink-700">
-                      {i.issuedAt ? shortDate(i.issuedAt) : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-ink-700">{i.payer}</td>
-                    <td className="px-4 py-3 text-ink-900 tabular-nums">{money(i.total)}</td>
-                    <td className="px-4 py-3 font-semibold text-ink-900 tabular-nums">
-                      {money(i.due)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Tag tone={statusTone(i.status)}>{i.status}</Tag>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {owing.length > 0 && (
+            <ul className="mt-auto flex flex-wrap gap-1.5 pt-4">
+              {owing.slice(0, 3).map((i) => (
+                <li
+                  key={i.id}
+                  className="rounded-full bg-on-accent/15 px-2.5 py-0.5 font-mono text-caption font-semibold"
+                >
+                  {i.number}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section
+          aria-label="Paid so far"
+          className="flex flex-col rounded-card border border-border bg-surface p-6 shadow-lift"
+        >
+          <span className="flex items-center gap-2 text-small font-semibold text-ink-700">
+            <span className="grid size-9 place-items-center rounded-control bg-healthy-bg text-healthy">
+              <CircleCheck className="size-4.5" aria-hidden="true" />
+            </span>
+            Paid so far
+          </span>
+          <p className="mt-4 text-[2.25rem] leading-none font-bold tracking-tight text-ink-900 tabular-nums">
+            {money(paid)}
+          </p>
+          <p className="mt-2 text-small text-ink-500">
+            of {money(billed)} billed · {d.invoices.length} invoice
+            {d.invoices.length === 1 ? "" : "s"}
+          </p>
+          <div className="mt-auto pt-4">
+            <div
+              className="h-2.5 overflow-hidden rounded-full bg-sunken"
+              role="progressbar"
+              aria-label="Share paid"
+              aria-valuenow={share}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="h-full rounded-full bg-healthy" style={{ width: `${share}%` }} />
+            </div>
+            <p className="mt-1.5 text-caption font-semibold text-healthy">{share}% paid</p>
           </div>
+        </section>
+      </div>
+
+      <section aria-labelledby="invoices-title">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 id="invoices-title" className="text-section font-semibold text-ink-900">
+            Invoices
+          </h2>
+          <span className="text-caption text-ink-500">Newest first</span>
+        </div>
+        {d.invoices.length === 0 ? (
+          <EmptyNote title="No invoices yet.">They appear here once a visit is billed.</EmptyNote>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {d.invoices.map((inv) => {
+              const tone = statusTone(inv.status);
+              const part = inv.total > 0 ? Math.round((inv.paid / inv.total) * 100) : 0;
+              return (
+                <li
+                  key={inv.id}
+                  className="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-surface shadow-lift transition-transform hover:-translate-y-0.5"
+                >
+                  <span className={cn("h-1.5", STRIP[tone])} aria-hidden="true" />
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="grid size-11 place-items-center rounded-control bg-accent-tint text-accent">
+                        <Receipt className="size-5" aria-hidden="true" />
+                      </span>
+                      <Tag tone={tone}>{inv.status}</Tag>
+                    </div>
+                    <p className="mt-4 font-mono text-small font-semibold text-ink-900">
+                      {inv.number}
+                    </p>
+                    <p className="text-caption text-ink-500">
+                      {inv.issuedAt ? `Issued ${shortDate(inv.issuedAt)}` : "Not issued yet"}
+                    </p>
+                    {inv.lines.length > 0 && (
+                      <p className="mt-2 line-clamp-2 text-caption text-ink-700">
+                        {inv.lines
+                          .slice(0, 2)
+                          .map((l) => l.description)
+                          .join(" · ")}
+                      </p>
+                    )}
+                    <p className="mt-4 text-h2 leading-none font-bold text-ink-900 tabular-nums">
+                      {money(inv.total)}
+                    </p>
+                    <div className="mt-auto pt-4">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-sunken">
+                        <div
+                          className="h-full rounded-full bg-healthy"
+                          style={{ width: `${part}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 flex justify-between text-caption">
+                        <span className="text-ink-500">Paid {money(inv.paid)}</span>
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            inv.due > 0 ? "text-accent" : "text-healthy",
+                          )}
+                        >
+                          {inv.due > 0 ? `${money(inv.due)} to pay` : "Settled"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </Card>
+      </section>
     </div>
   );
 }
@@ -1719,56 +2661,140 @@ function ReferralsView({ d }: { d: PortalDto }) {
 
 /* -------------------------------------------------------------------- account */
 
+/** The account page's main action: set or change the password, in a centred modal. */
+function PasswordAction() {
+  const { data } = usePatientSignIn();
+  const [open, setOpen] = useState(false);
+  const has = Boolean(data?.hasPassword);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex h-11 flex-none cursor-pointer items-center gap-2 self-start rounded-control bg-surface px-4 text-small font-semibold text-accent shadow-lift transition-transform hover:-translate-y-px active:scale-[0.98] lg:self-center"
+      >
+        <KeyRound className="size-4" aria-hidden="true" />
+        {has ? "Change password" : "Set a password"}
+      </button>
+      {open && (
+        <Sheet
+          title={has ? "Change your password" : "Set a password"}
+          description="Sign in with your email and password, instead of a code every time."
+          onClose={() => setOpen(false)}
+          size="sm"
+        >
+          <PasswordForm onDone={() => setOpen(false)} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 function AccountView({ d, name }: { d: PortalDto; name: string }) {
   const p = d.profile;
+  const signIn = usePatientSignIn();
+  const given = d.consents.filter((c) => /given|granted|yes/i.test(c.state)).length;
+  const consentIcon = (state: string): LucideIcon =>
+    /given|granted|yes/i.test(state)
+      ? CircleCheck
+      : /refus|withdr|declin/i.test(state)
+        ? CircleX
+        : CircleDashed;
+  const security: [LucideIcon, string, string, string][] = [
+    [UserRound, "Signed in as", name, "bg-accent-tint text-accent"],
+    [Mail, "Sign-in email", p.email || "—", "bg-kind-blue/12 text-kind-blue"],
+    [
+      KeyRound,
+      "Sign-in options",
+      signIn.data?.hasPassword ? "Password or email code" : "Email code · no password yet",
+      "bg-kind-violet/12 text-kind-violet",
+    ],
+    [
+      ShieldCheck,
+      "Privacy",
+      "Every opening of your record is logged",
+      "bg-healthy-bg text-healthy",
+    ],
+  ];
   return (
-    <div className="grid gap-6 xl:grid-cols-2">
-      <Card title="Your details">
-        <div className="mb-4 flex items-center gap-4">
-          <Avatar name={name} size={64} kind="patient" />
-          <span>
-            <span className="block text-section font-semibold text-ink-900">
-              {p.preferredName || p.legalName}
+    <div className="flex flex-col gap-6">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {security.map(([Icon, k, v, tile]) => (
+          <li
+            key={k}
+            className="flex items-center gap-3 rounded-card border border-border bg-surface p-4 shadow-lift"
+          >
+            <span className={cn("grid size-11 flex-none place-items-center rounded-card", tile)}>
+              <Icon className="size-5" aria-hidden="true" />
             </span>
-            <span className="block font-mono text-caption text-ink-500">{p.mrn}</span>
-          </span>
-        </div>
-        <dl className="grid grid-cols-2 gap-4 text-small">
-          {[
-            ["Legal name", p.legalName],
-            ["Date of birth", p.dob ? shortDate(p.dob) : "—"],
-            ["Email", p.email],
-            ["Mobile", p.phone],
-            ["Address", p.address],
-            [
-              "Emergency contact",
-              p.emergency ? `${p.emergency.name} (${p.emergency.relationship})` : "—",
-            ],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-caption text-ink-500">{k}</dt>
-              <dd className="font-semibold break-words text-ink-900">{v || "—"}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-4 text-caption text-ink-500">
-          To change your details, use Me in the phone app; legal details are checked by the office
-          first.
-        </p>
-      </Card>
-      <div className="flex flex-col gap-6">
+            <span className="min-w-0">
+              <span className="block text-caption text-ink-500">{k}</span>
+              <span className="block truncate text-small font-semibold text-ink-900" title={v}>
+                {v}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="grid items-stretch gap-6 xl:grid-cols-3">
+        <Card title="Your details" className="xl:col-span-2">
+          <dl className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+            {(
+              [
+                [UserRound, "Legal name", p.legalName],
+                [CalendarDays, "Date of birth", p.dob ? shortDate(p.dob) : ""],
+                [Mail, "Email", p.email],
+                [Phone, "Mobile", p.phone],
+                [MapPin, "Address", p.address],
+                [
+                  HeartHandshake,
+                  "Emergency contact",
+                  p.emergency ? `${p.emergency.name} (${p.emergency.relationship})` : "",
+                ],
+              ] as [LucideIcon, string, string][]
+            ).map(([Icon, k, v]) => (
+              <div
+                key={k}
+                className="flex items-start gap-3 rounded-control border border-border bg-canvas p-3"
+              >
+                <span className="grid size-9 flex-none place-items-center rounded-control bg-accent-tint text-accent">
+                  <Icon className="size-4.5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <dt className="text-caption text-ink-500">{k}</dt>
+                  <dd className="text-small font-semibold break-words text-ink-900">{v || "—"}</dd>
+                </span>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-caption text-ink-500">
+            To change your details, use Me in the phone app; legal details are checked by the office
+            first.
+          </p>
+        </Card>
         <Card title="Who can see your record">
           {d.representatives.length === 0 ? (
             <p className="text-small text-ink-500">Only you and your care team.</p>
           ) : (
             <ul className="flex flex-col gap-3">
               {d.representatives.map((r) => (
-                <li key={r.name} className="flex items-center gap-3">
-                  <Avatar name={r.name} size={36} />
+                <li
+                  key={r.name}
+                  className="flex items-center gap-3 rounded-control border border-border bg-canvas p-3"
+                >
+                  <Avatar name={r.name} size={40} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-small font-semibold text-ink-900">{r.name}</span>
                     <span className="block text-caption text-ink-500">
-                      {r.relationship || r.role} · {r.scope.join(", ") || "Limited access"}
+                      {r.relationship || r.role}
+                    </span>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {(r.scope.length ? r.scope : ["Limited access"]).map((sc) => (
+                        <Tag key={sc} tone="outline">
+                          {sc}
+                        </Tag>
+                      ))}
                     </span>
                   </span>
                   <Tag tone={statusTone(r.status)}>{r.status}</Tag>
@@ -1777,31 +2803,47 @@ function AccountView({ d, name }: { d: PortalDto; name: string }) {
             </ul>
           )}
         </Card>
-        <Card title="Your consents">
-          <ul className="flex flex-col gap-3">
-            {d.consents.map((c) => (
-              <li key={c.key} className="flex items-start justify-between gap-3 text-small">
-                <span>
-                  <span className="block font-semibold text-ink-900">{c.label}</span>
-                  <span className="block text-caption text-ink-500">{c.help}</span>
-                </span>
-                <Tag tone={statusTone(c.state)}>{c.state}</Tag>
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card title="Sign-in and security">
-          <ul className="flex flex-col gap-3 text-small text-ink-700">
-            <li className="flex items-center gap-3">
-              <UserRound className="size-4 text-accent" aria-hidden="true" /> Signed in as {name}
-            </li>
-            <li className="flex items-center gap-3">
-              <ShieldCheck className="size-4 text-accent" aria-hidden="true" /> Every time your
-              record is opened, it&apos;s logged.
-            </li>
-          </ul>
-        </Card>
       </div>
+
+      <Card
+        title="Your consents"
+        action={
+          <span className="text-caption text-ink-500">
+            {given} of {d.consents.length} given
+          </span>
+        }
+      >
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {d.consents.map((c) => {
+            const tone = statusTone(c.state);
+            const Icon = consentIcon(c.state);
+            return (
+              <li
+                key={c.key}
+                className="flex h-full flex-col gap-2 rounded-control border border-border p-3"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span
+                    className={cn(
+                      "grid size-9 flex-none place-items-center rounded-control",
+                      tone === "healthy"
+                        ? "bg-healthy-bg text-healthy"
+                        : /refus|withdr|declin/i.test(c.state)
+                          ? "bg-over-bg text-over"
+                          : "bg-sunken text-ink-500",
+                    )}
+                  >
+                    <Icon className="size-4.5" aria-hidden="true" />
+                  </span>
+                  <Tag tone={tone}>{c.state}</Tag>
+                </span>
+                <span className="text-small font-semibold text-ink-900">{c.label}</span>
+                <span className="text-caption text-ink-500">{c.help}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
     </div>
   );
 }

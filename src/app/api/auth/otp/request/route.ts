@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { allowAttempt } from "@/server/auth";
 import { handle, readJson, UserFacingError } from "@/server/http";
-import { OTP_MINUTES, requestOtp } from "@/server/otp";
+import { OTP_SECONDS, requestOtp } from "@/server/otp";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(200),
@@ -20,7 +20,8 @@ export async function POST(request: Request) {
     }
     const { demoCode } = await requestOtp(email);
     return {
-      message: `If ${email} has a Medisense account, a 6-digit code is on its way. It expires in ${OTP_MINUTES} minutes.`,
+      message: `If ${email} has a Medisense account, a 6-digit code is on its way. It expires in 1 minute.`,
+      expiresIn: OTP_SECONDS,
       ...(demoCode ? { demoCode } : {}),
     };
   });

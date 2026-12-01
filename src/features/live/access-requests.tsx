@@ -8,7 +8,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, useResource } from "@/lib/live/client";
-import type { AccessRequestDto } from "@/lib/live/family";
+import { accessScopes, type AccessRequestDto, type AccessScope } from "@/lib/live/family";
+import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/live/time";
 import { ErrorNote, Skeleton } from "./bits";
 import { TextArea } from "./form-bits";
@@ -21,6 +22,15 @@ const birthDate = (iso: string) =>
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${iso}T00:00:00Z`));
+
+const SCOPE_HELP: Record<AccessScope, string> = {
+  Appointments: "See visits, confirm them, and ask to change or cancel",
+  Telehealth: "Join video visits",
+  "Care plan": "Read the shared plan and goals, log home practice, check-ins",
+  Documents: "Open shared letters and reports, upload documents",
+  Messages: "Message the care team about this patient",
+  Payments: "See funding and invoices, and pay",
+};
 
 type Filter = "Pending" | "Approved" | "Rejected" | "Revoked";
 
@@ -41,17 +51,26 @@ export function FamilyAccessRequests() {
   } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** Approving, or changing what an approved link shares: the modules to tick. */
+  const [sharing, setSharing] = useState<{ r: AccessRequestDto; scope: AccessScope[] } | null>(
+    null,
+  );
   if (res.error && !res.data) return <ErrorNote message={res.error} onRetry={res.reload} />;
   if (!res.data) return <Skeleton className="h-40" />;
   const all = res.data.requests;
   const rows = all.filter((r) => r.status === filter);
   const count = (s: Filter) => all.filter((r) => r.status === s).length;
 
-  async function decide(r: AccessRequestDto, decision: "Approve" | "Reject" | "Revoke", why = "") {
+  async function decide(
+    r: AccessRequestDto,
+    decision: "Approve" | "Reject" | "Revoke" | "Scope",
+    why = "",
+    scope: AccessScope[] = [],
+  ) {
     setBusy(r.id);
     try {
       const out = await api<{ message: string }>("/api/care/access-requests", {
-        body: { id: r.id, decision, reason: why },
+        body: { id: r.id, decision, reason: why, scope },
       });
       toast(out.message, { tone: "success" });
       res.reload();
@@ -158,7 +177,12 @@ export function FamilyAccessRequests() {
                         variant="primary"
                         disabled={!r.matched}
                         loading={busy === r.id}
-                        onClick={() => void decide(r, "Approve")}
+                        onClick={() =>
+                          setSharing({
+                            r,
+                            scope: accessScopes.filter((s) => r.scope.includes(s)),
+                          })
+                        }
                       >
                         Approve
                       </Button>
@@ -168,9 +192,24 @@ export function FamilyAccessRequests() {
                     </>
                   ) : r.status === "Approved" ? (
                     <>
+                      <span className="flex max-w-80 flex-wrap justify-end gap-1">
+                        {r.scope.map((s) => (
+                          <Tag key={s} tone="outline">
+                            {s}
+                          </Tag>
+                        ))}
+                      </span>
                       <span className="text-caption text-ink-500">
                         By {r.decidedBy} · {r.decidedAt ? relativeTime(r.decidedAt) : ""}
                       </span>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          setSharing({ r, scope: accessScopes.filter((s) => r.scope.includes(s)) })
+                        }
+                      >
+                        Edit access
+                      </Button>
                       <Button
                         size="sm"
                         variant="soft-danger"
@@ -190,6 +229,79 @@ export function FamilyAccessRequests() {
             );
           })}
         </ul>
+      )}
+      {sharing && (
+        <Sheet
+          size="sm"
+          title={
+            sharing.r.status === "Approved" ? "What they can see" : "Approve and choose access"
+          }
+          description={`${sharing.r.account.name} · ${sharing.r.relationship} of ${
+            sharing.r.matched?.name ?? sharing.r.entered.patientName
+          }`}
+          onClose={() => setSharing(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setSharing(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={sharing.scope.length === 0}
+                loading={busy === sharing.r.id}
+                onClick={async () => {
+                  const done = await decide(
+                    sharing.r,
+                    sharing.r.status === "Approved" ? "Scope" : "Approve",
+                    "",
+                    sharing.scope,
+                  );
+                  if (done) setSharing(null);
+                }}
+              >
+                {sharing.r.status === "Approved" ? "Save access" : "Approve"}
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-small text-ink-700">
+            Tick only what this person needs. Clinical notes are never shared, and only the patient
+            can change their own details.
+          </p>
+          <ul className="flex flex-col gap-2">
+            {accessScopes.map((s) => {
+              const on = sharing.scope.includes(s);
+              return (
+                <li key={s}>
+                  <label
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors",
+                      on ? "border-accent bg-accent-tint" : "border-border hover:border-accent",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() =>
+                        setSharing({
+                          ...sharing,
+                          scope: on
+                            ? sharing.scope.filter((x) => x !== s)
+                            : accessScopes.filter((x) => x === s || sharing.scope.includes(x)),
+                        })
+                      }
+                      className="mt-0.5 size-4 accent-(--color-accent)"
+                    />
+                    <span>
+                      <span className="block text-small font-semibold text-ink-900">{s}</span>
+                      <span className="block text-caption text-ink-500">{SCOPE_HELP[s]}</span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </Sheet>
       )}
       {deciding && (
         <Sheet

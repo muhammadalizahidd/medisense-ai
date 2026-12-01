@@ -30,7 +30,7 @@ import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { api, useNow, useResource } from "@/lib/live/client";
-import { partOfDay, shortDate, timeOfDay } from "@/lib/live/time";
+import { greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import {
   deliveryModes,
@@ -227,7 +227,7 @@ export function TherapistWorkspace() {
       <PageHeader
         display
         eyebrow={`${data.therapist.discipline} · ${data.therapist.region}`}
-        title={`Good ${greeting(data.now)}, ${first}`}
+        title={`${greetingAt(data.now)}, ${first}`}
         description={`${counts.today} visit${counts.today === 1 ? "" : "s"} today · ${counts.notes} note${counts.notes === 1 ? "" : "s"} to finish · ${counts.alerts} alert${counts.alerts === 1 ? "" : "s"} to review.`}
         actions={<LiveBadge />}
       />
@@ -265,8 +265,6 @@ export function TherapistWorkspace() {
     </>
   );
 }
-
-const greeting = (iso: string) => partOfDay(iso);
 
 /* ---------------------------------------------------------------------- home */
 

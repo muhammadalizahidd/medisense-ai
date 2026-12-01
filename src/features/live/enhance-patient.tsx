@@ -199,6 +199,41 @@ function ChatSheet({
   onTab: (t: string) => void;
   reload: () => void;
 }) {
+  const ai = useAiEnabled();
+  return (
+    <AppSheet title={ai ? "Ask Medisense" : "Book or change a visit"} onClose={onClose}>
+      <PatientAssistant
+        d={d}
+        reload={reload}
+        onAction={(t) => {
+          onClose();
+          onTab(
+            t === "documents" || t === "payments" || t === "upload"
+              ? "me"
+              : t === "concern"
+                ? "home"
+                : t,
+          );
+        }}
+      />
+    </AppSheet>
+  );
+}
+
+/**
+ * The patient assistant itself: Ask questions (answers from the patient's own records) and the
+ * guided Booking agent. Shared by the phone app's sheet and the web portal's panel.
+ */
+export function PatientAssistant({
+  d,
+  reload,
+  onAction,
+}: {
+  d: PatientEnhanceDto;
+  reload: () => void;
+  /** Where an answer's action button leads: care, messages, invoice, visits and so on. */
+  onAction: (target: string) => void;
+}) {
   const [msgs, setMsgs] = useState(d.chat);
   const [picked, setMode] = useState<"ask" | "agent">("ask");
   const ai = useAiEnabled();
@@ -208,7 +243,7 @@ function ChatSheet({
   const [consent, setConsent] = useState(d.prefs.aiConsent);
   const [lang, setLang] = useState(d.prefs.language);
   return (
-    <AppSheet title={ai ? "Ask Medisense" : "Book or change a visit"} onClose={onClose}>
+    <>
       {ai && !d.actingAs && (
         <div
           role="tablist"
@@ -344,20 +379,11 @@ function ChatSheet({
               if (r) setMsgs((m) => [...m, r.reply]);
               reload();
             }}
-            onAction={(t) => {
-              onClose();
-              onTab(
-                t === "documents" || t === "payments" || t === "upload"
-                  ? "me"
-                  : t === "concern"
-                    ? "home"
-                    : t,
-              );
-            }}
+            onAction={onAction}
           />
         </>
       )}
-    </AppSheet>
+    </>
   );
 }
 

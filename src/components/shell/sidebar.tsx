@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, HeartPulse, Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
+import { MedisenseMark } from "@/components/ui/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
@@ -144,9 +145,9 @@ export function Sidebar() {
       >
         <span
           aria-hidden="true"
-          className="flex size-8 flex-none items-center justify-center rounded-control bg-ink-900 text-page"
+          className="flex size-9 flex-none items-center justify-center rounded-control bg-surface shadow-lift"
         >
-          <HeartPulse className="size-4.5" strokeWidth={2} />
+          <MedisenseMark className="h-5 w-6" />
         </span>
         <span className="hidden min-w-0 flex-col leading-tight xl:flex">
           <span className="text-[15px] font-bold">Medisense</span>

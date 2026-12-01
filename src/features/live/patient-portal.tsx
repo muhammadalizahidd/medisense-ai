@@ -372,7 +372,6 @@ export function PortalVisits() {
   return (
     <>
       <header className="flex items-center gap-3 px-4 pt-3">
-        {d && <Avatar name={d.profile.legalName} kind="patient" size={44} />}
         <div className="min-w-0 flex-1">
           <p className="text-small text-ink-500">
             {d ? `${upcoming.length} upcoming` : "Appointments"}

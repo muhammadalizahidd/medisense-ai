@@ -38,6 +38,7 @@ import { MyLeave } from "./my-leave";
 import { MyTimesheet } from "./my-timesheet";
 import { TherapistRecord } from "./therapist-record";
 import { MyCredentials, engagementTone } from "./staff-profile";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 type Profile = {
   user: SessionUser & { phone: string | null };
@@ -606,7 +607,10 @@ function CredentialSteps() {
 /* ------------------------------------------------------------------ security */
 
 const rules = [
-  { label: "At least 10 characters", test: (p: string) => p.length >= 10 },
+  {
+    label: `At least ${PASSWORD_MIN} characters`,
+    test: (p: string) => p.length >= PASSWORD_MIN,
+  },
   {
     label: "Upper and lower case letters",
     test: (p: string) => /[a-z]/.test(p) && /[A-Z]/.test(p),
@@ -655,7 +659,7 @@ function SecurityTab({ email }: { email: string }) {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={busy || !current || next.length < 10 || next !== confirm}
+                disabled={busy || !current || next.length < PASSWORD_MIN || next !== confirm}
               >
                 {busy ? "Changing…" : "Change password"}
               </Button>

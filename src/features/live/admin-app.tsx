@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
+
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -39,7 +41,7 @@ import {
 import { cn } from "@/lib/cn";
 import type { Answer } from "@/lib/knowledge/state";
 import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
-import { signOut, useNow, useResource, useSession } from "@/lib/live/client";
+import { useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskDto } from "@/lib/live/operations";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
 import { greetingAt, timeOfDay } from "@/lib/live/time";
@@ -168,10 +170,11 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
       kind="admin"
       tabs={withBadges}
       active={tab}
+      profile={{ name: user.name, kind: "staff" }}
       onTab={setTab}
       center={
         ai && tab !== "ask"
-          ? { label: "Ask AI", text: "AI", onClick: () => setTab("ask") }
+          ? { label: "Ask AI", text: "Ask AI", onClick: () => setTab("ask") }
           : undefined
       }
       overlay={
@@ -1513,10 +1516,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
         </AppList>
         <button
           type="button"
-          onClick={async () => {
-            await signOut();
-            onSignedOut();
-          }}
+          onClick={() => confirmSignOut(onSignedOut)}
           className="order-4 flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-app-body font-semibold text-over hover:bg-over-bg active:scale-[0.98]"
         >
           <Glyph icon="signOut" size={20} />

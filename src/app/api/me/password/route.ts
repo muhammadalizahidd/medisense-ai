@@ -4,10 +4,11 @@ import { clearCache } from "@/server/cache";
 import { collections } from "@/server/db";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { audit } from "@/server/live";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 const schema = z.object({
   current: z.string().min(1).max(200),
-  next: z.string().min(10, "Use at least 10 characters").max(200),
+  next: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(200),
 });
 
 export async function POST(request: Request) {

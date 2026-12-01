@@ -1,11 +1,13 @@
 "use client";
 
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
+
 import { ChevronDown, Compass, LayoutGrid, LogIn, LogOut, Palette, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
-import { signOut, useSession } from "@/lib/live/client";
+import { useSession } from "@/lib/live/client";
 import { homeFor } from "@/lib/live/routes";
 import { roleUsers, type Role } from "@/lib/navigation";
 import { useDemoStore } from "@/state/demo-store";
@@ -200,11 +202,10 @@ export function WorkspaceMenu() {
             <div className="border-t border-border p-1.5">
               <button
                 type="button"
-                onClick={async () => {
-                  await signOut();
+                onClick={() => {
                   setOpen(false);
                   // A full load, so nothing the router kept from this account survives.
-                  window.location.replace("/login");
+                  confirmSignOut(() => window.location.replace("/login"));
                 }}
                 className={cn(rowClass, "text-ink-700 hover:bg-over-bg hover:text-over")}
               >

@@ -41,7 +41,10 @@ export function ChromeTabBar() {
 
 /** The floating guide is the other way round: standalone pages only, staff pages use the top bar. */
 export function ChromePageGuide() {
-  return isStandalone(usePathname() ?? "") ? <PageGuideFloating /> : null;
+  const path = usePathname() ?? "";
+  // The patient portal has its own top bar with the Guide in it.
+  const portal = path === "/my" || path.startsWith("/my/") || path.startsWith("/patient/");
+  return isStandalone(path) && !portal ? <PageGuideFloating /> : null;
 }
 
 export function ChromeDemoStore() {

@@ -1,25 +1,12 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { PageLoading } from "@/components/ui/page";
-import { OfflinePage } from "@/features/live/offline-page";
-import { PatientWebPortal } from "@/features/live/patient-web";
-import { requirePageUser } from "@/server/page-auth";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "My Medisense · Patient portal" };
-
-async function Content() {
-  if (!(await requirePageUser("/my", "client"))) return <OfflinePage />;
-  return <PatientWebPortal />;
-}
-
-/**
- * The patient web portal: the same records, rules and actions as the patient app, laid out for a
- * desktop or tablet browser. Signed-out visitors are sent to sign in.
- */
-export default function MyPortalPage() {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <Content />
-    </Suspense>
-  );
+/** The portal moved to /patient/…; old /my and /my?view=… links open the same page there. */
+export default async function MyPortalPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const { view } = await searchParams;
+  const page = typeof view === "string" && /^[a-z]+$/.test(view) ? view : "home";
+  redirect(`/patient/${page}`);
 }

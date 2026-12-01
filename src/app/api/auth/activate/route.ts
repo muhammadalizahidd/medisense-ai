@@ -5,6 +5,7 @@ import { collections } from "@/server/db";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { referralByCode, referralByCodeOnly } from "@/server/referrals";
 import { sessionUser } from "@/server/session-user";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 const schema = z.object({
   /** Optional: the code alone identifies the patient. */
@@ -55,8 +56,10 @@ export async function POST(request: Request) {
       );
     }
     if (user.disabled) throw new UserFacingError("This account is closed. Ask your care team.");
-    if (password && password.length < 10) {
-      throw new UserFacingError("A password needs at least 10 characters, or leave it blank.");
+    if (password && password.length < PASSWORD_MIN) {
+      throw new UserFacingError(
+        `A password needs at least ${PASSWORD_MIN} characters, or leave it blank.`,
+      );
     }
 
     await users.updateOne(

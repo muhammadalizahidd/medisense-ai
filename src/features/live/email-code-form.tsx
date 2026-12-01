@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, ArrowRight, KeyRound, Loader2, Mail, MailCheck } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { api, sessionChanged } from "@/lib/live/client";
@@ -30,7 +30,19 @@ export function EmailCodeForm({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [demoCode, setDemoCode] = useState<string | null>(null);
+  // When the code stops working (the server enforces it too) and how many seconds are left.
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [left, setLeft] = useState(0);
   const welcome = variant === "welcome";
+  const expired = step === "code" && deadline !== null && left <= 0;
+
+  useEffect(() => {
+    if (deadline === null) return undefined;
+    const tick = () => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [deadline]);
 
   async function send(event?: FormEvent) {
     event?.preventDefault();
@@ -39,10 +51,12 @@ export function EmailCodeForm({
       return setError("Enter the email address on your account.");
     setBusy(true);
     try {
-      const r = await api<{ message: string; demoCode?: string }>("/api/auth/otp/request", {
-        body: { email },
-      });
+      const r = await api<{ message: string; demoCode?: string; expiresIn?: number }>(
+        "/api/auth/otp/request",
+        { body: { email } },
+      );
       setNote(r.message);
+      setDeadline(Date.now() + (r.expiresIn ?? 60) * 1000);
       setDemoCode(r.demoCode ?? null);
       setCode("");
       setStep("code");
@@ -56,6 +70,7 @@ export function EmailCodeForm({
   async function verify(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    if (expired) return setError("This code has expired. Send a new one.");
     if (code.replace(/\D/g, "").length !== 6)
       return setError("Enter the 6-digit code from the email.");
     setBusy(true);
@@ -196,10 +211,22 @@ export function EmailCodeForm({
           />
         </div>
       </div>
+      <p
+        role="status"
+        aria-live="polite"
+        className={cn(
+          welcome ? "si-hint" : "text-caption",
+          expired ? "font-semibold text-over" : "text-ink-500",
+        )}
+      >
+        {expired
+          ? "This code has expired. Send a new one."
+          : `Code expires in 0:${String(left).padStart(2, "0")}`}
+      </p>
       {errorNote}
       {links}
       {welcome ? (
-        <button type="submit" disabled={busy} className="si-submit">
+        <button type="submit" disabled={busy || expired} className="si-submit">
           {busy && (
             <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           )}
@@ -207,7 +234,12 @@ export function EmailCodeForm({
           {!busy && <ArrowRight aria-hidden="true" />}
         </button>
       ) : (
-        <Button type="submit" variant="primary" disabled={busy} className="h-11 text-body">
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || expired}
+          className="h-11 text-body"
+        >
           {submitLabel}
         </Button>
       )}

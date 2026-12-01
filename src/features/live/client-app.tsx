@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
+
 import { PatientAiHome, PatientAskSheet, PatientCaregiverNotice } from "./enhance-patient";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +21,7 @@ import {
   SkeletonList,
   type AppTab,
 } from "@/features/mobile/ui";
-import { api, signOut, useLiveEvents, useResource, useSession } from "@/lib/live/client";
+import { api, useLiveEvents, useResource, useSession } from "@/lib/live/client";
 import type {
   AppointmentDto,
   ClientHomeDto,
@@ -53,15 +55,16 @@ const tabs: AppTab[] = [
   { id: "visits", label: "Visits", icon: "visits" },
   { id: "care", label: "My Care", icon: "care" },
   { id: "messages", label: "Messages", icon: "messages" },
-  { id: "me", label: "Me", icon: "me" },
 ];
+// "Me" isn't a tab: the profile picture at the top of Home opens it, which leaves two tabs either
+// side of the AI button in the middle.
 
 const frame = {
   name: "Patient app",
   description:
     "For patients and families: what needs their attention, every visit, the plan their clinician shared, and their own details, documents and payments.",
   features: [
-    "Sign in with your MRN from the care team",
+    "Sign in with your email: a password or a code",
     "Confirm, change or request visits",
     "Read your plan, log home activities, check in weekly",
     "Keep your details current; corrections go to staff",
@@ -207,7 +210,6 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
             }
             quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
             onSignIn={() => setSigningIn("sign-in")}
-            onMrn={() => setSigningIn("activate")}
             onEmailCode={() => setSigningIn("email-code")}
             onRefer={sent ? undefined : () => setReferring(true)}
           />
@@ -222,8 +224,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
       kind="patient"
       tabs={tabsWithBadges}
       active={tab}
+      profile={{ name: user.name, kind: "patient" }}
       center={
-        ai ? { label: "Ask Medisense", text: "AI", onClick: () => setAsking(true) } : undefined
+        ai ? { label: "Ask Medisense", text: "Ask AI", onClick: () => setAsking(true) } : undefined
       }
       onTab={(id) => {
         go(id);
@@ -417,10 +420,7 @@ function ClientTabs({
             </AppList>
             <button
               type="button"
-              onClick={async () => {
-                await signOut();
-                onSignedOut();
-              }}
+              onClick={() => confirmSignOut(onSignedOut)}
               className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-app-body font-semibold text-over hover:bg-over-bg active:scale-[0.98]"
             >
               <Glyph icon="signOut" />

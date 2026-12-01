@@ -3,15 +3,19 @@
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   Car,
+  ChevronRight,
   CheckCircle2,
   ClipboardList,
   FileText,
   Home,
   ListChecks,
   MapPin,
+  RefreshCw,
   UserPlus,
   Video,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
@@ -29,6 +33,9 @@ import type { WorkspaceDto, WsVisit } from "@/lib/live/workspace";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { NoteSheet } from "./care-sheets";
 import { KpiBand, dueIn } from "./ops-bits";
+import { useUnreadMessages } from "./conversations";
+import { DonutChart } from "@/components/charts/donut-chart";
+import { colour } from "@/components/charts/chart-kit";
 import { liveLabel } from "./visit-list";
 
 const dayKey = (iso: string) => new Date(new Date(iso).getTime() + 36e6).toISOString().slice(0, 10);
@@ -86,6 +93,7 @@ export function TodayPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [showAll, setShowAll] = useState(false);
   const [noteVisit, setNoteVisit] = useState<AppointmentDto | null>(null);
+  const unread = useUnreadMessages();
 
   const view = useMemo(() => {
     if (!data) return null;
@@ -187,6 +195,8 @@ export function TodayPage() {
   }
 
   const { todays, next, todos } = view;
+  const week = weekFigures(data, now);
+  const requestsCount = home.data?.requests.length ?? 0;
   const shown = todos.filter((t) =>
     filter === "all"
       ? true
@@ -212,6 +222,7 @@ export function TodayPage() {
       <div className="flex flex-col gap-6">
         <KpiBand
           label="Today at a glance"
+          variant="cards"
           items={[
             {
               label: "Visits today",
@@ -245,6 +256,34 @@ export function TodayPage() {
           ]}
         />
 
+        <KpiBand
+          label="This week"
+          variant="cards"
+          items={[
+            {
+              label: "Telehealth",
+              value: week.telehealth,
+              sub: "video visits this week",
+            },
+            {
+              label: "Home visits",
+              value: week.home,
+              sub: "this week",
+            },
+            {
+              label: "Messages",
+              value: unread,
+              sub: unread ? "unread" : "All read",
+              tone: unread ? "watch" : undefined,
+            },
+            {
+              label: "Follow-ups / New patients",
+              value: `${week.followUps} / ${requestsCount}`,
+              sub: "due in 7 days / requests",
+            },
+          ]}
+        />
+
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-6 xl:col-span-7">
             <NextVisit visit={next} now={now} />
@@ -273,6 +312,78 @@ export function TodayPage() {
                 </ol>
               )}
             </section>
+            <div className="grid gap-6 md:grid-cols-2">
+              <section
+                aria-label="Therapy overview"
+                className="rounded-card border border-border bg-surface p-5"
+              >
+                <h2 className="text-section font-semibold text-ink-900">Therapy overview</h2>
+                <p className="mb-4 text-caption text-ink-500">Visits by therapy type, this week</p>
+                {week.total === 0 ? (
+                  <p className="text-small text-ink-500">No visits this week yet.</p>
+                ) : (
+                  <DonutChart
+                    label="Visits by therapy type this week"
+                    size={132}
+                    centre={week.total}
+                    centreCaption="visits"
+                    slices={week.mix.map(([name, n], i) => ({
+                      id: name,
+                      label: name,
+                      value: n,
+                      colour: MIX[i % MIX.length] ?? colour.stone,
+                    }))}
+                  />
+                )}
+              </section>
+              <section
+                aria-label="Pending and upcoming"
+                className="rounded-card border border-border bg-surface p-5"
+              >
+                <h2 className="mb-3 text-section font-semibold text-ink-900">
+                  Pending &amp; upcoming
+                </h2>
+                <ul className="-mx-2 flex flex-col">
+                  {(
+                    [
+                      [
+                        ClipboardList,
+                        "Pending assessments",
+                        week.assessments,
+                        "/therapist/assessments",
+                      ],
+                      [
+                        RefreshCw,
+                        "Follow-ups due (next 7 days)",
+                        week.followUps,
+                        "/therapist/tasks",
+                      ],
+                      [UserPlus, "New patient requests", requestsCount, "/therapist/patients"],
+                      [
+                        CalendarClock,
+                        "Visits in the next 7 days",
+                        week.next7,
+                        "/therapist/schedule",
+                      ],
+                    ] as [LucideIcon, string, number, string][]
+                  ).map(([Icon, label, n, href]) => (
+                    <li key={label}>
+                      <Link
+                        href={href}
+                        className="flex items-center gap-3 rounded-control px-2 py-2.5 text-small text-ink-900 hover:bg-accent-tint hover:text-ink-900 hover:no-underline"
+                      >
+                        <span className="grid size-8 flex-none place-items-center rounded-control bg-accent-tint text-accent">
+                          <Icon className="size-4" aria-hidden="true" />
+                        </span>
+                        <span className="flex-1">{label}</span>
+                        <span className="font-semibold tabular-nums">{n}</span>
+                        <ChevronRight className="size-4 text-ink-400" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
           </div>
 
           <section
@@ -487,7 +598,7 @@ function TodoRow({ t, onNote }: { t: Todo; onNote: (v: AppointmentDto) => void }
     );
   } else {
     action = (
-      <ButtonLink size="sm" href={t.href ?? "/therapist/today"}>
+      <ButtonLink size="sm" href={t.href ?? "/therapist/home"}>
         {t.action}
       </ButtonLink>
     );
@@ -518,3 +629,46 @@ function TodoRow({ t, onNote }: { t: Todo; onNote: (v: AppointmentDto) => void }
     </li>
   );
 }
+
+const DAY_MS = 86_400_000;
+const MIX = [colour.series1, colour.series2, colour.series3, colour.series4, colour.stone];
+
+/**
+ * This week's numbers for the Today page, from the workspace already loaded: video and home visits
+ * Monday to Sunday (Brisbane), the therapy-type mix, follow-up tasks and assessments still open.
+ */
+function weekFigures(data: WorkspaceDto, now: number) {
+  const today = Date.parse(`${data.today}T00:00:00Z`);
+  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * DAY_MS;
+  const sunday = monday + 7 * DAY_MS;
+  const day = (iso: string) => Date.parse(`${dayKeyOf(iso)}T00:00:00Z`);
+  const live = data.visits.filter((v) => v.status !== "cancelled" && v.status !== "late-cancelled");
+  const thisWeek = live.filter((v) => day(v.start) >= monday && day(v.start) < sunday);
+  const counts = new Map<string, number>();
+  for (const v of thisWeek) counts.set(v.discipline, (counts.get(v.discipline) ?? 0) + 1);
+  const soon = now + 7 * DAY_MS;
+  return {
+    total: thisWeek.length,
+    telehealth: thisWeek.filter((v) => v.mode === "Telehealth").length,
+    home: thisWeek.filter((v) => v.mode === "Home").length,
+    mix: [...counts].sort((a, b) => b[1] - a[1]),
+    next7: live.filter((v) => {
+      const t = Date.parse(v.start);
+      return t >= now && t < soon;
+    }).length,
+    followUps: data.tasks.filter(
+      (t) =>
+        /follow/i.test(`${t.category} ${t.title}`) &&
+        t.status !== "Completed" &&
+        t.status !== "Cancelled" &&
+        Date.parse(t.dueAt) < soon,
+    ).length,
+    assessments: data.assessments.filter((a) =>
+      ["Requested", "Ready", "In Progress", "Paused"].includes(a.status),
+    ).length,
+  };
+}
+
+/** The Brisbane day (YYYY-MM-DD) of an instant. */
+const dayKeyOf = (iso: string) =>
+  new Date(Date.parse(iso) + 10 * 3_600_000).toISOString().slice(0, 10);

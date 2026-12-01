@@ -8,6 +8,7 @@ import { api, sessionChanged } from "@/lib/live/client";
 import type { PublicReferralDto, SessionUser } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { EmailCodeForm } from "./email-code-form";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 type Mode = "sign-in" | "activate" | "email-code";
 
@@ -150,7 +151,7 @@ export function SignInForm({
         initialEmail={email}
         onSignedIn={onSignedIn}
         onBack={() => {
-          setMode("activate");
+          setMode("sign-in");
           setError(null);
         }}
       />
@@ -251,22 +252,12 @@ export function SignInForm({
           </p>
         )}
         <div className="si-links">
+          {/* Patients sign in with their email: a password, or a code sent to it. The MRN is
+              no longer a way in. */}
           {!staffOnly && (
             <button
               type="button"
               className="si-link"
-              onClick={() => {
-                setMode(activating ? "sign-in" : "activate");
-                setError(null);
-              }}
-            >
-              {activating ? "Sign in with email" : "Sign in with MRN"}
-            </button>
-          )}
-          {!staffOnly && activating && (
-            <button
-              type="button"
-              className={cn("si-link", "si-end")}
               onClick={() => {
                 setMode("email-code");
                 setError(null);
@@ -289,7 +280,7 @@ export function SignInForm({
         {forgot && !activating && (
           <p role="status" className="si-hint">
             Staff can ask a Medisense admin for a temporary password.
-            {!staffOnly && " Patients can ask their care team for their MRN."}
+            {!staffOnly && " Patients can sign in with a code sent to their email instead."}
           </p>
         )}
         <button type="submit" disabled={busy} className="si-submit">
@@ -315,7 +306,6 @@ export function SignInForm({
           }}
           options={[
             { id: "sign-in", label: "Sign in" },
-            { id: "activate", label: "I have an MRN" },
             { id: "email-code", label: "Email code" },
           ]}
         />
@@ -421,7 +411,7 @@ function ChoosePassword({
     event.preventDefault();
     setError(null);
     if (!current) return setError("Enter the temporary password you were given.");
-    if (next.length < 10) return setError("Use at least 10 characters.");
+    if (next.length < PASSWORD_MIN) return setError(`Use at least ${PASSWORD_MIN} characters.`);
     if (next !== again) return setError("The two passwords don't match.");
     if (next === current) return setError("Choose a password different from the temporary one.");
     setBusy(true);
@@ -435,7 +425,8 @@ function ChoosePassword({
     }
   }
 
-  const strength = next.length >= 14 ? "Strong" : next.length >= 10 ? "Good" : "Too short";
+  const strength =
+    next.length >= 12 ? "Strong" : next.length >= PASSWORD_MIN ? "Good" : "Too short";
   return (
     <form onSubmit={save} className="flex flex-col gap-4" noValidate>
       <p className="rounded-control bg-accent-tint px-3 py-2 text-caption text-ink-700">
@@ -458,7 +449,11 @@ function ChoosePassword({
         id="new-password"
         label="New password"
         icon={<Lock className="size-4" />}
-        hint={next ? `${strength} · at least 10 characters` : "At least 10 characters"}
+        hint={
+          next
+            ? `${strength} · at least ${PASSWORD_MIN} characters`
+            : `At least ${PASSWORD_MIN} characters`
+        }
         trailing={
           <button
             type="button"

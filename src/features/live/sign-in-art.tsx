@@ -7,23 +7,14 @@
 export function SignInLogo({ className }: { className?: string }) {
   return (
     <div className={className}>
-      <svg viewBox="0 0 66 56" aria-hidden="true">
-        <defs>
-          <linearGradient id="login-leaf" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--login-teal)" />
-            <stop offset="1" stopColor="var(--login-mint)" />
-          </linearGradient>
-        </defs>
-        <path d="M1 10c18 1 36 14 36 33 0 5-2 9-4 12C14 55 1 40 1 10Z" fill="var(--login-green)" />
-        <path
-          d="M65 1C40 3 21 19 21 38c0 7 4 14 12 17 20-2 33-22 32-54Z"
-          fill="url(#login-leaf)"
-          opacity="0.88"
-        />
+      {/* The Medisense mark, as in the apps. */}
+      <svg viewBox="0 0 32 28" aria-hidden="true">
+        <path d="M1 3c9 0 15 5 15 13v9C7 25 1 18 1 9Z" className="fill-brand-leaf" />
+        <path d="M31 6c-8 0-13 4-13 11v8c8-1 13-7 13-14Z" className="fill-brand-leaf-2" />
       </svg>
       <p>
         <span>Medisense</span>
-        <span>Australia</span>
+        <span>Therapy care</span>
       </p>
     </div>
   );

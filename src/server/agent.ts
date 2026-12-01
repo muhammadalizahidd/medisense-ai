@@ -1918,8 +1918,7 @@ export async function phrase(
 }
 
 function assertAdmin(u: UserDoc) {
-  if (u.role !== "admin")
-    throw new UserFacingError("The work agent is for admin staff.", 409);
+  if (u.role !== "admin") throw new UserFacingError("The work agent is for admin staff.", 409);
 }
 
 export async function adminAgentView(u: UserDoc): Promise<AdminAgentDto> {

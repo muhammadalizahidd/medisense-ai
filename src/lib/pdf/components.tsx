@@ -50,7 +50,7 @@ const s = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 4,
-    backgroundColor: c.accent,
+    backgroundColor: c.white,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -173,23 +173,13 @@ export function Doc({
   );
 }
 
-/** The platform's mark (the pulse in a heart, as in the app's sidebar), drawn as vectors. */
+/** The Medisense mark (two leaves, as in the apps), drawn as vectors on a white tile. */
 export function LogoMark() {
   return (
     <View style={s.logo}>
-      <Svg width={12} height={12} viewBox="0 0 24 24">
-        <Path
-          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
-          stroke={c.white}
-          strokeWidth={2.2}
-          fill="none"
-        />
-        <Path
-          d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"
-          stroke={c.white}
-          strokeWidth={2.2}
-          fill="none"
-        />
+      <Svg width={14} height={12} viewBox="0 0 32 28">
+        <Path d="M1 3c9 0 15 5 15 13v9C7 25 1 18 1 9Z" fill={c.brandLeaf} />
+        <Path d="M31 6c-8 0-13 4-13 11v8c8-1 13-7 13-14Z" fill={c.brandLeaf2} />
       </Svg>
     </View>
   );

@@ -34,6 +34,8 @@ const swatches: Record<ThemeId, [string, string, string]> = {
 };
 
 const ids = Object.keys(THEMES) as ThemeId[];
+/** The patient portal's own look: mint page, navy rail, pink accent. */
+const BRAND_SWATCH = ["#eef9fb", "#1b1a2e", "#d4145f"];
 const groups = [
   { label: "Light", ids: ids.filter((id) => !THEMES[id].dark) },
   { label: "Dark", ids: ids.filter((id) => THEMES[id].dark) },
@@ -53,9 +55,18 @@ const activeTheme = () => document.documentElement.dataset.theme ?? DEFAULT_APPE
  */
 export function ThemeMenu({
   floating = false,
+  onAccent = false,
+  brand,
 }: {
   /** A labelled pill for pages without the top bar (the mobile apps). */
   floating?: boolean;
+  /** White on a bar filled with the accent colour (the patient portal). */
+  onAccent?: boolean;
+  /**
+   * The patient portal's own Medisense look, offered first. While it is on, no site theme is
+   * ticked; picking a site theme turns it off.
+   */
+  brand?: { active: boolean; onChange: (on: boolean) => void };
 }) {
   const theme = useSyncExternalStore(subscribe, activeTheme, () => DEFAULT_APPEARANCE.theme);
   const [open, setOpen] = useState(false);
@@ -87,7 +98,9 @@ export function ThemeMenu({
     const next = { ...loadAppearance(), theme: id, accent: "paired" as const };
     saveAppearance(next);
     persistAppearance(next);
+    brand?.onChange(false);
   }
+  const ticked = (id: ThemeId) => !brand?.active && theme === id;
 
   return (
     <div className="relative">
@@ -98,11 +111,17 @@ export function ThemeMenu({
         aria-label="Appearance"
         title="Appearance"
         onClick={() => setOpen(!open)}
+        // cn() only joins classes, so each look carries its own colours: no clashing hovers.
         className={cn(
-          "flex cursor-pointer items-center justify-center text-ink-700 transition-colors duration-(--duration-fast) hover:text-ink-900",
+          "flex cursor-pointer items-center justify-center transition-colors duration-(--duration-fast)",
           floating
-            ? "h-10 gap-1.5 rounded-full border border-border bg-surface px-3 text-small font-medium shadow-overlay"
-            : "size-9 rounded-control hover:bg-sunken",
+            ? "h-10 gap-1.5 rounded-full border border-border bg-surface px-3 text-small font-medium text-ink-700 shadow-overlay hover:text-ink-900"
+            : onAccent
+              ? cn(
+                  "size-9 rounded-full text-on-accent hover:bg-on-accent/15 active:bg-on-accent/25",
+                  open && "bg-on-accent/20",
+                )
+              : "size-9 rounded-control text-ink-700 hover:bg-sunken hover:text-ink-900",
         )}
       >
         <Palette className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
@@ -111,9 +130,42 @@ export function ThemeMenu({
       {open && (
         <div
           ref={panel}
-          className="absolute top-11 right-0 z-30 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-border bg-raised p-1.5 shadow-overlay"
+          className="absolute top-11 right-0 z-30 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-border bg-raised p-1.5 text-ink-900 shadow-overlay"
         >
           <h2 className="px-2.5 pt-1.5 pb-1 text-small font-semibold">Theme</h2>
+          {brand && (
+            <div role="radiogroup" aria-label="Portal look">
+              <p className="px-2.5 pt-2 pb-1 label-caps">Patient portal</p>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={brand.active}
+                onClick={() => brand.onChange(true)}
+                className={cn(
+                  "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
+                  brand.active ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
+                )}
+              >
+                <span aria-hidden="true" className="flex flex-none -space-x-1">
+                  {BRAND_SWATCH.map((colour) => (
+                    <i
+                      key={colour}
+                      style={{ backgroundColor: colour }}
+                      className="size-4 rounded-full ring-2 ring-raised"
+                    />
+                  ))}
+                </span>
+                <span className="min-w-0 flex-1 truncate">Medisense</span>
+                {brand.active && (
+                  <Check
+                    className="size-4 flex-none text-accent"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </div>
+          )}
           {groups.map((group) => (
             <div key={group.label} role="radiogroup" aria-label={`${group.label} themes`}>
               <p className="px-2.5 pt-2 pb-1 label-caps">{group.label}</p>
@@ -122,11 +174,11 @@ export function ThemeMenu({
                   key={id}
                   type="button"
                   role="radio"
-                  aria-checked={theme === id}
+                  aria-checked={ticked(id)}
                   onClick={() => choose(id)}
                   className={cn(
                     "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
-                    theme === id ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
+                    ticked(id) ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
                   )}
                 >
                   <span aria-hidden="true" className="flex flex-none -space-x-1">
@@ -139,7 +191,7 @@ export function ThemeMenu({
                     ))}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{THEMES[id].name}</span>
-                  {theme === id && (
+                  {ticked(id) && (
                     <Check
                       className="size-4 flex-none text-accent"
                       strokeWidth={2}
@@ -151,7 +203,7 @@ export function ThemeMenu({
             </div>
           ))}
           {/* The profile page isn't open to everyone who uses an app, so the apps leave it out. */}
-          {!floating && (
+          {!floating && !brand && (
             <Link
               href="/profile#appearance"
               onClick={() => setOpen(false)}

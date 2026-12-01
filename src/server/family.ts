@@ -8,10 +8,8 @@ import {
   type FamilyPatientDto,
   type LinkRequestInput,
 } from "@/lib/live/family";
-
-/** Stored scopes narrowed to the ones the portal knows, so an old value never grants anything. */
-const knownScopes = (scope: string[]): AccessScope[] =>
-  accessScopes.filter((s) => scope.includes(s));
+import type { PortalDto } from "@/lib/live/portal";
+import type { ClientHomeDto } from "@/lib/live/types";
 import { clearCache } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -28,6 +26,98 @@ const OPEN = ["tentative", "booked"] as const;
 
 /** The account's own record, whichever patient it is looking at right now. */
 const ownRecord = (user: UserDoc) => user.homeClientId ?? user.clientId;
+
+/* -------------------------------------------------------------------- scope */
+
+/**
+ * Whether the person signed in may use a module for the patient they are looking at. Their own
+ * record allows everything; a linked patient allows only what staff approved.
+ */
+export const scopeAllows = (user: UserDoc, part: AccessScope) =>
+  !user.homeClientId || (user.accessScope ?? []).includes(part);
+
+export function mustScope(user: UserDoc, part: AccessScope) {
+  if (!scopeAllows(user, part)) {
+    throw new UserFacingError(`${part} for this patient isn't shared with you.`, 404);
+  }
+}
+
+/** Portal actions and the module each needs; anything else only the patient may do themselves. */
+const ACTION_SCOPE: Record<string, AccessScope> = {
+  confirm: "Appointments",
+  change: "Appointments",
+  booking: "Appointments",
+  acknowledge: "Care plan",
+  activity: "Care plan",
+  questionnaire: "Care plan",
+  clarify: "Care plan",
+  upload: "Documents",
+  read: "Documents",
+  pay: "Payments",
+  dispute: "Payments",
+};
+
+export function mustScopeAction(user: UserDoc, type: string) {
+  if (!user.homeClientId) return;
+  const needed = ACTION_SCOPE[type];
+  if (!needed) {
+    throw new UserFacingError("Only the patient can change this. Ask them, or the care team.", 404);
+  }
+  mustScope(user, needed);
+}
+
+/** The portal with only what this person may see for a linked patient. */
+export function scopePortal(user: UserDoc, d: PortalDto): PortalDto {
+  if (!user.homeClientId) return d;
+  const has = (m: AccessScope) => scopeAllows(user, m);
+  const tabScope = (tab: string, kind: string): AccessScope | null =>
+    kind === "Invoice"
+      ? "Payments"
+      : tab === "visits"
+        ? "Appointments"
+        : tab === "care"
+          ? "Care plan"
+          : null;
+  return {
+    ...d,
+    appointments:
+      has("Appointments") || has("Telehealth")
+        ? d.appointments
+            .filter((a) => has("Appointments") || /tele|video/i.test(a.mode))
+            .map((a) => (has("Telehealth") ? a : { ...a, telehealthJoinOpen: false }))
+        : [],
+    bookingRequests: has("Appointments") ? d.bookingRequests : [],
+    plans: has("Care plan") ? d.plans : [],
+    questionnaires: has("Care plan") ? d.questionnaires : [],
+    documents: has("Documents") ? d.documents : [],
+    uploads: has("Documents") ? d.uploads : [],
+    invoices: has("Payments") ? d.invoices : [],
+    funding: has("Payments") ? d.funding : null,
+    actions: d.actions.filter((a) => {
+      const m = tabScope(a.tab, a.kind);
+      return m ? has(m) : false;
+    }),
+    // Representatives and the request history are the patient's own business.
+    representatives: [],
+    requests: [],
+  };
+}
+
+/** The app's home summary with only what this person may see for a linked patient. */
+export function scopeHome(user: UserDoc, d: ClientHomeDto): ClientHomeDto {
+  if (!user.homeClientId) return d;
+  const has = (m: AccessScope) => scopeAllows(user, m);
+  return {
+    ...d,
+    upcoming: has("Appointments") ? d.upcoming : [],
+    toRate: has("Appointments") ? d.toRate : [],
+    progress: has("Care plan") ? d.progress : { plans: [], reports: [] },
+    invoices: has("Payments") ? d.invoices : [],
+    team: d.team.map((t) => (has("Messages") ? t : { ...t, conversationId: null })),
+  };
+}
+
+const cleanScope = (scope: readonly string[]) => accessScopes.filter((s) => scope.includes(s));
 
 export async function familyOf(user: UserDoc): Promise<FamilyDto> {
   const { patientAccess, clients, appointments, therapists } = await collections();
@@ -60,8 +150,7 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
         name: record.name,
         mrn: record.mrn ?? "",
         relationship: own?.equals(id) ? "Self" : (link?.relationship ?? "Parent or guardian"),
-        // The patient's own record has everything; a linked person only what was granted.
-        scope: own?.equals(id) ? null : knownScopes(link?.scope ?? []),
+        scope: own?.equals(id) ? null : cleanScope(link?.scope ?? []),
         active: Boolean(user.clientId?.equals(id)),
         nextVisit: next
           ? {
@@ -188,8 +277,8 @@ export async function accessRequests(): Promise<AccessRequestDto[]> {
         ? { clientId: record._id.toHexString(), name: record.name, mrn: record.mrn ?? "" }
         : null,
       relationship: r.relationship,
-      scope: r.scope ?? [],
       note: r.note,
+      scope: r.scope ?? [],
       status: r.status,
       requestedAt: r.requestedAt.toISOString(),
       decidedBy: r.decidedBy?.name ?? null,
@@ -204,23 +293,23 @@ export async function decideAccess(
   id: string,
   decision: "Approve" | "Reject" | "Revoke" | "Scope",
   reason: string,
-  scope: AccessScope[] = [],
+  scope: readonly string[] = [],
 ) {
   const { patientAccess } = await collections();
   const row = await patientAccess.findOne({ _id: new ObjectId(id) });
   if (!row) throw new UserFacingError("Request not found.", 404);
-  // Changing what an approved link may use; the link itself stays approved.
+  const chosen = cleanScope(scope);
+  if ((decision === "Approve" || decision === "Scope") && chosen.length === 0) {
+    throw new UserFacingError("Choose at least one thing to share.");
+  }
   if (decision === "Scope") {
     if (row.status !== "Approved")
-      throw new UserFacingError("Only an approved link can have its access changed.");
-    await patientAccess.updateOne(
-      { _id: row._id },
-      { $set: { scope, decidedBy: { id: admin._id, name: admin.name }, decidedAt: new Date() } },
-    );
+      throw new UserFacingError("Only an approved link can be changed.");
+    await patientAccess.updateOne({ _id: row._id }, { $set: { scope: chosen } });
     clearCache();
     await audit(
       admin,
-      `Changed what a family access link may use (${scope.join(", ") || "nothing"})`,
+      `Changed what a family access link shares: ${chosen.join(", ")}`,
       row.clientId,
     );
     return { message: "Access updated." };
@@ -247,6 +336,7 @@ export async function decideAccess(
       $set: {
         status,
         reason,
+        ...(decision === "Approve" ? { scope: chosen } : {}),
         decidedBy: { id: admin._id, name: admin.name },
         decidedAt: new Date(),
       },

@@ -224,7 +224,6 @@ export function PatientWelcome({
   sent,
   quick,
   onSignIn,
-  onMrn,
   onEmailCode,
   onRefer,
 }: {
@@ -235,7 +234,6 @@ export function PatientWelcome({
   /** The one-tap demo sign-in, shown as a quiet link. */
   quick: ReactNode;
   onSignIn: () => void;
-  onMrn: () => void;
   /** Sign in with a one-time code sent by email. */
   onEmailCode?: () => void;
   onRefer?: () => void;
@@ -342,19 +340,13 @@ export function PatientWelcome({
         >
           Sign in
         </button>
-        <button
-          type="button"
-          onClick={onMrn}
-          data-app-outline
-          className="flex h-13 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface text-app-row font-bold text-ink-900 active:scale-[0.98]"
-        >
-          I have an MRN
-        </button>
+        {/* Patients sign in with their email only: a password, or a code sent to it. */}
         {onEmailCode && (
           <button
             type="button"
             onClick={onEmailCode}
-            className="cursor-pointer text-center text-app-body font-bold text-accent hover:underline"
+            data-app-outline
+            className="flex h-13 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface text-app-row font-bold text-ink-900 active:scale-[0.98]"
           >
             Email me a sign-in code
           </button>

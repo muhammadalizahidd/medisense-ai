@@ -1,10 +1,13 @@
 import { z } from "zod";
-import { allowAttempt, hashPassword, inviteMatches, requireUser } from "@/server/auth";
+import { allowAttempt, hashPassword, requireUser } from "@/server/auth";
+import { clearCache } from "@/server/cache";
 import { collections } from "@/server/db";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { audit } from "@/server/live";
+import { verifyOwnCode } from "@/server/otp";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
-/** What a patient signs in with besides their MRN. */
+/** What a patient signs in with: their email, and whether they have a password yet. */
 export async function GET() {
   return handle(async () => {
     const user = await requireUser("client");
@@ -13,45 +16,39 @@ export async function GET() {
 }
 
 const schema = z.object({
-  email: z.email("Check the email address").trim().toLowerCase().max(200),
-  password: z.string().min(10, "Use at least 10 characters for the password").max(200),
-  /** Asked again so that someone else holding an unlocked phone can't take over the account. */
-  mrn: z.string().trim().min(6, "Enter your MRN to confirm it's you").max(24),
+  password: z
+    .string()
+    .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters for the password`)
+    .max(200),
+  /** A code emailed to them just now, so someone holding an unlocked device can't change it. */
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from the email"),
 });
 
 /**
- * A patient adds an email and password to their account, or changes them. Their MRN keeps working
- * too, so they can sign in either way; it also confirms it's them, and resets a forgotten password.
+ * A patient sets a password, or changes or resets it, so they can sign in with their email and
+ * password instead of a code each time. A fresh emailed code confirms it's them; email codes keep
+ * working too, for when the password is forgotten.
  */
 export async function POST(request: Request) {
   return handle(async () => {
     const user = await requireUser("client");
-    const { email, password, mrn } = await readJson(request, schema);
+    const { password, code } = await readJson(request, schema);
     if (!allowAttempt(`patient-sign-in:${user._id.toHexString()}`)) {
       throw new UserFacingError("Too many attempts. Wait a minute and try again.");
     }
-    if (!inviteMatches(user, mrn)) {
-      throw new UserFacingError(
-        "That MRN doesn't match your record. Check it, or ask your care team.",
-      );
-    }
-    const { users } = await collections();
-    if (await users.findOne({ email, _id: { $ne: user._id } }, { projection: { _id: 1 } })) {
-      throw new UserFacingError(
-        "That email is already used by another account. Use a different email.",
-        409,
-      );
-    }
+    await verifyOwnCode(user, code);
     const first = !user.passwordHash;
+    const { users } = await collections();
     await users.updateOne(
       { _id: user._id },
-      { $set: { email, passwordHash: await hashPassword(password), mustChangePassword: false } },
+      { $set: { passwordHash: await hashPassword(password), mustChangePassword: false } },
     );
-    await audit(
-      user,
-      first ? "Set an email and password for the patient app" : "Changed their sign-in details",
-      user.clientId,
-    );
-    return { email, hasPassword: true };
+    // The sign-in check is cached; the next sign-in must see the new password straight away.
+    clearCache();
+    await audit(user, first ? "Set a password" : "Changed their password", user.clientId);
+    return { email: user.email, hasPassword: true };
   });
 }

@@ -25,7 +25,7 @@ describe("where people land", () => {
       "/care",
     );
     const superAdmin: PageAccess = { permissions: permissionIds, superAdmin: true, apps: ALL_APPS };
-    expect(landingFor("admin", ["Super Admin"], ALL_APPS, superAdmin)).toBe("/");
+    expect(landingFor("admin", ["Super Admin"], ALL_APPS, superAdmin)).toBe("/admin/home");
   });
 
   it("sends Finance to their own work, not to Messages", () => {
@@ -34,6 +34,6 @@ describe("where people land", () => {
   });
 
   it("leaves therapists on their own home", () => {
-    expect(landingFor("therapist", [], ALL_APPS, accessFor("finance"))).toBe("/therapist/today");
+    expect(landingFor("therapist", [], ALL_APPS, accessFor("finance"))).toBe("/therapist/home");
   });
 });

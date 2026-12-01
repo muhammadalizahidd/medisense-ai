@@ -132,17 +132,32 @@ export function useLiveStatus() {
 
 /* ------------------------------------------------------------- data hooks */
 
-/** Identical reads already on their way are shared, so several components cost one request. */
+/**
+ * Identical reads already on their way are shared, so several components cost one request.
+ *
+ * A reload asks for `fresh`: something changed after the read in flight began (a message was
+ * marked read, say), so sharing it would bring back the old answer and the page would stay stale.
+ * A fresh read waits for that one, then asks again, and later callers share the newer read.
+ */
 const sharedInFlight = new Map<string, Promise<unknown>>();
-function shared<T>(url: string): Promise<T> {
+function shared<T>(url: string, fresh = false): Promise<T> {
   const pending = sharedInFlight.get(url);
-  if (pending) return pending as Promise<T>;
-  const p = api<T>(url)
+  if (pending && !fresh) return pending as Promise<T>;
+  const start = pending
+    ? pending.then(
+        () => undefined,
+        () => undefined,
+      )
+    : Promise.resolve();
+  const p = start
+    .then(() => api<T>(url))
     .then((data) => {
       lastGood.set(url, data);
       return data;
     })
-    .finally(() => sharedInFlight.delete(url));
+    .finally(() => {
+      if (sharedInFlight.get(url) === p) sharedInFlight.delete(url);
+    });
   sharedInFlight.set(url, p);
   return p;
 }
@@ -199,7 +214,8 @@ export function useResource<T>(
   useEffect(() => {
     if (!url) return undefined;
     let cancelled = false;
-    shared<T>(url)
+    // Any reload after the first read wants an answer from now, not one already on its way.
+    shared<T>(url, version > 0)
       .then((data) => !cancelled && setState({ data, error: null, loading: false }))
       .catch(
         (error: unknown) =>

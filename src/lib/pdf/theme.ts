@@ -23,6 +23,8 @@ export const pdfColour = {
   watchBg: "#fef1df",
   over: "#c0271c",
   overBg: "#feeceb",
+  brandLeaf: "#c2124f",
+  brandLeaf2: "#d4145f",
 } as const;
 
 /** The navy-rail tokens each colour above must equal. */
@@ -45,6 +47,9 @@ export const parity: Record<keyof typeof pdfColour, string | null> = {
   watchBg: "--color-watch-bg",
   over: "--color-over",
   overBg: "--color-over-bg",
+  // The logo's own colours: the same in every theme, so not tied to a theme token.
+  brandLeaf: null,
+  brandLeaf2: null,
 };
 
 /** Points. A4 with generous margins; type sizes step by a clear ratio so hierarchy reads at a glance. */

@@ -150,7 +150,7 @@ const THERAPIST_ACTIONS: WelcomeAction[] = [
 export function HomeWelcome() {
   const { user, home } = useSession();
   const path = usePathname();
-  if (!user || !home || path !== home || path === "/") return null;
+  if (!user || !home || path !== home || path === "/admin/home") return null;
   if (user.role === "therapist") {
     return (
       <WelcomeHero

@@ -86,7 +86,12 @@ export async function currentUser(): Promise<UserDoc | null> {
         { projection: { scope: 1 } },
       );
       if (ok) {
-        user = { ...user, homeClientId: user.clientId, clientId: active, accessScope: ok.scope ?? [] };
+        user = {
+          ...user,
+          homeClientId: user.clientId,
+          clientId: active,
+          accessScope: ok.scope ?? [],
+        };
       }
     }
     // What this person may do is worked out once here and read by can() for the rest of the request.

@@ -113,9 +113,15 @@ export function partOfDay(
   );
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 17) return "afternoon";
-  if (hour >= 17 && hour < 21) return "evening";
+  if (hour >= 17) return "evening";
   return "night";
 }
 
-/** "Good morning", "Good afternoon", "Good evening" or "Good night", by the time in Brisbane. */
-export const greetingAt = (at: Date | string | number) => `Good ${partOfDay(at)}`;
+/**
+ * "Good morning", "Good afternoon" or "Good evening" by the time in Brisbane; after midnight a
+ * plain "Hello" ("Good night" is a goodbye, not a greeting).
+ */
+export const greetingAt = (at: Date | string | number) => {
+  const part = partOfDay(at);
+  return part === "night" ? "Hello" : `Good ${part}`;
+};
