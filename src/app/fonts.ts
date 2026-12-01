@@ -136,6 +136,8 @@ export const fontVariables = [
   interTight,
   literata,
   atkinson,
+  // The apps and the pages they open inside the phone use Plus Jakarta Sans.
+  jakarta,
 ]
   .map((f) => f.variable)
   .join(" ");

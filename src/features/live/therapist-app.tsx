@@ -1828,9 +1828,44 @@ function MeTab({
               )
             }
           />
-          <LinkRow icon="time" tone="teal" title="Change hours" href="/profile?tab=availability" />
-          <LinkRow icon="visits" tone="blue" title="Request leave" href="/profile?tab=leave" />
-          <LinkRow icon="document" tone="ink" title="My timesheet" href="/profile?tab=timesheet" />
+          <AppRow
+            icon="time"
+            tone="teal"
+            title="Change hours"
+            onClick={() =>
+              ctx.open(
+                <AppWebView
+                  title="Change hours"
+                  href="/profile?tab=availability"
+                  onClose={ctx.close}
+                />,
+              )
+            }
+          />
+          <AppRow
+            icon="visits"
+            tone="blue"
+            title="Request leave"
+            onClick={() =>
+              ctx.open(
+                <AppWebView title="Request leave" href="/profile?tab=leave" onClose={ctx.close} />,
+              )
+            }
+          />
+          <AppRow
+            icon="document"
+            tone="ink"
+            title="My timesheet"
+            onClick={() =>
+              ctx.open(
+                <AppWebView
+                  title="My timesheet"
+                  href="/profile?tab=timesheet"
+                  onClose={ctx.close}
+                />,
+              )
+            }
+          />
         </AppList>
         <button
           type="button"
@@ -1845,32 +1880,6 @@ function MeTab({
         </button>
       </AppPage>
     </>
-  );
-}
-
-/** A list row that is a plain link: it leaves the app for the full web page. */
-function LinkRow({
-  icon,
-  tone,
-  title,
-  href,
-}: {
-  icon: IconName;
-  tone: BadgeTone;
-  title: string;
-  href: string;
-}) {
-  return (
-    <li className="relative not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-17 not-first:before:h-px not-first:before:bg-border">
-      <a
-        href={href}
-        className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-sunken hover:no-underline active:bg-sunken"
-      >
-        <IconBadge icon={icon} tone={tone} size={40} />
-        <span className="min-w-0 flex-1 type-app-row text-ink-900">{title}</span>
-        <Glyph icon="next" size={18} weight="bold" className="text-ink-400" />
-      </a>
-    </li>
   );
 }
 

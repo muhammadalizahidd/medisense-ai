@@ -1918,7 +1918,7 @@ html[data-embedded] *::-webkit-scrollbar {
    Mobile apps · inside the drawn device only ([data-app]). Bold sans headings, sentence case,
    pill actions and softly raised cards. Desktop screens are untouched.
    ========================================================================== */
-[data-app] .type-display {
+:is([data-app], [data-app-embed] body) .type-display {
   font-family: var(--font-sans);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -2413,7 +2413,8 @@ html[data-embedded] *::-webkit-scrollbar {
    data-app-theme on <html> and applied only under [data-app-kind], so the website and
    the other apps are untouched. Values come from design-reference/mockup/patient-app.html.
    ========================================================================== */
-[data-app-kind] {
+[data-app-kind],
+[data-app-embed] body {
   --font-sans: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
   --font-display: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
   --font-features: "tnum";
@@ -2482,7 +2483,8 @@ html[data-embedded] *::-webkit-scrollbar {
   --text-app-body: 0.9375rem;
   font-family: var(--font-sans);
 }
-:root[data-app-theme="green"] [data-app-kind] {
+:root[data-app-theme="green"] [data-app-kind],
+:root[data-app-theme="green"][data-app-embed] body {
   --color-page: #f3f7f5;
   --color-canvas: #dfe6e2;
   --color-sunken: #eaf1ed;
@@ -2639,7 +2641,8 @@ html[data-embedded] *::-webkit-scrollbar {
 }
 
 /* Illustration colours for the welcome slides, per theme. */
-[data-app-kind] {
+[data-app-kind],
+[data-app-embed] body {
   --color-art-blob: #d3f0f6;
   --color-art-blob-2: #b8e6f0;
   --color-art-leaf: #1b9cc0;
@@ -2649,7 +2652,8 @@ html[data-embedded] *::-webkit-scrollbar {
   --color-art-hair: #2b2420;
   --color-art-hair-2: #e7e4df;
 }
-:root[data-app-theme="green"] [data-app-kind] {
+:root[data-app-theme="green"] [data-app-kind],
+:root[data-app-theme="green"][data-app-embed] body {
   --color-art-blob: #e4f2e9;
   --color-art-blob-2: #d3eadb;
   --color-art-leaf: #2f8f57;

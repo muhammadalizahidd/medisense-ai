@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { portalHost } from "./portal-host";
 import { Button } from "./button";
 import { useOverlayStack, useScrollLock } from "./overlay";
 
@@ -110,6 +111,6 @@ export function ConfirmDialog({
         </div>
       </div>
     </div>,
-    document.body,
+    portalHost(),
   );
 }

@@ -4,6 +4,7 @@ import { IconContext, type IconProps } from "@phosphor-icons/react";
 import { ArrowLeft, Check, HeartPulse, LockKeyhole } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { jakarta } from "@/app/fonts";
+import { type AppKind, AppKindContext } from "./app-kind";
 import { ThemeMenu } from "@/components/shell/theme-menu";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -190,7 +191,7 @@ export function PhoneFrame({
   onTab: (id: string) => void;
   overlay?: ReactNode;
   /** The patient app has its own two themes and typeface; the other apps follow the website. */
-  kind?: "patient" | "therapist" | "admin";
+  kind?: AppKind;
   /** No tab bar, for a screen before sign-in. */
   hideTabs?: boolean;
   children: ReactNode;
@@ -199,112 +200,116 @@ export function PhoneFrame({
   const tablet = device === "tablet";
   return (
     <DeviceContext value={device}>
-      <IconContext.Provider value={iconDefaults}>
-        <div
-          data-app-kind={kind}
-          className={cn(
-            "flex min-h-dvh items-center justify-center gap-16 bg-canvas md:pt-16 md:pb-3 lg:px-10",
-            tablet && "md:px-6",
-            !tablet && "lg:pt-3 lg:pb-3",
-            kind && jakarta.variable,
-          )}
-        >
-          <div className="fixed top-4 left-4 z-10 hidden md:block">
-            <BackToWebsite />
-          </div>
+      <AppKindContext value={kind}>
+        <IconContext.Provider value={iconDefaults}>
           <div
+            data-app-kind={kind}
             className={cn(
-              "fixed top-4 left-1/2 z-10 hidden -translate-x-1/2 md:block",
-              !tablet && "lg:hidden",
+              "flex min-h-dvh items-center justify-center gap-16 bg-canvas md:pt-16 md:pb-3 lg:px-10",
+              tablet && "md:px-6",
+              !tablet && "lg:pt-3 lg:pb-3",
+              kind && jakarta.variable,
             )}
           >
-            <DeviceSwitch value={device} />
-          </div>
-          {/* Beside the floating Guide button: it themes the website and the app alike. */}
-          <div className="fixed top-3 right-28 z-30 hidden md:block">
-            {kind ? <AppThemeMenu /> : <ThemeMenu floating />}
-          </div>
-
-          <div className={cn("hidden max-w-96", !tablet && "lg:block")}>
-            <div className="mb-10 w-fit">
+            <div className="fixed top-4 left-4 z-10 hidden md:block">
+              <BackToWebsite />
+            </div>
+            <div
+              className={cn(
+                "fixed top-4 left-1/2 z-10 hidden -translate-x-1/2 md:block",
+                !tablet && "lg:hidden",
+              )}
+            >
               <DeviceSwitch value={device} />
             </div>
-            <p className="flex items-center gap-2.5 text-label font-semibold tracking-[0.12em] text-ink-500 uppercase">
-              <span
-                aria-hidden="true"
-                className="flex size-7 items-center justify-center rounded-control bg-ink-900 text-page"
-              >
-                <HeartPulse className="size-3.5" strokeWidth={2} />
-              </span>
-              Medisense
-            </p>
-            <h1 className="mt-6 type-display text-[52px] leading-[1.02] tracking-tight">{name}</h1>
-            <p className="mt-4 text-body leading-relaxed text-ink-700">{description}</p>
-            <ul className="mt-8 flex flex-col divide-y divide-border border-y border-border">
-              {features.map((f) => (
-                <li key={f} className="flex items-center gap-3 py-3 text-small text-ink-900">
-                  <span
-                    aria-hidden="true"
-                    className="flex size-6 flex-none items-center justify-center rounded-full bg-accent-tint text-accent"
-                  >
-                    <Check className="size-3.5" strokeWidth={2.5} />
-                  </span>
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 flex items-center gap-2 text-caption text-ink-500">
-              <LockKeyhole className="size-3.5" aria-hidden="true" />
-              Private to you and your care team. Clinical notes stay with your clinicians.
-            </p>
-          </div>
+            {/* Beside the floating Guide button: it themes the website and the app alike. */}
+            <div className="fixed top-3 right-28 z-30 hidden md:block">
+              {kind ? <AppThemeMenu /> : <ThemeMenu floating />}
+            </div>
 
-          {tablet ? (
-            <div
-              data-app
-              className="relative flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
-            >
-              <span
-                aria-hidden="true"
-                className="absolute top-1/2 -left-[9px] z-30 size-1.5 -translate-y-1/2 rounded-full bg-ink-700"
-              />
-              <StatusBar />
-              {!hideTabs && <AppTabBar rail tabs={tabs} active={active} onTab={onTab} />}
-              <div className="relative flex min-w-0 flex-1 flex-col">
+            <div className={cn("hidden max-w-96", !tablet && "lg:block")}>
+              <div className="mb-10 w-fit">
+                <DeviceSwitch value={device} />
+              </div>
+              <p className="flex items-center gap-2.5 text-label font-semibold tracking-[0.12em] text-ink-500 uppercase">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 items-center justify-center rounded-control bg-ink-900 text-page"
+                >
+                  <HeartPulse className="size-3.5" strokeWidth={2} />
+                </span>
+                Medisense
+              </p>
+              <h1 className="mt-6 type-display text-[52px] leading-[1.02] tracking-tight">
+                {name}
+              </h1>
+              <p className="mt-4 text-body leading-relaxed text-ink-700">{description}</p>
+              <ul className="mt-8 flex flex-col divide-y divide-border border-y border-border">
+                {features.map((f) => (
+                  <li key={f} className="flex items-center gap-3 py-3 text-small text-ink-900">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-6 flex-none items-center justify-center rounded-full bg-accent-tint text-accent"
+                    >
+                      <Check className="size-3.5" strokeWidth={2.5} />
+                    </span>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 flex items-center gap-2 text-caption text-ink-500">
+                <LockKeyhole className="size-3.5" aria-hidden="true" />
+                Private to you and your care team. Clinical notes stay with your clinicians.
+              </p>
+            </div>
+
+            {tablet ? (
+              <div
+                data-app
+                className="relative flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 -left-[9px] z-30 size-1.5 -translate-y-1/2 rounded-full bg-ink-700"
+                />
+                <StatusBar />
+                {!hideTabs && <AppTabBar rail tabs={tabs} active={active} onTab={onTab} />}
+                <div className="relative flex min-w-0 flex-1 flex-col">
+                  <div
+                    data-app-content
+                    className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top pb-10"
+                  >
+                    <div className="@container mx-auto w-full max-w-5xl px-2">{children}</div>
+                  </div>
+                  {overlay}
+                </div>
+              </div>
+            ) : (
+              <div
+                data-app="phone"
+                className="relative flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2.5 left-1/2 z-30 hidden h-6 w-24 -translate-x-1/2 rounded-full bg-ink-900 md:block"
+                />
+                <StatusBar />
                 <div
                   data-app-content
-                  className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top pb-10"
+                  className={cn(
+                    "no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top",
+                    hideTabs ? "pb-6" : "pb-28",
+                  )}
                 >
-                  <div className="@container mx-auto w-full max-w-5xl px-2">{children}</div>
+                  {children}
                 </div>
+                {!hideTabs && <AppTabBar tabs={tabs} active={active} onTab={onTab} />}
                 {overlay}
               </div>
-            </div>
-          ) : (
-            <div
-              data-app="phone"
-              className="relative flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
-            >
-              <span
-                aria-hidden="true"
-                className="absolute top-2.5 left-1/2 z-30 hidden h-6 w-24 -translate-x-1/2 rounded-full bg-ink-900 md:block"
-              />
-              <StatusBar />
-              <div
-                data-app-content
-                className={cn(
-                  "no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top",
-                  hideTabs ? "pb-6" : "pb-28",
-                )}
-              >
-                {children}
-              </div>
-              {!hideTabs && <AppTabBar tabs={tabs} active={active} onTab={onTab} />}
-              {overlay}
-            </div>
-          )}
-        </div>
-      </IconContext.Provider>
+            )}
+          </div>
+        </IconContext.Provider>
+      </AppKindContext>
     </DeviceContext>
   );
 }

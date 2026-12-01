@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAppKind } from "../app-kind";
 import { AppNavBar } from "./nav-bar";
 
 /**
@@ -17,6 +18,9 @@ export function AppWebView({
   onClose: () => void;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const kind = useAppKind();
+  // The page takes the app's look (its Medisense or Green theme) when it knows which app it is in.
+  const src = `${href}${href.includes("?") ? "&" : "?"}embed=1${kind ? `&app=${kind}` : ""}`;
   return (
     <div data-app-screen className="absolute inset-0 z-40 flex flex-col bg-page app-safe-top">
       <AppNavBar title={title} onBack={onClose} alwaysTitle />
@@ -31,7 +35,7 @@ export function AppWebView({
         )}
         <iframe
           title={title}
-          src={`${href}${href.includes("?") ? "&" : "?"}embed=1`}
+          src={src}
           onLoad={() => setLoaded(true)}
           allow="camera; microphone; display-capture; autoplay"
           className="absolute inset-0 size-full border-0 bg-transparent"

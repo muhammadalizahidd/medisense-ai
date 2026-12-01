@@ -122,23 +122,3 @@
   border-color: transparent;
   box-shadow: var(--shadow-lift);
 }
-
-/*
- * The shared quick-link rule turns every button under it into an underlined link. The quick
- * sign-in sheet renders inside the link's wrapper, so its rows and its scrim get their own look back.
- */
-[data-app-kind="admin"]
-  [data-quick-link]
-  :is([data-app-layer] button, button:has(~ [data-app-layer])) {
-  min-height: revert-layer;
-  border: revert-layer;
-  background: revert-layer;
-  padding-inline: revert-layer;
-  font-weight: revert-layer;
-  color: revert-layer;
-  text-decoration: revert-layer;
-  box-shadow: revert-layer;
-}
-[data-app-kind="admin"] [data-quick-link] [data-app-layer] button > svg:not(.animate-spin) {
-  display: revert-layer;
-}
