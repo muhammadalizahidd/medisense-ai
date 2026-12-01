@@ -4,6 +4,7 @@ import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { isAiOnlyRoute } from "@/lib/ai/routes";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
+import { AskMedisenseScreen } from "./ask-medisense";
 import { AssessmentAppScreen } from "./app-assessment";
 import { BookingAgent } from "./booking-agent";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -106,6 +107,13 @@ type Briefing = {
 const brisbaneDate = (v: string | number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" }).format(new Date(v));
 
+/** Starting questions for Ask Medisense, about a clinician's own day and caseload. */
+const THERAPIST_QUESTIONS = [
+  "Which of my notes are still to write?",
+  "What does my week look like?",
+  "Which of my patients need a follow-up?",
+];
+
 /* ------------------------------------------------------------------ app */
 
 export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }) {
@@ -113,6 +121,7 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
   const [tab, setTab] = useState("today");
   const [chat, setChat] = useState<string | null>(null);
   const [sheet, setSheet] = useState<ReactNode>(null);
+  const ai = useAiEnabled();
   const signedIn = user?.role === "therapist";
   const unread = useUnreadMessages(signedIn);
   const withBadges = tabs.map((t) => (t.id === "messages" ? { ...t, badge: unread } : t));
@@ -153,6 +162,23 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
       tabs={withBadges}
       active={tab}
       onTab={setTab}
+      // Ask Medisense, the same assistant as the website's top bar, from the AI button.
+      center={
+        ai
+          ? {
+              label: "Ask Medisense",
+              text: "AI",
+              onClick: () =>
+                setSheet(
+                  <AskMedisenseScreen
+                    suggestions={THERAPIST_QUESTIONS}
+                    placeholder="Ask about your patients, visits, notes…"
+                    onClose={close}
+                  />,
+                ),
+            }
+          : undefined
+      }
       overlay={
         chat ? (
           <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />

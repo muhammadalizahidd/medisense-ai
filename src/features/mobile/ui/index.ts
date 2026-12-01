@@ -27,5 +27,5 @@ export { AppSegmented } from "./segmented";
 export { AppSheet } from "./sheet";
 export { SkeletonHero, SkeletonList, SkeletonTiles } from "./skeleton";
 export { AppStatTiles, type StatTile } from "./stat-tiles";
-export { AppTabBar, type AppTab } from "./tab-bar";
+export { AppTabBar, type AppCenterAction, type AppTab } from "./tab-bar";
 export { AppWebView } from "./web-view";

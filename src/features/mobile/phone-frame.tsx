@@ -12,7 +12,7 @@ import { useNow, useResource } from "@/lib/live/client";
 import { AppThemeMenu } from "./app-theme-menu";
 import { DeviceContext, type Device } from "./ui/device";
 import { Glyph } from "./ui/icon";
-import { AppTabBar, type AppTab } from "./ui/tab-bar";
+import { AppTabBar, type AppCenterAction, type AppTab } from "./ui/tab-bar";
 
 /* The device the apps are drawn in. The shared parts that screens use live in ./ui. */
 export { useFrameDevice, type Device } from "./ui/device";
@@ -100,6 +100,7 @@ export function PhoneFrame({
   overlay,
   kind,
   hideTabs,
+  center,
   children,
 }: {
   name: string;
@@ -113,6 +114,8 @@ export function PhoneFrame({
   kind?: AppKind;
   /** No tab bar, for a screen before sign-in. */
   hideTabs?: boolean;
+  /** A round button docked in the middle of the tab bar (the way into AI). */
+  center?: AppCenterAction;
   children: ReactNode;
 }) {
   const device = useDevice();
@@ -206,12 +209,14 @@ export function PhoneFrame({
                   data-app-content
                   className={cn(
                     "no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top",
-                    hideTabs ? "pb-6" : "pb-28",
+                    hideTabs ? "pb-6" : center ? "pb-40" : "pb-28",
                   )}
                 >
                   {children}
                 </div>
-                {!hideTabs && <AppTabBar tabs={tabs} active={active} onTab={onTab} />}
+                {!hideTabs && (
+                  <AppTabBar tabs={tabs} active={active} onTab={onTab} center={center} />
+                )}
                 {overlay}
               </div>
             )}

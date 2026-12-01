@@ -1,6 +1,7 @@
 "use client";
 
-import { PatientAiHome, PatientCaregiverNotice } from "./enhance-patient";
+import { PatientAiHome, PatientAskSheet, PatientCaregiverNotice } from "./enhance-patient";
+import { useAiEnabled } from "@/components/ai/ai-switch";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/premium";
 import { BrandMark, PhoneFrame } from "@/features/mobile/phone-frame";
@@ -83,6 +84,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   const [cancelling, setCancelling] = useState<AppointmentDto | null>(null);
   const [rating, setRating] = useState<AppointmentDto | null>(null);
   const [referring, setReferring] = useState(false);
+  // Ask Medisense, opened from the AI button in the middle of the tab bar while AI is on.
+  const [asking, setAsking] = useState(false);
+  const ai = useAiEnabled();
   const [sent, setSent] = useState<SentReferral | null>(null);
   const [pending, setPending] = useState<{
     referral: PublicReferralDto;
@@ -218,6 +222,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
       kind="patient"
       tabs={tabsWithBadges}
       active={tab}
+      center={
+        ai ? { label: "Ask Medisense", text: "AI", onClick: () => setAsking(true) } : undefined
+      }
       onTab={(id) => {
         go(id);
         setChat(null);
@@ -225,36 +232,47 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         setRating(null);
       }}
       overlay={
-        referralOverlay ??
-        (banner && !chat ? (
-          <MessageBanner
-            message={banner}
-            onOpen={() => {
-              setChat(banner.conversationId);
-              setBanner(null);
-            }}
-            onDismiss={() => setBanner(null)}
-          />
-        ) : chat ? (
-          <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
-        ) : rating ? (
-          <AppSheet size="large" title="How was your visit?" onClose={() => setRating(null)}>
-            <RateVisitPanel
-              visit={rating}
-              onClose={() => setRating(null)}
-              onDone={() => undefined}
+        <>
+          {asking && !referralOverlay && (
+            <PatientAskSheet
+              onClose={() => setAsking(false)}
+              onTab={(t) => {
+                setAsking(false);
+                go(t);
+              }}
             />
-          </AppSheet>
-        ) : cancelling ? (
-          <AppSheet size="large" title="Cancel or change" onClose={() => setCancelling(null)}>
-            <CancelVisitPanel
-              visit={cancelling}
-              staff={false}
-              onClose={() => setCancelling(null)}
-              onChanged={() => undefined}
-            />
-          </AppSheet>
-        ) : undefined)
+          )}
+          {referralOverlay ??
+            (banner && !chat ? (
+              <MessageBanner
+                message={banner}
+                onOpen={() => {
+                  setChat(banner.conversationId);
+                  setBanner(null);
+                }}
+                onDismiss={() => setBanner(null)}
+              />
+            ) : chat ? (
+              <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
+            ) : rating ? (
+              <AppSheet size="large" title="How was your visit?" onClose={() => setRating(null)}>
+                <RateVisitPanel
+                  visit={rating}
+                  onClose={() => setRating(null)}
+                  onDone={() => undefined}
+                />
+              </AppSheet>
+            ) : cancelling ? (
+              <AppSheet size="large" title="Cancel or change" onClose={() => setCancelling(null)}>
+                <CancelVisitPanel
+                  visit={cancelling}
+                  staff={false}
+                  onClose={() => setCancelling(null)}
+                  onChanged={() => undefined}
+                />
+              </AppSheet>
+            ) : undefined)}
+        </>
       }
     >
       <ClientTabs

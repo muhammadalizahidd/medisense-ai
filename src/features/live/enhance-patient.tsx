@@ -162,6 +162,32 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
   );
 }
 
+/**
+ * The Ask Medisense chat opened from the AI button in the tab bar: the same chat as the Home card.
+ * The button shows only while AI is on; with AI off the Home card offers plain booking instead.
+ */
+export function PatientAskSheet({
+  onClose,
+  onTab,
+}: {
+  onClose: () => void;
+  onTab: (t: string) => void;
+}) {
+  const r = usePatientEnhance();
+  const d = r.data;
+  if (d?.accessDenied) return null;
+  if (!d)
+    return (
+      <AppSheet title="Ask Medisense" onClose={onClose}>
+        <div role="status" aria-label="Loading" className="flex flex-col gap-3">
+          <Skeleton className="h-10 rounded-full" />
+          <Skeleton className="h-24 rounded-card" />
+        </div>
+      </AppSheet>
+    );
+  return <ChatSheet d={d} onClose={onClose} onTab={onTab} reload={r.reload} />;
+}
+
 function ChatSheet({
   d,
   onClose,

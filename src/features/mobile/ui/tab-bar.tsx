@@ -6,6 +6,9 @@ import { Glyph, type IconRef } from "./icon";
 
 export type AppTab = { id: string; label: string; icon: IconRef; badge?: number };
 
+/** A round button docked in a notch at the middle of the tab bar, such as the way into AI. */
+export type AppCenterAction = { label: string; text: string; onClick: () => void };
+
 /** One section button: along the bottom on a phone, down the side rail on a tablet. */
 function TabButton({
   tab,
@@ -58,11 +61,13 @@ export function AppTabBar({
   active,
   onTab,
   rail,
+  center,
 }: {
   tabs: AppTab[];
   active: string;
   onTab: (id: string) => void;
   rail?: boolean;
+  center?: AppCenterAction;
 }) {
   const buttons = tabs.map((tab) => (
     <TabButton
@@ -88,7 +93,26 @@ export function AppTabBar({
       data-app-tabs
       className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-surface"
     >
-      <div className="flex px-2 pt-1 pb-1">{buttons}</div>
+      {center && (
+        <>
+          {/* The bar rises in a round hump in the middle; the button sits in it with a soft halo. */}
+          <span
+            aria-hidden="true"
+            data-app-hump
+            className="absolute -top-12 left-1/2 size-17 -translate-x-1/2 rounded-full bg-surface"
+          />
+          <button
+            type="button"
+            data-app-center
+            aria-label={center.label}
+            onClick={center.onClick}
+            className="absolute -top-10.5 left-1/2 flex size-14 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-app-body font-extrabold tracking-tight text-on-accent ring-4 ring-accent-tint transition-transform duration-140 hover:bg-accent-fill-hover active:scale-95"
+          >
+            {center.text}
+          </button>
+        </>
+      )}
+      <div className={cn("flex px-2 pb-1", center ? "pt-5" : "pt-1")}>{buttons}</div>
       <span
         aria-hidden="true"
         className="mx-auto mb-2 hidden h-1.5 w-32 rounded-full bg-ink-900 md:block"

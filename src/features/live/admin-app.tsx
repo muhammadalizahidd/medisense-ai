@@ -106,9 +106,11 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   const [chat, setChat] = useState<string | null>(null);
   const signedIn = user?.role === "admin";
   const unread = useUnreadMessages(signedIn);
-  const named = tabs.map((t) =>
-    !ai && t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t,
-  );
+  // With AI on, Ask AI opens from the AI button docked in the middle of the tab bar. With AI off the
+  // same screen is plain Booking, so it keeps its tab.
+  const named = ai
+    ? tabs.filter((t) => t.id !== "ask")
+    : tabs.map((t) => (t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t));
   const withBadges = named.map((t) => (t.id === "messages" ? { ...t, badge: unread } : t));
 
   if (loading) {
@@ -167,6 +169,11 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
       tabs={withBadges}
       active={tab}
       onTab={setTab}
+      center={
+        ai && tab !== "ask"
+          ? { label: "Ask AI", text: "AI", onClick: () => setTab("ask") }
+          : undefined
+      }
       overlay={
         chat ? (
           <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
@@ -235,7 +242,11 @@ function CornerAction({
   onClick: () => void;
 }) {
   return (
-    <div data-admin-fab className="pointer-events-none absolute right-5 bottom-27 z-20">
+    <div
+      data-admin-fab
+      data-app-fab
+      className="pointer-events-none absolute right-5 bottom-27 z-20"
+    >
       <button
         type="button"
         aria-label={label}
