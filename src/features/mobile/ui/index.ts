@@ -1,4 +1,5 @@
 /* The shared parts of the phone apps. None of them has an outer margin: screens set the spacing. */
+export { AiBubble } from "./ai-bubble";
 export { MessageBanner } from "./banner";
 export { AppButton } from "./button";
 export { AppCard } from "./card";

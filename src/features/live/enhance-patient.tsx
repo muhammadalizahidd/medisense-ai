@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
-import { AppFeatureCard } from "@/features/mobile/ui";
+import { AiBubble, AppFeatureCard } from "@/features/mobile/ui";
 import { useResource } from "@/lib/live/client";
 import {
   changeOptions,
@@ -158,6 +158,24 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
         />
       )}
       {sheet === "follow" && d && <FollowUps d={d} onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+/**
+ * The floating AI bubble for the whole app: it opens the same Ask Medisense chat as the Home card.
+ * Shown only while AI is on; with AI off the Home card offers plain booking instead.
+ */
+export function PatientAiBubble({ onTab }: { onTab: (t: string) => void }) {
+  const r = usePatientEnhance();
+  const ai = useAiEnabled();
+  const [open, setOpen] = useState(false);
+  const d = r.data;
+  if (!ai || !d || d.accessDenied) return null;
+  return (
+    <>
+      {!open && <AiBubble label="Ask Medisense" onOpen={() => setOpen(true)} />}
+      {open && <ChatSheet d={d} onClose={() => setOpen(false)} onTab={onTab} reload={r.reload} />}
     </>
   );
 }

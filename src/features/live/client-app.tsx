@@ -1,6 +1,6 @@
 "use client";
 
-import { PatientAiHome, PatientCaregiverNotice } from "./enhance-patient";
+import { PatientAiBubble, PatientAiHome, PatientCaregiverNotice } from "./enhance-patient";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/premium";
 import { BrandMark, PhoneFrame } from "@/features/mobile/phone-frame";
@@ -224,36 +224,40 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         setRating(null);
       }}
       overlay={
-        referralOverlay ??
-        (banner && !chat ? (
-          <MessageBanner
-            message={banner}
-            onOpen={() => {
-              setChat(banner.conversationId);
-              setBanner(null);
-            }}
-            onDismiss={() => setBanner(null)}
-          />
-        ) : chat ? (
-          <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
-        ) : rating ? (
-          <AppSheet size="large" title="How was your visit?" onClose={() => setRating(null)}>
-            <RateVisitPanel
-              visit={rating}
-              onClose={() => setRating(null)}
-              onDone={() => undefined}
-            />
-          </AppSheet>
-        ) : cancelling ? (
-          <AppSheet size="large" title="Cancel or change" onClose={() => setCancelling(null)}>
-            <CancelVisitPanel
-              visit={cancelling}
-              staff={false}
-              onClose={() => setCancelling(null)}
-              onChanged={() => undefined}
-            />
-          </AppSheet>
-        ) : undefined)
+        <>
+          {/* Behind every other layer, so sheets and chats cover it. */}
+          {!referralOverlay && <PatientAiBubble onTab={go} />}
+          {referralOverlay ??
+            (banner && !chat ? (
+              <MessageBanner
+                message={banner}
+                onOpen={() => {
+                  setChat(banner.conversationId);
+                  setBanner(null);
+                }}
+                onDismiss={() => setBanner(null)}
+              />
+            ) : chat ? (
+              <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
+            ) : rating ? (
+              <AppSheet size="large" title="How was your visit?" onClose={() => setRating(null)}>
+                <RateVisitPanel
+                  visit={rating}
+                  onClose={() => setRating(null)}
+                  onDone={() => undefined}
+                />
+              </AppSheet>
+            ) : cancelling ? (
+              <AppSheet size="large" title="Cancel or change" onClose={() => setCancelling(null)}>
+                <CancelVisitPanel
+                  visit={cancelling}
+                  staff={false}
+                  onClose={() => setCancelling(null)}
+                  onChanged={() => undefined}
+                />
+              </AppSheet>
+            ) : undefined)}
+        </>
       }
     >
       <ClientTabs
