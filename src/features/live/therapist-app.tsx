@@ -1655,6 +1655,7 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
               onClick={dictate}
               aria-pressed={listening}
               aria-label={listening ? "Stop dictating" : "Dictate"}
+              data-tip={listening ? "Stop dictating" : "Dictate"}
               className={cn(
                 "flex cursor-pointer items-center justify-center rounded-full shadow-lift active:scale-[0.98]",
                 draft ? "size-11 @3xl:size-16" : "size-16",
@@ -2280,6 +2281,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
     <button
       type="button"
       aria-label={label}
+      data-tip={label}
       onClick={() => setPicked(addDays(day, by))}
       className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-surface text-ink-900 shadow-lift active:scale-[0.98]"
     >
@@ -2462,14 +2464,43 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
     record.reload();
   };
 
-  const round = (label: string, icon: IconName, onClick: () => void) => (
+  // The record's actions: equal, centred, each a round icon with its name under it.
+  const action = (
+    label: string,
+    caption: string,
+    icon: IconName,
+    onClick: () => void,
+    primary = false,
+    disabled = false,
+  ) => (
     <button
       type="button"
       aria-label={label}
+      data-tip={label}
+      disabled={disabled}
       onClick={onClick}
-      className="flex size-13 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-tint text-accent active:scale-[0.98]"
+      className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 disabled:cursor-default"
     >
-      <Glyph icon={icon} size={22} />
+      <span
+        className={cn(
+          "flex size-12 items-center justify-center rounded-full transition-transform duration-140 group-enabled:group-active:scale-95",
+          disabled
+            ? "bg-sunken text-ink-400"
+            : primary
+              ? "bg-accent-fill text-on-accent shadow-lift group-hover:bg-accent-fill-hover"
+              : "bg-accent-tint text-accent",
+        )}
+      >
+        <Glyph icon={icon} size={22} />
+      </span>
+      <span
+        className={cn(
+          "max-w-full truncate text-caption font-semibold",
+          disabled ? "text-ink-500" : "text-ink-900",
+        )}
+      >
+        {caption}
+      </span>
     </button>
   );
   const views = [
@@ -2494,20 +2525,25 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
               {c.discipline} · {c.suburb} · {c.frequency}
             </p>
           </PersonBlock>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              className="h-13! flex-1 rounded-full!"
-              disabled={!next}
-              onClick={() => next && ctx.open(<VisitScreen visit={next} ctx={ctx} />)}
-            >
-              <Glyph icon="confirmed" size={18} /> {next ? "Next visit" : "No visit booked"}
-            </Button>
+          <div
+            className={cn(
+              "mx-auto grid w-full max-w-sm justify-items-center gap-2",
+              c.conversationId ? "grid-cols-3" : "grid-cols-2",
+            )}
+          >
+            {action(
+              next ? "Open the next visit" : "No visit booked",
+              next ? "Next visit" : "No visit",
+              "confirmed",
+              () => next && ctx.open(<VisitScreen visit={next} ctx={ctx} />),
+              true,
+              !next,
+            )}
             {c.conversationId &&
-              round(`Message ${c.name}`, "messages", () => {
+              action(`Message ${c.name}`, "Message", "messages", () => {
                 if (c.conversationId) ctx.onChat(c.conversationId);
               })}
-            {round("Full patient file", "folder", () =>
+            {action("Open the patient's profile", "Profile", "me", () =>
               setInner(
                 <AppWebView
                   title={c.name}
@@ -3212,7 +3248,7 @@ const hub: {
         detail: "Initial and reviews, domains, evidence, sign",
         href: "/therapist/assessments",
         image: "/images/tiles/assessments.jpg",
-        icon: "task",
+        icon: "clinical",
         tone: "violet",
       },
       {
@@ -3220,7 +3256,7 @@ const hub: {
         detail: "Goals, interventions, budgets, sharing",
         href: "/therapist/plans",
         image: "/images/tiles/treatment-plans.jpg",
-        icon: "goal",
+        icon: "plan",
         tone: "teal",
       },
       {
@@ -3296,7 +3332,7 @@ const hub: {
         detail: "Shared tasks, handovers, the care team",
         href: "/therapist/coordination",
         image: "/images/tiles/care-coordination.jpg",
-        icon: "flow",
+        icon: "careTeam",
         tone: "teal",
       },
       {
@@ -3304,7 +3340,7 @@ const hub: {
         detail: "Tasks routed to me by rules",
         href: "/therapist/tasks",
         image: "/images/tiles/work-tasks.jpg",
-        icon: "task",
+        icon: "inbox",
         tone: "amber",
       },
       {
@@ -3347,46 +3383,80 @@ function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
     <>
       <AppLargeTitle title="Clinical" />
       <AppPage>
-        <AppList>
-          <AppRow
-            icon="task"
-            tone={kindTone.task}
-            title="My tasks"
-            subtitle={`${open.length} open${late ? ` · ${late} overdue` : ""}`}
-            onClick={() => ctx.onTab("tasks")}
-          />
-        </AppList>
-        <div className="grid gap-8 @3xl:grid-cols-2 @3xl:items-start">
-          {hub.map((g) => (
-            <AppSection key={g.group} title={g.group}>
-              <AppList>
-                {g.items
-                  .filter((it) => ai || !isAiOnlyRoute(it.href))
-                  .map((it) => {
-                    const n = counts[it.title];
-                    return (
-                      <AppRow
-                        key={it.title}
-                        icon={it.icon}
-                        tone={it.tone}
-                        title={it.title}
-                        subtitle={it.detail}
-                        subtitleLines={2}
-                        status={n ? <Tag tone="over">{n}</Tag> : undefined}
-                        onClick={() =>
-                          ctx.open(
-                            <AppWebView title={it.title} href={it.href} onClose={ctx.close} />,
-                          )
-                        }
-                      />
-                    );
-                  })}
-              </AppList>
-            </AppSection>
-          ))}
-        </div>
+        {hub.map((g) => (
+          <AppSection key={g.group} title={g.group}>
+            {/* Two per row on a phone, four on a tablet. */}
+            <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+              {/* My tasks leads the first group, so every row holds two tiles. */}
+              {g.group === "Clinical work" && (
+                <ClinicalTile
+                  icon="task"
+                  tone={kindTone.task}
+                  title="My tasks"
+                  detail={`${open.length} open${late ? ` · ${late} overdue` : ""}`}
+                  count={late || undefined}
+                  onClick={() => ctx.onTab("tasks")}
+                />
+              )}
+              {g.items
+                .filter((it) => ai || !isAiOnlyRoute(it.href))
+                .map((it) => (
+                  <ClinicalTile
+                    key={it.title}
+                    icon={it.icon}
+                    tone={it.tone}
+                    title={it.title}
+                    detail={it.detail}
+                    count={counts[it.title] || undefined}
+                    onClick={() =>
+                      ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
+                    }
+                  />
+                ))}
+            </div>
+          </AppSection>
+        ))}
       </AppPage>
     </>
+  );
+}
+
+/** One square-ish tile in the Clinical grid: icon, name and a short line, with a count when due. */
+function ClinicalTile({
+  icon,
+  tone,
+  title,
+  detail,
+  count,
+  onClick,
+}: {
+  icon: IconName;
+  tone: BadgeTone;
+  title: string;
+  detail: string;
+  count?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        cardSurface,
+        "relative flex min-h-32 cursor-pointer flex-col items-start gap-3 p-3.5 text-left transition-transform duration-140 hover:shadow-overlay active:scale-[0.98]",
+      )}
+    >
+      <IconBadge icon={icon} tone={tone} size={40} />
+      {count ? (
+        <span className="absolute top-3 right-3">
+          <Tag tone="over">{count}</Tag>
+        </span>
+      ) : null}
+      <span className="min-w-0">
+        <span className="block type-app-row text-ink-900">{title}</span>
+        <span className="mt-0.5 line-clamp-2 block text-caption text-ink-500">{detail}</span>
+      </span>
+    </button>
   );
 }
 

@@ -2415,8 +2415,9 @@ html[data-embedded] *::-webkit-scrollbar {
    ========================================================================== */
 [data-app-kind],
 [data-app-embed] body {
-  --font-sans: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-display: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  /* The website's Inter, so the apps and the site read as one product. */
+  --font-sans: var(--ff-inter), "Inter", system-ui, sans-serif;
+  --font-display: var(--ff-inter), "Inter", system-ui, sans-serif;
   --font-features: "tnum";
   --color-page: #eef9fb;
   --color-canvas: #d6e9ee;
@@ -2473,14 +2474,21 @@ html[data-embedded] *::-webkit-scrollbar {
   --radius-sheet: 26px;
   --shadow-lift: 0 1px 3px rgb(27 26 46 / 0.08), 0 1px 1px rgb(27 26 46 / 0.04);
   --shadow-overlay: 0 10px 30px rgb(27 26 46 / 0.18);
-  --text-app-hero: 2rem;
-  --text-app-hero--line-height: 1.16;
-  --text-app-page: 1.75rem;
-  --text-app-page--line-height: 1.21;
-  --text-app-title: 1.25rem;
-  --text-app-row: 1rem;
-  --text-app-row--line-height: 1.31;
-  --text-app-body: 0.9375rem;
+  /* A compact scale, closer to a real phone's: 26 / 22 / 18 / 15 / 14px. */
+  --text-app-hero: 1.625rem;
+  --text-app-hero--line-height: 1.18;
+  --text-app-figure: 1.375rem;
+  --text-app-figure--line-height: 1.1;
+  --text-app-page: 1.375rem;
+  --text-app-page--line-height: 1.22;
+  --text-app-title: 1.125rem;
+  --text-app-title--line-height: 1.3;
+  --text-app-brand: 1.0625rem;
+  --text-app-nav: 1rem;
+  --text-app-row: 0.9375rem;
+  --text-app-row--line-height: 1.33;
+  --text-app-body: 0.875rem;
+  --text-app-body--line-height: 1.45;
   font-family: var(--font-sans);
 }
 :root[data-app-theme="green"] [data-app-kind],
@@ -2525,18 +2533,18 @@ html[data-embedded] *::-webkit-scrollbar {
 
 /* Type: the mock-up's heavier, tighter headings. */
 [data-app-kind] .type-app-hero {
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.025em;
 }
 [data-app-kind] :is(.type-app-large, .type-app-title) {
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 [data-app-kind] .type-app-row {
-  font-weight: 700;
+  font-weight: 600;
 }
 [data-app-kind] .text-app-brand {
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -2547,14 +2555,14 @@ html[data-embedded] *::-webkit-scrollbar {
 
 /* The hero is rounder than a card, as in the mock-up. */
 [data-app-kind] [data-app-hero] {
-  border-radius: 22px;
-  padding: 18px;
+  border-radius: 20px;
+  padding: 16px;
   box-shadow: none;
 }
 
 /* Segmented switches: the chosen option is filled. */
 [data-app-kind] [data-app-seg] {
-  height: 3rem;
+  height: 2.625rem;
   padding: 5px;
 }
 [data-app-kind] [data-app-seg] > button {
@@ -2586,16 +2594,55 @@ html[data-embedded] *::-webkit-scrollbar {
   clip-path: inset(-16px -16px 20px -16px);
 }
 [data-app-kind] [data-app-tabs] [data-app-tab-pill] {
-  width: 4rem;
-  height: 2.125rem;
+  width: 3.5rem;
+  height: 1.875rem;
 }
 [data-app-kind] [data-app-tabs] [aria-current="page"] > span:last-child {
   font-weight: 700;
 }
 
-/* Full-width actions are 52px pills. */
+/* Full-width actions are 46px pills. */
 [data-app-kind] [data-app] [data-btn="md"] {
-  min-height: 3.25rem;
+  min-height: 2.875rem;
+}
+
+/* Hover labels: an icon-only button names what it does (data-tip), above it, or below it near the
+   top of the screen (data-tip-pos="below", or "below-end" at the right edge). Only where a
+   pointer can hover. */
+[data-app] [data-tip]:not(.absolute, .fixed) {
+  position: relative;
+}
+@media (hover: hover) {
+  [data-app] [data-tip]:is(:hover, :focus-visible)::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    z-index: 60;
+    translate: -50% 0;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--color-ink-900);
+    color: var(--color-surface);
+    font: 600 0.6875rem/1.3 var(--font-sans);
+    letter-spacing: normal;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: var(--shadow-overlay);
+  }
+  [data-app]
+    [data-tip]:is([data-tip-pos="below"], [data-tip-pos="below-end"]):is(
+      :hover,
+      :focus-visible
+    )::after {
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+  [data-app] [data-tip][data-tip-pos="below-end"]:is(:hover, :focus-visible)::after {
+    left: auto;
+    right: 0;
+    translate: none;
+  }
 }
 
 /* Status chips: the mock-up's taller, bolder pill with a dot. */

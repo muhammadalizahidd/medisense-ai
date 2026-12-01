@@ -36,6 +36,7 @@ export function AppSearchField({
         <button
           type="button"
           aria-label="Clear search"
+          data-tip="Clear search"
           onClick={() => onChange("")}
           className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full text-ink-500"
         >

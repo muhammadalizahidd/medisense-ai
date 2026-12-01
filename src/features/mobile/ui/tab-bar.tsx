@@ -40,7 +40,7 @@ function TabButton({
             : "text-ink-500 group-hover:bg-canvas group-hover:text-ink-900",
         )}
       >
-        <Glyph icon={tab.icon} size={26} weight={current ? "fill" : "regular"} />
+        <Glyph icon={tab.icon} size={22} weight={current ? "fill" : "regular"} />
         {tab.badge ? <CountBadge count={tab.badge} className="-top-1 right-1" /> : null}
       </span>
       <span
@@ -105,6 +105,7 @@ export function AppTabBar({
             type="button"
             data-app-center
             aria-label={center.label}
+            data-tip={center.label}
             onClick={center.onClick}
             className="absolute -top-10.5 left-1/2 flex size-14 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-app-body font-extrabold tracking-tight text-on-accent ring-4 ring-accent-tint transition-transform duration-140 hover:bg-accent-fill-hover active:scale-95"
           >

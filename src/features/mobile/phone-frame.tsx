@@ -3,7 +3,6 @@
 import { IconContext, type IconProps } from "@phosphor-icons/react";
 import { ArrowLeft, Check, HeartPulse, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
-import { jakarta } from "@/app/fonts";
 import { type AppKind, AppKindContext } from "./app-kind";
 import { ThemeMenu } from "@/components/shell/theme-menu";
 import { ButtonLink } from "@/components/ui/button";
@@ -130,7 +129,6 @@ export function PhoneFrame({
               "flex min-h-dvh items-center justify-center gap-16 bg-canvas md:pt-16 md:pb-3 lg:px-10",
               tablet && "md:px-6",
               !tablet && "lg:pt-3 lg:pb-3",
-              kind && jakarta.variable,
             )}
           >
             <div className="fixed top-4 left-4 z-10 hidden md:block">

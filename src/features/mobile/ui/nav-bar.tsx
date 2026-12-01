@@ -49,6 +49,8 @@ export function AppNavBar({
           <button
             type="button"
             aria-label="Back"
+            data-tip="Back"
+            data-tip-pos="below"
             onClick={onBack}
             className="flex size-11 cursor-pointer items-center justify-center rounded-full text-ink-900 active:scale-[0.98]"
           >
