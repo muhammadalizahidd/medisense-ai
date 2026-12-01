@@ -19,7 +19,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { AiIcon } from "@/components/ai/provenance";
 import { cn } from "@/lib/cn";
-import { api, useResource, useSession } from "@/lib/live/client";
+import { api, useLiveEvents, useResource, useSession } from "@/lib/live/client";
+import { toast } from "@/components/ui/toast";
 import { relativeTime } from "@/lib/live/time";
 import type { NotificationDto } from "@/lib/live/types";
 import { isStandalone, routeMeta } from "@/lib/navigation";
@@ -56,6 +57,11 @@ function Notifications() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // A new notification pops up at once, so nobody has to notice a dot to know something arrived.
+  useLiveEvents((event) => {
+    if (event.type === "notification")
+      toast(event.payload.title, { tone: "info", detail: "Open the bell to see it." });
+  }, Boolean(user));
 
   useEffect(() => {
     if (!open) return undefined;
@@ -92,25 +98,45 @@ function Notifications() {
           }
           setOpen(!open);
         }}
-        className="relative flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900"
+        className={cn(
+          "relative flex size-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-fast)",
+          unread > 0
+            ? "bg-over-bg text-over hover:bg-over-bg"
+            : "text-ink-700 hover:bg-sunken hover:text-ink-900",
+        )}
       >
-        <Bell className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
         {unread > 0 && (
-          <>
-            <span
-              aria-hidden="true"
-              className="absolute top-1.5 right-1.5 size-2 rounded-full bg-over-dot ring-2 ring-topbar"
-            />
-            <span className="sr-only">, {unread} unread</span>
-          </>
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 animate-ping rounded-full bg-over-bg motion-reduce:hidden"
+            style={{ animationIterationCount: 3 }}
+          />
+        )}
+        <Bell className="relative size-5" strokeWidth={2} aria-hidden="true" />
+        {unread > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-over px-1 text-caption font-bold text-on-accent ring-2 ring-topbar"
+          >
+            {unread > 99 ? "99+" : unread}
+          </span>
         )}
       </button>
       {open && (
         <div
           ref={panel}
-          className="absolute top-11 right-0 z-30 w-80 overflow-hidden rounded-card border border-border bg-raised shadow-overlay"
+          className="absolute top-12 right-0 z-30 w-96 overflow-hidden rounded-card border border-border bg-raised shadow-overlay"
         >
-          <h2 className="px-4 pt-3 pb-2 text-small font-semibold">Notifications</h2>
+          <div className="flex items-center justify-between gap-3 bg-sunken px-4 py-3">
+            <h2 className="flex items-center gap-2 text-section font-semibold">
+              <Bell className="size-4.5 text-accent" aria-hidden="true" /> Notifications
+            </h2>
+            {unread > 0 && (
+              <span className="rounded-full bg-over px-2 py-0.5 text-caption font-bold text-on-accent">
+                {unread} new
+              </span>
+            )}
+          </div>
           {unreadMessages > 0 && (
             <Link
               href={user?.role === "admin" ? "/care/messages" : "/messages"}
@@ -122,21 +148,32 @@ function Notifications() {
             </Link>
           )}
           {liveNotes.length > 0 && (
-            <ul className="max-h-80 overflow-y-auto">
+            <ul className="max-h-[26rem] overflow-y-auto">
               {liveNotes.map((n) => (
                 <li key={n.id} className="border-t border-border">
                   <Link
                     href={n.href}
                     onClick={() => setOpen(false)}
                     className={cn(
-                      "block px-4 py-2.5 text-ink-900 hover:bg-canvas hover:no-underline",
+                      "relative flex gap-3 px-4 py-3 text-ink-900 hover:bg-canvas hover:no-underline",
                       !n.read && "bg-accent-tint",
                     )}
                   >
-                    <span className="block text-small font-semibold">{n.title}</span>
-                    <span className="block text-caption text-ink-700">{n.body}</span>
-                    <span className="block text-caption text-ink-500">
-                      {relativeTime(n.createdAt)}
+                    {!n.read && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent-fill"
+                      />
+                    )}
+                    <span className="grid size-9 flex-none place-items-center rounded-full bg-surface text-accent shadow-lift">
+                      <Bell className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-small font-semibold">{n.title}</span>
+                      <span className="block text-caption text-ink-700">{n.body}</span>
+                      <span className="mt-0.5 block text-caption text-ink-500">
+                        {relativeTime(n.createdAt)}
+                      </span>
                     </span>
                   </Link>
                 </li>

@@ -31,7 +31,7 @@ import {
   type ServiceDecision,
 } from "@/lib/live/catalogue";
 import { needsRiskReview, supportLine, type Gap } from "@/lib/live/referral";
-import { ageLabel, relativeTime, shortDate } from "@/lib/live/time";
+import { ageLabel, relativeTime, shortDate, birthDate } from "@/lib/live/time";
 import type { ReferralDetailDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Panel, Skeleton } from "./bits";
@@ -1313,7 +1313,7 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
         </Section>
         <Section title="Participant">
           <Row label="Name" value={`${d.participant.firstName} ${d.participant.lastName}`} />
-          <Row label="Date of birth" value={shortDate(`${d.participant.dateOfBirth}T00:00:00Z`)} />
+          <Row label="Date of birth" value={birthDate(d.participant.dateOfBirth)} />
           <Row label="Address" value={addr(d.participant.address)} />
           <Row
             label="Contact"

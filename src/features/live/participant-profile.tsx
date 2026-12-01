@@ -61,7 +61,7 @@ import {
   type ParticipantProfileDto,
   type ParticipantStatus,
 } from "@/lib/live/participant";
-import { ageLabel, relativeTime, shortDate, todayInput } from "@/lib/live/time";
+import { ageLabel, relativeTime, shortDate, todayInput, birthDate } from "@/lib/live/time";
 import type { ClientDetailDto, NeedDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { ErrorNote, needLabel, needTone, Panel, Skeleton } from "./bits";
@@ -391,7 +391,7 @@ export function ProfileTab({
               {client.mrn && <CopyChip value={client.mrn} />}
               <span className="inline-flex items-center gap-1.5">
                 <Cake className="size-4 text-ink-500" aria-hidden="true" />
-                {d.dateOfBirth ? shortDate(`${d.dateOfBirth}T00:00:00Z`) : "No date of birth"}
+                {d.dateOfBirth ? birthDate(d.dateOfBirth) : "No date of birth"}
                 {age && <span className="text-ink-500">· {age}</span>}
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -565,11 +565,7 @@ export function ProfileTab({
               <Fact label="Preferred name" value={d.preferredName} icon={Smile} />
               <Fact
                 label="Date of birth"
-                value={
-                  d.dateOfBirth
-                    ? `${shortDate(`${d.dateOfBirth}T00:00:00Z`)}${age ? ` · ${age}` : ""}`
-                    : ""
-                }
+                value={d.dateOfBirth ? `${birthDate(d.dateOfBirth)}${age ? ` · ${age}` : ""}` : ""}
                 icon={Cake}
                 provenance={profile.provenance.dateOfBirth}
               />

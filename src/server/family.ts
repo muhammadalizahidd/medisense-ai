@@ -13,7 +13,7 @@ import type { ClientHomeDto } from "@/lib/live/types";
 import { clearCache } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
-import { audit } from "./live";
+import { adminIds, audit, notify } from "./live";
 import type { UserDoc } from "./models";
 
 /*
@@ -174,6 +174,9 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
         status: l.status,
         requestedAt: l.requestedAt.toISOString(),
         reason: l.reason,
+        mrn: l.entered.mrn,
+        dob: l.entered.dob,
+        note: l.note,
       })),
   };
 }
@@ -221,11 +224,69 @@ export async function requestLink(user: UserDoc, input: LinkRequestInput) {
     reason: "",
   });
   await audit(user, `Asked to link a patient record (${input.relationship})`, match?._id ?? null);
+  // Staff hear about it straight away, so the family isn't left waiting.
+  await notify(await adminIds(), {
+    title: "New family access request",
+    body: `${user.name} asked to link ${input.patientName} as ${input.relationship.toLowerCase()}.`,
+    href: "/care/patient-requests",
+  });
   // The same answer whether or not the details matched a record.
   return {
     message:
       "Request sent. Medisense will check the details and your relationship to the patient, then let you know.",
   };
+}
+
+/** A pending request the person made themselves, or a clear error. */
+async function ownPending(user: UserDoc, id: string) {
+  const { patientAccess } = await collections();
+  const row = ObjectId.isValid(id)
+    ? await patientAccess.findOne({ _id: new ObjectId(id), userId: user._id })
+    : null;
+  if (!row) throw new UserFacingError("Request not found.", 404);
+  if (row.status !== "Pending")
+    throw new UserFacingError("Only a request that is still being checked can be changed.");
+  return row;
+}
+
+/** Correct a pending request (a mistyped MRN or date of birth, say); staff see the new details. */
+export async function editLinkRequest(user: UserDoc, id: string, input: LinkRequestInput) {
+  const row = await ownPending(user, id);
+  const { patientAccess, clients } = await collections();
+  const match = await clients.findOne(
+    { mrn: input.mrn, dateOfBirth: input.dob },
+    { projection: { _id: 1 } },
+  );
+  if (match && ownRecord(user)?.equals(match._id)) {
+    throw new UserFacingError("That's your own record: it's already on your account.");
+  }
+  await patientAccess.updateOne(
+    { _id: row._id },
+    {
+      $set: {
+        clientId: match?._id ?? null,
+        relationship: input.relationship,
+        entered: { mrn: input.mrn, dob: input.dob, patientName: input.patientName },
+        note: input.note,
+      },
+    },
+  );
+  await audit(user, "Corrected a family access request", match?._id ?? null);
+  await notify(await adminIds(), {
+    title: "Family access request updated",
+    body: `${user.name} changed the details of their request to link ${input.patientName}.`,
+    href: "/care/patient-requests",
+  });
+  return { message: "Request updated. Medisense will check the new details." };
+}
+
+/** Take back a request that hasn't been decided yet. */
+export async function withdrawLinkRequest(user: UserDoc, id: string) {
+  const row = await ownPending(user, id);
+  const { patientAccess } = await collections();
+  await patientAccess.deleteOne({ _id: row._id });
+  await audit(user, "Withdrew a family access request", row.clientId);
+  return { message: "Request withdrawn." };
 }
 
 /** Choose which linked patient this session looks at; null goes back to the account's own record. */

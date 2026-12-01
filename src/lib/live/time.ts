@@ -30,6 +30,19 @@ export function addDays(day: Date, days: number) {
 }
 
 /** "Thu 13 Nov" */
+/**
+ * A date of birth always shows its year: "11 Dec 1979". Read as a calendar date (no time zone
+ * shift), from "YYYY-MM-DD" or a full ISO time.
+ */
+export function birthDate(value: string) {
+  return new Intl.DateTimeFormat("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
+}
+
 export function shortDate(value: Date | string) {
   return new Intl.DateTimeFormat("en-AU", {
     timeZone: ZONE,

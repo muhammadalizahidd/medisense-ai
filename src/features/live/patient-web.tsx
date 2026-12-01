@@ -61,6 +61,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -72,7 +73,7 @@ import {
   type FamilyPatientDto,
 } from "@/lib/live/family";
 import type { PortalAppointment, PortalDto, PortalPlan } from "@/lib/live/portal";
-import { relativeTime, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
+import { relativeTime, shortDate, slotLabel, timeOfDay, birthDate } from "@/lib/live/time";
 import type { ClientHomeDto } from "@/lib/live/types";
 import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 import { ChatThread } from "./chat-thread";
@@ -438,19 +439,19 @@ function PortalTopBar({
   const [open, setOpen] = useState(false);
   const ai = useAiEnabled();
   return (
-    <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex h-16 items-center justify-between gap-4 bg-accent-fill px-4 text-on-accent shadow-lift md:-mx-6 md:-mt-5 md:px-6 xl:-mx-10 xl:px-10">
+    <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex h-16 items-center justify-between gap-4 border-b-2 border-accent-fill bg-surface px-4 text-ink-900 shadow-lift md:-mx-6 md:-mt-5 md:px-6 xl:-mx-10 xl:px-10">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-small">
-        <House className="size-4 flex-none text-on-accent/80" aria-hidden="true" />
-        <span className="hidden text-on-accent/80 sm:inline">Patient portal</span>
+        <House className="size-4 flex-none text-accent" aria-hidden="true" />
+        <span className="hidden text-ink-500 sm:inline">Patient portal</span>
         <ChevronRight
-          className="hidden size-3.5 flex-none text-on-accent/60 sm:block"
+          className="hidden size-3.5 flex-none text-ink-400 sm:block"
           aria-hidden="true"
         />
-        <span className="truncate font-semibold text-on-accent" aria-current="page">
+        <span className="truncate font-semibold text-ink-900" aria-current="page">
           {page}
         </span>
         {viewing && (
-          <span className="ml-1 hidden truncate rounded-full bg-on-accent/15 px-2.5 py-0.5 text-caption font-semibold text-on-accent md:inline">
+          <span className="ml-1 hidden truncate rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent md:inline">
             Viewing {viewing}
           </span>
         )}
@@ -460,7 +461,7 @@ function PortalTopBar({
           href="/mobile/patient"
           title="Open the mobile app"
           aria-label="Mobile app"
-          className="flex h-9 items-center gap-1.5 rounded-control px-2 text-small font-medium text-on-accent transition-colors hover:bg-on-accent/15 hover:text-on-accent hover:no-underline"
+          className="flex h-9 items-center gap-1.5 rounded-control px-2 text-small font-medium text-ink-700 transition-colors hover:bg-sunken hover:text-ink-900 hover:no-underline"
         >
           <Smartphone className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
           <span className="hidden whitespace-nowrap xl:inline">Mobile app</span>
@@ -469,7 +470,7 @@ function PortalTopBar({
           type="button"
           onClick={onAsk}
           title={ai ? "Ask about your visits, plan and invoices" : "Book or change a visit"}
-          className="flex h-9 cursor-pointer items-center gap-2 rounded-full bg-on-accent px-3.5 text-small font-semibold text-accent shadow-lift transition-transform duration-140 hover:scale-[1.03] active:scale-[0.98]"
+          className="flex h-9 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-3.5 text-small font-semibold text-on-accent shadow-lift transition-transform duration-140 hover:scale-[1.03] hover:bg-accent-fill-hover active:scale-[0.98]"
         >
           {ai ? (
             <AiGlyph size={16} aria-hidden="true" />
@@ -480,23 +481,23 @@ function PortalTopBar({
             {ai ? "Ask Medisense" : "Book a visit"}
           </span>
         </button>
-        <ThemeMenu onAccent brand={brand} />
-        <PageGuideButton onAccent />
-        <span className="mx-1 hidden h-6 w-px bg-on-accent/25 sm:block" aria-hidden="true" />
+        <ThemeMenu brand={brand} />
+        <PageGuideButton />
+        <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
         <div className="relative">
           <button
             type="button"
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="flex cursor-pointer items-center gap-2.5 rounded-full border border-on-accent/25 bg-on-accent/10 py-1 pr-3 pl-1 transition-colors hover:bg-on-accent/20"
+            className="flex cursor-pointer items-center gap-2.5 rounded-full border border-border bg-surface py-1 pr-3 pl-1 transition-colors hover:border-accent hover:bg-accent-tint"
           >
             <Avatar name={name} size={32} kind="patient" />
             <span className="hidden text-left leading-tight sm:block">
-              <span className="block text-small font-semibold text-on-accent">{name}</span>
-              <span className="block text-caption text-on-accent/75">Patient</span>
+              <span className="block text-small font-semibold text-ink-900">{name}</span>
+              <span className="block text-caption text-ink-500">Patient</span>
             </span>
-            <ChevronDown className="size-4 text-on-accent/80" aria-hidden="true" />
+            <ChevronDown className="size-4 text-ink-500" aria-hidden="true" />
           </button>
           {open && (
             <div
@@ -951,6 +952,8 @@ function MyPatientsView({
   });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [editing, setEditing] = useState<FamilyDto["requests"][number] | null>(null);
+  const [withdrawing, setWithdrawing] = useState<FamilyDto["requests"][number] | null>(null);
   if (!family) return <Skeleton className="h-64" />;
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm({ ...form, [k]: v });
@@ -966,6 +969,42 @@ function MyPatientsView({
   ];
   return (
     <div className="flex flex-col gap-8">
+      {editing && (
+        <EditRequestSheet
+          request={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
+      {withdrawing && (
+        <ConfirmDialog
+          title="Withdraw this request?"
+          confirmLabel="Withdraw"
+          danger
+          onClose={() => setWithdrawing(null)}
+          onConfirm={async () => {
+            try {
+              const r = await api<{ message: string }>(`/api/me/patients/${withdrawing.id}`, {
+                method: "DELETE",
+              });
+              toast(r.message, { tone: "success" });
+              reload();
+            } catch (err) {
+              toast(err instanceof ApiError ? err.message : "Couldn't withdraw the request.", {
+                tone: "error",
+              });
+            } finally {
+              setWithdrawing(null);
+            }
+          }}
+        >
+          Medisense will stop checking your request to link {withdrawing.patientName}. You can send
+          a new one at any time.
+        </ConfirmDialog>
+      )}
       <section aria-labelledby="account-title">
         <div className="mb-3 flex items-end justify-between gap-3">
           <h2 id="account-title" className="text-section font-semibold text-ink-900">
@@ -1109,6 +1148,16 @@ function MyPatientsView({
                       {r.reason && (
                         <span className="mt-1 block text-caption text-ink-700">{r.reason}</span>
                       )}
+                      {r.status === "Pending" && (
+                        <span className="mt-2 flex gap-2">
+                          <Button size="sm" onClick={() => setEditing(r)}>
+                            Edit
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setWithdrawing(r)}>
+                            Withdraw
+                          </Button>
+                        </span>
+                      )}
                     </span>
                     <Tag
                       tone={
@@ -1224,6 +1273,100 @@ function MyPatientsView({
         </section>
       </div>
     </div>
+  );
+}
+
+/** Correct a pending link request: a mistyped MRN or date of birth, say. */
+function EditRequestSheet({
+  request,
+  onClose,
+  onSaved,
+}: {
+  request: FamilyDto["requests"][number];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState({
+    patientName: request.patientName,
+    mrn: request.mrn,
+    dob: request.dob,
+    relationship: request.relationship as (typeof linkRelationships)[number],
+    note: request.note,
+  });
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
+    setForm({ ...form, [k]: v });
+  return (
+    <Sheet
+      title="Edit your request"
+      description="Correct the details. Medisense checks the request again with the new details."
+      onClose={onClose}
+      size="sm"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            const r = await api<{ message: string }>(`/api/me/patients/${request.id}`, {
+              method: "PATCH",
+              body: form,
+            });
+            toast(r.message, { tone: "success" });
+            onSaved();
+          } catch (err) {
+            toast(err instanceof ApiError ? err.message : "Couldn't update the request.", {
+              tone: "error",
+            });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <TextField
+          label="Patient's full name"
+          required
+          value={form.patientName}
+          onChange={(v) => set("patientName", v)}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Patient's MRN"
+            required
+            value={form.mrn}
+            onChange={(v) => set("mrn", v.toUpperCase())}
+          />
+          <TextField
+            label="Date of birth"
+            type="date"
+            required
+            max={new Date().toISOString().slice(0, 10)}
+            value={form.dob}
+            onChange={(v) => set("dob", v)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold text-ink-700">Your relationship</span>
+          <Segmented
+            label="Your relationship"
+            value={form.relationship}
+            onChange={(v) => set("relationship", v)}
+            options={linkRelationships.map((r) => ({ id: r, label: r }))}
+          />
+        </div>
+        <TextArea
+          label="Anything we should know"
+          rows={3}
+          assist={false}
+          value={form.note}
+          onChange={(v) => set("note", v)}
+        />
+        <Button type="submit" variant="primary" loading={busy}>
+          Save changes
+        </Button>
+      </form>
+    </Sheet>
   );
 }
 
@@ -2743,7 +2886,7 @@ function AccountView({ d, name }: { d: PortalDto; name: string }) {
             {(
               [
                 [UserRound, "Legal name", p.legalName],
-                [CalendarDays, "Date of birth", p.dob ? shortDate(p.dob) : ""],
+                [CalendarDays, "Date of birth", p.dob ? birthDate(p.dob) : ""],
                 [Mail, "Email", p.email],
                 [Phone, "Mobile", p.phone],
                 [MapPin, "Address", p.address],

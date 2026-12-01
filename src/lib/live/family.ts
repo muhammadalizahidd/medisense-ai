@@ -61,6 +61,10 @@ export type FamilyDto = {
     status: "Pending" | "Approved" | "Rejected" | "Revoked";
     requestedAt: string;
     reason: string;
+    /** What was entered, so a pending request can be corrected. */
+    mrn: string;
+    dob: string;
+    note: string;
   }[];
 };
 

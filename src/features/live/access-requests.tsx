@@ -10,18 +10,9 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError, useResource } from "@/lib/live/client";
 import { accessScopes, type AccessRequestDto, type AccessScope } from "@/lib/live/family";
 import { cn } from "@/lib/cn";
-import { relativeTime } from "@/lib/live/time";
+import { relativeTime, birthDate } from "@/lib/live/time";
 import { ErrorNote, Skeleton } from "./bits";
 import { TextArea } from "./form-bits";
-
-/** A date of birth needs its year: "11 Dec 2019". */
-const birthDate = (iso: string) =>
-  new Intl.DateTimeFormat("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T00:00:00Z`));
 
 const SCOPE_HELP: Record<AccessScope, string> = {
   Appointments: "See visits, confirm them, and ask to change or cancel",
