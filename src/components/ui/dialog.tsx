@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { portalHost } from "./portal-host";
 import { cn } from "@/lib/cn";
 import {
   OVERLAY_FRAME,
@@ -148,6 +149,6 @@ export function Dialog({
         )}
       </div>
     </div>,
-    document.body,
+    portalHost(),
   );
 }

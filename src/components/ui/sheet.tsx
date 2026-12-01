@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { portalHost } from "./portal-host";
 import {
   OVERLAY_FRAME,
   overlayPanel,
@@ -121,7 +122,7 @@ export function Sheet({
         )}
       </div>
     </div>,
-    document.body,
+    portalHost(),
   );
 }
 

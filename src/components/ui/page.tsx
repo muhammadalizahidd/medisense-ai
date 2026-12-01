@@ -200,7 +200,10 @@ export function PhoneLoading() {
       role="status"
     >
       <span className="sr-only">Loading…</span>
-      <div className="flex h-dvh w-full flex-col overflow-hidden bg-page md:h-197 md:max-h-[calc(100dvh-4rem)] md:w-95 md:rounded-[48px] md:border-[11px] md:border-ink-900 md:shadow-overlay">
+      <div
+        data-app="phone"
+        className="flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay"
+      >
         <div className="px-5 pt-14 pb-5">
           <div className={cn(pulse, "h-3 w-28 rounded-tag")} />
           <div className={cn(pulse, "mt-3 h-8 w-52 rounded-control")} />

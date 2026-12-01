@@ -21,7 +21,7 @@ export function StaffInbox({ onChat }: { onChat: (conversationId: string) => voi
 
   if (loading)
     return (
-      <div className="p-4 pt-12">
+      <div className="p-4">
         <Skeleton className="h-32" />
       </div>
     );

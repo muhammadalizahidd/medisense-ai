@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  CalendarDays,
-  Check,
-  FileText,
-  House,
-  Lock,
-  MessageCircle,
-  RefreshCw,
-  Send,
-  Target,
-  UserRound,
-} from "lucide-react";
+import { CalendarDays, Check, FileText, Lock, RefreshCw, Send, Target } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Caption } from "@/components/ui/card";
@@ -36,13 +25,14 @@ import {
   PhoneFrame,
   ProfileButton,
 } from "./phone-frame";
+import type { AppTab } from "./ui";
 
-const tabs = [
-  { id: "home", label: "Home", icon: House },
-  { id: "visits", label: "Visits", icon: CalendarDays },
-  { id: "progress", label: "Progress", icon: Target },
-  { id: "messages", label: "Messages", icon: MessageCircle },
-  { id: "more", label: "More", icon: UserRound },
+const tabs: AppTab[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "visits", label: "Visits", icon: "visits" },
+  { id: "progress", label: "Progress", icon: "progress" },
+  { id: "messages", label: "Messages", icon: "messages" },
+  { id: "more", label: "More", icon: "more" },
 ];
 const firstName = family.viewer.split(" ")[0] ?? "";
 const clinicianFirst = family.clinician.split(" ")[0] ?? "";

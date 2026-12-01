@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { portalHost } from "./portal-host";
 import { cn } from "@/lib/cn";
 
 type Option = { value: string; label: string; disabled?: boolean };
@@ -259,7 +260,7 @@ export function Select({
               );
             })}
           </ul>,
-          document.body,
+          portalHost(),
         )}
     </>
   );

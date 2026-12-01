@@ -1,13 +1,9 @@
 "use client";
 
 import { AiOnly, useAiEnabled } from "@/components/ai/ai-switch";
-import { AiIcon } from "@/components/ai/provenance";
 import { Skeleton } from "./bits";
 import {
-  AlertTriangle,
-  CalendarPlus,
   ClipboardCheck,
-  ClipboardList,
   Dumbbell,
   MessageCircleQuestion,
   Share2,
@@ -17,7 +13,8 @@ import {
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { AppFeatureCard, AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
+import { AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
+import { AppFeatureCard } from "@/features/mobile/ui";
 import { useResource } from "@/lib/live/client";
 import {
   changeOptions,
@@ -63,6 +60,55 @@ export function usePatientEnhance() {
 
 /* ------------------------------------------------------------------ home card (04, 07) */
 
+/** Says who is acting for whom, or that access has ended. It sits above the next visit. */
+export function PatientCaregiverNotice() {
+  const d = usePatientEnhance().data;
+  if (d?.accessDenied)
+    return (
+      <section
+        aria-label="Caregiver access ended"
+        className="rounded-card border border-over bg-over-bg p-4"
+      >
+        <p className="type-app-row text-over">Caregiver access ended</p>
+        <p className="mt-1 text-body text-ink-900">{d.accessDenied}</p>
+      </section>
+    );
+  if (!d?.actingAs) return null;
+  return (
+    <section
+      aria-label="Acting as caregiver"
+      className="rounded-card border border-border bg-accent-tint p-4"
+    >
+      <p className="type-app-row text-ink-900">
+        {d.actingAs.name} · {d.actingAs.relationship}, caregiver
+      </p>
+      <p className="text-body text-ink-700">
+        You can: {d.actingAs.scope.join(", ") || "view only"}
+        {d.actingAs.until ? ` · until ${d.actingAs.until}` : ""}. Everything you send is labelled
+        caregiver-reported.
+      </p>
+      <label className="mt-2 flex items-center gap-2 text-small">
+        <span className="font-semibold text-ink-700">Caring for</span>
+        <select
+          aria-label="Caring for"
+          value={d.actingAs.current}
+          onChange={async (e) => {
+            if (await act({ type: "switch-participant", clientId: e.target.value }, "Switched"))
+              window.location.reload();
+          }}
+          className="min-h-11 rounded-control border border-border-strong bg-surface px-2 text-small"
+        >
+          {d.actingAs.participants.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
+  );
+}
+
 export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
   const r = usePatientEnhance();
   const ai = useAiEnabled();
@@ -70,53 +116,11 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
   const d = r.data;
   const open =
     d?.concerns.filter((c) => !["Resolved", "Closed - No Action"].includes(c.status)).length ?? 0;
-  if (d?.accessDenied)
-    return (
-      <section
-        aria-label="Caregiver access ended"
-        className="mb-4 rounded-card border border-over bg-over-bg p-4"
-      >
-        <p className="text-section font-semibold text-over">Caregiver access ended</p>
-        <p className="mt-1 text-small text-ink-900">{d.accessDenied}</p>
-      </section>
-    );
+  if (d?.accessDenied) return null;
   return (
     <>
-      {d?.actingAs && (
-        <section
-          aria-label="Acting as caregiver"
-          className="mb-3 rounded-card border border-border bg-accent-tint p-3"
-        >
-          <p className="text-small font-semibold text-ink-900">
-            {d.actingAs.name} · {d.actingAs.relationship}, caregiver
-          </p>
-          <p className="text-caption text-ink-700">
-            You can: {d.actingAs.scope.join(", ") || "view only"}
-            {d.actingAs.until ? ` · until ${d.actingAs.until}` : ""}. Everything you send is
-            labelled caregiver-reported.
-          </p>
-          <label className="mt-2 flex items-center gap-2 text-caption">
-            <span className="font-semibold text-ink-700">Caring for</span>
-            <select
-              aria-label="Caring for"
-              value={d.actingAs.current}
-              onChange={async (e) => {
-                if (await act({ type: "switch-participant", clientId: e.target.value }, "Switched"))
-                  window.location.reload();
-              }}
-              className="rounded-control border border-border-strong bg-surface px-2 py-1 text-caption"
-            >
-              {d.actingAs.participants.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
-      )}
       <AppFeatureCard
-        leading={<IconBadge icon={ai ? AiIcon : CalendarPlus} tone={kindTone.ai} size={56} />}
+        leading={<IconBadge icon={ai ? "ask" : "book"} tone={kindTone.ai} size={48} />}
         title={ai ? "Ask Medisense" : "Book or change a visit"}
         subtitle={
           ai
@@ -127,13 +131,13 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
         actions={[
           {
             label: "Report a concern",
-            icon: AlertTriangle,
+            icon: "alert",
             alert: true,
             onClick: () => setSheet("concern"),
           },
           {
             label: "My follow-ups",
-            icon: ClipboardList,
+            icon: "task",
             count: open,
             onClick: () => setSheet("follow"),
           },
@@ -609,14 +613,14 @@ export function PatientCareAi() {
   return (
     <>
       {live.length > 0 && (
-        <section aria-label="Home coach" className="mb-4">
-          <p className="mb-2 type-app-title text-ink-900">Home coach</p>
+        <section aria-label="Home coach" className="flex flex-col gap-2">
+          <p className="type-app-title text-ink-900">Home coach</p>
           {live.map((a) => (
             <button
               key={a.activityId}
               type="button"
               onClick={() => setOpen(a)}
-              className="mb-2 flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3.5 text-left"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border/60 bg-surface p-4 text-left shadow-lift"
             >
               <IconBadge icon={Dumbbell} tone={kindTone.plan} size={44} />
               <span className="min-w-0 flex-1">
@@ -631,7 +635,7 @@ export function PatientCareAi() {
         </section>
       )}
       {(d.insights.length > 0 || d.shares.length > 0) && (
-        <section aria-label="Updates from your care team" className="mb-4 flex flex-col gap-2">
+        <section aria-label="Updates from your care team" className="flex flex-col gap-2">
           <p className="type-app-title text-ink-900">Updates from your care team</p>
           {d.insights.map((i) => (
             <Card key={i.goalTitle + i.at}>

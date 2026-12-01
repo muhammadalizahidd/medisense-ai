@@ -1,0 +1,74 @@
+/*
+ * therapist app styling, scoped to [data-app-kind="therapist"]. Only this app's redesign edits this file.
+ * Colours come from the shared app tokens in globals.css (var(--color-...)); never a raw hex.
+ *
+ * This file loads before the global [data-app-kind] rules and is unlayered, so it beats Tailwind
+ * utilities but loses specificity ties to those later rules.
+ */
+
+/* The tablet rail matches the bottom bar: a soft edge, a wider pill and a bold current label. The
+   rail has no data-app-tabs, so the global tab bar rules don't reach it. */
+[data-app-kind="therapist"] nav[aria-label="App sections"]:not([data-app-tabs]) {
+  /* When a screen is pushed, the tab underneath eases left with a transform, which would paint
+     it over an unpositioned rail. Sheets and screens (z-30) still cover the rail. */
+  position: relative;
+  z-index: 1;
+  border-right-color: transparent;
+  box-shadow: 1px 0 12px color-mix(in srgb, var(--color-ink-900) 7%, transparent);
+}
+[data-app-kind="therapist"]
+  nav[aria-label="App sections"]:not([data-app-tabs])
+  [data-app-tab-pill] {
+  width: 4rem;
+  height: 2.125rem;
+}
+[data-app-kind="therapist"]
+  nav[aria-label="App sections"]:not([data-app-tabs])
+  [aria-current="page"]
+  > span:last-child {
+  font-weight: 700;
+}
+
+/* Choice pills in shared forms (Pick in enhance-ui, the booking agent's radiogroups): 44px targets
+   and the bolder label of the app's own choices. */
+[data-app-kind="therapist"] [data-app] [role="radiogroup"] > button[role="radio"] {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+/* The Patient screen's "AI assistants" switch looks like the filled segmented control. */
+[data-app-kind="therapist"] [role="tablist"][aria-label="AI assistants"] {
+  border-radius: 1.25rem;
+  padding: 5px;
+}
+[data-app-kind="therapist"] [role="tablist"][aria-label="AI assistants"] > button {
+  min-height: 3.25rem;
+  border-radius: 1rem;
+  color: var(--color-accent);
+  font-weight: 700;
+}
+[data-app-kind="therapist"]
+  [role="tablist"][aria-label="AI assistants"]
+  > button[aria-selected="true"] {
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent);
+  box-shadow: none;
+}
+
+/* Text inputs in shared forms take the app's 52px field. Search and chat inputs aren't inside a
+   label, so they are untouched. */
+[data-app-kind="therapist"]
+  [data-app]
+  label
+  > input:is([type="text"], [type="date"], :not([type])) {
+  min-height: 3.25rem;
+  border-radius: var(--radius-field);
+  font-size: var(--text-app-body);
+}
+
+/* On the welcome screen the sign-in submit is a pill, like the Patient app's buttons. */
+[data-app-kind="therapist"] [data-t-welcome] form button[type="submit"] {
+  border-radius: 9999px;
+}

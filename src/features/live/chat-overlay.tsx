@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import { Avatar } from "@/components/ui/premium";
+import { Glyph } from "@/features/mobile/ui";
 import { useLiveStatus } from "@/lib/live/client";
 import { cn } from "@/lib/cn";
 import { ChatThread, useTypingIndicator } from "./chat-thread";
@@ -24,15 +24,15 @@ export function ChatOverlay({
   const title = current?.title ?? "Messages";
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-page">
-      <header className="flex items-center gap-3 border-b border-border bg-page px-4 pt-12 pb-3">
+    <div data-app-screen className="absolute inset-0 z-20 flex flex-col bg-page app-safe-top">
+      <header className="flex items-center gap-2 border-b border-border bg-page px-2 py-2">
         <button
           type="button"
           aria-label="Back"
           onClick={onBack}
-          className="flex size-10 flex-none cursor-pointer items-center justify-center rounded-full bg-surface text-ink-900 shadow-lift"
+          className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full text-ink-900 active:scale-[0.98]"
         >
-          <ArrowLeft className="size-5" aria-hidden="true" />
+          <Glyph icon="back" size={24} />
         </button>
         <span className="relative flex-none">
           <Avatar name={title} size={40} />
@@ -45,8 +45,8 @@ export function ChatOverlay({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate type-app-card">{title}</p>
-          <p role="status" className="truncate text-caption">
+          <p className="truncate type-app-nav">{title}</p>
+          <p role="status" className="truncate text-caption text-ink-500">
             {typing
               ? "typing…"
               : status === "live"

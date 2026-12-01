@@ -1,7 +1,8 @@
 "use client";
 
 import { ChevronDown, ChevronRight, Loader2, Zap } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Avatar } from "@/components/ui/premium";
 import { api, sessionChanged } from "@/lib/live/client";
 import type { DemoAccount } from "@/lib/live/types";
@@ -50,9 +51,11 @@ export function QuickSignIn({
   accounts: DemoAccount[];
   onSignedIn: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // The device the sheet is drawn on; set while the sheet is open.
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const anchor = useRef<HTMLDivElement>(null);
   const first = accounts[0];
   if (!first) return null;
 
@@ -76,45 +79,51 @@ export function QuickSignIn({
   );
 
   return (
-    <div className="mt-1 mb-3 flex flex-col">
+    <div ref={anchor} className="mt-1 mb-3 flex flex-col">
       <QuickSignInButton
         accounts={accounts}
         busy={busy !== null}
         onPick={() => void signIn(first.id)}
-        onOpen={() => setOpen(true)}
+        onOpen={() => {
+          const el = anchor.current;
+          if (el) setHost(el.closest<HTMLElement>("[data-app]") ?? el);
+        }}
       />
-      {!open && message}
-      {open && (
-        // Covers the whole app screen, above the tab bar.
-        <div className="absolute inset-0 z-30">
-          <AppSheet title="Quick sign-in" onClose={() => setOpen(false)}>
-            <p className="mb-3 text-small text-ink-700">Demo accounts. Tap one to sign in.</p>
-            {message}
-            <AppListCard>
-              {accounts.map((a) => (
-                <AppRow
-                  key={a.id}
-                  leading={<Avatar name={a.name} size={44} kind="staff" />}
-                  title={a.name}
-                  subtitle={a.role}
-                  disabled={busy !== null}
-                  onClick={() => void signIn(a.id)}
-                  trailing={
-                    busy === a.id ? (
-                      <Loader2
-                        className="size-4.5 flex-none animate-spin text-accent motion-reduce:animate-none"
-                        aria-label="Signing in"
-                      />
-                    ) : (
-                      <ChevronRight className="size-4.5 flex-none" aria-hidden="true" />
-                    )
-                  }
-                />
-              ))}
-            </AppListCard>
-          </AppSheet>
-        </div>
-      )}
+      {!host && message}
+      {host &&
+        // Drawn on the device itself, above everything on the screen: inside the link it was
+        // clipped by the welcome layout and styled as a link along with it.
+        createPortal(
+          <div className="absolute inset-0 z-30">
+            <AppSheet title="Quick sign-in" onClose={() => setHost(null)}>
+              <p className="mb-3 text-small text-ink-700">Demo accounts. Tap one to sign in.</p>
+              {message}
+              <AppListCard>
+                {accounts.map((a) => (
+                  <AppRow
+                    key={a.id}
+                    leading={<Avatar name={a.name} size={44} kind="staff" />}
+                    title={a.name}
+                    subtitle={a.role}
+                    disabled={busy !== null}
+                    onClick={() => void signIn(a.id)}
+                    trailing={
+                      busy === a.id ? (
+                        <Loader2
+                          className="size-4.5 flex-none animate-spin text-accent motion-reduce:animate-none"
+                          aria-label="Signing in"
+                        />
+                      ) : (
+                        <ChevronRight className="size-4.5 flex-none" aria-hidden="true" />
+                      )
+                    }
+                  />
+                ))}
+              </AppListCard>
+            </AppSheet>
+          </div>,
+          host,
+        )}
     </div>
   );
 }

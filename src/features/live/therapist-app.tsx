@@ -1,74 +1,58 @@
 "use client";
 
-import { useAiEnabled } from "@/components/ai/ai-switch";
-import { isAiOnlyRoute } from "@/lib/ai/routes";
+import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
-import { PatientAiTab, TherapistAiInbox, VisitCheckin } from "./enhance-therapist";
-import {
-  Wallet,
-  CalendarPlus,
-  AlertTriangle,
-  CalendarCheck,
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  ClipboardList,
-  FileSignature,
-  House,
-  ListChecks,
-  LogOut,
-  MapPin,
-  MessageCircle,
-  Mic,
-  MicOff,
-  Phone,
-  Search,
-  Target,
-  UserPlus,
-  Users,
-  Video,
-  TrendingUp,
-  FolderOpen,
-  Briefcase,
-  Workflow,
-  ChartColumn,
-  UserRound,
-  Stethoscope,
-  BotMessageSquare,
-} from "lucide-react";
-import { AssessmentAppSheet } from "./app-assessment";
+import { isAiOnlyRoute } from "@/lib/ai/routes";
+import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
+import { AssessmentAppScreen } from "./app-assessment";
 import { BookingAgent } from "./booking-agent";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiChip, AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Avatar, Ring } from "@/components/ui/premium";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
+import type { IconName } from "@/features/mobile/icons";
+import { PhoneFrame } from "@/features/mobile/phone-frame";
 import {
   AppCard,
   AppEmpty,
-  AppFeatureCard,
-  AppHeader,
+  AppFacts,
   AppHeroCard,
-  AppListCard,
+  AppLandingHeader,
+  AppLargeTitle,
+  AppList,
+  AppPage,
+  AppProgress,
+  AppQuickActions,
   AppRow,
+  AppScreen,
+  AppSearchField,
   AppSection,
+  AppSegmented,
+  AppSheet,
   AppStatTiles,
-  heroIconButton,
-  heroPillButton,
+  AppWebView,
+  BrandMark,
+  CountPill,
+  Glyph,
+  HeroIconButton,
+  HeroPillButton,
+  IconBadge,
   kindTone,
   ProfileButton,
-  AppSheet,
-  AppWebView,
-  IconBadge,
-  PhoneFrame,
+  SeeAll,
+  SkeletonHero,
+  SkeletonList,
+  type AppTab,
   type BadgeTone,
-} from "@/features/mobile/phone-frame";
+} from "@/features/mobile/ui";
+import { cardSurface } from "@/features/mobile/ui/styles";
 import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
 import { api, signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
-import { greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
+import { brisbaneDay, greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
 import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
@@ -79,12 +63,12 @@ import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 /* ------------------------------------------------------------------ frame */
 
-const tabs = [
-  { id: "today", label: "Today", icon: House },
-  { id: "schedule", label: "Schedule", icon: CalendarDays },
-  { id: "patients", label: "Patients", icon: Users },
-  { id: "clinical", label: "Clinical", icon: Stethoscope },
-  { id: "messages", label: "Messages", icon: MessageCircle },
+const tabs: AppTab[] = [
+  { id: "today", label: "Today", icon: "home" },
+  { id: "schedule", label: "Schedule", icon: "visits" },
+  { id: "patients", label: "Patients", icon: "patients" },
+  { id: "clinical", label: "Clinical", icon: "clinical" },
+  { id: "messages", label: "Messages", icon: "messages" },
 ];
 
 const frame = {
@@ -135,30 +119,28 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
 
   if (loading) {
     return (
-      <PhoneFrame {...frame} tabs={tabs} active={tab} onTab={setTab}>
-        <div className="p-4 pt-14">
-          <Skeleton className="h-40" />
-        </div>
+      <PhoneFrame {...frame} kind="therapist" tabs={tabs} active={tab} onTab={setTab}>
+        <TodaySkeleton full />
       </PhoneFrame>
     );
   }
 
   if (!signedIn) {
+    // The tab bar did nothing before sign-in, so it isn't shown.
     return (
-      <PhoneFrame {...frame} tabs={tabs} active="today" onTab={() => undefined}>
-        <AppHeader eyebrow="Medisense" title="Therapist sign-in" />
-        <div className="p-4">
-          {user && (
-            <p className="mb-3 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
-              You&apos;re signed in as {user.role === "client" ? "a patient" : "staff"}. Sign in
-              with a therapist account to use this app.
-            </p>
-          )}
-          <AppCard>
-            <SignInForm staffOnly onSignedIn={() => reload()} />
-          </AppCard>
-          <QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("today")} />
-        </div>
+      <PhoneFrame
+        {...frame}
+        kind="therapist"
+        tabs={tabs}
+        active="today"
+        onTab={() => undefined}
+        hideTabs
+      >
+        <TherapistWelcome
+          user={user}
+          quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("today")} />}
+          onSignedIn={() => reload()}
+        />
       </PhoneFrame>
     );
   }
@@ -167,6 +149,7 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
   return (
     <PhoneFrame
       {...frame}
+      kind="therapist"
       tabs={withBadges}
       active={tab}
       onTab={setTab}
@@ -190,6 +173,441 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
     </PhoneFrame>
   );
 }
+
+/**
+ * Signed out: the patient app's welcome look with the form inline, because a clinician signs in
+ * once per shift and an extra tap would only slow them down.
+ */
+function TherapistWelcome({
+  user,
+  quick,
+  onSignedIn,
+}: {
+  user: SessionUser | null;
+  quick: ReactNode;
+  onSignedIn: () => void;
+}) {
+  const aiText = useAiText();
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const startX = useRef<number | null>(null);
+  // Each line restates a feature the side panel already lists; only the headlines are new.
+  const slides = [
+    {
+      title: ["Your day,", "ready to go"],
+      text: "Today's visits, briefings and precautions.",
+      art: <ArtRoute />,
+    },
+    {
+      title: ["Check in,", "check out"],
+      text: "Check in and out; the actual time is recorded.",
+      art: <ArtCheckin />,
+    },
+    {
+      title: ["Notes, done", "on the road"],
+      text: aiText(
+        "Dictate rough notes; AI drafts, you edit and sign.",
+        "Dictate rough notes, then edit and sign.",
+      ),
+      art: <ArtNotes />,
+    },
+  ];
+
+  // The slides move on by themselves until someone touches them or starts typing; never under
+  // reduced motion.
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setSlide((s) => (s + 1) % 3), 6000);
+    return () => clearInterval(timer);
+  }, [paused]);
+
+  const go = (n: number) => {
+    setPaused(true);
+    setSlide((n + slides.length) % slides.length);
+  };
+
+  return (
+    <div
+      data-t-welcome
+      className="relative -mt-2 min-h-full overflow-hidden pb-8"
+      onFocusCapture={() => setPaused(true)}
+    >
+      <svg
+        viewBox="0 0 410 260"
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 right-0 w-75 fill-(--color-art-blob)"
+      >
+        <path d="M410 0v220c-60 10-110-20-130-70S220 40 260 0Z" />
+      </svg>
+      <div className="relative flex items-center justify-center gap-3 pt-4">
+        <BrandMark className="h-11 w-12" />
+        <div>
+          <p className="text-app-hero leading-none font-extrabold tracking-tight text-ink-900">
+            Medisense
+          </p>
+          <p className="mt-1 text-caption font-bold tracking-[0.32em] text-ink-500">THERAPY CARE</p>
+        </div>
+      </div>
+      {/* On a tablet the slides sit left and the form right; on a phone they stack. */}
+      <div className="mx-auto flex w-full max-w-4xl flex-col @3xl:grid @3xl:grid-cols-2 @3xl:items-center @3xl:gap-x-10 @3xl:pt-8">
+        {user && (
+          <p className="relative mx-6 mt-4 rounded-card bg-watch-bg px-4 py-3 text-body text-watch @3xl:col-start-2 @3xl:row-start-1 @3xl:mx-4 @3xl:mt-0 @3xl:mb-4">
+            You&apos;re signed in as {user.role === "client" ? "a patient" : "staff"}. Sign in with
+            a therapist account to use this app.
+          </p>
+        )}
+        <div className="min-w-0 @3xl:col-start-1 @3xl:row-span-2 @3xl:row-start-1">
+          <p className="relative mt-5 px-7.5 label-caps text-accent">Therapist sign-in</p>
+          <div
+            className="relative overflow-hidden"
+            aria-roledescription="carousel"
+            aria-label="About the app"
+            onPointerDown={(e) => {
+              startX.current = e.clientX;
+            }}
+            onPointerUp={(e) => {
+              if (startX.current === null) return;
+              const dx = e.clientX - startX.current;
+              startX.current = null;
+              if (Math.abs(dx) > 40) go(slide + (dx < 0 ? 1 : -1));
+              else setPaused(true);
+            }}
+          >
+            <div
+              className="flex transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none"
+              style={{ transform: `translateX(-${slide * 100}%)` }}
+            >
+              {slides.map((s, i) => (
+                <div
+                  key={s.title.join(" ")}
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label={`${i + 1} of ${slides.length}`}
+                  aria-hidden={i !== slide}
+                  className="w-full flex-none px-7.5"
+                >
+                  <h2 className="mt-1 text-app-page leading-tight font-extrabold tracking-tight text-ink-900">
+                    {s.title[0]}
+                    <br />
+                    {s.title[1]}
+                  </h2>
+                  <p className="mt-2 min-h-12 text-app-body text-ink-700">{s.text}</p>
+                  <div className="mt-1">{s.art}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="relative mt-1 mb-4 flex justify-center gap-2">
+            {slides.map((s, i) => (
+              <button
+                key={s.title.join(" ")}
+                type="button"
+                aria-label={`Slide ${i + 1} of ${slides.length}`}
+                aria-current={i === slide}
+                onClick={() => go(i)}
+                className={cn(
+                  "h-2 cursor-pointer rounded-full transition-all duration-(--duration-base)",
+                  i === slide ? "w-6 bg-accent-fill" : "w-2 bg-border-strong",
+                )}
+              />
+            ))}
+          </div>
+        </div>
+        <div
+          className={cn(
+            "min-w-0 @3xl:col-start-2",
+            user ? "@3xl:row-start-2 @3xl:self-start" : "@3xl:row-span-2 @3xl:row-start-1",
+          )}
+        >
+          <div className="relative px-4">
+            <AppCard>
+              <SignInForm staffOnly onSignedIn={onSignedIn} />
+            </AppCard>
+          </div>
+          <div data-quick-link className="relative mt-3 flex justify-center">
+            {quick}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/*
+ * The sign-in scenes. Flat and drawn only with theme tokens, so they follow the app theme. No AI
+ * symbol appears in any of them.
+ */
+const scene = "h-40 w-full @3xl:h-56";
+
+function SceneGround() {
+  return (
+    <>
+      <path
+        d="M18 160c-12-52 26-110 100-118 44-5 62 18 108 12 54-7 92 30 88 78-3 32-26 52-62 56H66c-28-3-44-12-48-28Z"
+        fill="var(--color-art-blob)"
+      />
+      <path d="M30 176c40-16 100-14 146-6s104 6 136-6v14H30Z" fill="var(--color-art-blob-2)" />
+    </>
+  );
+}
+
+/** A road to a patient's house, a car on it and a map pin. */
+function ArtRoute() {
+  const road = "M34 186C70 150 112 146 160 146s92-12 110-46";
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <rect x="40" y="52" width="46" height="14" rx="7" fill="var(--color-surface)" />
+      <rect x="54" y="42" width="24" height="16" rx="8" fill="var(--color-surface)" />
+      <path
+        d={road}
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeOpacity=".8"
+        strokeWidth="20"
+        strokeLinecap="round"
+      />
+      <path
+        d={road}
+        fill="none"
+        stroke="var(--color-surface)"
+        strokeWidth="3"
+        strokeDasharray="7 9"
+      />
+      <path d="M246 116V82l24-20 24 20v34Z" fill="var(--color-app-2-tint)" />
+      <path
+        d="M238 86l32-28 32 28"
+        fill="none"
+        stroke="var(--color-app-2-ink)"
+        strokeWidth="6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="250" y="88" width="10" height="10" rx="2" fill="var(--color-surface)" />
+      <rect x="263" y="94" width="14" height="22" rx="3" fill="var(--color-app-2)" />
+      <path
+        d="M314 18c-10 0-18 8-18 18 0 13 18 30 18 30s18-17 18-30c0-10-8-18-18-18Z"
+        fill="var(--color-app-3)"
+      />
+      <circle cx="314" cy="36" r="6.5" fill="var(--color-surface)" />
+      <path d="M90 124l8-13h24l9 13Z" fill="var(--color-accent-fill)" />
+      <rect x="78" y="124" width="60" height="22" rx="9" fill="var(--color-accent-fill)" />
+      <path d="M96 123l5-8h7v8Z M112 123v-8h8l5 8Z" fill="var(--color-surface)" opacity=".9" />
+      <rect x="132" y="130" width="6" height="5" rx="2" fill="var(--color-app-3-tint)" />
+      <circle cx="92" cy="148" r="8" fill="var(--color-ink-700)" />
+      <circle cx="92" cy="148" r="3" fill="var(--color-surface)" />
+      <circle cx="124" cy="148" r="8" fill="var(--color-ink-700)" />
+      <circle cx="124" cy="148" r="3" fill="var(--color-surface)" />
+      <path d="M318 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)" />
+      <path d="M324 176c10-14 14-30 10-44-8 12-12 26-14 44Z" fill="var(--color-art-leaf-2)" />
+    </svg>
+  );
+}
+
+/** A phone checking in at the pin, a tick, and a clock: the arrival time is recorded. */
+function ArtCheckin() {
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <circle cx="92" cy="74" r="26" fill="var(--color-surface)" />
+      <circle cx="92" cy="74" r="20" fill="var(--color-app-3-tint)" />
+      <path
+        d="M92 62v13l9 6"
+        fill="none"
+        stroke="var(--color-app-3-ink)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <rect x="128" y="20" width="92" height="160" rx="18" fill="var(--color-ink-700)" />
+      <rect x="135" y="30" width="78" height="140" rx="12" fill="var(--color-surface)" />
+      <rect x="142" y="38" width="64" height="50" rx="8" fill="var(--color-app-2-tint)" />
+      <path
+        d="M148 80c10-10 20-2 30-12s14-12 18-18"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeDasharray="1 7"
+      />
+      <path
+        d="M196 40c-6 0-10 4-10 10 0 7 10 15 10 15s10-8 10-15c0-6-4-10-10-10Z"
+        fill="var(--color-app-3)"
+      />
+      <circle cx="196" cy="50" r="3.5" fill="var(--color-surface)" />
+      <rect x="142" y="100" width="48" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="142" y="114" width="34" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="142" y="140" width="64" height="20" rx="10" fill="var(--color-accent-fill)" />
+      <circle cx="222" cy="128" r="26" fill="var(--color-surface)" />
+      <circle cx="222" cy="128" r="20" fill="var(--color-app-2)" />
+      <path
+        d="M212 128l7 7 13-14"
+        fill="none"
+        stroke="var(--color-surface)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M44 176c-4-28 4-52 20-64-2 24-8 44-14 64Z" fill="var(--color-art-leaf)" />
+      <path d="M52 176c6-24 22-40 40-42-10 16-22 30-32 42Z" fill="var(--color-art-leaf-2)" />
+      <path d="M300 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)" />
+      <path d="M306 176c12-16 20-34 16-50-9 14-14 30-20 50Z" fill="var(--color-art-leaf-2)" />
+    </svg>
+  );
+}
+
+/** A microphone beside a clipboard of S, O, A, P rows. The hollow A is the clinician's own. */
+function ArtNotes() {
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <rect x="58" y="70" width="30" height="52" rx="15" fill="var(--color-accent-fill)" />
+      <path
+        d="M48 104c0 16 11 28 25 28s25-12 25-28"
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M73 132v18M60 152h26"
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M102 84c7 8 7 22 0 30"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M112 76c11 12 11 34 0 46"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+        opacity=".6"
+      />
+      <rect x="130" y="30" width="120" height="146" rx="14" fill="var(--color-surface)" />
+      <rect x="164" y="20" width="52" height="20" rx="8" fill="var(--color-ink-700)" />
+      <rect x="144" y="54" width="20" height="20" rx="6" fill="var(--color-accent-fill)" />
+      <rect x="144" y="82" width="20" height="20" rx="6" fill="var(--color-app-2)" />
+      <rect
+        x="145"
+        y="111"
+        width="18"
+        height="18"
+        rx="5"
+        fill="var(--color-surface)"
+        stroke="var(--color-ink-700)"
+        strokeWidth="2"
+      />
+      <rect x="144" y="138" width="20" height="20" rx="6" fill="var(--color-app-3)" />
+      <rect x="172" y="60" width="62" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="88" width="50" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="116" width="58" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="144" width="44" height="8" rx="4" fill="var(--color-sunken)" />
+      <path d="M244 160l40-40 10 10-40 40-14 4Z" fill="var(--color-app-3)" />
+      <path d="M312 176c6-28-2-50-16-62 0 22 6 42 10 62Z" fill="var(--color-art-leaf)" />
+    </svg>
+  );
+}
+
+const bone = "animate-pulse bg-sunken motion-reduce:animate-none";
+
+/** The three home tiles while they load, at the tiles' real height. */
+function TileSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-3 gap-3">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={cn("h-31 rounded-card", bone)} />
+      ))}
+    </div>
+  );
+}
+
+/** Today while it loads. `full` adds the greeting header, for before the session is known. */
+function TodaySkeleton({ full = false }: { full?: boolean }) {
+  const body = (
+    <div className="grid gap-8 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @3xl:items-start">
+      <div className="flex flex-col gap-4 @3xl:gap-6">
+        <SkeletonHero />
+        <TileSkeleton />
+      </div>
+      <SkeletonList rows={3} />
+    </div>
+  );
+  if (!full) return body;
+  return (
+    <>
+      <div aria-hidden="true" className="px-4 pt-3 pb-5">
+        <div className={cn("h-7 w-36 rounded-tag", bone)} />
+        <div className={cn("mt-3 h-4 w-40 rounded-tag", bone)} />
+        <div className={cn("mt-3 h-8 w-3/5 rounded-tag", bone)} />
+        <div className={cn("mt-2 h-8 w-2/5 rounded-tag", bone)} />
+      </div>
+      <AppPage className="pt-0">{body}</AppPage>
+    </>
+  );
+}
+
+/** A person in a rounded square: one patient in a list or at the top of their record. */
+function SquarePhoto({ name, size }: { name: string; size: 48 | 56 | 64 | 80 }) {
+  const box = { 48: "size-12", 56: "size-14", 64: "size-16", 80: "size-20" }[size];
+  return (
+    <span className={cn("block flex-none overflow-hidden rounded-card", box)}>
+      <Avatar name={name} kind="patient" size={size} className="rounded-none ring-0" />
+    </span>
+  );
+}
+
+/** A group's heading with its count or date on the right. */
+function GroupHeading({ title, aside }: { title: string; aside?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="type-app-section text-ink-900">{title}</h3>
+      {aside !== undefined && <span className="text-small font-medium text-ink-500">{aside}</span>}
+    </div>
+  );
+}
+
+/**
+ * A screen's body at tablet width: capped, and a container for its two-column layouts. The
+ * tablet column is wider than max-w-5xl and AppScreen doesn't cap it. `className` replaces the
+ * default stack.
+ */
+function ScreenBody({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className="@container mx-auto w-full max-w-5xl">
+      <div className={className ?? "flex flex-col gap-6"}>{children}</div>
+    </div>
+  );
+}
+
+/** A patient's photo, name and lines about them, at the top of a record screen. */
+function PersonBlock({
+  name,
+  size = 80,
+  children,
+}: {
+  name: string;
+  size?: 64 | 80;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <SquarePhoto name={name} size={size} />
+      <div className="min-w-0">
+        <p className="type-app-title text-ink-900">{name}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const footerPrimary = "h-13! w-full rounded-full!";
 
 function Tabs({
   tab,
@@ -218,7 +636,7 @@ function Tabs({
   );
   if (home.error && !home.data)
     return (
-      <div className="p-4 pt-14">
+      <div className="p-4">
         <ErrorNote message={home.error} onRetry={home.reload} />
       </div>
     );
@@ -228,11 +646,10 @@ function Tabs({
     home.reload();
     tasks.reload();
   };
-  const ctx: Ctx = { data, open, close, done, onChat, reload: home.reload };
+  const ctx: Ctx = { data, open, close, done, onChat, onTab, reload: home.reload };
   if (tab === "patients") return <PatientsTab ctx={ctx} />;
   if (tab === "schedule") return <ScheduleTab ctx={ctx} />;
-  if (tab === "clinical")
-    return <ClinicalTab ctx={ctx} rows={tasks.data?.rows ?? null} onTab={onTab} />;
+  if (tab === "clinical") return <ClinicalTab ctx={ctx} rows={tasks.data?.rows ?? null} />;
   if (tab === "tasks") return <TasksTab ctx={ctx} rows={tasks.data?.rows ?? null} />;
   if (tab === "messages") return <MessagesTab onChat={onChat} />;
   if (tab === "me") return <MeTab ctx={ctx} user={user} onSignedOut={onSignedOut} />;
@@ -245,6 +662,7 @@ type Ctx = {
   close: () => void;
   done: () => void;
   onChat: (id: string) => void;
+  onTab: (tab: string) => void;
   reload: () => void;
 };
 
@@ -278,7 +696,6 @@ function TodayTab({
     .filter((v, i, list) => list.findIndex((x) => x.id === v.id) === i)
     .filter((v) => brisbaneDate(v.start) === today && v.status !== "cancelled")
     .sort((a, b) => a.start.localeCompare(b.start));
-  const later = (d?.upcoming ?? []).filter((v) => brisbaneDate(v.start) !== today).slice(0, 4);
   const next = todays.find((v) => v.status === "booked") ?? null;
   const doneToday = todays.filter((v) => v.status === "completed").length;
   const myTasks = (rows ?? []).filter(
@@ -286,11 +703,122 @@ function TodayTab({
   );
   const overdue = myTasks.filter((t) => t.overdue).length;
   const greeting = now ? greetingAt(now) : "Welcome";
+  const inbox = useTherapistInbox();
+  const notes = d?.notesToWrite ?? [];
+  const waiting: Waiting[] = [
+    ...(inbox.total
+      ? [
+          {
+            key: "inbox",
+            group: "Patient updates" as const,
+            node: (
+              <AppRow
+                icon="inbox"
+                tone={kindTone.alert}
+                title="Patient updates to review"
+                titleLines={2}
+                subtitle={inbox.summary}
+                status={<Tag tone="over">{inbox.total}</Tag>}
+                onClick={inbox.open}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...notes.map((v) => ({
+      key: `note-${v.id}`,
+      group: "Notes to write" as const,
+      node: (
+        <AppRow
+          leading={<SquarePhoto name={v.clientName} size={48} />}
+          title={v.clientName}
+          subtitle={shortDate(v.start)}
+          status={<Tag tone="over">Note due</Tag>}
+          onClick={() => ctx.open(<NoteScreen visit={v} ctx={ctx} />)}
+        />
+      ),
+    })),
+    ...(d?.toRecord ?? []).map((v) => ({
+      key: `record-${v.id}`,
+      group: "Did it happen?" as const,
+      node: (
+        <AppRow
+          leading={<SquarePhoto name={v.clientName} size={48} />}
+          title={v.clientName}
+          subtitle={shortDate(v.start)}
+          status={<Tag tone="watch">Did it happen?</Tag>}
+          onClick={() => ctx.open(<VisitScreen visit={v} ctx={ctx} />)}
+        />
+      ),
+    })),
+    ...(d?.requests ?? []).map((r) => ({
+      key: `request-${r.id}`,
+      group: "New patients" as const,
+      node: (
+        <AppRow
+          leading={<SquarePhoto name={r.clientName} size={48} />}
+          title={r.clientName}
+          subtitle={`${r.support} · ${r.suburb}`}
+          status={<Tag tone="outline">Reply</Tag>}
+          onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
+        />
+      ),
+    })),
+  ];
+  const rowsOf = (list: Waiting[]) => (
+    <AppList>
+      {list.map((w) => (
+        <Fragment key={w.key}>{w.node}</Fragment>
+      ))}
+    </AppList>
+  );
+  const seeWaiting = () =>
+    ctx.open(
+      <AppScreen title="Needs you" onClose={ctx.close}>
+        <ScreenBody className="grid gap-6 @3xl:grid-cols-2 @3xl:items-start">
+          {waitingGroups.map((g) => {
+            const list = waiting.filter((w) => w.group === g);
+            if (!list.length) return null;
+            return (
+              <section key={g} aria-label={g} className="flex flex-col gap-2">
+                <GroupHeading title={g} aside={list.length} />
+                {rowsOf(list)}
+              </section>
+            );
+          })}
+        </ScreenBody>
+      </AppScreen>,
+    );
+  const book = () =>
+    ctx.open(
+      <AppSheet size="large" title="Booking agent" onClose={ctx.close}>
+        <BookingAgent compact />
+      </AppSheet>,
+    );
+  const quick = (
+    <AppQuickActions
+      actions={[
+        { label: "Book", icon: "book", tone: kindTone.visit, onClick: book },
+        {
+          label: "New note",
+          icon: "note",
+          tone: kindTone.referral,
+          disabled: !notes[0],
+          onClick: () => notes[0] && ctx.open(<NoteScreen visit={notes[0]} ctx={ctx} />),
+        },
+        {
+          label: "Patients",
+          icon: "patients",
+          tone: "accent",
+          onClick: () => onTab("patients"),
+        },
+      ]}
+    />
+  );
 
   return (
     <>
-      <AppHeader
-        variant="landing"
+      <AppLandingHeader
         eyebrow={
           now
             ? new Intl.DateTimeFormat("en-AU", {
@@ -307,189 +835,259 @@ function TodayTab({
         bellCount={overdue}
         aside={<ProfileButton name={user.name} kind="staff" onClick={() => onTab("me")} />}
       />
-      <div className="flex flex-col px-4 pb-6">
+      <AppPage className="pt-0">
         {!d ? (
-          <Skeleton className="h-64" />
+          <TodaySkeleton />
         ) : (
-          <>
-            {next ? (
-              <AppHeroCard
-                label="Next visit"
-                icon={CalendarDays}
-                chip={now ? untilLabel(next.start, now) : timeOfDay(next.start)}
-                watermark={CalendarDays}
-                footer={
-                  <>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-app-title font-bold">{timeOfDay(next.start)}</p>
-                      <p className="text-small opacity-85">to {timeOfDay(next.end)}</p>
-                    </div>
-                    {(() => {
-                      const chat = d.clients.find((c) => c.id === next.clientId)?.conversationId;
-                      return chat ? (
-                        <button
-                          type="button"
-                          aria-label={`Message ${next.clientName}`}
-                          onClick={() => ctx.onChat(chat)}
-                          className={heroIconButton}
-                        >
-                          <MessageCircle className="size-5" aria-hidden="true" />
-                        </button>
-                      ) : null;
-                    })()}
-                    <button
-                      type="button"
-                      onClick={() => ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
-                      className={heroPillButton}
-                    >
-                      {next.checkIn ? "Continue visit" : "Open briefing"}
-                      <ChevronRight className="size-4" aria-hidden="true" />
-                    </button>
-                  </>
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar
-                    name={next.clientName}
-                    size={56}
-                    kind="patient"
-                    className="ring-2 ring-on-accent/30"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate type-app-title">{next.clientName}</p>
-                    <p className="text-small opacity-85">
-                      {next.discipline}
-                      {next.series ? ` · visit ${next.series.index} of ${next.series.total}` : ""}
-                    </p>
-                  </div>
-                </div>
-              </AppHeroCard>
-            ) : (
-              <AppCard>
-                <p className="flex items-center gap-2 text-small font-semibold text-healthy">
-                  <CheckCircle2 className="size-4" aria-hidden="true" /> All of today&apos;s visits
-                  are done
-                </p>
-              </AppCard>
-            )}
-
-            <TherapistAiInbox inApp />
-
-            <section aria-label="Your day">
+          // On a tablet the hero, tiles and shortcuts sit left, what's waiting and today's list right.
+          <div className="grid gap-8 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @3xl:items-start">
+            <div className="flex flex-col gap-4 @3xl:gap-6">
+              {next ? (
+                <NextVisitHero visit={next} now={now} ctx={ctx} />
+              ) : (
+                <RestHero
+                  title={todays.length ? "All of today's visits are done" : "No visits today"}
+                  notes={notes}
+                  inboxTotal={inbox.total}
+                  inboxSummary={inbox.summary}
+                  onInbox={inbox.open}
+                  onNote={() => notes[0] && ctx.open(<NoteScreen visit={notes[0]} ctx={ctx} />)}
+                  onSchedule={() => onTab("schedule")}
+                />
+              )}
               <AppStatTiles
                 tiles={[
                   {
-                    label: "Notes to write",
-                    value: d.notesToWrite.length,
-                    icon: FileSignature,
-                    tone: kindTone.referral,
-                  },
-                  {
-                    label: overdue ? `Tasks, ${overdue} late` : "Open tasks",
-                    value: myTasks.length,
-                    icon: ListChecks,
-                    tone: overdue ? "amber" : kindTone.task,
-                    onClick: () => onTab("tasks"),
-                  },
-                  {
-                    label: "New patients",
-                    value: d.requests.length,
-                    icon: UserPlus,
+                    icon: "confirmed",
                     tone: kindTone.visit,
+                    value: `${doneToday}/${todays.length}`,
+                    label: "Visits done",
+                    onClick: () => onTab("schedule"),
+                  },
+                  {
+                    icon: "note",
+                    tone: kindTone.referral,
+                    value: notes.length,
+                    label: "Notes to write",
+                    onClick: notes.length ? seeWaiting : undefined,
+                  },
+                  {
+                    icon: "task",
+                    tone: overdue ? "amber" : kindTone.task,
+                    value: myTasks.length,
+                    label: overdue ? `Tasks, ${overdue} late` : "Open tasks",
+                    onClick: () => onTab("tasks"),
                   },
                 ]}
               />
-              <p className="mb-3 flex items-center gap-2 px-0.5 text-small text-ink-700">
-                <CheckCircle2 className="size-4 text-healthy" aria-hidden="true" />
-                {doneToday} of {todays.length} visits done today
-              </p>
-            </section>
+              <div className="hidden @3xl:block">{quick}</div>
+            </div>
 
-            <AppFeatureCard
-              leading={<IconBadge icon={CalendarPlus} tone={kindTone.visit} size={56} />}
-              title="Booking agent"
-              subtitle="Book a follow-up or move a visit, in real free times"
-              onClick={() =>
-                ctx.open(
-                  <AppSheet title="Booking agent" onClose={ctx.close}>
-                    <BookingAgent compact />
-                  </AppSheet>,
-                )
-              }
-            />
+            <div className="flex flex-col gap-8">
+              <AppSection
+                title="Needs you"
+                action={
+                  waiting.length ? (
+                    <CountPill onClick={seeWaiting}>
+                      {waiting.length} {waiting.length === 1 ? "item" : "items"}
+                    </CountPill>
+                  ) : (
+                    <Tag tone="healthy">All done</Tag>
+                  )
+                }
+              >
+                {waiting.length ? (
+                  <div className="flex flex-col gap-4">
+                    {waitingGroups.map((g) => {
+                      const shown = waiting.slice(0, NEEDS_SHOWN).filter((w) => w.group === g);
+                      if (!shown.length) return null;
+                      // The figure is the whole group, so it stays true when only some rows show.
+                      const all = waiting.filter((w) => w.group === g).length;
+                      return (
+                        <div key={g} className="flex flex-col gap-2">
+                          <p className="label-caps text-ink-500">
+                            {g} · {all}
+                          </p>
+                          {rowsOf(shown)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <AppEmpty icon="done" title="Nothing is waiting on you." compact />
+                )}
+                {inbox.sheet}
+              </AppSection>
 
-            {d.requests.length > 0 && (
-              <section aria-label="New patients for you">
-                <AppSection title="New patients for you" />
-                <AppListCard>
-                  {d.requests.map((r) => (
-                    <AppRow
-                      key={r.id}
-                      leading={<Avatar name={r.clientName} size={44} kind="patient" />}
-                      title={r.clientName}
-                      subtitle={`${r.support} · ${r.suburb}`}
-                      onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
-                      trailing={
-                        <span className="flex-none rounded-full bg-accent-fill px-3 py-1.5 text-caption font-semibold text-on-accent">
-                          Reply
-                        </span>
-                      }
-                    />
-                  ))}
-                </AppListCard>
-              </section>
-            )}
-
-            <section aria-label="Today's schedule">
-              <AppSection title="Today's schedule" />
-              {todays.length === 0 ? (
-                <AppEmpty icon={CalendarCheck} title="No visits today" compact>
-                  Your next visits are under Coming up.
-                </AppEmpty>
-              ) : (
-                <Timeline visits={todays} ctx={ctx} />
+              {todays.length > 0 && (
+                <AppSection
+                  title="Today"
+                  subtitle={`${todays.length} ${todays.length === 1 ? "visit" : "visits"}`}
+                  action={<SeeAll onClick={() => onTab("schedule")} />}
+                >
+                  <VisitList visits={todays} ctx={ctx} />
+                </AppSection>
               )}
-            </section>
+            </div>
 
-            {d.notesToWrite.length > 0 && (
-              <section aria-label="Notes to write">
-                <AppSection title="Notes to write" />
-                <AppListCard>
-                  {d.notesToWrite.slice(0, 4).map((v) => (
-                    <AppRow
-                      key={v.id}
-                      leading={<Avatar name={v.clientName} size={44} kind="patient" />}
-                      title={v.clientName}
-                      subtitle={`${v.discipline} · ${shortDate(v.start)}`}
-                      onClick={() => ctx.open(<NoteSheet visit={v} ctx={ctx} />)}
-                      trailing={
-                        <span className="flex flex-none items-center gap-1.5 rounded-full bg-over-bg px-2.5 py-1 text-caption font-semibold text-over">
-                          <Mic className="size-3.5" aria-hidden="true" /> Note due
-                        </span>
-                      }
-                    />
-                  ))}
-                </AppListCard>
-              </section>
-            )}
+            <div className="@3xl:hidden">{quick}</div>
+          </div>
+        )}
+      </AppPage>
+    </>
+  );
+}
 
-            {d.toRecord.length > 0 && (
-              <section aria-label="Did these visits happen?">
-                <AppSection title="Did these visits happen?" />
-                <Timeline visits={d.toRecord} ctx={ctx} />
-              </section>
-            )}
+const waitingGroups = [
+  "Patient updates",
+  "Notes to write",
+  "Did it happen?",
+  "New patients",
+] as const;
 
-            {later.length > 0 && (
-              <section aria-label="Coming up">
-                <AppSection title="Coming up" />
-                <Timeline visits={later} ctx={ctx} showDay />
-              </section>
+type Waiting = { key: string; group: (typeof waitingGroups)[number]; node: ReactNode };
+
+const NEEDS_SHOWN = 5;
+
+/** The next visit, shaped like the Patient app's: the time leads, the person sits in the footer. */
+function NextVisitHero({ visit, now, ctx }: { visit: Visit; now: number | null; ctx: Ctx }) {
+  const chat = ctx.data?.clients.find((c) => c.id === visit.clientId)?.conversationId;
+  return (
+    <AppHeroCard
+      label="Next visit"
+      icon="visit"
+      chip={now ? untilLabel(visit.start, now) : timeOfDay(visit.start)}
+      watermark="visit"
+      footer={
+        <>
+          <span className="rounded-card ring-2 ring-on-accent/30">
+            <SquarePhoto name={visit.clientName} size={48} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-small font-semibold">{visit.clientName}</span>
+            {visit.modality === "Telehealth" && (
+              <span className="block text-caption opacity-85">Video call</span>
             )}
+          </span>
+          {chat && (
+            <HeroIconButton
+              label={`Message ${visit.clientName}`}
+              icon="messages"
+              onClick={() => ctx.onChat(chat)}
+            />
+          )}
+          <HeroPillButton
+            icon={visit.checkIn ? "next" : "briefing"}
+            onClick={() => ctx.open(<VisitScreen visit={visit} ctx={ctx} />)}
+          >
+            {visit.checkIn ? "Continue" : "Briefing"}
+          </HeroPillButton>
+        </>
+      }
+    >
+      <p className="flex items-center gap-2 text-app-figure font-bold">
+        <Glyph icon="time" size={22} />
+        {timeOfDay(visit.start)}
+      </p>
+      <p className="pl-8 text-small opacity-85">to {timeOfDay(visit.end)}</p>
+      <p className="mt-2 flex items-center gap-2 text-app-body">
+        <Glyph icon="discipline" size={22} />
+        <span className="min-w-0 truncate">{visit.discipline}</span>
+      </p>
+      {visit.series && (
+        <p className="mt-1 pl-8 text-caption opacity-85">
+          Visit {visit.series.index} of {visit.series.total}
+        </p>
+      )}
+    </AppHeroCard>
+  );
+}
+
+const heroPill =
+  "inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-4 text-small font-semibold text-on-accent hover:bg-accent-fill-hover active:scale-[0.98]";
+
+/**
+ * Today with nothing booked next: a calm surface card, not the accent card (that one means a visit
+ * is next), with the first useful thing Today already offers: the note, then updates, then the
+ * schedule.
+ */
+function RestHero({
+  title,
+  notes,
+  inboxTotal,
+  inboxSummary,
+  onInbox,
+  onNote,
+  onSchedule,
+}: {
+  title: string;
+  notes: Visit[];
+  inboxTotal: number;
+  inboxSummary: string;
+  onInbox: () => void;
+  onNote: () => void;
+  onSchedule: () => void;
+}) {
+  const action: { line: string; icon: IconName; label: string; onClick: () => void } | null =
+    notes[0]
+      ? {
+          line: `${notes.length} ${notes.length === 1 ? "note" : "notes"} to write. Next: ${notes[0].clientName}.`,
+          icon: "note",
+          label: "Write the note",
+          onClick: onNote,
+        }
+      : inboxTotal > 0
+        ? { line: inboxSummary, icon: "inbox", label: "Patient updates", onClick: onInbox }
+        : null;
+  return (
+    <section aria-label="Today" className={cn(cardSurface, "relative overflow-hidden p-5")}>
+      <svg
+        viewBox="0 0 128 104"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-4 right-3 h-20 w-25"
+      >
+        <circle cx="72" cy="56" r="44" fill="var(--color-art-blob)" />
+        <rect x="34" y="24" width="64" height="58" rx="10" fill="var(--color-surface)" />
+        <rect x="34" y="24" width="64" height="16" rx="8" fill="var(--color-accent-fill)" />
+        <rect x="34" y="32" width="64" height="8" fill="var(--color-accent-fill)" />
+        <rect x="46" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)" />
+        <rect x="80" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)" />
+        <rect x="44" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <rect x="62" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <rect x="44" y="64" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <circle cx="98" cy="74" r="16" fill="var(--color-app-2)" />
+        <path
+          d="M91 74l5 5 9-10"
+          fill="none"
+          stroke="var(--color-surface)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {/* The art sits beside the words only, so the buttons below always have the full width. */}
+      <div className="relative min-h-20 pr-26">
+        <h3 className="type-app-title text-ink-900">{title}</h3>
+        <p className="mt-1 text-app-body text-ink-700">Your next visits are on your schedule.</p>
+        {action && <p className="mt-1 text-small text-ink-500">{action.line}</p>}
+      </div>
+      <div className="relative mt-4 flex flex-wrap items-center gap-4">
+        {action ? (
+          <>
+            <button type="button" onClick={action.onClick} className={heroPill}>
+              <Glyph icon={action.icon} size={18} />
+              {action.label}
+            </button>
+            <SeeAll label="My schedule" onClick={onSchedule} />
           </>
+        ) : (
+          <button type="button" onClick={onSchedule} className={heroPill}>
+            <Glyph icon="visits" size={18} />
+            My schedule
+          </button>
         )}
       </div>
-    </>
+    </section>
   );
 }
 
@@ -502,77 +1100,64 @@ function visitTag(v: Visit): { tone: TagTone; label: string } {
   return { tone: "neutral", label: "Booked" };
 }
 
-/** The day as a timeline: time on the left, a rail with a dot per visit, the visit card. */
-function Timeline({
-  visits,
-  ctx,
-  showDay = false,
-}: {
-  visits: Visit[];
-  ctx: Ctx;
-  showDay?: boolean;
-}) {
+const statusBar: Partial<Record<TagTone, string>> = {
+  healthy: "bg-healthy-dot",
+  available: "bg-available-dot",
+  over: "bg-over-dot",
+  watch: "bg-watch-dot",
+};
+
+/** A day's visits in one list: the time, a bar in the visit's state, and who it is. */
+function VisitList({ visits, ctx }: { visits: Visit[]; ctx: Ctx }) {
   return (
-    <ol className="relative">
-      {visits.map((v, i) => {
+    <AppList>
+      {visits.map((v) => {
         const tag = visitTag(v);
-        const last = i === visits.length - 1;
         return (
-          <li key={v.id} className="relative grid grid-cols-[56px_18px_1fr] gap-x-1">
-            <span className="pt-3 text-right">
-              <span className="block text-small font-semibold whitespace-nowrap text-ink-900">
-                {timeOfDay(v.start).replace(" ", " ")}
-              </span>
-              {showDay && (
-                <span className="block text-caption whitespace-nowrap text-ink-500">
-                  {shortDate(v.start).replace(",", "")}
-                </span>
-              )}
-            </span>
-            <span aria-hidden="true" className="relative flex justify-center">
-              {!last && <span className="absolute top-5 bottom-0 w-px bg-border-strong" />}
-              <span
-                className={cn(
-                  "relative mt-4 size-2.5 rounded-full ring-4 ring-page",
-                  tag.tone === "healthy"
-                    ? "bg-healthy-dot"
-                    : tag.tone === "available"
-                      ? "bg-available-dot"
-                      : tag.tone === "over"
-                        ? "bg-over-dot"
-                        : tag.tone === "watch"
-                          ? "bg-watch-dot"
-                          : "bg-accent",
-                )}
-              />
-            </span>
+          <li key={v.id} className="border-border not-first:border-t">
             <button
               type="button"
-              onClick={() => ctx.open(<VisitSheet visit={v} ctx={ctx} />)}
-              className="mb-2 flex min-w-0 cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3 text-left hover:bg-sunken"
+              onClick={() => ctx.open(<VisitScreen visit={v} ctx={ctx} />)}
+              className="flex w-full cursor-pointer items-stretch gap-3 px-4 py-3 text-left hover:bg-sunken active:bg-sunken"
             >
-              <Avatar name={v.clientName} size={38} kind="patient" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-small font-semibold text-ink-900">
-                  {v.clientName}
+              <span className="w-18 flex-none">
+                <span className="block text-app-body font-bold whitespace-nowrap text-ink-900">
+                  {timeOfDay(v.start)}
                 </span>
-                <span className="block truncate text-caption text-ink-500">
-                  {v.modality === "Telehealth" ? "Video call" : v.discipline} · until{" "}
+                <span className="block text-small whitespace-nowrap text-ink-500">
                   {timeOfDay(v.end)}
                 </span>
               </span>
-              <Tag tone={tag.tone}>{tag.label}</Tag>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "w-1 flex-none rounded-full",
+                  statusBar[tag.tone] ?? "bg-accent-fill",
+                )}
+              />
+              <span className="self-center">
+                <SquarePhoto name={v.clientName} size={48} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                <span className="max-w-full truncate type-app-row text-ink-900">
+                  {v.clientName}
+                </span>
+                <span className="max-w-full truncate text-body text-ink-500">
+                  {v.modality === "Telehealth" ? "Video call" : v.discipline}
+                </span>
+                <Tag tone={tag.tone}>{tag.label}</Tag>
+              </span>
             </button>
           </li>
         );
       })}
-    </ol>
+    </AppList>
   );
 }
 
 /* ------------------------------------------------------------------ visit */
 
-function VisitSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
+function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
   const brief = useResource<{ briefing: Briefing }>(`/api/visits/${visit.id}/briefing`);
   const b = brief.data?.briefing;
   const [step, setStep] = useState<"brief" | "checkin">("brief");
@@ -615,7 +1200,7 @@ function VisitSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
         />
         <Button
           variant="primary"
-          className="w-full"
+          className={footerPrimary}
           loading={busy}
           onClick={() =>
             run("Checked out. Your note is next.", `/api/visits/${visit.id}/checkout`, {
@@ -623,33 +1208,35 @@ function VisitSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
             })
           }
         >
-          <CheckCircle2 className="size-4" aria-hidden="true" /> Check out
+          <Glyph icon="done" size={18} /> Check out
         </Button>
       </div>
     ) : step === "brief" ? (
-      <div className="flex flex-col gap-2">
-        <Button variant="primary" className="w-full" onClick={() => setStep("checkin")}>
-          <MapPin className="size-4" aria-hidden="true" /> I&apos;ve arrived: check in
-        </Button>
+      <div className="flex flex-col gap-1">
         {past && (
-          <Button
-            variant="danger"
-            className="w-full"
-            loading={busy}
-            onClick={() =>
-              run("Recorded as did not attend", `/api/visits/${visit.id}/outcome`, {
-                outcome: "no-show",
-              })
-            }
-          >
-            They didn&apos;t attend
-          </Button>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                run("Recorded as did not attend", `/api/visits/${visit.id}/outcome`, {
+                  outcome: "no-show",
+                })
+              }
+              className="h-11 cursor-pointer px-3 text-app-body font-bold text-over disabled:cursor-default disabled:opacity-45"
+            >
+              They didn&apos;t attend
+            </button>
+          </div>
         )}
+        <Button variant="primary" className={footerPrimary} onClick={() => setStep("checkin")}>
+          <Glyph icon="location" size={18} /> I&apos;ve arrived: check in
+        </Button>
       </div>
     ) : (
       <Button
         variant="primary"
-        className="w-full"
+        className={footerPrimary}
         loading={busy}
         disabled={attendees.trim().length < 2 || !safe}
         onClick={() =>
@@ -665,145 +1252,201 @@ function VisitSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
       </Button>
     );
 
+  const tag = visitTag(visit);
+  const banner = visit.checkIn && visit.status === "booked" && (
+    <p className="rounded-card bg-available-bg px-4 py-3 text-app-body text-available">
+      Checked in at {timeOfDay(visit.checkIn.at)} with {visit.checkIn.attendees}.
+    </p>
+  );
+  // Safety leads: the precaution sits first, before the facts and anything else.
+  const top = (banner || b?.precautions) && (
+    <div className="flex flex-col gap-4 @3xl:col-start-1">
+      {banner}
+      {b?.precautions && <Precaution text={b.precautions} />}
+    </div>
+  );
+
   return (
-    <AppSheet title={visit.clientName} onClose={ctx.close} footer={footer}>
-      <p className="-mt-1 mb-3 text-small text-ink-700">
-        {visit.discipline} · {shortDate(visit.start)}, {timeOfDay(visit.start)} to{" "}
-        {timeOfDay(visit.end)}
-      </p>
-      {visit.checkIn && visit.status === "booked" && (
-        <p className="mb-3 rounded-control bg-available-bg px-3 py-2 text-small text-available">
-          Checked in at {timeOfDay(visit.checkIn.at)} with {visit.checkIn.attendees}.
-        </p>
-      )}
-      {step === "checkin" && !visit.checkIn ? (
-        <div className="flex flex-col gap-3">
-          <Choices
-            label="Arrived at"
-            value={arrived}
-            onChange={setArrived}
-            options={
-              started
-                ? [
-                    ["now", "Now"],
-                    ["booked", `${timeOfDay(visit.start)} (booked time)`],
-                  ]
-                : [["now", "Now"]]
-            }
-          />
-          <Text
-            label="Who is present?"
-            value={attendees}
-            onChange={setAttendees}
-            placeholder="For example, participant and mother"
-          />
-          <label className="flex items-start gap-2.5 rounded-control border border-border p-3 text-small">
-            <input
-              type="checkbox"
-              checked={safe}
-              onChange={(e) => setSafe(e.target.checked)}
-              className="mt-0.5 size-4 accent-(--color-accent-fill)"
-            />
-            <span>
-              <span className="block font-semibold text-ink-900">It&apos;s safe to start</span>
-              <span className="text-ink-500">
-                If not, don&apos;t check in: leave and call the office.
-              </span>
-            </span>
-          </label>
-          <Text label="Anything to note on arrival (optional)" value={notes} onChange={setNotes} />
-        </div>
-      ) : !b ? (
-        <Skeleton className="h-40" />
-      ) : (
-        <div className="flex flex-col gap-3">
-          {b.precautions && (
-            <div className="rounded-control border border-over bg-over-bg p-3 text-small text-over">
-              <p className="flex items-center gap-1.5 font-semibold">
-                <AlertTriangle className="size-4" aria-hidden="true" /> Precaution
-              </p>
-              <p className="mt-1 text-ink-900">{b.precautions}</p>
-            </div>
-          )}
-          {visit.status === "booked" && (
-            <VisitCheckin clientId={visit.clientId} appointmentId={visit.id} />
-          )}
-          {visit.modality === "Telehealth" && visit.status === "booked" && (
-            <button
-              type="button"
-              onClick={() =>
-                ctx.open(
-                  <AppWebView
-                    title={`Video call · ${visit.clientName}`}
-                    href={`/telehealth/room/${visit.id}`}
-                    onClose={ctx.close}
-                  />,
-                )
-              }
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-fill py-3 text-small font-semibold text-on-accent"
-            >
-              <Video className="size-4" aria-hidden="true" /> Start video call
-            </button>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={b.phone ? `tel:${b.phone.replace(/\s/g, "")}` : undefined}
-              className="flex items-center justify-center gap-2 rounded-control border border-border-strong py-2 text-small font-semibold text-ink-900 hover:bg-sunken hover:no-underline"
-            >
-              <Phone className="size-4" aria-hidden="true" /> Call
-            </a>
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.suburb} QLD`)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-center gap-2 rounded-control border border-border-strong py-2 text-small font-semibold text-ink-900 hover:bg-sunken hover:no-underline"
-            >
-              <MapPin className="size-4" aria-hidden="true" /> Directions
-            </a>
+    <AppScreen
+      title={visit.clientName}
+      alwaysTitle
+      header={<span className="block h-1" />}
+      onClose={ctx.close}
+      footer={footer}
+    >
+      <ScreenBody>
+        <PersonBlock name={visit.clientName}>
+          <p className="text-body text-ink-500">
+            {visit.discipline} · {shortDate(visit.start)}, {timeOfDay(visit.start)} to{" "}
+            {timeOfDay(visit.end)}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Tag tone={tag.tone}>{tag.label}</Tag>
+            {visit.modality === "Telehealth" && <Tag tone="outline">Video call</Tag>}
           </div>
-          <Facts
-            rows={[
-              ["Where", `${b.location} · ${b.suburb}`],
-              ["Service", b.service],
-              ["Consent", b.consent ? "Recorded" : "Not yet recorded"],
-            ]}
-          />
-          {b.lastVisit && (
-            <div className="rounded-control bg-sunken p-3 text-small">
-              <p className="label-caps text-ink-500">Last visit · {shortDate(b.lastVisit.at)}</p>
-              <p className="mt-1 text-ink-900">
-                {b.lastVisit.plan || b.lastVisit.summary || "No plan recorded."}
-              </p>
+        </PersonBlock>
+        {step === "checkin" && !visit.checkIn ? (
+          <div className="flex flex-col gap-5">
+            <Choices
+              label="Arrived at"
+              value={arrived}
+              onChange={setArrived}
+              options={
+                started
+                  ? [
+                      ["now", "Now"],
+                      ["booked", `${timeOfDay(visit.start)} (booked time)`],
+                    ]
+                  : [["now", "Now"]]
+              }
+            />
+            <Text
+              label="Who is present?"
+              value={attendees}
+              onChange={setAttendees}
+              placeholder="For example, participant and mother"
+            />
+            <label className={cn(cardSurface, "flex cursor-pointer items-start gap-3 p-4")}>
+              <input
+                type="checkbox"
+                checked={safe}
+                onChange={(e) => setSafe(e.target.checked)}
+                className="mt-0.5 size-5.5 flex-none accent-(--color-accent-fill)"
+              />
+              <span>
+                <span className="block text-app-body font-bold text-ink-900">
+                  It&apos;s safe to start
+                </span>
+                <span className="block text-small text-ink-500">
+                  If not, don&apos;t check in: leave and call the office.
+                </span>
+              </span>
+            </label>
+            <Text
+              label="Anything to note on arrival (optional)"
+              value={notes}
+              onChange={setNotes}
+            />
+          </div>
+        ) : !b ? (
+          // Laid out like the loaded briefing, so nothing jumps when it arrives.
+          <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
+            <div className="flex flex-col gap-4 @3xl:col-start-1">
+              {banner}
+              <Skeleton className="h-24 rounded-card" />
             </div>
-          )}
-          {b.plan && b.plan.goals.length > 0 && (
-            <div>
-              <p className="mb-1.5 flex items-center gap-1.5 text-small font-semibold text-ink-900">
-                <Target className="size-4 text-accent" aria-hidden="true" /> Goals ({b.plan.status})
-              </p>
-              <ul className="flex flex-col gap-1.5">
-                {b.plan.goals.slice(0, 3).map((g) => (
-                  <li key={g.id} className="rounded-control border border-border p-2.5 text-small">
-                    <p className="text-ink-900">{g.description}</p>
-                    <p className="text-caption text-ink-500">
-                      Now {g.current || "not measured"} · target {g.target}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {visit.status === "completed" && !visit.note?.signedAt && (
-            <Button
-              className="w-full"
-              onClick={() => ctx.open(<NoteSheet visit={visit} ctx={ctx} />)}
+            <Skeleton className="h-40 rounded-card @3xl:col-start-2 @3xl:row-start-1" />
+          </div>
+        ) : (
+          <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
+            {top}
+            <div
+              className={cn(
+                "flex flex-col gap-3 @3xl:sticky @3xl:top-4 @3xl:col-start-2 @3xl:row-start-1",
+                top && "@3xl:row-span-2",
+              )}
             >
-              <FileSignature className="size-4" aria-hidden="true" /> Write the note
-            </Button>
-          )}
-        </div>
-      )}
-    </AppSheet>
+              <AppFacts
+                rows={[
+                  ["Where", `${b.location} · ${b.suburb}`],
+                  ["Service", b.service],
+                  ["Consent", b.consent ? "Recorded" : "Not yet recorded"],
+                ]}
+              />
+              {visit.modality === "Telehealth" && visit.status === "booked" && (
+                <Button
+                  variant="primary"
+                  className={footerPrimary}
+                  onClick={() =>
+                    ctx.open(
+                      <AppWebView
+                        title={`Video call · ${visit.clientName}`}
+                        href={`/telehealth/room/${visit.id}`}
+                        onClose={ctx.close}
+                      />,
+                    )
+                  }
+                >
+                  <Glyph icon="video" size={18} /> Start video call
+                </Button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  data-app-outline
+                  href={b.phone ? `tel:${b.phone.replace(/\s/g, "")}` : undefined}
+                  className={outlinePill}
+                >
+                  <Glyph icon="phone" size={18} /> Call
+                </a>
+                <a
+                  data-app-outline
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.suburb} QLD`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={outlinePill}
+                >
+                  <Glyph icon="location" size={18} /> Directions
+                </a>
+              </div>
+            </div>
+            <div className="flex flex-col gap-6 @3xl:col-start-1">
+              {visit.status === "booked" && (
+                <VisitCheckin clientId={visit.clientId} appointmentId={visit.id} />
+              )}
+              {b.lastVisit && (
+                <AppCard title={`Last visit · ${shortDate(b.lastVisit.at)}`}>
+                  <p className="text-app-body text-ink-900">
+                    {b.lastVisit.plan || b.lastVisit.summary || "No plan recorded."}
+                  </p>
+                </AppCard>
+              )}
+              {b.plan && b.plan.goals.length > 0 && (
+                <section aria-label="Goals" className="flex flex-col gap-2">
+                  <h3 className="type-app-section text-ink-900">Goals ({b.plan.status})</h3>
+                  <AppList>
+                    {b.plan.goals.slice(0, 3).map((g) => (
+                      <AppRow
+                        key={g.id}
+                        icon="goal"
+                        tone={kindTone.plan}
+                        title={g.description}
+                        titleLines={2}
+                        subtitle={`Now ${g.current || "not measured"} · target ${g.target}`}
+                      />
+                    ))}
+                  </AppList>
+                </section>
+              )}
+              {visit.status === "completed" && !visit.note?.signedAt && (
+                <Button
+                  variant="secondary"
+                  className={footerPrimary}
+                  onClick={() => ctx.open(<NoteScreen visit={visit} ctx={ctx} />)}
+                >
+                  <Glyph icon="note" size={18} /> Write the note
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </ScreenBody>
+    </AppScreen>
+  );
+}
+
+/** Call and Directions: outline pills that are plain links. */
+const outlinePill =
+  "flex min-h-13 items-center justify-center gap-2 rounded-full border-[1.5px] border-border-strong bg-surface text-app-body font-bold text-ink-900 hover:no-underline active:scale-[0.98]";
+
+/** A precaution: the high-contrast callout that leads a visit (design rule §11). */
+function Precaution({ text }: { text: string }) {
+  return (
+    <div className="rounded-card border border-over bg-over-bg p-4">
+      <p className="flex items-center gap-2 text-app-body font-extrabold text-over">
+        <Glyph icon="alert" size={20} /> Precaution
+      </p>
+      <p className="mt-1 text-app-body text-ink-900">{text}</p>
+    </div>
   );
 }
 
@@ -817,7 +1460,7 @@ type Draft = {
   forPatient: string;
 };
 
-function NoteSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
+function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
   const [rough, setRough] = useState("");
   const [draft, setDraft] = useState<Draft | null>(
     visit.note?.soap ? { ...visit.note.soap, forPatient: visit.note.forPatient } : null,
@@ -912,26 +1555,33 @@ function NoteSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
   }
 
   const set = (k: keyof Draft) => (v: string) => setDraft((d) => (d ? { ...d, [k]: v } : d));
+  // On a tablet the dictation card waits on the right while the draft is read on the left.
+  const twoUp = Boolean(draft) || busy === "draft";
   return (
-    <AppSheet
-      title={`Note · ${visit.clientName}`}
+    <AppScreen
+      title={visit.clientName}
+      eyebrow={`Visit note · ${visit.discipline} · ${shortDate(visit.start)}${visit.checkOut ? ` · ${visit.checkOut.minutes} min` : ""}`}
       onClose={ctx.close}
       footer={
         draft ? (
-          <Button
-            variant="primary"
-            className="w-full"
-            loading={busy === "sign"}
-            disabled={draft.assessment.trim().length < 5}
-            onClick={sign}
-          >
-            <FileSignature className="size-4" aria-hidden="true" /> Sign note as{" "}
-            {visit.therapistName}
-          </Button>
+          <div className="flex flex-col gap-2">
+            {draft.assessment.trim().length < 5 && (
+              <p className="text-center text-small text-ink-700">Add your assessment to sign.</p>
+            )}
+            <Button
+              variant="primary"
+              className={footerPrimary}
+              loading={busy === "sign"}
+              disabled={draft.assessment.trim().length < 5}
+              onClick={sign}
+            >
+              <Glyph icon="note" size={18} /> Sign note as {visit.therapistName}
+            </Button>
+          </div>
         ) : !ai ? (
           <Button
             variant="primary"
-            className="w-full"
+            className={footerPrimary}
             onClick={() =>
               setDraft({
                 subjective: rough,
@@ -948,7 +1598,7 @@ function NoteSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
           <Button
             data-ai-only
             variant="primary"
-            className="w-full"
+            className={footerPrimary}
             loading={busy === "draft"}
             disabled={rough.trim().length < 15}
             onClick={makeDraft}
@@ -958,90 +1608,111 @@ function NoteSheet({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
         )
       }
     >
-      <p className="-mt-1 mb-3 text-small text-ink-700">
-        {visit.discipline} · {shortDate(visit.start)}
-        {visit.checkOut ? ` · ${visit.checkOut.minutes} min` : ""}
-      </p>
-      <div className="mb-3">
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-caption font-semibold text-ink-700">Your rough notes</span>
-          <button
-            type="button"
-            onClick={dictate}
-            aria-pressed={listening}
-            className={cn(
-              "flex cursor-pointer items-center gap-1.5 rounded-tag px-2 py-1 text-caption font-semibold",
-              listening ? "bg-over-bg text-over" : "bg-accent-tint text-accent",
-            )}
-          >
-            {listening ? (
-              <MicOff className="size-3.5" aria-hidden="true" />
-            ) : (
-              <Mic className="size-3.5" aria-hidden="true" />
-            )}
-            {listening ? "Stop" : "Dictate"}
-          </button>
-        </div>
-        <textarea
-          aria-label="Your rough notes"
-          value={rough}
-          onChange={(e) => setRough(e.target.value)}
-          rows={draft ? 2 : 6}
-          placeholder="What happened, what you saw, what's next. AI turns it into a SOAP draft; you check and sign."
-          className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-small"
-        />
-      </div>
-      {busy === "draft" && (
+      <ScreenBody
+        className={cn(
+          "grid gap-6",
+          twoUp && "@3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start",
+        )}
+      >
         <div
-          role="status"
-          aria-label="Drafting"
-          className="flex flex-col gap-2 rounded-card p-3 surface-draft"
-        >
-          <span className="ai-shimmer h-3 w-11/12 rounded-tag" />
-          <span className="ai-shimmer h-3 w-8/12 rounded-tag" />
-          <span className="ai-shimmer h-3 w-10/12 rounded-tag" />
-        </div>
-      )}
-      {draft && (
-        <div className="flex flex-col gap-2.5 rounded-card p-3 surface-draft">
-          <div className="flex items-center justify-between">
-            <AiChip>AI draft, needs your approval</AiChip>
-            <button
-              data-ai-only
-              type="button"
-              onClick={makeDraft}
-              className="cursor-pointer text-caption font-semibold text-accent"
-            >
-              Redraft
-            </button>
-          </div>
-          <Area label="Subjective" value={draft.subjective} onChange={set("subjective")} />
-          <Area label="Objective" value={draft.objective} onChange={set("objective")} />
-          <Area
-            label="Assessment (your clinical judgement)"
-            value={draft.assessment}
-            onChange={set("assessment")}
-            placeholder="AI doesn't write the assessment. Add yours to sign."
-          />
-          <Area label="Plan" value={draft.plan} onChange={set("plan")} />
-          <Area
-            label="Summary the patient sees"
-            value={draft.forPatient}
-            onChange={set("forPatient")}
-          />
-          {missing.length > 0 && (
-            <div data-ai-only className="rounded-control bg-watch-bg p-2.5 text-caption text-watch">
-              <p className="font-semibold">Not in your notes</p>
-              <ul className="mt-1 list-disc pl-4 text-ink-700">
-                {missing.slice(0, 4).map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            </div>
+          className={cn(
+            cardSurface,
+            "flex gap-3 p-4",
+            // Once a draft is being read, the dictation card shrinks to one row on a phone.
+            draft ? "flex-row items-start @3xl:flex-col @3xl:items-stretch" : "flex-col",
+            twoUp && "@3xl:sticky @3xl:top-4 @3xl:col-start-2 @3xl:row-start-1",
           )}
+        >
+          <div className="flex flex-none flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={dictate}
+              aria-pressed={listening}
+              aria-label={listening ? "Stop dictating" : "Dictate"}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full shadow-lift active:scale-[0.98]",
+                draft ? "size-11 @3xl:size-16" : "size-16",
+                listening ? "bg-over-bg text-over" : "bg-accent-fill text-on-accent",
+              )}
+            >
+              <Glyph icon={listening ? "micOff" : "mic"} size={draft ? 22 : 28} />
+            </button>
+            <p aria-hidden="true" className="text-small font-bold text-ink-700">
+              {listening ? "Stop" : "Dictate"}
+            </p>
+          </div>
+          <label className="flex min-w-0 flex-1 flex-col gap-2">
+            <span className="text-small font-bold text-ink-700">Your rough notes</span>
+            <textarea
+              data-no-assist=""
+              value={rough}
+              onChange={(e) => setRough(e.target.value)}
+              rows={draft ? 2 : 6}
+              placeholder="What happened, what you saw, what's next. AI turns it into a SOAP draft; you check and sign."
+              className="w-full rounded-field border border-border-strong bg-surface px-4 py-3 text-app-body text-ink-900 placeholder:text-ink-400 focus:outline-2 focus:outline-accent"
+            />
+          </label>
         </div>
-      )}
-    </AppSheet>
+        {twoUp && (
+          <div className="flex flex-col gap-6 @3xl:col-start-1 @3xl:row-start-1">
+            {busy === "draft" && (
+              <div
+                role="status"
+                aria-label="Drafting"
+                className="flex flex-col gap-2 rounded-card p-4 surface-draft"
+              >
+                <span className="ai-shimmer h-3 w-11/12 rounded-tag" />
+                <span className="ai-shimmer h-3 w-8/12 rounded-tag" />
+                <span className="ai-shimmer h-3 w-10/12 rounded-tag" />
+              </div>
+            )}
+            {draft && (
+              <div className="flex flex-col gap-4 rounded-card p-4 surface-draft">
+                <div className="flex items-center justify-between gap-2">
+                  <AiChip>AI draft, needs your approval</AiChip>
+                  <button
+                    data-ai-only
+                    type="button"
+                    onClick={makeDraft}
+                    className="min-h-11 cursor-pointer text-small font-bold text-accent"
+                  >
+                    Redraft
+                  </button>
+                </div>
+                {/* The gaps are read before the fields. */}
+                {missing.length > 0 && (
+                  <div data-ai-only className="rounded-card bg-watch-bg p-3 text-small text-watch">
+                    <p className="font-bold">Not in your notes</p>
+                    <ul className="mt-1 list-disc pl-4 text-ink-700">
+                      {missing.slice(0, 4).map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <Area label="Subjective" value={draft.subjective} onChange={set("subjective")} />
+                <Area label="Objective" value={draft.objective} onChange={set("objective")} />
+                {/* Solid, not dashed: the assessment is the clinician's own judgement, never AI's. */}
+                <div className="rounded-card border border-border-strong bg-surface p-3">
+                  <Area
+                    label="Assessment (your clinical judgement)"
+                    value={draft.assessment}
+                    onChange={set("assessment")}
+                    placeholder="AI doesn't write the assessment. Add yours to sign."
+                  />
+                </div>
+                <Area label="Plan" value={draft.plan} onChange={set("plan")} />
+                <Area
+                  label="Summary the patient sees"
+                  value={draft.forPatient}
+                  onChange={set("forPatient")}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </ScreenBody>
+    </AppScreen>
   );
 }
 
@@ -1072,8 +1743,9 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
       onClose={ctx.close}
       footer={
         declining ? (
+          // The decline step is the confirmation itself, so its one action carries the colour.
           <Button
-            variant="danger"
+            variant="soft-danger"
             className="w-full"
             loading={busy}
             onClick={() =>
@@ -1083,10 +1755,13 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
             Decline request
           </Button>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => setDeclining(true)}>Decline</Button>
+          <>
+            <Button variant="secondary" className="flex-1" onClick={() => setDeclining(true)}>
+              Decline
+            </Button>
             <Button
               variant="primary"
+              className="flex-1"
               loading={busy}
               onClick={() =>
                 reply({ decision: "accept" }, `${r.clientName} added to your caseload`)
@@ -1094,18 +1769,15 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
             >
               Accept
             </Button>
-          </div>
+          </>
         )
       }
     >
-      <div className="mb-3 flex items-center gap-3">
-        <Avatar name={r.clientName} size={48} kind="patient" />
-        <div>
-          <p className="text-body font-semibold text-ink-900">{r.clientName}</p>
-          <p className="text-small text-ink-500">{r.suburb}</p>
-        </div>
-      </div>
-      <Facts
+      <PersonBlock name={r.clientName} size={64}>
+        <p className="text-body text-ink-500">{r.suburb}</p>
+      </PersonBlock>
+      <AppFacts
+        className="mt-4"
         rows={[
           ["Service", r.support],
           ["How often", r.frequency],
@@ -1113,7 +1785,7 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
         ]}
       />
       {declining && (
-        <div className="mt-3">
+        <div className="mt-4">
           <Choices
             label="Why can't you take them?"
             value={reason}
@@ -1129,94 +1801,73 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
 /* ------------------------------------------------------------------ patients */
 
 function PatientsTab({ ctx }: { ctx: Ctx }) {
+  const now = useNow();
   const [q, setQ] = useState("");
   const active = (ctx.data?.clients ?? []).filter((c) => !c.discharged);
-  const list = active.filter((c) =>
-    `${c.name} ${c.suburb} ${c.discipline}`.toLowerCase().includes(q.toLowerCase()),
-  );
+  const nextOf = (id: string) => ctx.data?.upcoming.find((v) => v.clientId === id);
+  // Whoever is seen soonest comes first; those with nothing booked follow, by name.
+  const list = active
+    .filter((c) => `${c.name} ${c.suburb} ${c.discipline}`.toLowerCase().includes(q.toLowerCase()))
+    .sort(
+      (a, b) =>
+        (nextOf(a.id)?.start ?? "9").localeCompare(nextOf(b.id)?.start ?? "9") ||
+        a.name.localeCompare(b.name),
+    );
+  // The list is already in next-visit order, so cutting it into runs never reorders anyone.
+  const groupOf = (id: string) => {
+    const next = nextOf(id);
+    if (!next || now === null) return "No visit booked";
+    const days = Math.round(
+      (brisbaneDay(new Date(next.start)).getTime() - brisbaneDay(new Date(now)).getTime()) / DAY_MS,
+    );
+    return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : days < 7 ? "This week" : "Later";
+  };
+  const groups = list.reduce<{ title: string; list: Client[] }[]>((acc, c) => {
+    const title = groupOf(c.id);
+    const last = acc[acc.length - 1];
+    if (last?.title === title) last.list.push(c);
+    else acc.push({ title, list: [c] });
+    return acc;
+  }, []);
   return (
     <>
-      <AppHeader eyebrow={`Caseload · ${active.length} active`} title="My patients" />
-      <div className="flex flex-col gap-3 px-4 pb-6">
-        <label className="flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5">
-          <Search className="size-4 text-ink-500" aria-hidden="true" />
-          <input
-            aria-label="Search patients"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search by name, suburb or service"
-            className="min-w-0 flex-1 bg-transparent text-small outline-none"
-          />
-        </label>
-        {!ctx.data ? (
-          <Skeleton className="h-60" />
+      <AppLargeTitle eyebrow={`${active.length} on your caseload`} title="Patients" />
+      <AppPage className="mx-auto w-full max-w-3xl gap-4!">
+        <AppSearchField label="Search patients" value={q} onChange={setQ} />
+        {!ctx.data || now === null ? (
+          <SkeletonList rows={6} />
         ) : list.length === 0 ? (
-          <AppEmpty icon={Users} title="No patients found" compact />
+          <AppEmpty icon="patients" title="No patients found" compact>
+            Try a name, suburb or service.
+          </AppEmpty>
         ) : (
-          <ul className="flex flex-col gap-2.5">
-            {list.map((c) => {
-              const next = ctx.data?.upcoming.find((v) => v.clientId === c.id);
-              return (
-                <li key={c.id} className="rounded-card border border-border bg-surface p-3.5">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label={`Open ${c.name}`}
+          groups.map((g) => (
+            <section key={g.title} aria-label={g.title} className="flex flex-col gap-2">
+              <GroupHeading
+                title={g.title}
+                aside={`${g.list.length} ${g.list.length === 1 ? "patient" : "patients"}`}
+              />
+              <AppList>
+                {g.list.map((c) => {
+                  const next = nextOf(c.id);
+                  return (
+                    <AppRow
+                      key={c.id}
+                      leading={<SquarePhoto name={c.name} size={48} />}
+                      title={c.name}
+                      subtitle={`${c.suburb} · ${c.discipline}`}
+                      meta={next && shortDate(next.start).split(" ").slice(1).join(" ")}
                       onClick={() =>
                         ctx.open(<PatientScreen c={c} ctx={ctx} onClose={ctx.close} />)
                       }
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-                    >
-                      <Avatar name={c.name} size={48} kind="patient" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-body font-semibold text-ink-900">{c.name}</p>
-                        <p className="flex items-center gap-1 truncate text-caption text-ink-500">
-                          <MapPin className="size-3" aria-hidden="true" /> {c.suburb}
-                        </p>
-                      </div>
-                    </button>
-                    {c.conversationId && (
-                      <button
-                        type="button"
-                        aria-label={`Message ${c.name}`}
-                        onClick={() => c.conversationId && ctx.onChat(c.conversationId)}
-                        className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-tint text-accent"
-                      >
-                        <MessageCircle className="size-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <Tag tone="outline">{c.discipline}</Tag>
-                    <Tag tone="outline">{c.frequency}</Tag>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!next}
-                    onClick={() => next && ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
-                    className="mt-3 flex w-full cursor-pointer items-center gap-2 rounded-control bg-sunken px-3 py-2 text-left text-small disabled:cursor-default"
-                  >
-                    <CalendarCheck className="size-4 text-accent" aria-hidden="true" />
-                    <span className="flex-1 text-ink-700">
-                      {next ? (
-                        <>
-                          Next visit{" "}
-                          <strong className="font-semibold text-ink-900">
-                            {shortDate(next.start)}, {timeOfDay(next.start)}
-                          </strong>
-                        </>
-                      ) : (
-                        "No visit booked"
-                      )}
-                    </span>
-                    {next && <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    />
+                  );
+                })}
+              </AppList>
+            </section>
+          ))
         )}
-      </div>
+      </AppPage>
     </>
   );
 }
@@ -1230,14 +1881,6 @@ const priorityTone: Record<string, TagTone> = {
   Normal: "neutral",
   Low: "neutral",
 };
-const priorityEdge: Record<string, string> = {
-  Urgent: "bg-over-dot",
-  High: "bg-over-dot",
-  Medium: "bg-watch-dot",
-  Normal: "bg-accent",
-  Low: "bg-border-strong",
-};
-
 function TasksTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
   const [view, setView] = useState<"open" | "done">("open");
   const mine = (rows ?? []).filter((t) => t.mine);
@@ -1247,92 +1890,48 @@ function TasksTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
   const list = view === "open" ? open : done;
   return (
     <>
-      <AppHeader
-        eyebrow="Care coordination"
-        title="My tasks"
-        aside={
-          overdue > 0 ? (
-            <span className="rounded-full bg-over-bg px-2.5 py-1 text-caption font-semibold text-over">
-              {overdue} overdue
-            </span>
-          ) : undefined
-        }
-      />
-      <div className="flex flex-col gap-3 px-4 pb-6">
-        <div
-          role="tablist"
-          aria-label="Tasks"
-          className="grid grid-cols-2 gap-1 rounded-full bg-sunken p-1"
-        >
-          {(
-            [
-              ["open", `Open · ${open.length}`],
-              ["done", "Completed"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={view === id}
-              onClick={() => setView(id)}
-              className={cn(
-                "cursor-pointer rounded-full py-2 text-small font-semibold transition-colors duration-(--duration-fast)",
-                view === id ? "bg-accent-fill text-on-accent" : "text-ink-500",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <AppLargeTitle eyebrow={overdue ? `${overdue} overdue` : "Care coordination"} title="Tasks" />
+      <AppPage className="mx-auto w-full max-w-3xl gap-4!">
+        <AppSegmented
+          label="Tasks"
+          value={view}
+          onChange={setView}
+          items={[
+            { id: "open", label: open.length ? `Open (${open.length})` : "Open" },
+            { id: "done", label: "Completed" },
+          ]}
+        />
         {!rows ? (
-          <Skeleton className="h-60" />
+          <SkeletonList rows={6} />
         ) : list.length === 0 ? (
           <AppEmpty
-            icon={ClipboardList}
+            icon="task"
             title={view === "open" ? "Nothing open" : "Nothing completed yet"}
             compact
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <AppList>
             {list.map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  onClick={() => ctx.open(<TaskSheet t={t} ctx={ctx} />)}
-                  className="relative flex w-full cursor-pointer overflow-hidden rounded-card border border-border bg-surface text-left hover:bg-sunken"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn("w-1 flex-none", priorityEdge[t.priority] ?? "bg-border-strong")}
-                  />
-                  <span className="min-w-0 flex-1 p-3">
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="text-small font-semibold text-ink-900">{t.title}</span>
-                      <Tag tone={priorityTone[t.priority] ?? "neutral"}>{t.priority}</Tag>
-                    </span>
-                    <span className="mt-1 flex items-center gap-1.5 text-caption text-ink-500">
-                      {t.participant && <Avatar name={t.participant} size={18} kind="patient" />}
-                      {t.participant ?? "No patient"} · {t.category}
-                    </span>
-                    <span className="mt-1.5 flex items-center justify-between text-caption">
-                      <span className="text-ink-700">{t.status}</span>
-                      {t.dueAt && (
-                        <span
-                          className={cn(t.overdue ? "font-semibold text-over" : "text-ink-700")}
-                        >
-                          {t.overdue ? "Overdue · " : "Due "}
-                          {shortDate(t.dueAt)}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              </li>
+              <AppRow
+                key={t.id}
+                icon={t.overdue ? "alert" : "task"}
+                tone={t.overdue ? kindTone.alert : kindTone.task}
+                title={t.title}
+                titleLines={2}
+                subtitle={`${t.dueAt ? `Due ${shortDate(t.dueAt)} · ` : ""}${t.participant ?? t.category}`}
+                status={
+                  t.overdue ? (
+                    <Tag tone="over">Overdue</Tag>
+                  ) : ["Urgent", "High"].includes(t.priority) ? (
+                    <Tag tone={priorityTone[t.priority] ?? "neutral"}>{t.priority}</Tag>
+                  ) : undefined
+                }
+                onClick={() => ctx.open(<TaskSheet t={t} ctx={ctx} />)}
+              />
             ))}
-          </ul>
+          </AppList>
         )}
-      </div>
+      </AppPage>
     </>
   );
 }
@@ -1366,17 +1965,17 @@ function TaskSheet({ t, ctx }: { t: TaskRow; ctx: Ctx }) {
         closed ? null : t.status === "In Progress" ? (
           <Button
             variant="primary"
-            className="w-full"
+            className={footerPrimary}
             loading={busy}
             disabled={outcome.trim().length < 5}
             onClick={() => move("Completed", "Task completed")}
           >
-            <CheckCircle2 className="size-4" aria-hidden="true" /> Complete task
+            <Glyph icon="done" size={18} /> Complete task
           </Button>
         ) : (
           <Button
             variant="primary"
-            className="w-full"
+            className={footerPrimary}
             loading={busy}
             onClick={() => move("In Progress", "Started")}
           >
@@ -1385,13 +1984,14 @@ function TaskSheet({ t, ctx }: { t: TaskRow; ctx: Ctx }) {
         )
       }
     >
-      <p className="text-body font-semibold text-ink-900">{t.title}</p>
-      <div className="mt-2 mb-3 flex flex-wrap gap-1.5">
+      <h4 className="type-app-row text-ink-900">{t.title}</h4>
+      <div className="mt-2 flex flex-wrap gap-2">
         <Tag tone={priorityTone[t.priority] ?? "neutral"}>{t.priority}</Tag>
         <Tag tone="outline">{t.status}</Tag>
         <Tag tone="outline">{t.category}</Tag>
       </div>
-      <Facts
+      <AppFacts
+        className="mt-4"
         rows={[
           ["Patient", t.participant ?? "None"],
           [
@@ -1402,7 +2002,7 @@ function TaskSheet({ t, ctx }: { t: TaskRow; ctx: Ctx }) {
         ]}
       />
       {t.status === "In Progress" && (
-        <div className="mt-3">
+        <div className="mt-4">
           <Area
             label="What was done?"
             value={outcome}
@@ -1421,9 +2021,9 @@ function MessagesTab({ onChat }: { onChat: (id: string) => void }) {
   const chats = useConversations();
   return (
     <>
-      <AppHeader eyebrow="Messages" title="Patients and families" />
-      <div className="px-4 pb-6">
-        <AppCard className="overflow-hidden p-0!">
+      <AppLargeTitle eyebrow="Patients and families" title="Messages" />
+      <AppPage className="mx-auto w-full max-w-3xl gap-3!">
+        <div className={cn(cardSurface, "overflow-hidden")}>
           <ConversationList
             conversations={chats.data?.conversations}
             error={chats.error}
@@ -1433,8 +2033,8 @@ function MessagesTab({ onChat }: { onChat: (id: string) => void }) {
             onSelect={onChat}
             emptyText="Conversations start when you accept a patient."
           />
-        </AppCard>
-      </div>
+        </div>
+      </AppPage>
     </>
   );
 }
@@ -1462,179 +2062,281 @@ function MeTab({
     t?.status === "At Risk" ? "over" : t?.status === "Healthy" ? "healthy" : "watch";
   return (
     <>
-      <div className="flex flex-col items-center px-4 pt-14 pb-5 text-center">
-        <Avatar name={user.name} size={88} kind="staff" className="ring-4 ring-accent-tint" />
-        <p className="mt-3 type-display text-h2 text-ink-900">{user.name}</p>
-        <p className="text-small text-ink-500">
-          {t?.discipline ?? "Therapist"}
-          {t?.region ? ` · ${t.region}` : ""}
-        </p>
-      </div>
-      <div className="flex flex-col gap-3 px-4 pb-6">
-        {t && (
-          <section
-            aria-label="Caseload"
-            className="flex items-center gap-4 rounded-card border border-border bg-surface p-4"
-          >
-            <Ring percent={pct} size={78} stroke={7} label={`Caseload ${pct}%`}>
-              <span className="text-section font-semibold text-ink-900">{pct}%</span>
-            </Ring>
-            <div className="min-w-0 flex-1">
-              <p className="text-caption font-semibold tracking-wide text-ink-500 uppercase">
-                Caseload
-              </p>
-              <p className="text-h2 leading-tight font-semibold text-ink-900">
-                {t.activeClients}
-                <span className="text-body font-normal text-ink-500"> of {t.capacity}</span>
-              </p>
-              <div className="mt-1">
-                <Tag tone={statusTone}>{t.status}</Tag>
-              </div>
-            </div>
-          </section>
-        )}
-        <section
-          aria-label="My working week"
-          className="rounded-card border border-border bg-surface p-4"
-        >
-          <div className="flex items-baseline justify-between">
-            <p className="text-section font-semibold text-ink-900">My working week</p>
-            <p className="text-caption text-ink-500">{hours} h</p>
-          </div>
-          {!avail.data ? (
-            <Skeleton className="mt-3 h-24" />
-          ) : (
-            <div className="mt-3 grid grid-cols-7 items-end gap-1.5">
-              {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-                const w = avail.data?.weekly.find((x) => x.weekday === day);
-                const h = w ? (w.end - w.start) / 60 : 0;
-                return (
-                  <div key={day} className="flex flex-col items-center gap-1">
-                    <div className="flex h-20 w-full items-end overflow-hidden rounded-control bg-sunken">
-                      <div
-                        className="w-full rounded-control bg-accent-fill"
-                        style={{ height: `${(h / 10) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-caption text-ink-500">{days[day]}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {avail.data && avail.data.weekly[0] && (
-            <p className="mt-2 text-caption text-ink-700">
-              Usually {hhmm(avail.data.weekly[0].start)} to {hhmm(avail.data.weekly[0].end)}
+      <div className="mx-auto w-full max-w-5xl px-4 pt-3 pb-5">
+        <div className={cn(cardSurface, "flex items-center gap-4 p-4")}>
+          <Avatar name={user.name} size={76} kind="staff" className="ring-4 ring-accent-tint" />
+          <div className="min-w-0">
+            <h2 className="type-app-title text-ink-900">{user.name}</h2>
+            <p className="mt-1 text-body text-ink-500">
+              {t?.discipline ?? "Therapist"}
+              {t?.region ? ` · ${t.region}` : ""}
             </p>
+          </div>
+        </div>
+      </div>
+      <AppPage className="gap-4! pt-0">
+        <div className="grid gap-4 @3xl:grid-cols-2 @3xl:items-start">
+          {t && (
+            <section
+              aria-label="Caseload"
+              className={cn(cardSurface, "flex items-center gap-4 p-4")}
+            >
+              <Ring percent={pct} size={64} stroke={6} label={`Caseload ${pct}%`}>
+                <span className="text-small font-extrabold text-ink-900">{pct}%</span>
+              </Ring>
+              <div className="min-w-0 flex-1">
+                <p className="text-small font-semibold text-ink-500">Caseload</p>
+                <p className="text-app-figure font-extrabold text-ink-900">
+                  {t.activeClients}
+                  <span className="text-body font-normal text-ink-500"> of {t.capacity}</span>
+                </p>
+                <div className="mt-1">
+                  <Tag tone={statusTone}>{t.status}</Tag>
+                </div>
+              </div>
+            </section>
           )}
-          {avail.data && avail.data.timeOff.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3">
-              <p className="text-caption font-semibold text-ink-700">Approved leave</p>
-              <ul className="mt-1 flex flex-col gap-1 text-small">
-                {avail.data.timeOff.slice(0, 3).map((o) => (
-                  <li key={o.id} className="text-ink-900">
-                    {shortDate(`${o.from}T00:00:00Z`)} to {shortDate(`${o.to}T00:00:00Z`)} ·{" "}
-                    {o.reason}
-                  </li>
-                ))}
-              </ul>
+          <section aria-label="My working week" className={cn(cardSurface, "p-4")}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="type-app-row text-ink-900">My working week</p>
+              <p className="text-small font-bold text-ink-500">{hours} h</p>
             </div>
-          )}
-          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-small font-semibold">
-            <a href="/profile?tab=availability">Change hours</a>
-            <a href="/profile?tab=leave">Request leave</a>
-            <a href="/profile?tab=timesheet">My timesheet</a>
-          </p>
-        </section>
+            {!avail.data ? (
+              <Skeleton className="mt-3 h-24" />
+            ) : (
+              <div className="mt-3 grid grid-cols-7 items-end gap-1.5">
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                  const w = avail.data?.weekly.find((x) => x.weekday === day);
+                  const h = w ? (w.end - w.start) / 60 : 0;
+                  return (
+                    <div key={day} className="flex flex-col items-center gap-1">
+                      <div className="flex h-20 w-full items-end overflow-hidden rounded-control bg-sunken">
+                        <div
+                          className="w-full rounded-control bg-accent-fill"
+                          style={{ height: `${(h / 10) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-caption text-ink-500">{days[day]}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {avail.data && avail.data.weekly[0] && (
+              <p className="mt-3 text-small text-ink-700">
+                Usually {hhmm(avail.data.weekly[0].start)} to {hhmm(avail.data.weekly[0].end)}
+              </p>
+            )}
+            {avail.data && avail.data.timeOff.length > 0 && (
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="text-small font-bold text-ink-700">Approved leave</p>
+                <ul className="mt-1 flex flex-col gap-1 text-small">
+                  {avail.data.timeOff.slice(0, 3).map((o) => (
+                    <li key={o.id} className="text-ink-900">
+                      {shortDate(`${o.from}T00:00:00Z`)} to {shortDate(`${o.to}T00:00:00Z`)} ·{" "}
+                      {o.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        </div>
+        <AppList label="Me">
+          <AppRow
+            icon="wallet"
+            tone={kindTone.money}
+            title="My earnings"
+            subtitle="This week, this month, the financial year and what’s pending"
+            subtitleLines={2}
+            onClick={() =>
+              ctx.open(
+                <AppSheet size="large" title="My earnings" onClose={ctx.close}>
+                  <MyEarnings compact />
+                </AppSheet>,
+              )
+            }
+          />
+          <AppRow
+            icon="time"
+            tone="teal"
+            title="Change hours"
+            onClick={() =>
+              ctx.open(
+                <AppWebView
+                  title="Change hours"
+                  href="/profile?tab=availability"
+                  onClose={ctx.close}
+                />,
+              )
+            }
+          />
+          <AppRow
+            icon="visits"
+            tone="blue"
+            title="Request leave"
+            onClick={() =>
+              ctx.open(
+                <AppWebView title="Request leave" href="/profile?tab=leave" onClose={ctx.close} />,
+              )
+            }
+          />
+          <AppRow
+            icon="document"
+            tone="ink"
+            title="My timesheet"
+            onClick={() =>
+              ctx.open(
+                <AppWebView
+                  title="My timesheet"
+                  href="/profile?tab=timesheet"
+                  onClose={ctx.close}
+                />,
+              )
+            }
+          />
+        </AppList>
         <button
           type="button"
-          onClick={() =>
-            ctx.open(
-              <AppSheet title="My earnings" onClose={ctx.close}>
-                <MyEarnings compact />
-              </AppSheet>,
-            )
-          }
-          className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-4 text-left hover:shadow-lift active:scale-[0.98]"
-        >
-          <span className="flex size-9 items-center justify-center rounded-control bg-accent-tint text-accent">
-            <Wallet className="size-4" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-section font-semibold text-ink-900">My earnings</span>
-            <span className="text-caption text-ink-500">
-              This week, this month, the financial year and what&rsquo;s pending
-            </span>
-          </span>
-          <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />
-        </button>
-        <Button
-          className="w-full"
           onClick={async () => {
             await signOut();
             onSignedOut();
           }}
+          className="flex min-h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-app-body font-bold text-over hover:bg-over-bg active:scale-[0.98]"
         >
-          <LogOut className="size-4" aria-hidden="true" /> Sign out
-        </Button>
-      </div>
+          <Glyph icon="signOut" size={20} />
+          Sign out
+        </button>
+      </AppPage>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ schedule */
 
+const DAY_MS = 86_400_000;
+/** A calendar day ("2026-11-30") moved by whole days. */
+const addDays = (day: string, by: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
+const dayText = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-AU", { ...options, timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+
 function ScheduleTab({ ctx }: { ctx: Ctx }) {
   const now = useNow();
-  const visits = (ctx.data?.upcoming ?? []).filter(
-    (v) => !now || new Date(v.start).getTime() - now < 15 * 86_400_000,
+  const today = now ? brisbaneDate(now) : "";
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked ?? today;
+  const visits = [...(ctx.data?.upcoming ?? []), ...(ctx.data?.recent ?? [])]
+    .filter((v, i, all) => all.findIndex((x) => x.id === v.id) === i && v.status !== "cancelled")
+    .sort((a, b) => a.start.localeCompare(b.start));
+  if (!day || !ctx.data)
+    return (
+      <>
+        <AppLargeTitle title="My schedule" />
+        <AppPage className="mx-auto w-full max-w-3xl gap-4!">
+          <div aria-hidden="true" className="grid grid-cols-7 gap-1.5">
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className={cn("h-17 rounded-control", bone)} />
+            ))}
+          </div>
+          <div aria-hidden="true" className={cn("h-5 w-32 rounded-tag", bone)} />
+          <SkeletonList rows={5} />
+        </AppPage>
+      </>
+    );
+  const monday = addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const list = visits.filter((v) => brisbaneDate(v.start) === day);
+  const dayTitle = dayText(day, { weekday: "long", day: "numeric", month: "short" });
+  const arrow = (label: string, icon: IconName, by: number) => (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => setPicked(addDays(day, by))}
+      className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-surface text-ink-900 shadow-lift active:scale-[0.98]"
+    >
+      <Glyph icon={icon} size={20} />
+    </button>
   );
-  const days = [...new Set(visits.map((v) => brisbaneDate(v.start)))];
-  const video = visits.filter((v) => v.modality === "Telehealth").length;
   return (
     <>
-      <AppHeader eyebrow="Appointments" title="My schedule" />
-      <div className="flex flex-col gap-4 px-4 pb-6">
-        <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-card border border-border bg-surface">
-          {[
-            ["Next 2 weeks", visits.length],
-            ["Days", days.length],
-            ["Video calls", video],
-          ].map(([label, value]) => (
-            <div key={label} className="flex flex-col items-center py-3">
-              <dd className="type-display text-[24px] leading-8 text-ink-900">{value}</dd>
-              <dt className="text-label tracking-wide text-ink-500 uppercase">{label}</dt>
-            </div>
-          ))}
-        </dl>
-        {!ctx.data ? (
-          <Skeleton className="h-64" />
-        ) : visits.length === 0 ? (
-          <AppEmpty icon={CalendarCheck} title="Nothing booked in the next two weeks" compact />
-        ) : (
-          days.map((day) => {
-            const list = visits.filter((v) => brisbaneDate(v.start) === day);
+      <AppLargeTitle
+        eyebrow={dayText(day, { month: "long", year: "numeric" })}
+        title="My schedule"
+        aside={
+          <div className="flex items-center gap-1.5">
+            {arrow("Previous week", "back", -7)}
+            <button
+              type="button"
+              onClick={() => setPicked(null)}
+              className="h-11 cursor-pointer rounded-full bg-accent-tint px-3.5 text-small font-bold text-accent active:scale-[0.98]"
+            >
+              Today
+            </button>
+            {arrow("Next week", "next", 7)}
+          </div>
+        }
+      />
+      <AppPage className="mx-auto w-full max-w-3xl gap-4!">
+        <div role="group" aria-label="Week" className="grid grid-cols-7 gap-1.5">
+          {week.map((d) => {
+            const on = d === day;
+            const count = visits.filter((v) => brisbaneDate(v.start) === d).length;
             return (
-              <section key={day} aria-label={shortDate(list[0]?.start ?? day)}>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <p className="type-display text-h2 text-ink-900">
-                    {new Intl.DateTimeFormat("en-AU", {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "short",
-                      timeZone: "Australia/Brisbane",
-                    }).format(new Date(list[0]?.start ?? day))}
-                  </p>
-                  <span className="text-caption text-ink-500">
-                    {list.length} visit{list.length === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <Timeline visits={list} ctx={ctx} />
-              </section>
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${dayText(d, { weekday: "long", day: "numeric", month: "long" })}, ${count} visits`}
+                onClick={() => setPicked(d)}
+                className={cn(
+                  "flex h-17 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-control shadow-lift transition-colors duration-(--duration-base) active:scale-[0.98]",
+                  on ? "bg-accent-fill text-on-accent" : "bg-surface",
+                  !on && (count ? "text-ink-900" : "text-ink-500"),
+                )}
+              >
+                <b className="text-app-title leading-none font-extrabold">
+                  {dayText(d, { day: "numeric" })}
+                </b>
+                <span
+                  className={cn(
+                    "text-caption font-semibold",
+                    on ? "text-on-accent opacity-85" : "text-ink-500",
+                  )}
+                >
+                  {dayText(d, { weekday: "narrow" })}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    d === today || count
+                      ? on
+                        ? "bg-on-accent"
+                        : d === today
+                          ? "bg-accent-fill"
+                          : "bg-app-2"
+                      : "bg-transparent",
+                  )}
+                />
+              </button>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+        <section aria-label={dayTitle} className="flex flex-col gap-2">
+          <GroupHeading
+            title={dayTitle}
+            aside={`${list.length} visit${list.length === 1 ? "" : "s"}`}
+          />
+          {list.length === 0 ? (
+            <AppEmpty icon="confirmed" title="No visits on this day" compact />
+          ) : (
+            <VisitList visits={list} ctx={ctx} />
+          )}
+        </section>
+      </AppPage>
     </>
   );
 }
@@ -1693,12 +2395,12 @@ const eventTone: Record<string, BadgeTone> = {
   Consent: "indigo",
 };
 
-const kindIcon: Record<string, typeof House> = {
-  Visit: CalendarCheck,
-  Assessment: ClipboardList,
-  "Treatment plan": Target,
-  Entry: FileSignature,
-  Report: FileSignature,
+const kindIcon: Record<string, IconName> = {
+  Visit: "confirmed",
+  Assessment: "task",
+  "Treatment plan": "goal",
+  Entry: "note",
+  Report: "note",
 };
 
 function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () => void }) {
@@ -1734,359 +2436,342 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
     record.reload();
   };
 
+  const round = (label: string, icon: IconName, onClick: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex size-13 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-tint text-accent active:scale-[0.98]"
+    >
+      <Glyph icon={icon} size={22} />
+    </button>
+  );
+  const views = [
+    { id: "history" as const, label: "History" },
+    { id: "goals" as const, label: "Goals" },
+    { id: "assess" as const, label: "Assess" },
+    ...(ai ? [{ id: "ai" as const, label: "AI" }] : []),
+  ];
+  const nextDay = next ? shortDate(next.start).split(" ").slice(1).join(" ") : null;
+
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-page">
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-4 mt-12 rounded-card border border-border bg-surface p-4">
-          <button
-            type="button"
-            aria-label="Back"
-            onClick={onClose}
-            className="mb-3 flex size-9 cursor-pointer items-center justify-center rounded-full bg-sunken"
-          >
-            <ChevronRight className="size-4 rotate-180" aria-hidden="true" />
-          </button>
-          <div className="flex items-center gap-3">
-            <Avatar name={c.name} size={64} kind="patient" className="ring-2 ring-accent-tint" />
-            <div className="min-w-0">
-              <p className="truncate type-app-title">{c.name}</p>
-              <p className="flex items-center gap-1 text-small text-ink-500">
-                <MapPin className="size-3.5" aria-hidden="true" /> {c.suburb} · {c.frequency}
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 grid grid-cols-3 divide-x divide-border border-t border-border pt-3 text-center">
-            <div>
-              <p className="type-display text-[22px] leading-7">{done}</p>
-              <p className="text-caption text-ink-500">Visits done</p>
-            </div>
-            <div>
-              <p className="type-display text-[22px] leading-7">
-                {plan.data?.plan.goals.length ?? "–"}
-              </p>
-              <p className="text-caption text-ink-500">Goals</p>
-            </div>
-            <div>
-              <p className="type-display text-[22px] leading-7">
-                {next ? shortDate(next.start).split(" ").slice(1).join(" ") : "–"}
-              </p>
-              <p className="text-caption text-ink-500">Next visit</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
+    <>
+      <AppScreen
+        title={c.name}
+        alwaysTitle
+        header={<span className="block h-1" />}
+        onClose={onClose}
+      >
+        <ScreenBody>
+          <PersonBlock name={c.name}>
+            <p className="text-body text-ink-500">
+              {c.discipline} · {c.suburb} · {c.frequency}
+            </p>
+          </PersonBlock>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              className="h-13! flex-1 rounded-full!"
+              disabled={!next}
+              onClick={() => next && ctx.open(<VisitScreen visit={next} ctx={ctx} />)}
+            >
+              <Glyph icon="confirmed" size={18} /> {next ? "Next visit" : "No visit booked"}
+            </Button>
+            {c.conversationId &&
+              round(`Message ${c.name}`, "messages", () => {
+                if (c.conversationId) ctx.onChat(c.conversationId);
+              })}
+            {round("Full patient file", "folder", () =>
               setInner(
                 <AppWebView
                   title={c.name}
                   href={`/therapist/patients/${c.id}`}
                   onClose={() => setInner(null)}
                 />,
-              )
-            }
-            className="mt-4 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-strong py-2.5 text-caption font-semibold"
-          >
-            <FolderOpen className="size-3.5" aria-hidden="true" /> Full patient file
-          </button>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {c.conversationId && (
-              <button
-                type="button"
-                onClick={() => c.conversationId && ctx.onChat(c.conversationId)}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-tint py-2.5 text-caption font-semibold text-accent"
-              >
-                <MessageCircle className="size-3.5" aria-hidden="true" /> Message
-              </button>
-            )}
-            {next && (
-              <button
-                type="button"
-                onClick={() => ctx.open(<VisitSheet visit={next} ctx={ctx} />)}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-fill py-2.5 text-caption font-semibold text-on-accent"
-              >
-                <CalendarCheck className="size-3.5" aria-hidden="true" /> Next visit
-              </button>
+              ),
             )}
           </div>
-        </div>
+          <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
+            <div className="@3xl:sticky @3xl:top-4 @3xl:col-start-2 @3xl:row-start-1">
+              <AppStatTiles
+                className="@3xl:grid-cols-1"
+                tiles={[
+                  { icon: "done", tone: "green", value: done, label: "Visits done" },
+                  {
+                    icon: "goal",
+                    tone: "teal",
+                    value: plan.data?.plan.goals.length ?? "–",
+                    label: "Goals",
+                  },
+                  {
+                    icon: "visit",
+                    tone: kindTone.visit,
+                    value: nextDay ?? "–",
+                    label: "Next visit",
+                  },
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-4 @3xl:col-start-1 @3xl:row-start-1">
+              {/* Held under the nav bar (h-13) while the history scrolls. */}
+              <div className="sticky top-13 z-10 -mx-4 bg-page px-4 py-2">
+                <AppSegmented label="Patient" value={view} onChange={setView} items={views} />
+              </div>
 
-        <div className="px-4 pt-4 pb-8">
-          <div
-            role="tablist"
-            aria-label="Patient"
-            className={cn(
-              "mb-4 grid gap-1 rounded-full bg-sunken p-1",
-              ai ? "grid-cols-4" : "grid-cols-3",
-            )}
-          >
-            {(
-              [
-                ["history", "History"],
-                ["goals", "Goals"],
-                ["assess", "Assess"],
-                ["ai", "AI"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                data-ai-only={id === "ai" || undefined}
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                className={cn(
-                  "cursor-pointer rounded-full py-2 text-caption font-semibold",
-                  view === id ? "bg-accent-fill text-on-accent" : "text-ink-500",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {view === "history" &&
-            (!record.data ? (
-              <Skeleton className="h-60" />
-            ) : (
-              <ol className="relative ml-1 border-l border-border-strong pl-4">
-                {record.data.record.timeline.slice(0, 25).map((e) => {
-                  const Icon = kindIcon[e.kind] ?? CheckCircle2;
-                  return (
-                    <li key={e.id} className="relative mb-3">
-                      <span className="absolute top-2 -left-[25px] flex size-4 items-center justify-center rounded-full bg-page">
-                        <span className="size-2.5 rounded-full bg-accent" />
-                      </span>
-                      <div className="rounded-card border border-border bg-surface p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 text-caption font-semibold text-ink-700">
-                            <IconBadge icon={Icon} tone={eventTone[e.kind] ?? "blue"} size={24} />
-                            {e.kind}
-                          </span>
-                          <span className="text-caption text-ink-500">{shortDate(e.at)}</span>
+              {view === "history" &&
+                (!record.data ? (
+                  <div aria-hidden="true" className="flex flex-col gap-4">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="flex gap-3">
+                        <div className={cn("size-8 flex-none rounded-full", bone)} />
+                        <div className="flex flex-1 flex-col gap-2 pt-1">
+                          <div className={cn("h-4 w-2/3 rounded-tag", bone)} />
+                          <div className={cn("h-3 w-1/2 rounded-tag", bone)} />
                         </div>
-                        <p className="mt-1 text-small font-semibold text-ink-900">{e.title}</p>
-                        {e.detail && !e.restricted && (
-                          <p className="mt-0.5 line-clamp-2 text-caption text-ink-700">
-                            {e.detail}
-                          </p>
-                        )}
-                        {e.by && <p className="mt-1 text-caption text-ink-500">{e.by}</p>}
                       </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            ))}
+                    ))}
+                  </div>
+                ) : (
+                  <ol className="ml-4 flex flex-col gap-4 border-l-2 border-border pl-6">
+                    {record.data.record.timeline.slice(0, 25).map((e) => (
+                      <li key={e.id} className="relative">
+                        {/* Centred on the rule: 24px padding, half the 2px rule, half the 32px badge. */}
+                        <span className="absolute top-0 -left-[41px] rounded-full ring-4 ring-page">
+                          <IconBadge
+                            icon={kindIcon[e.kind] ?? "done"}
+                            tone={eventTone[e.kind] ?? "blue"}
+                            size={32}
+                          />
+                        </span>
+                        <p className="label-caps text-ink-500">
+                          {e.kind} · {shortDate(e.at)}
+                        </p>
+                        <p className="mt-0.5 text-app-body font-bold text-ink-900">{e.title}</p>
+                        {e.detail && !e.restricted && (
+                          <p className="mt-0.5 line-clamp-2 text-small text-ink-700">{e.detail}</p>
+                        )}
+                        {e.by && <p className="mt-0.5 text-caption text-ink-500">by {e.by}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                ))}
 
-          {view === "goals" &&
-            (!plans.data ? (
-              <Skeleton className="h-60" />
-            ) : !myPlan?.id ? (
-              <AppEmpty icon={Target} title="No treatment plan yet" compact>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={async () => {
-                    if (!need) return;
-                    try {
-                      await api("/api/care/plans", {
-                        body: { clientId: c.id, needId: need.needId },
-                      });
-                      toast("Plan started", { tone: "success" });
-                      plans.reload();
-                    } catch (e) {
-                      toast("Couldn't start the plan", {
-                        tone: "error",
-                        detail: e instanceof Error ? e.message : "",
-                      });
-                    }
-                  }}
-                >
-                  Start a treatment plan
-                </Button>
-              </AppEmpty>
-            ) : !plan.data ? (
-              <Skeleton className="h-60" />
-            ) : (
-              <div className="flex flex-col gap-3">
-                {plan.data.plan.goals.map((g) => (
-                  <GoalCard
-                    key={g.id}
-                    g={g}
-                    onRecord={() =>
-                      setInner(
-                        <MeasureSheet
-                          planId={plan.data?.plan.id ?? ""}
-                          g={g}
-                          onClose={() => setInner(null)}
-                          onDone={refresh}
-                        />,
-                      )
+              {view === "goals" &&
+                (!plans.data ? (
+                  <Skeleton className="h-60 rounded-card" />
+                ) : !myPlan?.id ? (
+                  <AppEmpty
+                    icon="goal"
+                    title="No treatment plan yet"
+                    compact
+                    action={
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        className="h-11! rounded-full!"
+                        onClick={async () => {
+                          if (!need) return;
+                          try {
+                            await api("/api/care/plans", {
+                              body: { clientId: c.id, needId: need.needId },
+                            });
+                            toast("Plan started", { tone: "success" });
+                            plans.reload();
+                          } catch (e) {
+                            toast("Couldn't start the plan", {
+                              tone: "error",
+                              detail: e instanceof Error ? e.message : "",
+                            });
+                          }
+                        }}
+                      >
+                        Start a treatment plan
+                      </Button>
                     }
                   />
-                ))}
-                <Button
-                  className="w-full"
-                  onClick={() =>
-                    setInner(
-                      <GoalSheet
-                        planId={plan.data?.plan.id ?? ""}
-                        signed={["Active", "Under Review", "Paused"].includes(
-                          plan.data?.plan.state ?? "",
-                        )}
-                        onClose={() => setInner(null)}
-                        onDone={refresh}
-                      />,
-                    )
-                  }
-                >
-                  <Target className="size-4" aria-hidden="true" /> Add a goal
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="w-full"
-                  onClick={() =>
-                    setInner(
-                      <AppWebView
-                        title="Treatment plan"
-                        href={`/therapist/plans/${plan.data?.plan.id ?? ""}`}
-                        onClose={() => setInner(null)}
-                      />,
-                    )
-                  }
-                >
-                  Open the full plan: interventions, budget, sharing
-                </Button>
-              </div>
-            ))}
-
-          {ai && view === "ai" && <PatientAiTab clientId={c.id} />}
-
-          {view === "assess" &&
-            (!assess.data ? (
-              <Skeleton className="h-60" />
-            ) : (
-              <div className="flex flex-col gap-3">
-                {myAssess.length === 0 && (
-                  <AppEmpty icon={ClipboardList} title="No assessments yet" compact />
-                )}
-                {myAssess.map((a) => (
-                  <div key={a.id} className="rounded-card border border-border bg-surface p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-small font-semibold text-ink-900">
-                          {a.purpose} assessment
-                        </p>
-                        <p className="text-caption text-ink-500">
-                          {a.support} · <span className="font-mono">{a.ref}</span>
-                        </p>
-                      </div>
-                      <Tag
-                        tone={
-                          a.status === "Signed" || a.status === "Completed"
-                            ? "healthy"
-                            : "available"
-                        }
-                      >
-                        {a.status}
-                      </Tag>
-                    </div>
-                    <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sunken">
-                      <div
-                        className="h-full rounded-full bg-accent-fill"
-                        style={{ width: `${a.progress}%` }}
-                      />
-                    </div>
-                    <p className="mt-1 text-caption text-ink-500">
-                      {a.progress}% complete · updated {shortDate(a.updatedAt)}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setInner(
-                          <AssessmentAppSheet
-                            id={a.id}
-                            onClose={() => setInner(null)}
-                            onDone={() => assess.reload()}
-                          />,
-                        )
-                      }
-                      className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-fill py-2.5 text-caption font-semibold text-on-accent"
-                    >
-                      <ClipboardList className="size-4" aria-hidden="true" />
-                      Visits, report and signing
-                    </button>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
+                ) : !plan.data ? (
+                  <Skeleton className="h-60 rounded-card" />
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {plan.data.plan.goals.map((g) => (
+                      <GoalCard
+                        key={g.id}
+                        g={g}
+                        onRecord={() =>
                           setInner(
-                            <ObserveSheet
-                              id={a.id}
-                              title={`${a.purpose} · ${a.ref}`}
+                            <MeasureSheet
+                              planId={plan.data?.plan.id ?? ""}
+                              g={g}
                               onClose={() => setInner(null)}
                               onDone={refresh}
                             />,
                           )
                         }
-                        className="cursor-pointer rounded-full bg-accent-tint py-2 text-caption font-semibold text-accent"
-                      >
-                        Record observation
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setInner(
-                            <AppWebView
-                              title={`${a.purpose} assessment`}
-                              href={`/therapist/assessments/${a.id}`}
-                              onClose={() => setInner(null)}
-                            />,
-                          )
-                        }
-                        className="cursor-pointer rounded-full bg-accent-fill py-2.5 text-caption font-semibold text-on-accent"
-                      >
-                        Open full assessment
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {need && (
-                  <Button
-                    variant="primary"
-                    className="w-full"
-                    onClick={async () => {
-                      try {
-                        const r = await api<{ id: string }>("/api/care/assessments", {
-                          body: { clientId: c.id, needId: need.needId, kind: "Initial" },
-                        });
-                        toast("Initial assessment ready", { tone: "success" });
-                        assess.reload();
+                      />
+                    ))}
+                    <Button
+                      variant="secondary"
+                      className={footerPrimary}
+                      onClick={() =>
                         setInner(
-                          <ObserveSheet
-                            id={r.id}
-                            title="Initial assessment"
+                          <GoalSheet
+                            planId={plan.data?.plan.id ?? ""}
+                            signed={["Active", "Under Review", "Paused"].includes(
+                              plan.data?.plan.state ?? "",
+                            )}
                             onClose={() => setInner(null)}
                             onDone={refresh}
                           />,
-                        );
-                      } catch (e) {
-                        toast("Couldn't start", {
-                          tone: "error",
-                          detail: e instanceof Error ? e.message : "",
-                        });
+                        )
                       }
-                    }}
-                  >
-                    <ClipboardList className="size-4" aria-hidden="true" /> Start initial assessment
-                  </Button>
-                )}
-              </div>
-            ))}
-        </div>
-      </div>
+                    >
+                      <Glyph icon="goal" size={18} /> Add a goal
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="w-full rounded-full!"
+                      onClick={() =>
+                        setInner(
+                          <AppWebView
+                            title="Treatment plan"
+                            href={`/therapist/plans/${plan.data?.plan.id ?? ""}`}
+                            onClose={() => setInner(null)}
+                          />,
+                        )
+                      }
+                    >
+                      Open the full plan: interventions, budget, sharing
+                    </Button>
+                  </div>
+                ))}
+
+              {ai && view === "ai" && <PatientAiTab clientId={c.id} />}
+
+              {view === "assess" &&
+                (!assess.data ? (
+                  <Skeleton className="h-40 rounded-card" />
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {myAssess.length === 0 && (
+                      <AppEmpty icon="task" title="No assessments yet" compact />
+                    )}
+                    {myAssess.map((a) => (
+                      <div key={a.id} className={cn(cardSurface, "flex flex-col gap-3 p-4")}>
+                        <div className="flex items-center gap-3">
+                          <IconBadge icon="task" tone="violet" size={40} />
+                          <div className="min-w-0 flex-1">
+                            <p className="type-app-row text-ink-900">{a.purpose} assessment</p>
+                            <p className="text-small text-ink-500">
+                              {a.support} · <span className="font-mono">{a.ref}</span>
+                            </p>
+                          </div>
+                          <Tag
+                            tone={
+                              a.status === "Signed" || a.status === "Completed"
+                                ? "healthy"
+                                : "available"
+                            }
+                          >
+                            {a.status}
+                          </Tag>
+                        </div>
+                        <div>
+                          <AppProgress value={a.progress} label="Assessment" showLabel={false} />
+                          <p className="mt-1 text-caption text-ink-500">
+                            {a.progress}% complete · updated {shortDate(a.updatedAt)}
+                          </p>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          className="w-full rounded-full!"
+                          onClick={() =>
+                            setInner(
+                              <AssessmentAppScreen
+                                id={a.id}
+                                onClose={() => setInner(null)}
+                                onDone={() => assess.reload()}
+                              />,
+                            )
+                          }
+                        >
+                          <Glyph icon="task" size={18} />
+                          Visits, report and signing
+                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="rounded-full!"
+                            onClick={() =>
+                              setInner(
+                                <ObserveSheet
+                                  id={a.id}
+                                  title={`${a.purpose} · ${a.ref}`}
+                                  onClose={() => setInner(null)}
+                                  onDone={refresh}
+                                />,
+                              )
+                            }
+                          >
+                            Record observation
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="rounded-full!"
+                            onClick={() =>
+                              setInner(
+                                <AppWebView
+                                  title={`${a.purpose} assessment`}
+                                  href={`/therapist/assessments/${a.id}`}
+                                  onClose={() => setInner(null)}
+                                />,
+                              )
+                            }
+                          >
+                            Open full assessment
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                    {need && (
+                      <Button
+                        variant="primary"
+                        className={footerPrimary}
+                        onClick={async () => {
+                          try {
+                            const r = await api<{ id: string }>("/api/care/assessments", {
+                              body: { clientId: c.id, needId: need.needId, kind: "Initial" },
+                            });
+                            toast("Initial assessment ready", { tone: "success" });
+                            assess.reload();
+                            setInner(
+                              <ObserveSheet
+                                id={r.id}
+                                title="Initial assessment"
+                                onClose={() => setInner(null)}
+                                onDone={refresh}
+                              />,
+                            );
+                          } catch (e) {
+                            toast("Couldn't start", {
+                              tone: "error",
+                              detail: e instanceof Error ? e.message : "",
+                            });
+                          }
+                        }}
+                      >
+                        <Glyph icon="task" size={18} /> Start initial assessment
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          </div>
+        </ScreenBody>
+      </AppScreen>
       {inner}
-    </div>
+    </>
   );
 }
 
@@ -2099,20 +2784,18 @@ function GoalCard({ g, onRecord }: { g: Goal; onRecord: () => void }) {
     ? Math.max(0, Math.min(100, ((current - base) / (target - base)) * 100))
     : null;
   return (
-    <div className="rounded-card border border-border bg-surface p-3.5">
+    <div className={cn(cardSurface, "flex flex-col gap-3 p-4")}>
       <div className="flex items-start gap-3">
         {pct !== null ? (
-          <Ring percent={pct} size={52} stroke={5} label={`${Math.round(pct)}% towards target`}>
-            <span className="text-caption font-semibold text-ink-900">{Math.round(pct)}%</span>
+          <Ring percent={pct} size={56} stroke={5} label={`${Math.round(pct)}% towards target`}>
+            <span className="text-caption font-extrabold text-ink-900">{Math.round(pct)}%</span>
           </Ring>
         ) : (
-          <span className="flex size-[52px] flex-none items-center justify-center rounded-full bg-accent-tint text-accent">
-            <Target className="size-5" aria-hidden="true" />
-          </span>
+          <IconBadge icon="goal" tone={kindTone.plan} size={56} />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-small font-semibold text-ink-900">{g.title}</p>
+            <p className="type-app-row text-ink-900">{g.title}</p>
             <Tag
               tone={
                 g.state === "Achieved" ? "healthy" : g.state === "On Hold" ? "watch" : "available"
@@ -2121,36 +2804,34 @@ function GoalCard({ g, onRecord }: { g: Goal; onRecord: () => void }) {
               {g.state}
             </Tag>
           </div>
-          <p className="mt-0.5 line-clamp-2 text-caption text-ink-700">{g.description}</p>
+          <p className="mt-1 line-clamp-2 text-small text-ink-700">{g.description}</p>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+      <div className="grid grid-cols-3 divide-x divide-border rounded-control bg-sunken">
         {[
           ["Started", g.baseline],
           ["Now", g.current || g.baseline],
           ["Target", g.target],
         ].map(([k, v]) => (
-          <div key={k} className="rounded-control bg-sunken px-1 py-1.5">
-            <p className="text-label tracking-wide text-ink-500 uppercase">{k}</p>
-            <p className="truncate text-caption font-semibold text-ink-900">
+          <div key={k} className="min-w-0 px-3 py-2">
+            <p className="text-caption text-ink-500">{k}</p>
+            {/* Baselines are often words ("Supervision"), so they wrap rather than cut off. */}
+            <p className="line-clamp-2 text-small font-bold break-words text-ink-900">
               {v || "–"} {v && g.unit}
             </p>
           </div>
         ))}
       </div>
       {g.points.length > 0 && (
-        <p className="mt-2 text-caption text-ink-500">
+        <p className="text-caption text-ink-500">
           Last recorded {g.points[g.points.length - 1]?.value} {g.unit} on{" "}
           {shortDate(g.points[g.points.length - 1]?.date ?? "")}
         </p>
       )}
-      <button
-        type="button"
-        onClick={onRecord}
-        className="mt-3 w-full cursor-pointer rounded-full bg-accent-tint py-2 text-caption font-semibold text-accent"
-      >
+      {/* Small in weight, but still a 44px target. */}
+      <Button variant="soft" size="sm" className="h-11! w-full rounded-full!" onClick={onRecord}>
         Record progress
-      </button>
+      </Button>
     </div>
   );
 }
@@ -2184,7 +2865,7 @@ function MeasureSheet({
       footer={
         <Button
           variant="primary"
-          className="w-full"
+          className={footerPrimary}
           loading={busy}
           disabled={!value.trim()}
           onClick={async () => {
@@ -2216,8 +2897,8 @@ function MeasureSheet({
         </Button>
       }
     >
-      <p className="mb-3 text-small font-semibold text-ink-900">{g.title}</p>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
+        <p className="type-app-row text-ink-900">{g.title}</p>
         <Text
           label={`Today's value${g.unit ? ` (${g.unit})` : ""}`}
           value={value}
@@ -2266,7 +2947,7 @@ function GoalSheet({
       footer={
         <Button
           variant="primary"
-          className="w-full"
+          className={footerPrimary}
           loading={busy}
           disabled={
             title.trim().length < 3 ||
@@ -2326,11 +3007,11 @@ function GoalSheet({
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         {signed && (
-          <div className="rounded-control bg-watch-bg p-3 text-caption text-watch">
-            <p className="font-semibold">This plan is signed</p>
-            <p className="mt-0.5 text-ink-700">
+          <div className="rounded-card bg-watch-bg p-4 text-watch">
+            <p className="text-app-body font-bold">This plan is signed</p>
+            <p className="mt-0.5 text-small text-ink-700">
               Adding a goal creates a new version for you to sign. The signed version stays on
               record.
             </p>
@@ -2406,7 +3087,7 @@ function ObserveSheet({
       footer={
         <Button
           variant="primary"
-          className="w-full"
+          className={footerPrimary}
           loading={busy}
           disabled={!d || !(item || d.items[0])}
           onClick={async () => {
@@ -2446,10 +3127,10 @@ function ObserveSheet({
       }
     >
       {!detail.data ? (
-        <Skeleton className="h-40" />
+        <Skeleton className="h-40 rounded-card" />
       ) : (
-        <div className="flex flex-col gap-3">
-          <p className="text-caption text-ink-500">
+        <div className="flex flex-col gap-4">
+          <p className="text-small text-ink-700">
             {detail.data.assessment.observations.length} observations so far. Record what you see as
             you go; the full form is on the web.
           </p>
@@ -2491,7 +3172,7 @@ const hub: {
     title: string;
     detail: string;
     href: string;
-    icon: typeof House;
+    icon: IconName;
     tone: BadgeTone;
     /** A photo for the tile, from public/images/tiles; without one the icon fills the banner. */
     image?: string;
@@ -2505,7 +3186,7 @@ const hub: {
         detail: "Initial and reviews, domains, evidence, sign",
         href: "/therapist/assessments",
         image: "/images/tiles/assessments.jpg",
-        icon: ClipboardList,
+        icon: "task",
         tone: "violet",
       },
       {
@@ -2513,7 +3194,7 @@ const hub: {
         detail: "Goals, interventions, budgets, sharing",
         href: "/therapist/plans",
         image: "/images/tiles/treatment-plans.jpg",
-        icon: Target,
+        icon: "goal",
         tone: "teal",
       },
       {
@@ -2521,7 +3202,7 @@ const hub: {
         detail: "Session records, goals worked on, outcomes",
         href: "/therapist/sessions",
         image: "/images/tiles/sessions.jpg",
-        icon: CalendarCheck,
+        icon: "confirmed",
         tone: "blue",
       },
       {
@@ -2529,7 +3210,7 @@ const hub: {
         detail: "Notes, AI drafts, signing, amendments",
         href: "/therapist/documentation",
         image: "/images/tiles/documentation.jpg",
-        icon: FileSignature,
+        icon: "note",
         tone: "orange",
       },
       {
@@ -2537,7 +3218,7 @@ const hub: {
         detail: "Outcome trends, progress reports, release",
         href: "/therapist/progress",
         image: "/images/tiles/progress-reports.jpg",
-        icon: TrendingUp,
+        icon: "trend",
         tone: "green",
       },
       {
@@ -2545,14 +3226,14 @@ const hub: {
         detail: "History, risks, medications, documents",
         href: "/therapist/records",
         image: "/images/tiles/clinical-records.jpg",
-        icon: FolderOpen,
+        icon: "folder",
         tone: "indigo",
       },
       {
         title: "AI assistants",
         detail: "Check-ins, home coach, goal insights, copilot",
         href: "/therapist/ai",
-        icon: BotMessageSquare,
+        icon: "ask",
         tone: "blue",
       },
     ],
@@ -2565,7 +3246,7 @@ const hub: {
         detail: "Requests to accept or decline",
         href: "/therapist",
         image: "/images/tiles/new-patients.jpg",
-        icon: UserPlus,
+        icon: "newPatient",
         tone: "red",
       },
       {
@@ -2573,7 +3254,7 @@ const hub: {
         detail: "Workload, briefs and what's next",
         href: "/therapist/workspace",
         image: "/images/tiles/my-workspace.jpg",
-        icon: Briefcase,
+        icon: "briefcase",
         tone: "ink",
       },
       {
@@ -2581,7 +3262,7 @@ const hub: {
         detail: "Calendar, availability, billable visits",
         href: "/therapist/schedule",
         image: "/images/tiles/schedule-billing.jpg",
-        icon: CalendarDays,
+        icon: "visits",
         tone: "blue",
       },
       {
@@ -2589,7 +3270,7 @@ const hub: {
         detail: "Shared tasks, handovers, the care team",
         href: "/therapist/coordination",
         image: "/images/tiles/care-coordination.jpg",
-        icon: Workflow,
+        icon: "flow",
         tone: "teal",
       },
       {
@@ -2597,7 +3278,7 @@ const hub: {
         detail: "Tasks routed to me by rules",
         href: "/therapist/tasks",
         image: "/images/tiles/work-tasks.jpg",
-        icon: ListChecks,
+        icon: "task",
         tone: "amber",
       },
       {
@@ -2605,7 +3286,7 @@ const hub: {
         detail: "My activity and outcomes",
         href: "/therapist/reports",
         image: "/images/tiles/my-reports.jpg",
-        icon: ChartColumn,
+        icon: "chart",
         tone: "violet",
       },
       {
@@ -2613,7 +3294,7 @@ const hub: {
         detail: "Telehealth recordings and consent",
         href: "/telehealth/recordings",
         image: "/images/tiles/video-recordings.jpg",
-        icon: Video,
+        icon: "video",
         tone: "red",
       },
       {
@@ -2621,22 +3302,14 @@ const hub: {
         detail: "Hours, time off, credentials",
         href: "/profile",
         image: "/images/tiles/profile-availability.jpg",
-        icon: UserRound,
+        icon: "me",
         tone: "indigo",
       },
     ],
   },
 ];
 
-function ClinicalTab({
-  ctx,
-  rows,
-  onTab,
-}: {
-  ctx: Ctx;
-  rows: TaskRow[] | null;
-  onTab: (t: string) => void;
-}) {
+function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
   const ai = useAiEnabled();
   const open = (rows ?? []).filter((t) => t.mine && !["Completed", "Cancelled"].includes(t.status));
   const late = open.filter((t) => t.overdue).length;
@@ -2646,67 +3319,56 @@ function ClinicalTab({
   };
   return (
     <>
-      <AppHeader eyebrow="Everything in the portal" title="Clinical" />
-      <div className="px-4 pb-6">
-        <AppListCard>
+      <AppLargeTitle title="Clinical" />
+      <AppPage>
+        <AppList>
           <AppRow
-            icon={ListChecks}
+            icon="task"
             tone={kindTone.task}
             title="My tasks"
             subtitle={`${open.length} open${late ? ` · ${late} overdue` : ""}`}
-            onClick={() => onTab("tasks")}
+            onClick={() => ctx.onTab("tasks")}
           />
-        </AppListCard>
-        {hub.map((g) => (
-          <section key={g.group} aria-label={g.group}>
-            <AppSection title={g.group} />
-            <AppListCard>
-              {g.items
-                .filter((it) => ai || !isAiOnlyRoute(it.href))
-                .map((it) => {
-                  const n = counts[it.title];
-                  return (
-                    <AppRow
-                      key={it.title}
-                      icon={it.icon}
-                      tone={it.tone}
-                      title={it.title}
-                      subtitle={it.detail}
-                      meta={
-                        n ? (
-                          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-over-dot px-1.5 text-caption font-semibold text-surface">
-                            {n}
-                          </span>
-                        ) : undefined
-                      }
-                      onClick={() =>
-                        ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
-                      }
-                    />
-                  );
-                })}
-            </AppListCard>
-          </section>
-        ))}
-      </div>
+        </AppList>
+        <div className="grid gap-8 @3xl:grid-cols-2 @3xl:items-start">
+          {hub.map((g) => (
+            <AppSection key={g.group} title={g.group}>
+              <AppList>
+                {g.items
+                  .filter((it) => ai || !isAiOnlyRoute(it.href))
+                  .map((it) => {
+                    const n = counts[it.title];
+                    return (
+                      <AppRow
+                        key={it.title}
+                        icon={it.icon}
+                        tone={it.tone}
+                        title={it.title}
+                        subtitle={it.detail}
+                        subtitleLines={2}
+                        status={n ? <Tag tone="over">{n}</Tag> : undefined}
+                        onClick={() =>
+                          ctx.open(
+                            <AppWebView title={it.title} href={it.href} onClose={ctx.close} />,
+                          )
+                        }
+                      />
+                    );
+                  })}
+              </AppList>
+            </AppSection>
+          ))}
+        </div>
+      </AppPage>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ small parts */
 
-function Facts({ rows }: { rows: [string, string][] }) {
-  return (
-    <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-1.5 rounded-control border border-border p-3 text-small">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-ink-500">{k}</dt>
-          <dd className="text-ink-900">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+/** The app's 52px field, shared by inputs and text areas. */
+const field =
+  "min-h-13 w-full rounded-field border border-border-strong bg-surface px-4 text-app-body text-ink-900 placeholder:text-ink-400 focus:outline-2 focus:outline-accent";
 
 function Text({
   label,
@@ -2720,13 +3382,13 @@ function Text({
   placeholder?: string;
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-caption font-semibold text-ink-700">{label}</span>
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-small font-bold text-ink-700">{label}</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="rounded-control border border-border-strong bg-surface px-3 py-2 text-small"
+        className={field}
       />
     </label>
   );
@@ -2744,14 +3406,14 @@ function Area({
   placeholder?: string;
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-caption font-semibold text-ink-700">{label}</span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-small font-bold text-ink-700">{label}</span>
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         rows={3}
-        className="rounded-control border border-border-strong bg-surface px-3 py-2 text-small"
+        className={cn(field, "min-h-24 py-3")}
       />
       {wantsAssist(label) && <NoteAssist label={label} value={value} onChange={onChange} />}
     </label>
@@ -2771,8 +3433,8 @@ function Choices<T extends string>({
 }) {
   return (
     <div>
-      <p className="mb-1.5 text-caption font-semibold text-ink-700">{label}</p>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+      <p className="mb-2 text-small font-bold text-ink-700">{label}</p>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
         {options.map(([id, text]) => (
           <button
             key={id}
@@ -2781,7 +3443,7 @@ function Choices<T extends string>({
             aria-checked={value === id}
             onClick={() => onChange(id)}
             className={cn(
-              "cursor-pointer rounded-full border px-3 py-1.5 text-caption font-semibold",
+              "min-h-11 cursor-pointer rounded-full border px-4 text-small font-bold transition-colors duration-(--duration-base) active:scale-[0.98]",
               value === id
                 ? "border-accent-fill bg-accent-fill text-on-accent"
                 : "border-border-strong bg-surface text-ink-700",

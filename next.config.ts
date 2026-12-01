@@ -46,9 +46,14 @@ const nextConfig: NextConfig = {
     "/api/care/**": ["./src/assets/fonts/**"],
   },
   experimental: {
+    // Only the icons a screen uses end up in its bundle.
+    optimizePackageImports: ["@phosphor-icons/react"],
     // The persistent dev cache went stale twice and put the browser in a reload loop
     // (every HMR connection reported the client entry as changed). Dev builds start clean.
     turbopackFileSystemCacheForDev: false,
+    // The build cache restored on Vercel kept an old globals.css: the deployment shipped new
+    // pages with the previous stylesheet. Production builds start clean too.
+    turbopackFileSystemCacheForBuild: false,
   },
   turbopack: {
     rules: {

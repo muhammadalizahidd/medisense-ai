@@ -9,6 +9,8 @@
 // "system" follows prefers-color-scheme using the chosen light/dark pair, and keeps
 // following it live while the page is open.
 
+import { APP_THEME_KEY, appThemeInitScript } from "@/features/mobile/app-theme-init";
+
 export const THEMES = {
   "premium-light": { dark: false, pair: "blue", name: "Premium Light" },
   "clinical-blue": { dark: false, pair: "blue", name: "Clinical Blue" },
@@ -84,9 +86,12 @@ if(!s){try{s=JSON.parse(localStorage.getItem("ms-appearance")||"null")}catch(e){
 if(!s){var lp=null;try{lp=localStorage.getItem("medisense-theme")||localStorage.getItem("palette")||localStorage.getItem("ms-palette")}catch(e){}if(lp&&LP[lp])s={theme:LP[lp]};}
 s=Object.assign({},D,s||{});
 var h=document.documentElement,mq=window.matchMedia("(prefers-color-scheme: dark)");
+var AE=null;try{var q=new URLSearchParams(location.search);if(window.self!==window.top&&q.get("embed")==="1"&&/^(patient|therapist|admin)$/.test(q.get("app")||""))AE=q.get("app")}catch(e){}
+if(AE){h.setAttribute("data-app-embed",AE);s=Object.assign({},D,{type:s.type})}
 function apply(){
   var t=s.theme==="system"?(mq.matches?s.darkTheme:s.lightTheme):s.theme;
   if(!(t in DK))t=D.theme;
+  if(AE)t="premium-light";
   h.setAttribute("data-theme",t);
   h.setAttribute("data-scheme",DK[t]?"dark":"light");
   h.setAttribute("data-accent",s.accent==="custom"?"custom":s.accent);
@@ -99,8 +104,14 @@ apply();
 if(s.theme==="system"&&mq.addEventListener)mq.addEventListener("change",apply);
 }catch(e){}})();`;
 
+/** A page open inside an app follows the phone's theme when it changes (same origin, so storage fires). */
+const followAppTheme = `(function(){if(!document.documentElement.hasAttribute("data-app-embed"))return;window.addEventListener("storage",function(e){if(e.key==="${APP_THEME_KEY}"&&e.newValue)document.documentElement.dataset.appTheme=e.newValue})})();`;
+
 export function ThemeScript() {
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+  // The patient app's own theme rides along, so it is set before first paint as well.
+  return (
+    <script dangerouslySetInnerHTML={{ __html: script + appThemeInitScript + followAppTheme }} />
+  );
 }
 
 /** The appearance saved on this device, merged with the defaults. */

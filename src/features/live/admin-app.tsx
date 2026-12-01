@@ -1,64 +1,41 @@
 "use client";
 
-import { AiIcon } from "@/components/ai/provenance";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { pageAccessFor } from "@/lib/permissions/pages";
-import {
-  ArrowRight,
-  Workflow,
-  CalendarClock,
-  CalendarDays,
-  CalendarPlus,
-  ChevronRight,
-  CircleUserRound,
-  House,
-  LayoutGrid,
-  ListChecks,
-  LogOut,
-  type LucideIcon,
-  MessageCircle,
-  MessageCircleQuestion,
-  MessageSquarePlus,
-  Search,
-  Send,
-  ShieldCheck,
-  Stethoscope,
-  Sunrise,
-  UserRoundPlus,
-  Users,
-  Video,
-  Wallet,
-  House as HomeVisit,
-} from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type ComponentType,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { resolveQuestion } from "@/components/shell/assistant-panel";
-import { Button } from "@/components/ui/button";
 import { Avatar, Ring } from "@/components/ui/premium";
-import { Segmented } from "@/components/ui/segmented";
 import { Tag, type TagTone } from "@/components/ui/tag";
+import { PhoneFrame } from "@/features/mobile/phone-frame";
 import {
+  AppButton,
   AppCard,
   AppEmpty,
-  AppHeader,
+  AppFacts,
   AppHeroCard,
-  AppListCard,
+  AppLandingHeader,
+  AppLargeTitle,
+  AppList,
+  AppPage,
   AppRow,
+  AppSection,
+  AppSegmented,
+  AppSheet,
+  AppStatTiles,
+  AppWebView,
+  CountPill,
+  Glyph,
+  HeroPillButton,
+  IconBadge,
   kindTone,
   ProfileButton,
-  AppSection,
-  AppSheet,
-  AppWebView,
-  IconBadge,
-  PhoneFrame,
+  SkeletonHero,
+  SkeletonList,
+  SkeletonTiles,
+  type AppTab,
   type BadgeTone,
-} from "@/features/mobile/phone-frame";
+  type IconRef,
+} from "@/features/mobile/ui";
 import { cn } from "@/lib/cn";
 import type { Answer } from "@/lib/knowledge/state";
 import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
@@ -69,22 +46,21 @@ import { greetingAt, timeOfDay } from "@/lib/live/time";
 import type { ConversationDto, LiveOverviewDto, SessionUser, DemoAccount } from "@/lib/live/types";
 import { navigationFor } from "@/lib/navigation";
 import { AgentAnswer, agentCall } from "./agent-ui";
-import { Skeleton } from "./bits";
 import { BookingAgent } from "./booking-agent";
 import { ChatOverlay } from "./chat-overlay";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
-import { SignInForm } from "./sign-in-form";
+import { AdminWelcome } from "./admin-welcome";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
-const tabs = [
-  { id: "home", label: "Home", icon: House },
-  { id: "schedule", label: "Schedule", icon: CalendarDays },
-  { id: "ask", label: "Ask AI", icon: MessageCircleQuestion },
-  { id: "messages", label: "Chat", icon: MessageCircle },
-  { id: "work", label: "Work", icon: LayoutGrid },
-  { id: "me", label: "Me", icon: CircleUserRound },
+const tabs: AppTab[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "schedule", label: "Schedule", icon: "visits" },
+  { id: "ask", label: "Ask AI", icon: "ask" },
+  { id: "messages", label: "Chat", icon: "messages" },
+  { id: "work", label: "Work", icon: "work" },
+  { id: "me", label: "Me", icon: "me" },
 ];
 
 const frame = {
@@ -130,35 +106,39 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   const [chat, setChat] = useState<string | null>(null);
   const signedIn = user?.role === "admin";
   const unread = useUnreadMessages(signedIn);
-  const named = tabs.map((t) => (!ai && t.id === "ask" ? { ...t, label: "Booking" } : t));
+  const named = tabs.map((t) =>
+    !ai && t.id === "ask" ? { ...t, label: "Booking", icon: "book" as const } : t,
+  );
   const withBadges = named.map((t) => (t.id === "messages" ? { ...t, badge: unread } : t));
 
   if (loading) {
     return (
-      <PhoneFrame {...frame} tabs={named} active={tab} onTab={setTab}>
-        <div className="p-4 pt-14">
-          <Skeleton className="h-40" />
-        </div>
+      <PhoneFrame {...frame} kind="admin" tabs={named} active={tab} onTab={setTab}>
+        {/* The top padding leaves room for where the greeting header sits. */}
+        <AppPage className="gap-3! pt-24!">
+          <SkeletonHero />
+          <SkeletonList rows={4} />
+          <SkeletonList rows={3} />
+        </AppPage>
       </PhoneFrame>
     );
   }
 
   if (!signedIn || !user) {
     return (
-      <PhoneFrame {...frame} tabs={tabs} active="home" onTab={() => undefined}>
-        <AppHeader eyebrow="Medisense" title="Admin sign-in" />
-        <div className="p-4">
-          {user && (
-            <p className="mb-3 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
-              You&apos;re signed in as {user.role === "client" ? "a patient" : "a therapist"}. Sign
-              in with an admin account to use this app.
-            </p>
-          )}
-          <AppCard>
-            <SignInForm staffOnly onSignedIn={() => reload()} />
-          </AppCard>
-          <QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />
-        </div>
+      <PhoneFrame
+        {...frame}
+        kind="admin"
+        tabs={tabs}
+        active="home"
+        onTab={() => undefined}
+        hideTabs
+      >
+        <AdminWelcome
+          wrongRole={user ? (user.role === "client" ? "a patient" : "a therapist") : null}
+          onSignedIn={() => reload()}
+          quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
+        />
       </PhoneFrame>
     );
   }
@@ -183,6 +163,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   return (
     <PhoneFrame
       {...frame}
+      kind="admin"
       tabs={withBadges}
       active={tab}
       onTab={setTab}
@@ -213,28 +194,83 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
 
 function quickBook(ctx: Ctx) {
   ctx.open(
-    <AppSheet title="Book a visit" onClose={ctx.close}>
-      <BookVisitPanel initial="new" />
+    <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
+      <div data-admin-book>
+        <BookVisitPanel initial="new" />
+      </div>
     </AppSheet>,
   );
 }
 
+/** One person's photo as a rounded square, as the Patient app shows a person in a list or record. */
+function SquarePhoto({
+  name,
+  kind,
+  size,
+}: {
+  name: string;
+  kind: "staff" | "patient";
+  size: 48 | 56 | 80;
+}) {
+  return (
+    <span
+      className={cn(
+        "block flex-none overflow-hidden rounded-card",
+        size === 48 ? "size-12" : size === 56 ? "size-14" : "size-20",
+      )}
+    >
+      <Avatar name={name} kind={kind} size={size} className="rounded-none ring-0" />
+    </span>
+  );
+}
+
+/** The floating pill in the phone's corner, above the tab bar, for a screen's main action. */
+function CornerAction({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: IconRef;
+  onClick: () => void;
+}) {
+  return (
+    <div data-admin-fab className="pointer-events-none absolute right-5 bottom-27 z-20">
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className="pointer-events-auto flex h-12.5 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-5.5 text-small font-bold text-on-accent shadow-overlay active:scale-[0.98]"
+      >
+        <Glyph icon={icon} size={20} weight="bold" />
+        {label}
+      </button>
+    </div>
+  );
+}
+
+const bone = "animate-pulse motion-reduce:animate-none";
+
 /* ------------------------------------------------------------------ home */
 
-/** Briefing figures on the dark hero: the number stays white, a tone dot says how urgent it is. */
-const briefDot: Record<string, string> = {
-  over: "bg-over-dot",
-  watch: "bg-watch-dot",
-  neutral: "bg-on-accent/60",
+type Figure = AdminAgentDto["briefing"][number];
+
+/** One icon per briefing figure, keyed by the server's labels in src/server/agent.ts. */
+const briefIcon: Record<string, IconRef> = {
+  "Safety escalations open": "alert",
+  "Patients waiting for a therapist": "newPatient",
+  "Open referrals": "referral",
+  "Unsigned agreements": "document",
+  "Overdue tasks": "task",
+  "Services ready to invoice": "invoice",
 };
 
-type Shortcut = {
-  label: string;
-  detail: string;
-  icon: ComponentType<{ className?: string; style?: CSSProperties; strokeWidth?: number }>;
-  tone: BadgeTone;
-  go: () => void;
-};
+/** The figure's state in words, so its colour only repeats what the text already says. */
+function stateWord(b: Figure) {
+  if (b.value > 0 && b.tone === "over") return "Urgent";
+  if (b.value > 0 && b.tone === "watch") return "Needs attention";
+  return "Nothing urgent";
+}
 
 function HomeTab({ ctx }: { ctx: Ctx }) {
   const agent = useResource<AdminAgentDto>("/api/agent", (e) => e.type === "care");
@@ -254,32 +290,10 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
   const needs = briefing.filter((b) => b.tone !== "neutral" && b.value > 0).length;
   const capacity = o ? Math.round((o.team.activeClients / Math.max(1, o.team.capacity)) * 100) : 0;
   const ai = useAiEnabled();
-  const everyShortcut: Shortcut[] = [
-    {
-      label: "Booking agent",
-      detail: "Assign and book",
-      icon: CalendarPlus,
-      tone: kindTone.visit,
-      go: () => ctx.setAskMode("booking"),
-    },
-    {
-      label: "Ask Medisense",
-      detail: "Plain English",
-      icon: AiIcon,
-      tone: kindTone.ai,
-      go: () => ctx.setAskMode("ask"),
-    },
-    {
-      label: "Work agent",
-      detail: "Proposals",
-      icon: AiIcon,
-      tone: kindTone.ai,
-      go: () => ctx.setAskMode("ops"),
-    },
-  ];
-  const shortcuts = everyShortcut.filter(
-    (s) => ai || !["Ask Medisense", "Work agent"].includes(s.label),
-  );
+  // The hero names the one figure to deal with first: anything urgent, then anything to watch.
+  const focus =
+    briefing.find((b) => b.tone === "over" && b.value > 0) ??
+    briefing.find((b) => b.tone === "watch" && b.value > 0);
   const headline = !agent.data
     ? "Reading today's records…"
     : needs === 0
@@ -288,233 +302,269 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <AppHeader
-        variant="landing"
+      <AppLandingHeader
         eyebrow={now ? brisbane(now, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
         title={greet}
         name={first}
         onBell={() => ctx.onTab("messages")}
         aside={<ProfileButton name={ctx.user.name} kind="staff" onClick={() => ctx.onTab("me")} />}
       >
-        <p className="mt-2 text-small text-ink-500">
+        <p className="mt-2 text-body text-ink-500">
           {(ctx.user.staffRoles.length ? ctx.user.staffRoles : ["Administration"]).join(" · ")}
         </p>
-      </AppHeader>
-      <div className="flex flex-col gap-2 px-4 pb-6">
-        <AppHeroCard
-          label="Today's briefing"
-          icon={Sunrise}
-          watermark={Sunrise}
-          chip={
-            <>
-              <span className="size-1.5 animate-pulse rounded-full bg-on-accent motion-reduce:animate-none" />
-              Live
-            </>
-          }
-        >
-          <p className="type-app-title">{headline}</p>
-          <p className="mt-1 text-caption opacity-85">
-            Counted from live records. Tap a figure to act.
-          </p>
-          {!agent.data ? (
-            <div className="mt-3 h-36 animate-pulse rounded-control bg-on-accent/10" />
-          ) : (
-            <div className="mt-3 grid grid-cols-2 gap-2 @3xl:grid-cols-3">
-              {briefing.map((b) => (
-                <button
-                  key={b.label}
-                  type="button"
-                  onClick={() => ctx.web(b.label, b.href)}
-                  className="flex min-h-14 cursor-pointer items-center gap-2.5 rounded-control bg-on-accent/10 p-2.5 text-left transition-colors duration-140 hover:bg-on-accent/20 active:scale-98"
-                >
-                  <span className="type-app-title">{b.value}</span>
-                  <span className="min-w-0 flex-1 text-caption leading-tight font-semibold">
-                    {b.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "size-2.5 flex-none rounded-full ring-2 ring-surface",
-                      briefDot[b.tone],
-                    )}
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-        </AppHeroCard>
-
-        <section aria-label="Quick actions" className="flex flex-col gap-2.5">
-          <AppListCard className="mb-0">
-            <AppRow
-              icon={UserRoundPlus}
-              tone="accent"
-              title="Book someone new"
-              subtitle="A name and phone are enough"
-              onClick={() => quickBook(ctx)}
-            />
-          </AppListCard>
-          <div className="grid grid-cols-3 gap-2.5 @3xl:grid-cols-6">
-            {shortcuts.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                onClick={a.go}
-                className="flex cursor-pointer flex-col items-center gap-2 rounded-card border border-border bg-surface px-2 py-3.5 text-center shadow-lift transition-transform duration-140 active:scale-98"
-              >
-                <IconBadge icon={a.icon} tone={a.tone} size={44} />
-                <span className="text-small leading-tight font-semibold text-ink-900">
-                  {a.label}
-                </span>
-                <span className="-mt-1 text-caption leading-tight text-ink-500">{a.detail}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section aria-label="The practice today">
-          <AppSection title="The practice today" />
-          {!o ? (
-            <Skeleton className="h-56" />
-          ) : (
-            <div className="rounded-card border border-border bg-surface p-4 shadow-lift">
-              <div className="flex items-center gap-4">
-                <Ring percent={capacity} size={96} stroke={9} label={`Team capacity ${capacity}%`}>
-                  <span className="type-display text-h2 text-ink-900">{capacity}%</span>
-                  <span className="text-[10px] text-ink-500">capacity</span>
-                </Ring>
-                <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2.5">
-                  {(
-                    [
-                      ["Visits today", o.visits.today, CalendarDays],
-                      ["Active", o.onboarding.active, Users],
-                      ["To assign", o.onboarding.needsTherapist, UserRoundPlus],
-                      ["Waiting", o.onboarding.waiting, CalendarClock],
-                    ] as const
-                  ).map(([label, value, Icon]) => (
-                    <div key={label} className="min-w-0">
-                      <p className="flex items-center gap-1 text-[11px] text-ink-500">
-                        <Icon className="size-3" aria-hidden="true" /> {label}
-                      </p>
-                      <p className="type-display text-h2 leading-tight text-ink-900">{value}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 border-t border-border pt-3">
-                <p className="text-caption font-semibold text-ink-700">Visits booked this week</p>
+      </AppLandingHeader>
+      {/* On a phone both columns dissolve (contents) and `order` sets the reading order; on a
+          tablet each is a column of its own. */}
+      <AppPage className="gap-6! pt-0! @3xl:grid @3xl:grid-cols-[1.1fr_1fr] @3xl:items-start">
+        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
+          <AppHeroCard
+            className="order-1"
+            label="Today's briefing"
+            icon="briefing"
+            chip={
+              <>
+                <span className="size-1.5 animate-pulse rounded-full bg-on-accent motion-reduce:animate-none" />
+                Live
+              </>
+            }
+            footer={
+              !agent.data ? (
                 <div
-                  className="mt-2 grid grid-cols-5 items-end gap-2.5"
-                  aria-label="Visits booked this week"
-                >
-                  {week.map((d) => {
-                    const today = d.day.slice(0, 10) === todayKey;
-                    return (
-                      <div key={d.day} className="flex flex-col items-center gap-1">
-                        <span
-                          className={cn(
-                            "text-caption font-semibold",
-                            today ? "text-accent" : "text-ink-700",
-                          )}
-                        >
-                          {d.booked}
-                        </span>
-                        <div className="flex h-18 w-full items-end overflow-hidden rounded-control bg-sunken">
-                          <div
-                            className={cn(
-                              "w-full rounded-control",
-                              today ? "bg-accent" : "bg-accent-fill/55",
-                            )}
-                            style={{ height: `${Math.max(8, (d.booked / peak) * 100)}%` }}
-                          />
-                        </div>
-                        <span
-                          className={cn(
-                            "text-caption",
-                            today ? "font-semibold text-accent" : "text-ink-500",
-                          )}
-                        >
-                          {brisbane(d.day, { weekday: "short", timeZone: "UTC" })}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="mt-3 flex items-center justify-between rounded-control bg-sunken px-3 py-2 text-caption text-ink-700">
-                <span className="flex items-center gap-1.5">
-                  <Stethoscope className="size-3.5 text-ink-500" aria-hidden="true" />
-                  {o.team.therapists} clinicians · {o.team.activeClients} of {o.team.capacity}{" "}
-                  places
-                </span>
-                {o.team.atRisk > 0 && <Tag tone="over">{o.team.atRisk} At Risk</Tag>}
-              </div>
-            </div>
-          )}
-        </section>
+                  aria-hidden="true"
+                  className={cn("h-14 flex-1 rounded-control bg-on-accent/12", bone)}
+                />
+              ) : focus ? (
+                <>
+                  <span className="flex h-14 min-w-14 flex-none items-center justify-center rounded-control bg-surface px-2 text-app-title font-extrabold text-accent tabular-nums">
+                    {focus.value}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 type-app-row">{focus.label}</span>
+                    <span className="block text-caption opacity-85">{stateWord(focus)}</span>
+                  </span>
+                  {/* The arrow trails the word: it points onward, it doesn't label the action. */}
+                  <HeroPillButton onClick={() => ctx.web(focus.label, focus.href)}>
+                    Open<span className="sr-only"> {focus.label}</span>
+                    <Glyph icon="next" size={16} weight="bold" className="-mr-1" />
+                  </HeroPillButton>
+                </>
+              ) : undefined
+            }
+          >
+            <p className="text-app-page leading-tight font-extrabold">{headline}</p>
+          </AppHeroCard>
 
-        <section aria-label="My tasks">
           <AppSection
+            className="order-2"
+            title="Today's figures"
+            subtitle="Counted from live records. Tap a figure to act."
+          >
+            {!agent.data ? (
+              <SkeletonList rows={6} />
+            ) : (
+              <AppList>
+                {briefing.map((b) => {
+                  const hot = b.value > 0 && b.tone !== "neutral";
+                  return (
+                    <AppRow
+                      key={b.label}
+                      icon={briefIcon[b.label] ?? "briefing"}
+                      tone={!hot ? "ink" : b.tone === "over" ? "red" : "amber"}
+                      title={b.label}
+                      titleLines={2}
+                      subtitle={stateWord(b)}
+                      meta={
+                        <span
+                          className={cn(
+                            "text-app-title font-extrabold tabular-nums",
+                            !hot ? "text-ink-900" : b.tone === "over" ? "text-over" : "text-watch",
+                          )}
+                        >
+                          {b.value}
+                        </span>
+                      }
+                      onClick={() => ctx.web(b.label, b.href)}
+                    />
+                  );
+                })}
+              </AppList>
+            )}
+          </AppSection>
+
+          <AppSection
+            className="order-6"
             title={open.length ? `My tasks · ${open.length}` : "My tasks"}
             action={
-              <button
-                type="button"
-                onClick={() => ctx.web("Work and approvals", "/care/operations")}
-                className="cursor-pointer text-caption font-semibold text-accent"
-              >
+              <CountPill onClick={() => ctx.web("Work and approvals", "/care/operations")}>
                 All tasks
-              </button>
+              </CountPill>
             }
-          />
-          {!tasks.data ? (
-            <Skeleton className="h-28" />
-          ) : open.length === 0 ? (
-            <AppEmpty icon={ListChecks} title="No tasks waiting" compact>
-              New tasks from rules and colleagues appear here.
-            </AppEmpty>
-          ) : (
-            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
-              {open.slice(0, 4).map((t, i) => {
-                const late = now > 0 && new Date(t.dueAt).getTime() < now;
-                const dot = late
-                  ? "bg-over-dot"
-                  : t.priority === "Urgent" || t.priority === "High"
-                    ? "bg-watch-dot"
-                    : "bg-series-1";
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-sunken active:bg-sunken",
-                      i > 0 && "border-t border-border",
-                    )}
-                  >
-                    <span
-                      className={cn("size-2.5 flex-none rounded-full", dot)}
-                      aria-hidden="true"
+          >
+            {!tasks.data ? (
+              <SkeletonList rows={2} />
+            ) : open.length === 0 ? (
+              <AppEmpty icon="task" title="No tasks waiting" compact>
+                New tasks from rules and colleagues appear here.
+              </AppEmpty>
+            ) : (
+              <AppList>
+                {open.slice(0, 4).map((t) => {
+                  const late = now > 0 && new Date(t.dueAt).getTime() < now;
+                  const tone: BadgeTone = late
+                    ? "red"
+                    : t.priority === "Urgent" || t.priority === "High"
+                      ? "amber"
+                      : kindTone.task;
+                  return (
+                    <AppRow
+                      key={t.id}
+                      leading={<IconBadge icon="task" tone={tone} size={40} />}
+                      title={t.title}
+                      titleLines={2}
+                      subtitle={`${t.participant ?? t.category} · due ${brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}`}
+                      trailing={late ? <Tag tone="over">Overdue</Tag> : undefined}
+                      onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
                     />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-small font-semibold text-ink-900">
-                        {t.title}
-                      </span>
-                      <span className="block truncate text-caption text-ink-500">
-                        {t.participant ?? t.category} · due{" "}
-                        {brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}
-                      </span>
-                    </span>
-                    {late ? (
-                      <Tag tone="over">Overdue</Tag>
-                    ) : (
-                      <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </AppList>
+            )}
+          </AppSection>
+        </div>
+
+        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
+          <section aria-label="Quick actions" className="order-3">
+            <AppList>
+              <AppRow
+                icon="newPatient"
+                tone="accent"
+                title="Book someone new"
+                subtitle="A name and phone are enough"
+                onClick={() => quickBook(ctx)}
+              />
+              <AppRow
+                icon="book"
+                tone={kindTone.visit}
+                title="Booking agent"
+                subtitle="Assign and book"
+                onClick={() => ctx.setAskMode("booking")}
+              />
+            </AppList>
+          </section>
+
+          {ai && (
+            <section data-ai-only aria-label="Medisense AI" className="order-4 flex flex-col gap-2">
+              <h3 className="flex items-center gap-1.5 label-caps text-ink-500">
+                <Glyph icon="ask" size={16} className="text-accent" />
+                Medisense AI
+              </h3>
+              <AppList>
+                <AppRow
+                  icon="question"
+                  tone="accent"
+                  title="Ask Medisense"
+                  subtitle="Plain English"
+                  onClick={() => ctx.setAskMode("ask")}
+                />
+                <AppRow
+                  icon="flow"
+                  tone="orange"
+                  title="Work agent"
+                  subtitle="Proposals"
+                  onClick={() => ctx.setAskMode("ops")}
+                />
+              </AppList>
+            </section>
           )}
-        </section>
-      </div>
+
+          <AppSection className="order-5" title="The practice today">
+            {!o ? (
+              <div aria-hidden="true" className={cn("h-56 rounded-card bg-sunken", bone)} />
+            ) : (
+              <AppCard>
+                <div className="flex items-center gap-4">
+                  <Ring
+                    percent={capacity}
+                    size={96}
+                    stroke={9}
+                    label={`Team capacity ${capacity}%`}
+                  >
+                    <span className="text-app-title font-extrabold text-ink-900">{capacity}%</span>
+                    <span className="text-caption text-ink-500">capacity</span>
+                  </Ring>
+                  <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-3">
+                    {(
+                      [
+                        ["Visits today", o.visits.today, "visit"],
+                        ["Active", o.onboarding.active, "patients"],
+                        ["To assign", o.onboarding.needsTherapist, "newPatient"],
+                        ["Waiting", o.onboarding.waiting, "time"],
+                      ] as const
+                    ).map(([label, value, icon]) => (
+                      <div key={label} className="min-w-0">
+                        <p className="flex items-center gap-1 text-caption text-ink-500">
+                          <Glyph icon={icon} size={14} /> {label}
+                        </p>
+                        <p className="text-app-title leading-tight font-extrabold text-ink-900 tabular-nums">
+                          {value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="text-small font-bold text-ink-900">Visits booked this week</p>
+                  <div
+                    className="mt-2 grid grid-cols-5 items-end gap-2.5"
+                    aria-label="Visits booked this week"
+                  >
+                    {week.map((d) => {
+                      const today = d.day.slice(0, 10) === todayKey;
+                      return (
+                        <div key={d.day} className="flex flex-col items-center gap-1">
+                          <span
+                            className={cn(
+                              "text-caption tabular-nums",
+                              today ? "font-bold text-accent" : "font-semibold text-ink-700",
+                            )}
+                          >
+                            {d.booked}
+                          </span>
+                          <div className="flex h-18 w-full items-end overflow-hidden rounded-control bg-sunken">
+                            <div
+                              className={cn(
+                                "w-full rounded-control",
+                                today ? "bg-accent-fill" : "bg-app-2/55",
+                              )}
+                              style={{ height: `${Math.max(8, (d.booked / peak) * 100)}%` }}
+                            />
+                          </div>
+                          <span
+                            className={cn(
+                              "text-caption",
+                              today ? "font-bold text-accent" : "text-ink-500",
+                            )}
+                          >
+                            {brisbane(d.day, { weekday: "short", timeZone: "UTC" })}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-control bg-sunken px-3 py-2.5 text-caption text-ink-700">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Glyph icon="clinical" size={14} className="text-ink-500" />
+                    {o.team.therapists} clinicians · {o.team.activeClients} of {o.team.capacity}{" "}
+                    places
+                  </span>
+                  {o.team.atRisk > 0 && <Tag tone="over">{o.team.atRisk} At Risk</Tag>}
+                </div>
+              </AppCard>
+            )}
+          </AppSection>
+        </div>
+      </AppPage>
     </>
   );
 }
@@ -573,22 +623,9 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <AppHeader
-        eyebrow="The whole team"
-        title="Schedule"
-        aside={
-          <button
-            type="button"
-            onClick={() => quickBook(ctx)}
-            aria-label="Book someone new"
-            className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent shadow-lift active:scale-95"
-          >
-            <UserRoundPlus className="size-5" aria-hidden="true" />
-          </button>
-        }
-      >
+      <AppLargeTitle eyebrow="The whole team" title="Schedule">
         <div
-          className="no-scrollbar -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pb-1"
+          className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 @3xl:grid @3xl:grid-cols-7 @3xl:overflow-visible"
           role="group"
           aria-label="Choose a day"
         >
@@ -602,21 +639,21 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                 aria-pressed={on}
                 onClick={() => setDay(d)}
                 className={cn(
-                  "flex w-13 flex-none cursor-pointer flex-col items-center gap-0.5 rounded-card border py-2.5 transition-colors duration-140",
-                  on
-                    ? "border-accent-fill bg-accent-fill text-on-accent shadow-lift"
-                    : "border-border bg-surface text-ink-700",
+                  "flex h-19 w-13.5 flex-none cursor-pointer flex-col items-center justify-center gap-0.5 rounded-control shadow-lift transition-colors duration-140 active:scale-[0.98] @3xl:w-auto",
+                  on ? "bg-accent-fill text-on-accent" : "bg-surface text-ink-900",
                 )}
               >
-                <span className="text-[11px] font-medium opacity-75">
-                  {brisbane(d, { weekday: "short" })}
-                </span>
-                <span className="type-display text-h2 leading-none">
+                <span className="text-app-title leading-none font-extrabold">
                   {brisbane(d, { day: "numeric" })}
                 </span>
                 <span
+                  className={cn("text-caption font-semibold", on ? "opacity-85" : "text-ink-500")}
+                >
+                  {brisbane(d, { weekday: "short" })}
+                </span>
+                <span
                   className={cn(
-                    "mt-0.5 rounded-full px-1.5 text-[10px] font-semibold",
+                    "mt-0.5 min-w-5 rounded-full px-1.5 text-caption leading-4 font-bold",
                     on ? "bg-on-accent/20" : n ? "bg-accent-tint text-accent" : "text-ink-400",
                   )}
                 >
@@ -626,126 +663,120 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
             );
           })}
         </div>
-      </AppHeader>
-      <div className="px-4 pb-6">
-        <div
-          className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4"
-          role="group"
-          aria-label="Clinician"
-        >
-          {["", ...clinicians].map((c) => (
-            <button
-              key={c || "all"}
-              type="button"
-              aria-pressed={who === c}
-              onClick={() => setWho(c)}
-              className={cn(
-                "flex flex-none cursor-pointer items-center gap-1.5 rounded-full border py-1 pr-3 text-caption font-semibold transition-colors duration-140",
-                c ? "pl-1" : "pl-3",
-                who === c
-                  ? "border-accent-fill bg-accent-fill text-on-accent"
-                  : "border-border-strong bg-surface text-ink-700",
-              )}
-            >
-              {c && <Avatar name={c} kind="staff" size={22} />}
-              {c || "Everyone"}
-            </button>
-          ))}
-        </div>
-        {!r.data ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-16" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-        ) : shown.length === 0 ? (
-          <AppEmpty
-            icon={CalendarClock}
-            title="No visits this day"
-            action={
-              <Button size="sm" variant="primary" onClick={() => quickBook(ctx)}>
-                Book someone new
-              </Button>
-            }
+      </AppLargeTitle>
+      <AppPage className="gap-4! pt-0! @3xl:grid @3xl:grid-cols-[16rem_1fr] @3xl:items-start @3xl:gap-6!">
+        <div className="flex min-w-0 flex-col gap-4 @3xl:sticky @3xl:top-4">
+          <div
+            className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 @3xl:order-last @3xl:mx-0 @3xl:flex-wrap @3xl:overflow-visible @3xl:px-0"
+            role="group"
+            aria-label="Clinician"
           >
-            Pick another day, or book a caller in.
-          </AppEmpty>
-        ) : (
-          <>
-            <div className="mb-4 grid grid-cols-3 gap-2">
-              {(
-                [
-                  ["Visits", shown.length, CalendarDays, "blue"],
-                  ["By video", video, Video, "violet"],
-                  ["Flagged", flagged, ShieldCheck, flagged ? "amber" : "green"],
-                ] as const
-              ).map(([label, value, Icon, tone]) => (
-                <div
-                  key={label}
-                  className="flex items-center gap-2 rounded-card border border-border bg-surface p-2.5 shadow-lift"
-                >
-                  <IconBadge icon={Icon} tone={tone} size={30} />
-                  <span className="min-w-0">
-                    <span className="block type-display text-h2 leading-none text-ink-900">
-                      {value}
-                    </span>
-                    <span className="block truncate text-[11px] text-ink-500">{label}</span>
-                  </span>
-                </div>
-              ))}
+            {["", ...clinicians].map((c) => (
+              <button
+                key={c || "all"}
+                type="button"
+                aria-pressed={who === c}
+                onClick={() => setWho(c)}
+                className={cn(
+                  "flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border pr-4 text-small font-semibold transition-colors duration-140",
+                  c ? "pl-1.5" : "pl-4",
+                  who === c
+                    ? "border-transparent bg-accent-fill text-on-accent"
+                    : "border-border-strong bg-surface text-ink-700",
+                )}
+              >
+                {c && <Avatar name={c} kind="staff" size={30} />}
+                {c || "Everyone"}
+              </button>
+            ))}
+          </div>
+          {!r.data ? (
+            <div className="@3xl:[&_.grid]:grid-cols-1">
+              <SkeletonTiles />
             </div>
-            <ol className="relative flex flex-col gap-3 before:absolute before:top-3 before:bottom-3 before:left-[64px] before:w-px before:bg-border">
+          ) : shown.length > 0 ? (
+            <div className="@3xl:[&_ul]:grid-cols-1">
+              <AppStatTiles
+                tiles={[
+                  { label: "Visits", value: shown.length, icon: "visit", tone: "blue" },
+                  { label: "By video", value: video, icon: "video", tone: "violet" },
+                  {
+                    label: "Flagged",
+                    value: flagged,
+                    icon: "alert",
+                    tone: flagged ? "amber" : "green",
+                  },
+                ]}
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {!r.data ? (
+            <SkeletonList rows={2} />
+          ) : shown.length === 0 ? (
+            <AppEmpty
+              icon="visit"
+              title="No visits this day"
+              action={
+                <AppButton size="sm" onClick={() => quickBook(ctx)}>
+                  Book someone new
+                </AppButton>
+              }
+            >
+              Pick another day, or book a caller in.
+            </AppEmpty>
+          ) : (
+            <ol className="relative flex flex-col gap-3 before:absolute before:top-4 before:bottom-4 before:left-16 before:w-0.5 before:rounded-full before:bg-border">
               {shown.map((e) => (
                 <li key={e.id} className="relative flex items-stretch gap-3">
-                  <span className="flex w-12 flex-none flex-col items-end pt-3">
+                  <span className="flex w-12 flex-none flex-col items-end pt-3.5">
                     <span className="text-small font-bold text-ink-900">
                       {timeOfDay(e.start).replace(/ (am|pm)$/, "")}
                     </span>
-                    <span className="text-[10px] text-ink-500 uppercase">
+                    <span className="text-caption text-ink-500 uppercase">
                       {timeOfDay(e.start).slice(-2)}
                     </span>
                   </span>
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "relative z-10 mt-4.5 size-2.5 flex-none rounded-full ring-4 ring-page",
+                      "relative z-10 mt-5 size-3 flex-none rounded-full ring-4 ring-page",
                       statusDot[e.status] ?? "bg-ink-400",
                     )}
                   />
                   <button
                     type="button"
-                    onClick={() => ctx.open(<VisitSheet e={e} ctx={ctx} />)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3 text-left shadow-lift transition-transform duration-140 active:scale-98"
+                    onClick={() =>
+                      ctx.open(
+                        <VisitSheet
+                          e={e}
+                          marks={events
+                            .filter((x) => x.clientId === e.clientId)
+                            .map((x) => x.start)}
+                          ctx={ctx}
+                        />,
+                      )
+                    }
+                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-card border border-border/60 bg-surface p-3 text-left shadow-lift transition-transform duration-140 active:scale-[0.98]"
                   >
-                    <Avatar name={e.patient} size={40} kind="patient" />
+                    <SquarePhoto name={e.patient} kind="patient" size={48} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-small font-semibold text-ink-900">
-                        {e.patient}
-                      </span>
-                      <span className="block truncate text-caption text-ink-500">
+                      <span className="block truncate type-app-row text-ink-900">{e.patient}</span>
+                      <span className="block truncate text-body text-ink-500">
                         {e.therapist} · {e.support}
                       </span>
-                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                            e.modality === "Telehealth"
-                              ? "bg-series-4/12 text-series-4"
-                              : "bg-series-3/12 text-series-3",
-                          )}
-                        >
-                          {e.modality === "Telehealth" ? (
-                            <Video className="size-3" aria-hidden="true" />
-                          ) : (
-                            <HomeVisit className="size-3" aria-hidden="true" />
-                          )}
+                      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
+                        <span className="inline-flex items-center gap-1 text-caption font-semibold text-ink-500">
+                          <Glyph icon={e.modality === "Telehealth" ? "video" : "home"} size={14} />
                           {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
                         </span>
-                        <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
                       </span>
                       {e.flags.length > 0 && (
-                        <span className="mt-1 block truncate text-caption font-semibold text-over">
-                          {e.flags[0]?.label}
+                        <span className="mt-1.5 flex min-w-0 items-center gap-1 text-caption font-semibold text-over">
+                          <Glyph icon="alert" size={14} />
+                          <span className="truncate">{e.flags[0]?.label}</span>
                         </span>
                       )}
                     </span>
@@ -753,15 +784,54 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                 </li>
               ))}
             </ol>
-          </>
-        )}
-      </div>
+          )}
+          {/* Room for the last card to scroll clear of the corner action. */}
+          <div aria-hidden="true" className="h-16" />
+        </div>
+      </AppPage>
+      <CornerAction label="Book someone new" icon="newPatient" onClick={() => quickBook(ctx)} />
     </>
   );
 }
 
-function VisitSheet({ e, ctx }: { e: ScheduleEventDto; ctx: Ctx }) {
-  const rows: [string, string][] = [
+/**
+ * A picture of the days around a visit, as on the Patient visit screen. Decorative: the dots mark
+ * this patient's other visits already loaded on the Schedule tab.
+ */
+function DayStrip({ iso, marks }: { iso: string; marks: string[] }) {
+  const days = [-2, -1, 0, 1, 2, 3].map((k) => new Date(new Date(iso).getTime() + k * DAY));
+  const key = (d: Date) => dayKey(d.getTime());
+  const visitDays = new Set(marks.map((m) => dayKey(m)));
+  return (
+    <div aria-hidden="true" className="grid grid-cols-6 gap-2 pb-1">
+      {days.map((d, k) => {
+        const on = k === 2;
+        const has = !on && visitDays.has(key(d));
+        return (
+          <span
+            key={k}
+            className={cn(
+              "flex h-17 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control shadow-lift",
+              on ? "bg-accent-fill text-on-accent" : "bg-surface text-ink-900",
+              !on && !has && "opacity-45",
+            )}
+          >
+            <b className="text-app-title leading-none font-extrabold">
+              {brisbane(d.getTime(), { day: "numeric" })}
+            </b>
+            <span className={cn("text-caption font-semibold", on ? "opacity-85" : "text-ink-500")}>
+              {brisbane(d.getTime(), { weekday: "short" })}
+            </span>
+            {has && <i className="mt-0.5 size-1.5 rounded-full bg-app-2" />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function VisitSheet({ e, marks, ctx }: { e: ScheduleEventDto; marks: string[]; ctx: Ctx }) {
+  const rows: [string, ReactNode][] = [
     [
       "When",
       `${brisbane(e.start, { weekday: "short", day: "numeric", month: "short" })}, ${timeOfDay(e.start)} to ${timeOfDay(e.end)}`,
@@ -770,57 +840,57 @@ function VisitSheet({ e, ctx }: { e: ScheduleEventDto; ctx: Ctx }) {
     ["Service", e.support],
     ["Where", e.modality === "Telehealth" ? "Video visit" : e.location],
     ["Confirmation", e.confirmation],
-    ["Reference", e.ref],
+    [
+      "Reference",
+      <span key="ref" className="font-mono">
+        {e.ref}
+      </span>,
+    ],
   ];
   return (
     <AppSheet
+      size="large"
       title={e.patient}
       onClose={ctx.close}
       footer={
-        <Button
-          variant="primary"
-          className="flex-1"
-          onClick={() => ctx.web("Scheduling", "/care/schedule")}
-        >
+        <AppButton variant="primary" full onClick={() => ctx.web("Scheduling", "/care/schedule")}>
           Open in scheduling
-        </Button>
+        </AppButton>
       }
     >
-      <div className="mb-3 flex items-center gap-3 rounded-card border border-border bg-surface p-4">
-        <Avatar name={e.patient} size={52} kind="patient" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate type-app-title">{e.patient}</p>
-          <p className="mb-1.5 text-small text-ink-500">
-            {timeOfDay(e.start)} · {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
-          </p>
-          <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
-        </div>
-      </div>
-      <dl className="grid grid-cols-[96px_1fr] gap-x-3 gap-y-2 rounded-card border border-border bg-surface p-3 text-small">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-ink-500">{k}</dt>
-            <dd className={cn("text-ink-900", k === "Reference" && "font-mono")}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {e.flags.length > 0 && (
-        <div className="mt-3 flex flex-col gap-1.5">
-          {e.flags.map((f) => (
-            <p key={f.label} className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
-              {f.label}
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-4">
+          <SquarePhoto name={e.patient} kind="patient" size={80} />
+          <div className="min-w-0">
+            <p className="truncate type-app-title text-ink-900">{e.patient}</p>
+            <p className="text-body text-ink-500">
+              {timeOfDay(e.start)} · {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
             </p>
-          ))}
+            <div className="mt-2">
+              <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
+            </div>
+          </div>
         </div>
-      )}
-      <button
-        type="button"
-        onClick={() => ctx.web(e.patient, `/care/${e.clientId}`)}
-        className="mt-3 flex w-full cursor-pointer items-center justify-between rounded-card border border-border bg-surface p-3 text-small font-semibold text-ink-900"
-      >
-        Open patient record
-        <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />
-      </button>
+        <DayStrip iso={e.start} marks={marks} />
+        <AppFacts rows={rows} />
+        {e.flags.map((f) => (
+          <p
+            key={f.label}
+            className="flex items-start gap-2 rounded-card border border-over bg-over-bg px-4 py-3 text-body text-over"
+          >
+            <Glyph icon="alert" size={20} className="mt-px" />
+            <span className="min-w-0">{f.label}</span>
+          </p>
+        ))}
+        <AppList>
+          <AppRow
+            icon="patients"
+            tone="blue"
+            title="Open patient record"
+            onClick={() => ctx.web(e.patient, `/care/${e.clientId}`)}
+          />
+        </AppList>
+      </div>
     </AppSheet>
   );
 }
@@ -852,41 +922,62 @@ function AskTab({
   const mode = ai ? picked : "booking";
   return (
     <>
-      <AppHeader eyebrow={ai ? "Medisense AI" : "Medisense"} title={ai ? "Ask AI" : "Booking"}>
-        <div
-          data-ai-only
-          role="tablist"
-          aria-label="Assistant"
-          className="mt-4 grid grid-cols-3 gap-1 rounded-card border border-border bg-surface p-1 shadow-lift"
+      {/* With AI on, the eyebrow carries the tab's one AI mark. */}
+      <div className="@3xl:mx-auto @3xl:w-full @3xl:max-w-2xl">
+        <AppLargeTitle
+          eyebrow={
+            ai ? (
+              <>
+                <Glyph icon="ask" size={14} className="text-accent" />
+                Medisense AI
+              </>
+            ) : (
+              "Medisense"
+            )
+          }
+          title={ai ? "Ask AI" : "Booking"}
         >
-          {(
-            [
-              ["ask", "Ask", "Ask", MessageCircleQuestion],
-              ["ops", "Operations", "Work agent", AiIcon],
-              ["booking", "Booking", "Booking agent", CalendarPlus],
-            ] as const
-          ).map(([id, label, name, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-label={name}
-              aria-selected={mode === id}
-              onClick={() => onMode(id)}
-              className={cn(
-                "flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control px-1 text-caption font-semibold whitespace-nowrap transition-colors duration-140",
-                mode === id ? "bg-accent-fill text-on-accent" : "text-ink-500 hover:text-ink-900",
-              )}
-            >
-              <Icon className="size-3.5 flex-none" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
-      </AppHeader>
-      <div className="px-4 pb-6">
+          <div
+            data-ai-only
+            data-app-seg
+            role="tablist"
+            aria-label="Assistant"
+            className="mt-4 grid h-12 grid-cols-3 rounded-full bg-sunken p-1"
+          >
+            {(
+              [
+                ["ask", "Ask", "Ask", "question"],
+                ["ops", "Operations", "Work agent", "flow"],
+                ["booking", "Booking", "Booking agent", "book"],
+              ] as const
+            ).map(([id, label, name, icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-label={name}
+                aria-selected={mode === id}
+                onClick={() => onMode(id)}
+                className={cn(
+                  "flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1 text-small font-semibold whitespace-nowrap transition-colors duration-140",
+                  mode === id && "bg-accent-fill text-on-accent",
+                )}
+              >
+                <Glyph icon={icon} size={16} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </AppLargeTitle>
+      </div>
+      <div
+        data-admin-ask
+        className="flex flex-col gap-4 px-4 pb-6 @3xl:mx-auto @3xl:w-full @3xl:max-w-2xl"
+      >
         {mode === "booking" ? (
-          <BookingAgent compact dock />
+          <div data-admin-booking>
+            <BookingAgent compact dock />
+          </div>
         ) : mode === "ops" ? (
           <OpsChat />
         ) : (
@@ -914,9 +1005,12 @@ function Composer({
 }) {
   const [text, setText] = useState("");
   return (
-    <div className="absolute inset-x-0 bottom-18 z-20 border-t border-border bg-page px-3 pt-2.5 pb-2 md:bottom-21">
+    <div
+      data-admin-composer
+      className="absolute inset-x-0 bottom-18 z-20 bg-page px-4 pt-3 pb-2 md:bottom-21"
+    >
       {suggestions.length > 0 && (
-        <div className="no-scrollbar -mx-3 mb-2 flex gap-1.5 overflow-x-auto px-3">
+        <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4">
           {suggestions.map((q) => (
             <button
               key={q}
@@ -937,25 +1031,25 @@ function Composer({
           onSend(text.trim());
           setText("");
         }}
-        className="flex items-center gap-1.5 rounded-full border border-border-strong bg-surface p-1.5 pl-4 shadow-lift focus-within:border-accent-fill"
+        className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-5 shadow-lift focus-within:outline-2 focus-within:outline-accent"
       >
         <input
           aria-label="Message"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={placeholder}
-          className="h-9 min-w-0 flex-1 bg-transparent text-small text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
+          className="h-10 min-w-0 flex-1 bg-transparent text-app-body text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
         />
         <button
           type="submit"
           aria-label="Send"
           disabled={!text.trim() || busy}
-          className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent transition-transform duration-140 active:scale-95 disabled:opacity-40"
+          className="flex size-10 flex-none cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent transition-transform duration-140 active:scale-95 disabled:opacity-40"
         >
-          <Send className="size-4" aria-hidden="true" />
+          <Glyph icon="send" size={18} />
         </button>
       </form>
-      <p className="mt-1.5 text-center text-label text-ink-500">
+      <p className="mt-1.5 text-center text-caption text-ink-500">
         AI can make mistakes. Check before acting.
       </p>
     </div>
@@ -964,14 +1058,14 @@ function Composer({
 
 /** The welcome before a conversation: what this assistant does, and questions to start with. */
 function AskIntro({
-  icon: Icon,
+  icon,
   tone,
   title,
   text,
   suggestions,
   onPick,
 }: {
-  icon: Shortcut["icon"];
+  icon: IconRef;
   tone: BadgeTone;
   title: string;
   text: string;
@@ -979,36 +1073,31 @@ function AskIntro({
   onPick: (q: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-4">
-      <section className="flex items-start gap-3 rounded-card border border-border bg-surface p-3.5 shadow-lift">
-        <IconBadge icon={Icon} tone={tone} size={38} />
-        <div className="min-w-0 flex-1">
-          <p className="text-section leading-tight font-semibold">{title}</p>
-          <p className="mt-1 text-small leading-snug text-ink-700">{text}</p>
+    <div className="flex flex-col gap-6">
+      <AppCard>
+        <div className="flex items-start gap-3">
+          <IconBadge icon={icon} tone={tone} size={44} />
+          <div className="min-w-0 flex-1">
+            <p className="type-app-row text-ink-900">{title}</p>
+            <p className="mt-1 text-body text-ink-700">{text}</p>
+          </div>
         </div>
-      </section>
-      <section aria-label="Try asking">
-        <p className="mb-2 px-0.5 type-app-title text-ink-900">Try asking</p>
-        <div className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
-          {suggestions.map((q, i) => (
-            <button
+      </AppCard>
+      <AppSection title="Try asking">
+        <AppList>
+          {suggestions.map((q) => (
+            <AppRow
               key={q}
-              type="button"
+              icon="question"
+              tone="accent"
+              title={q}
+              titleLines={2}
+              trailing={<Glyph icon="next" size={16} className="text-ink-400" />}
               onClick={() => onPick(q)}
-              className={cn(
-                "flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left text-small font-medium text-ink-900 hover:bg-sunken active:bg-sunken",
-                i > 0 && "border-t border-border",
-              )}
-            >
-              <span className="flex size-7 flex-none items-center justify-center rounded-full bg-accent-tint text-accent">
-                <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1">{q}</span>
-              <ArrowRight className="size-4 flex-none text-ink-400" aria-hidden="true" />
-            </button>
+            />
           ))}
-        </div>
-      </section>
+        </AppList>
+      </AppSection>
     </div>
   );
 }
@@ -1025,12 +1114,15 @@ function useScrollToEnd(dep: unknown) {
 function Thinking({ label }: { label: string }) {
   return (
     <div role="status" className="rounded-card border border-dashed border-draft-rule bg-draft p-4">
-      <span className="block h-3 w-3/5 animate-pulse rounded-tag bg-sunken" />
-      <span className="mt-2 block h-3 w-full animate-pulse rounded-tag bg-sunken" />
+      <span className={cn("block h-3 w-3/5 rounded-tag bg-sunken", bone)} />
+      <span className={cn("mt-2 block h-3 w-full rounded-tag bg-sunken", bone)} />
       <span className="mt-2 block text-caption text-ink-500">{label}</span>
     </div>
   );
 }
+
+const myBubble =
+  "ml-10 self-end rounded-card rounded-br-sm bg-accent-fill px-4 py-2.5 text-body font-semibold text-on-accent";
 
 function AskChat({ ctx }: { ctx: Ctx }) {
   const [turns, setTurns] = useState<{ q: string; a: Answer | null }[]>([]);
@@ -1045,8 +1137,8 @@ function AskChat({ ctx }: { ctx: Ctx }) {
     <>
       {turns.length === 0 && (
         <AskIntro
-          icon={MessageCircleQuestion}
-          tone="violet"
+          icon="question"
+          tone="accent"
           title="Ask in your own words"
           text="Answers come from your Medisense records, with a link to where you act."
           suggestions={ASK_SUGGESTIONS}
@@ -1056,16 +1148,17 @@ function AskChat({ ctx }: { ctx: Ctx }) {
       <div aria-live="polite" className="flex flex-col gap-4">
         {turns.map((t, i) => (
           <div key={i} className="flex flex-col gap-2">
-            <p className="ml-10 self-end rounded-card rounded-br-sm bg-accent-fill px-3 py-2 text-small font-semibold text-on-accent">
-              {t.q}
-            </p>
+            <p className={myBubble}>{t.q}</p>
             {!t.a ? (
               <Thinking label="Reading your records…" />
             ) : (
-              <article className="rounded-card border border-l-2 border-border border-l-accent-fill bg-surface p-3.5">
-                <p className="label-caps text-accent">Medisense AI</p>
-                <h3 className="mt-1 text-section font-semibold text-ink-900">{t.a.title}</h3>
-                <p className="mt-1 text-small leading-relaxed text-ink-700">{t.a.intro}</p>
+              <article data-admin-answer className="rounded-card bg-surface p-4 shadow-lift">
+                <p className="flex items-center gap-1 text-caption font-bold text-accent">
+                  <Glyph icon="ask" size={14} />
+                  Medisense AI
+                </p>
+                <h3 className="mt-1 type-app-row text-ink-900">{t.a.title}</h3>
+                <p className="mt-1 text-body text-ink-700">{t.a.intro}</p>
                 {t.a.items.length > 0 && (
                   <ol className="mt-2 flex flex-col gap-1">
                     {t.a.items.slice(0, 6).map((it, n) => (
@@ -1074,31 +1167,26 @@ function AskChat({ ctx }: { ctx: Ctx }) {
                           type="button"
                           disabled={!it.href}
                           onClick={() => it.href && ctx.web(it.label, it.href)}
-                          className="flex w-full items-start gap-2 rounded-control px-1 py-1.5 text-left enabled:cursor-pointer enabled:hover:bg-sunken"
+                          className="flex w-full items-start gap-3 rounded-control px-1.5 py-2 text-left enabled:cursor-pointer enabled:hover:bg-sunken"
                         >
-                          <span className="mt-0.5 flex size-5 flex-none items-center justify-center rounded-full bg-accent-tint text-label font-semibold text-accent">
+                          <span className="flex size-6 flex-none items-center justify-center rounded-full bg-accent-tint text-caption font-bold text-accent">
                             {n + 1}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-small font-semibold text-ink-900">
+                            <span className="block text-body font-semibold text-ink-900">
                               {it.label}
                             </span>
                             {it.detail && (
-                              <span className="block text-caption text-ink-500">{it.detail}</span>
+                              <span className="block text-small text-ink-500">{it.detail}</span>
                             )}
                           </span>
-                          {it.href && (
-                            <ArrowRight
-                              className="mt-1 size-3.5 flex-none text-accent"
-                              aria-hidden="true"
-                            />
-                          )}
+                          {it.href && <Glyph icon="next" size={16} className="mt-1 text-accent" />}
                         </button>
                       </li>
                     ))}
                   </ol>
                 )}
-                <p className="mt-2 border-t border-border pt-2 text-caption text-ink-500">
+                <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
                   AI answer. Check before acting; a person makes every decision.
                 </p>
               </article>
@@ -1134,7 +1222,7 @@ function OpsChat() {
     <>
       {turns.length === 0 && (
         <AskIntro
-          icon={AiIcon}
+          icon="flow"
           tone="orange"
           title="The work agent"
           text="It reads live records and proposes changes. Nothing happens until you confirm."
@@ -1145,13 +1233,11 @@ function OpsChat() {
       <div aria-live="polite" className="flex flex-col gap-4">
         {turns.map((t, i) => (
           <div key={i} className="flex flex-col gap-2">
-            <p className="ml-10 self-end rounded-card rounded-br-sm bg-accent-fill px-3 py-2 text-small font-semibold text-on-accent">
-              {t.q}
-            </p>
+            <p className={myBubble}>{t.q}</p>
             {t.reply ? (
               <AgentAnswer reply={t.reply} endpoint="/api/agent" />
             ) : t.failed ? (
-              <p className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
+              <p className="rounded-card bg-over-bg px-4 py-3 text-body text-over">
                 The agent couldn&apos;t answer that. Try again.
               </p>
             ) : (
@@ -1173,7 +1259,14 @@ function OpsChat() {
 
 /* ------------------------------------------------------------------ work */
 
+/* One colour and icon per portal group. The live group names come first; the older names stay. */
 const sectionTone: Record<string, BadgeTone> = {
+  Home: "accent",
+  Care: "blue",
+  "Sessions and notes": "teal",
+  "Finance and HR": "green",
+  Reports: "orange",
+  Settings: "indigo",
   Patients: "blue",
   Therapists: "teal",
   Scheduling: "violet",
@@ -1184,15 +1277,21 @@ const sectionTone: Record<string, BadgeTone> = {
   Account: "ink",
 };
 
-const sectionIcon: Record<string, LucideIcon> = {
-  Patients: Users,
-  Therapists: Stethoscope,
-  Scheduling: CalendarDays,
-  Finance: Wallet,
-  "Operations and AI": Workflow,
-  Administration: ShieldCheck,
-  Apps: LayoutGrid,
-  Account: CircleUserRound,
+const sectionIcon: Record<string, IconRef> = {
+  Home: "home",
+  Care: "patients",
+  "Sessions and notes": "note",
+  "Finance and HR": "wallet",
+  Reports: "chart",
+  Settings: "shield",
+  Patients: "patients",
+  Therapists: "clinical",
+  Scheduling: "visit",
+  Finance: "wallet",
+  "Operations and AI": "flow",
+  Administration: "shield",
+  Apps: "work",
+  Account: "me",
 };
 
 /* ------------------------------------------------------------------ messages */
@@ -1207,42 +1306,31 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
   const unread = (all ?? []).reduce((s, c) => s + c.unread, 0);
   const newMessage = () =>
     ctx.open(
-      <AppSheet title="New message" onClose={ctx.close}>
-        <PeoplePicker
-          onOpen={(id) => {
-            chats.reload();
-            ctx.chat(id);
-          }}
-        />
+      <AppSheet size="large" title="New message" onClose={ctx.close}>
+        <div data-admin-people>
+          <PeoplePicker
+            onOpen={(id) => {
+              chats.reload();
+              ctx.chat(id);
+            }}
+          />
+        </div>
       </AppSheet>,
     );
   return (
     <>
-      <AppHeader
-        eyebrow="Messages"
-        title="Your team and patients"
-        aside={
-          <button
-            type="button"
-            aria-label="New message"
-            onClick={newMessage}
-            className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent active:scale-[0.98]"
-          >
-            <MessageSquarePlus className="size-5" aria-hidden="true" />
-          </button>
-        }
-      >
-        <p className="mt-2 text-small text-ink-500">
+      <AppLargeTitle eyebrow="Messages" title="Your team and patients">
+        <p className="mt-2 text-body text-ink-500">
           {all ? `${all.length} conversation${all.length === 1 ? "" : "s"}` : "Loading…"}
           {unread > 0 && <span className="font-semibold text-over"> · {unread} unread</span>}
         </p>
-      </AppHeader>
-      <div className="flex flex-col gap-3 px-4 pb-6">
-        <Segmented
+      </AppLargeTitle>
+      <AppPage className="gap-4! pt-0! @3xl:mx-auto @3xl:w-full @3xl:max-w-2xl">
+        <AppSegmented
           label="Who"
           value={who}
           onChange={setWho}
-          options={[
+          items={[
             { id: "all", label: "All" },
             { id: "Office staff", label: "Staff" },
             { id: "Clinicians", label: "Therapists" },
@@ -1250,21 +1338,26 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
           ]}
         />
         <AppCard className="overflow-hidden p-0!">
-          <ConversationList
-            conversations={shown}
-            error={chats.error}
-            loading={chats.loading}
-            onRetry={chats.reload}
-            selected={null}
-            onSelect={ctx.chat}
-            emptyText={
-              who === "all"
-                ? "Tap the new message button to chat with anyone in the practice."
-                : "No chats with this group yet."
-            }
-          />
+          <div data-admin-chats>
+            <ConversationList
+              conversations={shown}
+              error={chats.error}
+              loading={chats.loading}
+              onRetry={chats.reload}
+              selected={null}
+              onSelect={ctx.chat}
+              emptyText={
+                who === "all"
+                  ? "Tap the new message button to chat with anyone in the practice."
+                  : "No chats with this group yet."
+              }
+            />
+          </div>
         </AppCard>
-      </div>
+        {/* Room for the list to scroll clear of the corner action. */}
+        <div aria-hidden="true" className="h-16" />
+      </AppPage>
+      <CornerAction label="New message" icon="add" onClick={newMessage} />
     </>
   );
 }
@@ -1285,46 +1378,46 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <AppHeader eyebrow="Everything in the portal" title="Work">
-        <p className="mt-2 flex items-center gap-1.5 text-caption text-ink-500">
-          <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
+      <AppLargeTitle eyebrow="Everything in the portal" title="Work">
+        <p className="mt-2 flex items-center gap-1.5 text-small text-ink-500">
+          <Glyph icon="shield" size={16} className="text-accent" />
           {count} sections open to {ctx.user.staffRoles.join(", ") || "your role"}
         </p>
-        <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-border-strong bg-surface px-4 shadow-lift focus-within:border-accent-fill">
-          <Search className="size-4 flex-none text-ink-500" aria-hidden="true" />
+        <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-border/60 bg-surface pr-2 pl-4 shadow-lift focus-within:outline-2 focus-within:outline-accent">
+          <Glyph icon="search" size={20} className="text-ink-500" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Find a section"
             placeholder="Find a section, like billing"
-            className="h-full min-w-0 flex-1 bg-transparent text-small text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
+            className="h-full min-w-0 flex-1 bg-transparent text-app-body text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
           />
         </label>
-      </AppHeader>
-      <div className="flex flex-col gap-4 px-4 pb-6">
+      </AppLargeTitle>
+      <AppPage className="gap-6! pt-0! @3xl:grid @3xl:grid-cols-2 @3xl:items-start">
         {!q && (
-          <AppListCard className="mb-0">
+          <AppList className="@3xl:col-span-2">
             <AppRow
-              icon={UserRoundPlus}
+              icon="newPatient"
               tone="accent"
               title="Book someone new"
               subtitle="A name and phone are enough"
               onClick={() => quickBook(ctx)}
             />
-          </AppListCard>
+          </AppList>
         )}
         {sections.length === 0 && (
-          <AppEmpty icon={Search} title="No section matches" compact>
+          <AppEmpty icon="search" title="No section matches" compact className="@3xl:col-span-2">
             Try another word, or clear the search.
           </AppEmpty>
         )}
         {sections.map((g) => (
-          <section key={g.group} aria-label={g.group}>
-            <AppSection
-              title={g.group}
-              action={<span className="text-small text-ink-500">{g.items.length}</span>}
-            />
-            <AppListCard className="mb-0">
+          <AppSection
+            key={g.group}
+            title={g.group}
+            action={<CountPill>{g.items.length}</CountPill>}
+          >
+            <AppList>
               {g.items.map((it) => (
                 <AppRow
                   key={it.href}
@@ -1335,10 +1428,10 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
                   onClick={() => ctx.web(it.label, it.href)}
                 />
               ))}
-            </AppListCard>
-          </section>
+            </AppList>
+          </AppSection>
         ))}
-      </div>
+      </AppPage>
     </>
   );
 }
@@ -1352,9 +1445,11 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
   const pages = sections.reduce((n, g) => n + g.items.length, 0);
   const superAdmin = ctx.user.staffRoles.includes("Super Admin");
   return (
-    <>
-      <div className="px-4 pt-14 pb-4">
-        <section className="rounded-card border border-border bg-surface p-5">
+    // On a phone the left column dissolves (contents) so "What you can open" sits between the
+    // profile and the links; on a tablet it is a sticky column of its own.
+    <AppPage className="gap-5! pt-3! @3xl:grid @3xl:grid-cols-[20rem_1fr] @3xl:items-start @3xl:gap-6!">
+      <div className="contents @3xl:sticky @3xl:top-4 @3xl:flex @3xl:flex-col @3xl:gap-5">
+        <section className="order-1 rounded-card border border-border/60 bg-surface p-4 shadow-lift">
           <div className="flex items-center gap-4">
             <Avatar
               name={ctx.user.name}
@@ -1363,94 +1458,88 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
               className="ring-4 ring-accent-tint"
             />
             <div className="min-w-0">
-              <p className="truncate type-app-title">{ctx.user.name}</p>
-              <p className="truncate text-small text-ink-500">{ctx.user.email}</p>
+              <p className="truncate type-app-title text-ink-900">{ctx.user.name}</p>
+              <p className="truncate text-body text-ink-500">{ctx.user.email}</p>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap gap-1.5">
+          <div className="mt-4 flex flex-wrap gap-2">
             {ctx.user.staffRoles.map((r) => (
               <span
                 key={r}
-                className="flex items-center gap-1 rounded-full bg-accent-tint px-2.5 py-1 text-caption font-semibold text-accent"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-tint px-3 text-small font-semibold text-accent"
               >
-                {r === "Super Admin" && <ShieldCheck className="size-3" aria-hidden="true" />}
+                {r === "Super Admin" && <Glyph icon="shield" size={14} />}
                 {r}
               </span>
             ))}
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4">
             <div>
-              <p className="type-app-title">{sections.length}</p>
-              <p className="mt-1 text-caption text-ink-500">Sections you can open</p>
+              <p className="text-app-title font-extrabold text-ink-900">{sections.length}</p>
+              <p className="mt-0.5 text-small text-ink-500">Sections you can open</p>
             </div>
             <div>
-              <p className="type-app-title">{pages}</p>
-              <p className="mt-1 text-caption text-ink-500">Pages in your menu</p>
+              <p className="text-app-title font-extrabold text-ink-900">{pages}</p>
+              <p className="mt-0.5 text-small text-ink-500">Pages in your menu</p>
             </div>
           </div>
         </section>
-      </div>
-      <div className="flex flex-col gap-3 px-4 pb-6">
-        <AppCard title="What you can open">
-          <ul className="flex flex-col gap-2.5">
-            {sections.map((g) => (
-              <li key={g.group} className="flex items-center gap-3">
-                <IconBadge
-                  icon={sectionIcon[g.group] ?? LayoutGrid}
-                  tone={sectionTone[g.group] ?? "blue"}
-                  size={32}
-                />
-                <span className="min-w-0 flex-1 text-small font-semibold text-ink-900">
-                  {g.group}
-                </span>
-                <span className="rounded-full bg-sunken px-2 py-0.5 text-caption font-semibold text-ink-700">
-                  {g.items.length}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-caption text-ink-500">
-            Menus follow your responsibilities.{" "}
-            {superAdmin
-              ? "You manage everyone's in User control."
-              : "A Super Admin changes them in User control."}
-          </p>
-        </AppCard>
-        <div className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
-          {(
-            [
-              ["My profile and appearance", "/profile", CircleUserRound, "blue"],
-              ...(superAdmin
-                ? ([["User control", "/care/users", ShieldCheck, "indigo"]] as const)
-                : []),
-            ] as const
-          ).map(([label, href, Icon, tone], i) => (
-            <button
-              key={href}
-              type="button"
-              onClick={() => ctx.web(label, href)}
-              className={cn(
-                "flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left text-small font-semibold text-ink-900 hover:bg-sunken",
-                i > 0 && "border-t border-border",
-              )}
-            >
-              <IconBadge icon={Icon} tone={tone} size={30} />
-              <span className="min-w-0 flex-1">{label}</span>
-              <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-        <Button
-          variant="danger"
-          className="w-full"
+        <AppList className="order-3">
+          <AppRow
+            icon="me"
+            tone="blue"
+            title="My profile and appearance"
+            onClick={() => ctx.web("My profile and appearance", "/profile")}
+          />
+          {superAdmin && (
+            <AppRow
+              icon="shield"
+              tone="indigo"
+              title="User control"
+              onClick={() => ctx.web("User control", "/care/users")}
+            />
+          )}
+        </AppList>
+        <button
+          type="button"
           onClick={async () => {
             await signOut();
             onSignedOut();
           }}
+          className="order-4 flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-app-body font-semibold text-over hover:bg-over-bg active:scale-[0.98]"
         >
-          <LogOut className="size-4" aria-hidden="true" /> Sign out
-        </Button>
+          <Glyph icon="signOut" size={20} />
+          Sign out
+        </button>
       </div>
-    </>
+      <AppSection title="What you can open" className="order-2 @3xl:col-start-2 @3xl:row-start-1">
+        <AppList>
+          {sections.map((g) => (
+            <AppRow
+              key={g.group}
+              leading={
+                <IconBadge
+                  icon={sectionIcon[g.group] ?? "work"}
+                  tone={sectionTone[g.group] ?? "blue"}
+                  size={40}
+                />
+              }
+              title={g.group}
+              meta={
+                <span className="rounded-full bg-sunken px-2.5 py-0.5 text-caption font-bold text-ink-700">
+                  {g.items.length}
+                </span>
+              }
+            />
+          ))}
+        </AppList>
+        <p className="text-small text-ink-500">
+          Menus follow your responsibilities.{" "}
+          {superAdmin
+            ? "You manage everyone's in User control."
+            : "A Super Admin changes them in User control."}
+        </p>
+      </AppSection>
+    </AppPage>
   );
 }

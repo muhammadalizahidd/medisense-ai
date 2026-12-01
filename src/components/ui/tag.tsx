@@ -26,6 +26,7 @@ export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) 
   const { tag, dot } = tones[tone];
   return (
     <span
+      data-tag
       className={cn(
         "inline-flex h-5.5 items-center gap-1.5 rounded-tag px-2 text-caption leading-none font-semibold whitespace-nowrap",
         tag,
