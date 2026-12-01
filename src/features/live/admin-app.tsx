@@ -242,7 +242,11 @@ function CornerAction({
   onClick: () => void;
 }) {
   return (
-    <div data-admin-fab className="pointer-events-none absolute right-5 bottom-27 z-20">
+    <div
+      data-admin-fab
+      data-app-fab
+      className="pointer-events-none absolute right-5 bottom-27 z-20"
+    >
       <button
         type="button"
         aria-label={label}

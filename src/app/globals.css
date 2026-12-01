@@ -2574,6 +2574,11 @@ html[data-embedded] *::-webkit-scrollbar {
   border-top-color: transparent;
   box-shadow: 0 -1px 12px rgb(27 26 46 / 0.07);
 }
+/* While the AI button sits in the tab bar, floating actions rise above its hump so they never
+   overlap it. */
+[data-app]:has([data-app-center]) [data-app-fab] {
+  bottom: 10rem;
+}
 /* The hump behind the tab bar's middle AI button carries the bar's top shadow on its raised part
    only; the part inside the bar is clipped so no shadow falls on the bar. */
 [data-app-kind] [data-app-tabs] [data-app-hump] {

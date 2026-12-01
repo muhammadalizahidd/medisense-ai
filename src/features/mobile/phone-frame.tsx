@@ -209,7 +209,7 @@ export function PhoneFrame({
                   data-app-content
                   className={cn(
                     "no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain app-safe-top",
-                    hideTabs ? "pb-6" : "pb-28",
+                    hideTabs ? "pb-6" : center ? "pb-40" : "pb-28",
                   )}
                 >
                   {children}

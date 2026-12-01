@@ -471,7 +471,7 @@ export function PortalVisits() {
         )}
       </AppPage>
       {/* The mock-up's request button, pinned to the phone's corner above the tab bar. */}
-      <div className="pointer-events-none absolute right-5 bottom-27 z-20">
+      <div data-app-fab className="pointer-events-none absolute right-5 bottom-27 z-20">
         <button
           type="button"
           aria-label="Request a visit"
