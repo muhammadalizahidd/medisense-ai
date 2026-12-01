@@ -897,3 +897,424 @@ No new actions, endpoints, copy strings, tabs or screens are introduced. The onl
 **None.** Everything is built in `admin-app.tsx` with existing exports from `@/features/mobile/ui`, `@/components/ui/*` and `@/components/ai/provenance`, plus scoped rules in `app-admin.css`.
 
 Fallback only, if review rejects the class-name selectors in §4 rules 5 and 8: add `data-step` to the step-number span in `quick-book.tsx` `Label`, and `data-agent-bubble` to the bubble div in `booking-agent.tsx` `Agent`. Both are attribute-only and change nothing for other screens. Do not do this pre-emptively.
+
+---
+
+## Round 2: sign-in, home and work screens
+
+This round answers three complaints:
+
+- The sign-in screen has no visuals like the Patient app's.
+- The Home briefing hero is crammed, with colour dots nobody explains.
+- The AI diamond repeats on three different things.
+
+Round-2 decisions are numbered **R2-n**. They extend D-1..D-11 and don't replace them. Every inventory ID touched is mapped in §R2.6.
+
+Limits are as before:
+
+- Only `admin-app.tsx` and `app-admin.css` change.
+- Logic, hooks, endpoints, data shapes, permissions and AI-switch guards stay exactly as they are.
+- Icons inside the phone come from the registry in `src/features/mobile/icons.ts`, via `Glyph` / `IconBadge`. Round 2 swaps every lucide import it touches for a registry name (R2-9) and removes the `AiIcon` import from `admin-app.tsx`.
+
+Registry names used below (all exist today): `home`, `visit`, `patients`, `clinical`, `newPatient`, `book`, `time`, `video`, `alert`, `referral`, `document`, `task`, `invoice`, `briefing`, `question`, `flow`, `ask` (the AI mark: `AiGlyph`, which carries `data-ai-only`), `shield`, `wallet`, `chart`, `note`, `work`, `me`, `search`, `next`, `add`. **No new registry entries are needed.**
+
+### R2.1 Sign-in screen (`AdminWelcome`)
+
+**R2-1. The welcome follows `PatientWelcome`:**
+
+- a brand lock-up with a tagline;
+- a three-slide carousel (two-line headline, one line, illustration) and slide dots;
+- then the sign-in card and the quiet quick sign-in link.
+
+The form stays **inline in a card**, as `docs/staff-apps-fix-plan.md` asks ("the card holding the form"); it does not move into a sheet. There is no second button: staff have no MRN or referral path (A-SIGNIN-9). The tab bar stays hidden (D-1).
+
+**Structure, top to bottom (phone):**
+
+```
+┌──────────────────────────────────────┐
+│                       ░░░▒▒ blob     │ top-right blob svg, unchanged (fill art-blob)
+│        [◆◆] Medisense                │ BrandMark h-11 w-12 + "Medisense" text-app-hero
+│             PRACTICE ADMIN           │ tagline, as Patient's "THERAPY CARE"
+│ ┌ wrong-role banner (A-ENTRY-4) ───┐ │ only when signed in as patient/therapist
+│ Run the whole day                    │ slide headline, 2 lines, text-app-page
+│ from one place                       │ font-extrabold tracking-tight text-ink-900
+│ Today's briefing, every clinician's  │ text-app-body text-ink-700, mt-2.5
+│ visits and your tasks, live.         │
+│        [ illustration h-36 ]         │ inline svg, mt-1.5
+│               ● ━━ ●                 │ slide dots, mt-1.5 mb-5
+│ ┌──────────────────────────────────┐ │ AppCard p-5
+│ │ Admin sign-in                    │ │ h2 type-app-title text-ink-900, mb-4
+│ │ Email / Password / ( Sign in )   │ │ <SignInForm staffOnly onSignedIn={reload}/>
+│ └──────────────────────────────────┘ │
+│         Sign in as Neil Hensley      │ <div data-quick-link> QuickSignIn (unchanged)
+└──────────────────────────────────────┘
+```
+
+- **Root:** `relative -mt-2 min-h-full overflow-hidden pb-8`. The blob svg is unchanged.
+- **Brand block** (`relative flex items-center justify-center gap-3 pt-4`):
+  - `BrandMark className="h-11 w-12"`.
+  - A `<div>` holding "Medisense" (`text-app-hero leading-none font-extrabold tracking-tight text-ink-900`) and the tagline **"PRACTICE ADMIN"**. The tagline uses exactly the Patient tagline's classes: `mt-1 text-caption font-bold tracking-[0.32em] text-ink-500`.
+- **Wrong-role banner** (A-ENTRY-4): copy and classes unchanged, placed `relative mx-4 mt-4`.
+- **Carousel:** `relative mt-5 overflow-hidden`, with `aria-roledescription="carousel" aria-label="About the app"`. The mechanics are identical to `PatientWelcome` lines 240-332:
+  - It auto-advances every 6 s and pauses for good on pointer, focus or dot tap. Under `prefers-reduced-motion` it never auto-advances.
+  - A swipe longer than 40 px changes the slide.
+  - Each slide is `role="group" aria-roledescription="slide" aria-label="{i} of 3"`, and is `aria-hidden` when it isn't current.
+  - Track: `transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none`. Slides: `w-full flex-none px-7.5`.
+  - Each slide is an `h2` headline (`text-app-page leading-tight font-extrabold tracking-tight text-ink-900`, with a `<br/>` between its two lines), then the line (`mt-2.5 text-app-body text-ink-700`), then the art (`mt-1.5`).
+- **Dots:** `relative mt-1.5 mb-5 flex justify-center gap-2`, as in Patient. Each is a `<button aria-label="Slide {n} of 3" aria-current>`. All are `h-2 rounded-full`: the current one `w-6 bg-accent-fill`, the others `w-2 bg-border-strong`.
+- **Card:** `relative mx-4 p-5` (ui `AppCard`).
+  - First, `<h2 className="mb-4 type-app-title text-ink-900">Admin sign-in</h2>`. This keeps the A-ENTRY-2 title verbatim; it now titles the form.
+  - Then `SignInForm staffOnly onSignedIn={onSignedIn}`, unchanged (A-SIGNIN-1..9). ChoosePassword replaces the form inside the same card.
+- **Quick sign-in:** `<div data-quick-link className="relative mt-3 flex justify-center">{quick}</div>`, unchanged (A-QSI-1..4). With no accounts, the screen ends at the card.
+- **Fit:** brand about 64 px, slide about 270 px (art `h-36`), dots about 30 px, card about 290 px and link 44 px. That fits the 866 px device without scrolling. The wrong-role banner or ChoosePassword make the screen scroll, which is fine.
+- **Shared component (optional, preferred).** Both staff apps need the carousel mechanics.
+  - If the orchestrator extracts `WelcomeSlides({ slides })` into `src/features/mobile/ui`, use it. The Patient app may keep its own markup.
+  - Otherwise, implement the same mechanics locally in `admin-app.tsx`. Behaviour must match Patient exactly.
+
+**Slides.** This is new copy, and the only marketing copy in this round. It has no "AI" wording, so nothing changes when AI is off.
+
+| #   | Headline (two lines)                   | Line                                                                | Art            |
+| --- | -------------------------------------- | ------------------------------------------------------------------- | -------------- |
+| 1   | "Run the whole day" / "from one place" | "Today's briefing, every clinician's visits and your tasks, live."  | `ArtDay`       |
+| 2   | "Book a caller" / "in seconds"         | "A name and phone are enough. Real free times for every clinician." | `ArtBooking`   |
+| 3   | "Approvals stay" / "in your hands"     | "Proposals wait for you. Nothing changes until a person confirms."  | `ArtApprovals` |
+
+**Illustrations.**
+
+Rules for all three:
+
+- Each is a local component returning `<svg viewBox="0 0 340 250" aria-hidden="true" className="h-36 w-full @3xl:h-56">`.
+- Colours are `var(--color-…)` only. Transparency uses the `opacity` attribute, never alpha colours. No gradients or filters.
+
+Shared pieces, copied from `patient-welcome.tsx`:
+
+- **Blob A:** `ArtCare`'s first path, `fill art-blob`.
+- **Blob B:** `ArtVisits`' first path, `fill art-blob`.
+- **Ground:** `M40 214c38-20 96-18 140-10s100 8 132-6v14H40Z`, `fill art-blob-2`.
+- **Leaves L:** `ArtCare`'s three left leaf paths (`art-leaf`, `art-leaf-2`, `art-leaf-2`).
+- **Leaves R:** `ArtCare`'s two right leaf paths.
+
+`ArtDay`: a live dashboard board with a capacity ring, bars and a sunrise badge. Draw in this order:
+
+1. Blob A, then Ground.
+2. Board:
+   - `rect x80 y52 w180 h150 rx18 fill surface`.
+   - Header band `rect x80 y52 w180 h34 rx18 fill accent-fill`, plus `rect x80 y70 w180 h16 fill accent-fill` to square its lower corners.
+   - Three `circle r4 cy69` at cx 100, 114 and 128, `fill surface opacity .6`.
+3. Ring:
+   - Track: `circle cx128 cy136 r28 fill none stroke sunken stroke-width10`.
+   - Arc: the same circle with `stroke accent-fill`, `stroke-dasharray "132 176"`, `stroke-linecap round` and `transform rotate(-90 128 136)` (75% full).
+   - Centre dot: `circle r6 fill app-3`.
+4. Bars, each `w14 rx5`, on baseline y176:
+   - `x180 y146 h30 fill app-2-tint`;
+   - `x200 y126 h50 fill app-2`;
+   - `x220 y112 h64 fill accent-fill`.
+5. List line: `rect x100 y184 w140 h8 rx4 fill sunken`.
+6. Sunrise badge:
+   - `circle cx262 cy60 r26 fill surface`, then `r20 fill app-3-tint`.
+   - Half sun: `path M250 66a12 12 0 0 1 24 0Z fill app-3`.
+   - Horizon `path M246 70h32` and rays `M262 42v6`, `M247 49l4 4`, `M277 49l-4 4`, all `stroke app-3-ink stroke-width3 stroke-linecap round`.
+7. Leaves L, then Leaves R.
+
+`ArtBooking`: a phone call becoming a booked slot.
+
+1. Blob B, then Ground.
+2. Calendar:
+   - `rect x132 y64 w138 h138 rx18 fill surface`.
+   - Header `rect x132 y64 w138 h36 rx18 fill accent-fill`, plus `rect x132 y84 w138 h16 fill accent-fill`.
+   - Binder rings: `rect w10 h24 rx5 fill ink-700` at (156,52) and (236,52).
+3. Slots, each `w28 h22 rx6 fill sunken`:
+   - at x 150, 188 and 226 on rows y112 and y144;
+   - at x 150 and 188 on row y176, with `h18`.
+4. Highlights:
+   - Slot (226,112): `fill app-2`.
+   - Slot (188,144): `fill accent-fill`, with a plus `path M202 149v12 M196 155h12 stroke surface stroke-width3.5 stroke-linecap round`.
+5. Call bubble:
+   - `rect x40 y72 w84 h64 rx20 fill app-2-tint`, with tail `path M64 132l-6 20 22-16Z fill app-2-tint`.
+   - Handset inside: `path M70 90c0 16 12 30 28 32l7-9-9-7-6 4c-7-3-11-8-13-14l5-6-7-9Z fill app-2-ink`.
+6. Caller card:
+   - `rect x36 y156 w92 h42 rx12 fill surface`.
+   - Head `circle cx57 cy177 r10 fill art-skin`, hair `path M47 175c0-8 5-12 10-12s10 4 10 12c-4-4-16-4-20 0Z fill art-hair`.
+   - Name line `rect x74 y168 w42 h7 rx3.5 fill ink-700 opacity .7`; phone line `rect x74 y181 w30 h7 rx3.5 fill sunken`.
+7. Dashed link from bubble to slot: `path M124 104c30 0 40 20 64 40 stroke app-3 stroke-width3 stroke-dasharray "2 7" stroke-linecap round fill none`.
+8. Leaves R.
+
+`ArtApprovals`: a checklist with ticks, a pending box, a signature and a seal.
+
+1. Blob A, then Ground.
+2. Back sheet: `rect x112 y58 w132 h150 rx16 fill app-2-tint transform rotate(-6 178 133)`.
+3. Document: `rect x104 y52 w132 h154 rx16 fill surface`.
+4. Title bar: `rect x122 y70 w70 h10 rx5 fill ink-700`.
+5. Three rows, at y 96, 124 and 152:
+   - Box: `rect x122 w20 h20 rx6`.
+   - Rows 1 and 2: box `fill accent-fill`, with a tick `path M126 {y+10}l5 5 8-9 stroke surface stroke-width3 fill none stroke-linecap round stroke-linejoin round`.
+   - Row 3 (pending): box `fill app-3-tint stroke app-3 stroke-width2`.
+   - Beside each box: `rect x150 y{y+6} w66 h8 rx4 fill sunken`.
+6. Signature:
+   - `path M124 186c8-10 14-10 16 0s10 6 16-4 10-6 14 2 8 4 16-4 stroke ink-700 stroke-width3 fill none stroke-linecap round`.
+   - Rule: `rect x122 y194 w96 h2 rx1 fill sunken`.
+7. Seal:
+   - `circle cx238 cy64 r30 fill none stroke app-2-tint stroke-width5`, then `circle r24 fill app-2`.
+   - Tick: `path M228 64l7 7 13-14 stroke surface stroke-width4 fill none stroke-linecap round stroke-linejoin round`.
+8. Leaves L, then Leaves R.
+
+**Both themes.** Nothing in the code is per-theme; the tokens switch.
+
+| Token            | Medisense                                  | Green                    |
+| ---------------- | ------------------------------------------ | ------------------------ |
+| `accent-fill`    | magenta (header bands, ticks, today's bar) | green                    |
+| `app-2`          | aqua (bars, seal, call bubble)             | sage                     |
+| `app-3`          | orange (sun, pending box, dashed link)     | amber                    |
+| blobs and leaves | aqua-pale                                  | mint blobs, green leaves |
+
+`surface`, `sunken` and `ink-700` follow each theme's greys. Check both themes in a screenshot: the white board must still read against Green's lighter `art-blob`.
+
+**Tablet (`@3xl`).** The root gains `@3xl:mx-auto @3xl:grid @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:items-center @3xl:gap-x-10 @3xl:pt-16`.
+
+- The brand block, and the banner when shown, span both columns (`@3xl:col-span-2`).
+- The left column holds the carousel (art at `h-56`) and the dots.
+- The right column holds the card (`@3xl:mx-0`) and the quick link.
+
+**Loading frame (A-ENTRY-1).** Swap `SkeletonTiles` for `SkeletonList rows={4}`, so the bones match the new Home: `SkeletonHero`, `SkeletonList rows={4}`, `SkeletonList rows={3}`.
+
+### R2.2 Home dashboard (`HomeTab`)
+
+**R2-2. One headline and one next thing.** The six figure cells leave the accent card. The hero now carries the headline count and the **most urgent figure** with one action. The six figures become a readable list directly below it.
+
+**R2-3. State in words.** Each figure states its state in words (**"Urgent"**, **"Needs attention"**, **"Nothing urgent"**) as well as in its tile colour. The unexplained dots and `briefDot` go.
+
+**R2-4. Two groups of shortcuts, each action with its own icon:**
+
+- **Booking**, with no AI: "Book someone new" and "Booking agent" in one list.
+- **Medisense AI**: "Ask Medisense" and "Work agent" in one list. The AI mark appears once, on the group heading.
+
+```
+┌──────────────────────────────────────┐
+│ [◆◆] Medisense            🔔   (◉)•  │ AppLandingHeader, unchanged (A-HOME-1..4)
+│ Tuesday 1 December                   │
+│ Good afternoon,                      │
+│ Neil                                 │
+│ Super Admin · Clinical Lead          │
+│ ┌──────────────────────────────────┐ │ AppHeroCard (accent-fill)
+│ │ ☼ Today's briefing      (• Live) │ │ label + icon "briefing" + Live chip
+│ │ 4 things need you today          │ │ text-app-page font-extrabold
+│ │ ──────────────────────────────── │ │ footer (border-on-accent/25)
+│ │ [289] Overdue tasks     ( Open ›)│ │ focus figure + HeroPillButton
+│ │       Urgent                     │ │
+│ └──────────────────────────────────┘ │
+│ Today's figures                      │ AppSection title + subtitle
+│ Counted from live records. Tap a…    │ (caption moved from the hero, verbatim)
+│ ┌──────────────────────────────────┐ │ AppList, 6 rows, server order
+│ │ [⚠] Safety escalations open    0 │ │ tile tone by state, value right
+│ │     Nothing urgent             › │ │
+│ │ [+] Patients waiting for a…    4 │ │
+│ │     Needs attention            › │ │
+│ │ … Open referrals, Unsigned agre… │ │
+│ │ [☑] Overdue tasks            289 │ │
+│ │     Urgent                     › │ │
+│ │ [≡] Services ready to invoice  5 │ │
+│ │     Nothing urgent             › │ │
+│ └──────────────────────────────────┘ │
+│ ┌──────────────────────────────────┐ │ Quick actions (aria-label kept, no heading)
+│ │ [+] Book someone new           › │ │ newPatient, accent
+│ │     A name and phone are enough  │ │
+│ │ [▦] Booking agent              › │ │ book, blue (kindTone.visit)
+│ │     Assign and book              │ │
+│ └──────────────────────────────────┘ │
+│ ◇ MEDISENSE AI                       │ the one AI mark on Home
+│ ┌──────────────────────────────────┐ │
+│ │ [💬] Ask Medisense             › │ │ question, accent
+│ │      Plain English               │ │
+│ │ [⇢] Work agent                 › │ │ flow, orange
+│ │      Proposals                   │ │
+│ └──────────────────────────────────┘ │
+│ The practice today                   │ unchanged content (A-HOME-12..16)
+│ My tasks · 5             (All tasks›)│ unchanged (A-HOME-17..19)
+└──────────────────────────────────────┘
+```
+
+**Blocks and the data behind them.** Variables are named as in `HomeTab` today.
+
+1. **Header** (A-HOME-1..4): unchanged. It uses `greet`, `first`, `now` / `brisbane()` and `ctx.user.staffRoles`.
+
+2. **Hero** (A-HOME-5..8): `AppHeroCard label="Today's briefing" icon="briefing"`.
+   - **Chip:** the pulsing dot and "Live", unchanged.
+   - **Body:** `<p className="text-app-page leading-tight font-extrabold">{headline}</p>`. `headline` keeps its current expression ("Reading today's records…" / "All clear this morning" / "{n} thing(s) need you today"), from `agent.data` and `needs`.
+   - **Focus figure:** a new derived constant. It uses no new data:
+
+     ```
+     const focus = briefing.find(b => b.tone === "over" && b.value > 0)
+                ?? briefing.find(b => b.tone === "watch" && b.value > 0);
+     ```
+
+   - **Footer** (the `footer` prop), shown only when `focus` exists:
+     - Value tile: `flex h-14 min-w-14 flex-none items-center justify-center rounded-control bg-surface px-2 text-app-title font-extrabold text-accent tabular-nums`, showing `{focus.value}`.
+     - Label column (`min-w-0 flex-1`): `focus.label` (`type-app-row line-clamp-2`), then its state word (`text-caption opacity-85`), "Urgent" or "Needs attention".
+     - `HeroPillButton icon="next" onClick={() => ctx.web(focus.label, focus.href)}`, with the text `Open<span className="sr-only"> {focus.label}</span>`. It goes to the same target as that figure's row (A-HOME-9), so it is a second way in, not a new action.
+   - **Loading** (`!agent.data`): the headline reads "Reading today's records…", and the footer is one bone row: `h-14 rounded-control bg-on-accent/12 animate-pulse motion-reduce:animate-none`.
+   - **All clear** (`needs === 0`): no footer. The hero is the label, the chip and "All clear this morning".
+   - The hero no longer holds the caption or the grid.
+
+3. **Today's figures** (A-HOME-7, A-HOME-9).
+   - `AppSection title="Today's figures" subtitle="Counted from live records. Tap a figure to act."`. The subtitle is the old hero caption, verbatim.
+   - The body is an `AppList` of `briefing`, still `agent.data?.briefing.slice(0, 6)` in server order. Each figure is an `AppRow`:
+
+     | Prop       | Value                                                                                                                                                                           |
+     | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+     | `icon`     | `briefIcon[b.label] ?? "briefing"`                                                                                                                                              |
+     | `tone`     | `"red"` if over and `value > 0`; `"amber"` if watch and `value > 0`; otherwise `"ink"`                                                                                          |
+     | `title`    | `b.label`, with `titleLines={2}`                                                                                                                                                |
+     | `subtitle` | `stateWord(b)`                                                                                                                                                                  |
+     | `meta`     | `<span className={cn("text-app-title font-extrabold tabular-nums", toneText)}>{b.value}</span>`, where `toneText` is `text-over` (over), `text-watch` (watch) or `text-ink-900` |
+     | `onClick`  | `() => ctx.web(b.label, b.href)`; AppRow draws the chevron                                                                                                                      |
+
+   - `stateWord(b)` returns **"Urgent"** for tone `over` with `value > 0`, **"Needs attention"** for `watch` with `value > 0`, and **"Nothing urgent"** otherwise. The server already sets the tone to neutral at 0; the value guard is a safety net. The words carry the meaning, and the colour only repeats it.
+   - `briefIcon` is a local map keyed by the server labels in `src/server/agent.ts`. An unknown label falls back to `briefing`.
+
+     | Server label                     | Icon         |
+     | -------------------------------- | ------------ |
+     | Safety escalations open          | `alert`      |
+     | Patients waiting for a therapist | `newPatient` |
+     | Open referrals                   | `referral`   |
+     | Unsigned agreements              | `document`   |
+     | Overdue tasks                    | `task`       |
+     | Services ready to invoice        | `invoice`    |
+
+   - Loading: `SkeletonList rows={6}`.
+   - Delete `briefDot`.
+
+4. **Quick actions**, the booking half (A-HOME-10, A-HOME-11): `<section aria-label="Quick actions">` with one `AppList` and no visible heading. Both rows always show, whether AI is on or off.
+   - `icon="newPatient" tone="accent"`, "Book someone new" / "A name and phone are enough" → `quickBook(ctx)`.
+   - `icon="book" tone={kindTone.visit}`, "Booking agent" / "Assign and book" → `ctx.setAskMode("booking")`.
+
+5. **Medisense AI**, the AI half (A-HOME-11): render it only when `ai` is true, the same gate the current `everyShortcut` filter applies. The wrapper also carries `data-ai-only` as a belt-and-braces guard.
+   - `<section aria-label="Medisense AI" className="flex flex-col gap-2">`.
+   - Heading row: `<h3 className="flex items-center gap-1.5 label-caps text-ink-500">`, holding `<Glyph icon="ask" size={16} className="text-accent"/>` and "Medisense AI". **This is the only AI mark in the Home body.**
+   - Then an `AppList`:
+     - `icon="question" tone="accent"`, "Ask Medisense" / "Plain English" → `ctx.setAskMode("ask")`;
+     - `icon="flow" tone="orange"`, "Work agent" / "Proposals" → `ctx.setAskMode("ops")`.
+   - The `Shortcut` type, the `data-admin-tiles` grid and the `single` layout are deleted; these lists replace them.
+
+6. **The practice today** (A-HOME-12..16): content, maths and copy unchanged (`o`, `capacity`, `week`, `peak`, `todayKey`). Polish only:
+   - The four figure icons become registry glyphs at 14 px in `text-ink-500`: Visits today `visit`, Active `patients`, To assign `newPatient`, Waiting `time`.
+   - The footer's Stethoscope becomes `Glyph icon="clinical" size={14}`.
+
+7. **My tasks** (A-HOME-17..19): unchanged (`open`, `tasks.data`, `now`). The empty-state icon becomes `"task"`.
+
+**States.** Loading bones are given above, and the empty and all-clear states are covered. There is still no error UI for the three resources (parity with round 1).
+
+**Tablet (`@3xl`).** This replaces the D-5 column split. Use `AppPage className="gap-6! pt-0! @3xl:grid @3xl:grid-cols-[1.1fr_1fr] @3xl:items-start"`.
+
+- The header spans both columns above.
+- The left column holds the hero, Today's figures and My tasks.
+- The right column holds Quick actions, Medisense AI and The practice today.
+
+The lists stay one column.
+
+### R2.3 AI mark rule, applied
+
+The rule is one AI mark per AI area: never one per row, and never on things that aren't AI. The mark is the `ask` glyph (`AiGlyph`, the hollow diamond), which hides itself through `data-ai-only` when AI is off.
+
+| Element                                       | Icon                                                                                     | Why                                                        |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Tab "Ask AI"                                  | `ask` (AI mark); AI off: `book`, label "Booking"                                         | The tab is the AI entry; unchanged (A-SHELL-10, A-COND-4)  |
+| Home "Medisense AI" group heading             | `ask`, **once**                                                                          | The group is the AI area                                   |
+| Home "Ask Medisense" row                      | `question` (chat dots)                                                                   | Asking a question                                          |
+| Home "Work agent" row                         | `flow` (flow arrow)                                                                      | Operations proposals; matches the "Operations and AI" menu |
+| Home "Booking agent" row                      | `book` (calendar plus)                                                                   | Rules-based booking that stays when AI is off              |
+| Home "Book someone new" row                   | `newPatient`                                                                             | Not AI                                                     |
+| Hero, figures, practice today, tasks          | no AI mark                                                                               | Counts and rules, not AI                                   |
+| Ask tab header eyebrow "Medisense AI"         | `ask` before the eyebrow text (AI on only), **once** for the tab                         | The tab is the AI area                                     |
+| Ask mode switch: Ask / Operations / Booking   | `question` / `flow` / `book` (were lucide MessageCircleQuestion / AiIcon / CalendarPlus) | The same icons as the Home rows they mirror                |
+| AskIntro (Ask)                                | `IconBadge icon="question" tone="accent"` (was violet)                                   | Consistent with Home                                       |
+| AskIntro (Operations)                         | `IconBadge icon="flow" tone="orange"` (was AiIcon)                                       | Consistent with Home                                       |
+| Each Ask answer card                          | `Glyph icon="ask" size={14}` before its "Medisense AI" eyebrow, once per answer          | Each answer is its own AI output (guardrail)               |
+| Each work-agent reply (`AgentAnswer`, shared) | its own `AiChip` provenance, unchanged                                                   | Shared, and already one per reply                          |
+| Booking agent "AI understood" chip (shared)   | unchanged                                                                                | Shared, and `data-ai-only`                                 |
+| Thinking states, composer disclaimer          | no mark                                                                                  | The text already says AI                                   |
+
+### R2.4 Work-screen polish
+
+These are layout and hierarchy changes only. No features are added.
+
+- **Schedule** (A-SCHED):
+  - The stat tiles use registry icons: Visits `visit` (blue) and By video `video` (violet).
+  - Flagged becomes `alert`, amber when > 0, otherwise green. The old ShieldCheck read as "safe", which is the opposite of a flag.
+  - The empty state uses `visit`.
+  - The visit card's modality meta uses `Glyph video` / `home` at 14 px.
+  - The corner action uses `newPatient`.
+  - The day strip, filter, timeline and auto-jump are unchanged.
+- **Visit sheet** (A-VISIT): unchanged apart from `Glyph` icons. The flags block is already the precaution callout.
+- **Ask** (A-ASK, A-COMP, A-ASKC, A-OPS):
+  - Icons follow §R2.3.
+  - Arrows become `Glyph icon="next" size={16}`: `text-ink-400` on suggestion rows, `text-accent` on answer items.
+  - Nothing else changes.
+- **Chat** (A-MSG): the corner action's icon becomes `add` (was lucide MessageSquarePlus). Its label "New message" stays. The list card and the segmented control are unchanged.
+- **Work** (A-WORK):
+  - Header meta: `Glyph icon="shield" size={16} className="text-accent"`.
+  - "Book someone new" row: `icon="newPatient"`.
+  - No-match state: `search`.
+  - Group headings keep the count `CountPill`, non-interactive.
+  - Item tiles keep `it.icon` from navigation (shared data, not touched).
+- **Me** (A-ME):
+  - `sectionIcon` values become registry names: Home `home`, Care `patients`, Sessions and notes `note`, Finance and HR `wallet`, Reports `chart`, Settings `shield`, Patients `patients`, Therapists `clinical`, Scheduling `visit`, Finance `wallet`, Operations and AI `flow`, Administration `shield`, Apps `work`, Account `me`. `sectionTone` is unchanged (D-3).
+  - The links use registry icons: "My profile and appearance" `me`, "User control" `shield`.
+  - The Super Admin chip's icon becomes `shield`.
+  - Sign out is unchanged (D-11).
+- **Task screens, Work and approvals, patient records, scheduling:** these are `AppWebView` pages, so they are out of scope here. Phase 1 themes them.
+
+**R2-9.** After this round, `admin-app.tsx` imports no lucide icons and no `AiIcon`. Every icon is a registry name. Work rows still render `it.icon` from navigation data, passed through as before.
+
+### R2.5 New copy (complete list)
+
+| String                                          | Where                                  |
+| ----------------------------------------------- | -------------------------------------- |
+| "PRACTICE ADMIN"                                | Sign-in tagline                        |
+| The 3 slide headlines and 3 lines (§R2.1)       | Sign-in carousel                       |
+| "About the app", "{n} of 3", "Slide {n} of 3"   | Carousel accessible names (as Patient) |
+| "Today's figures"                               | Home section title                     |
+| "Urgent" / "Needs attention" / "Nothing urgent" | Figure state words                     |
+| "Open" (+ sr-only figure label)                 | Hero action                            |
+| "Medisense AI" (Home group heading)             | Reused app string                      |
+
+Nothing else is added. All other copy stays verbatim from the inventory.
+
+### R2.6 Parity table (IDs touched this round)
+
+| ID                    | Where it lives now                                                                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A-ENTRY-1             | Loading frame: SkeletonHero + SkeletonList 4 + SkeletonList 3. Tabs are AI-aware and clickable (unchanged)                                                                                      |
+| A-ENTRY-2             | Welcome: brand + tagline, carousel, then a card titled "Admin sign-in" holding SignInForm, then the quick link. Tabs hidden (D-1); raw `tabs` still passed                                      |
+| A-ENTRY-3             | Unchanged (`user.role === "admin"`)                                                                                                                                                             |
+| A-ENTRY-4             | Watch banner under the brand block, verbatim                                                                                                                                                    |
+| A-ENTRY-5 / A-ENTRY-6 | Unchanged (`reload()` / `setTab("home")`)                                                                                                                                                       |
+| A-SIGNIN-1..9         | Inside the welcome card; the component is unchanged                                                                                                                                             |
+| A-QSI-1..4            | `data-quick-link` under the card, unchanged                                                                                                                                                     |
+| A-SHELL-10            | Unchanged. The `ask` icon is now the only AI glyph in the bar, and no tile duplicates it                                                                                                        |
+| A-HOME-1..4           | Landing header, unchanged                                                                                                                                                                       |
+| A-HOME-5              | Hero label, icon `briefing`, Live chip                                                                                                                                                          |
+| A-HOME-6              | Hero headline: same expression, larger type                                                                                                                                                     |
+| A-HOME-7              | Subtitle of the Today's figures section (moved from the hero, verbatim)                                                                                                                         |
+| A-HOME-8              | Hero footer bone, plus `SkeletonList rows={6}` for the figures                                                                                                                                  |
+| A-HOME-9              | Today's figures: 6 rows in server order; a tap opens `ctx.web(label, href)`. Tone shows as tile colour plus a state word. The focus figure repeats in the hero footer with the same target      |
+| A-HOME-10             | Quick actions, row 1 (`newPatient`) → `quickBook`                                                                                                                                               |
+| A-HOME-11             | Booking agent → Quick actions row 2 (`book`). Ask Medisense and Work agent → the Medisense AI group (`question`, `flow`), shown only when AI is on. With AI off, only the Booking agent remains |
+| A-HOME-12..16         | The practice today, unchanged except registry icons                                                                                                                                             |
+| A-HOME-17..19         | My tasks, unchanged                                                                                                                                                                             |
+| A-SCHED-2             | Corner action (D-2), icon `newPatient`                                                                                                                                                          |
+| A-SCHED-6..9          | Layout unchanged; registry icons; Flagged icon is `alert`                                                                                                                                       |
+| A-VISIT-1..6          | Unchanged; registry icons                                                                                                                                                                       |
+| A-ASK-1               | Header, with the AI mark before "Medisense AI" when AI is on                                                                                                                                    |
+| A-ASK-2               | Mode switch icons `question` / `flow` / `book`. Labels, aria and `data-ai-only` unchanged                                                                                                       |
+| A-ASK-3 / A-ASK-4     | Unchanged                                                                                                                                                                                       |
+| A-COMP-3              | AskIntro icons per §R2.3; arrows become `Glyph next`                                                                                                                                            |
+| A-ASKC-1              | Intro icon `question`, accent                                                                                                                                                                   |
+| A-ASKC-5 / A-ASKC-6   | Answer card, with one AI mark on its eyebrow                                                                                                                                                    |
+| A-OPS-1               | Intro icon `flow`, orange                                                                                                                                                                       |
+| A-MSG-2               | Corner action (D-2), icon `add`                                                                                                                                                                 |
+| A-WORK-1, 3, 4        | Registry icons (`shield`, `newPatient`, `search`)                                                                                                                                               |
+| A-ME-1..7             | Registry icons for `sectionIcon` and the links; behaviour unchanged                                                                                                                             |
+| A-COND-4              | AI off: the Medisense AI group isn't rendered (and is `data-ai-only`), the Booking row stays, and the AI glyphs hide themselves                                                                 |
+| A-COND-7              | Home tablet split per §R2.2; welcome in two columns at `@3xl`                                                                                                                                   |
+
+Unmapped IDs: none. New features, endpoints, tabs or data: none.

@@ -122,7 +122,8 @@ export function AppLargeTitle({
   aside,
   children,
 }: {
-  eyebrow?: string;
+  /** Usually text; an icon may lead it, such as the AI mark on an AI tab. */
+  eyebrow?: ReactNode;
   title: string;
   aside?: ReactNode;
   children?: ReactNode;
@@ -131,7 +132,9 @@ export function AppLargeTitle({
     <header className="px-4 pt-3 pb-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          {eyebrow && <p className="text-small text-ink-500">{eyebrow}</p>}
+          {eyebrow && (
+            <p className="flex items-center gap-1.5 text-small text-ink-500">{eyebrow}</p>
+          )}
           <h2 className="mt-1 type-app-large text-ink-900">{title}</h2>
         </div>
         {aside}

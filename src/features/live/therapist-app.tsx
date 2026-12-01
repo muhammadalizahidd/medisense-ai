@@ -1,6 +1,6 @@
 "use client";
 
-import { useAiEnabled } from "@/components/ai/ai-switch";
+import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
 import { AssessmentAppScreen } from "./app-assessment";
@@ -30,6 +30,7 @@ import {
   AppSection,
   AppSegmented,
   AppSheet,
+  AppStatTiles,
   AppWebView,
   BrandMark,
   CountPill,
@@ -185,8 +186,51 @@ function TherapistWelcome({
   quick: ReactNode;
   onSignedIn: () => void;
 }) {
+  const aiText = useAiText();
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const startX = useRef<number | null>(null);
+  // Each line restates a feature the side panel already lists; only the headlines are new.
+  const slides = [
+    {
+      title: ["Your day,", "ready to go"],
+      text: "Today's visits, briefings and precautions.",
+      art: <ArtRoute />,
+    },
+    {
+      title: ["Check in,", "check out"],
+      text: "Check in and out; the actual time is recorded.",
+      art: <ArtCheckin />,
+    },
+    {
+      title: ["Notes, done", "on the road"],
+      text: aiText(
+        "Dictate rough notes; AI drafts, you edit and sign.",
+        "Dictate rough notes, then edit and sign.",
+      ),
+      art: <ArtNotes />,
+    },
+  ];
+
+  // The slides move on by themselves until someone touches them or starts typing; never under
+  // reduced motion.
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setSlide((s) => (s + 1) % 3), 6000);
+    return () => clearInterval(timer);
+  }, [paused]);
+
+  const go = (n: number) => {
+    setPaused(true);
+    setSlide((n + slides.length) % slides.length);
+  };
+
   return (
-    <div data-t-welcome className="relative -mt-2 min-h-full overflow-hidden pb-8">
+    <div
+      data-t-welcome
+      className="relative -mt-2 min-h-full overflow-hidden pb-8"
+      onFocusCapture={() => setPaused(true)}
+    >
       <svg
         viewBox="0 0 410 260"
         aria-hidden="true"
@@ -196,30 +240,277 @@ function TherapistWelcome({
       </svg>
       <div className="relative flex items-center justify-center gap-3 pt-4">
         <BrandMark className="h-11 w-12" />
-        <p className="text-app-hero leading-none font-extrabold tracking-tight text-ink-900">
-          Medisense
-        </p>
+        <div>
+          <p className="text-app-hero leading-none font-extrabold tracking-tight text-ink-900">
+            Medisense
+          </p>
+          <p className="mt-1 text-caption font-bold tracking-[0.32em] text-ink-500">THERAPY CARE</p>
+        </div>
       </div>
-      <div className="mx-auto w-full max-w-md">
+      {/* On a tablet the slides sit left and the form right; on a phone they stack. */}
+      <div className="mx-auto flex w-full max-w-4xl flex-col @3xl:grid @3xl:grid-cols-2 @3xl:items-center @3xl:gap-x-10 @3xl:pt-8">
         {user && (
-          <p className="relative mx-4 mt-6 rounded-card bg-watch-bg px-4 py-3 text-body text-watch">
+          <p className="relative mx-6 mt-4 rounded-card bg-watch-bg px-4 py-3 text-body text-watch @3xl:col-start-2 @3xl:row-start-1 @3xl:mx-4 @3xl:mt-0 @3xl:mb-4">
             You&apos;re signed in as {user.role === "client" ? "a patient" : "staff"}. Sign in with
             a therapist account to use this app.
           </p>
         )}
-        <h2 className="relative mt-6 px-4 text-app-page leading-tight font-extrabold tracking-tight text-ink-900">
-          Therapist sign-in
-        </h2>
-        <div className="relative mt-4 px-4">
-          <AppCard>
-            <SignInForm staffOnly onSignedIn={onSignedIn} />
-          </AppCard>
+        <div className="min-w-0 @3xl:col-start-1 @3xl:row-span-2 @3xl:row-start-1">
+          <p className="relative mt-5 px-7.5 label-caps text-accent">Therapist sign-in</p>
+          <div
+            className="relative overflow-hidden"
+            aria-roledescription="carousel"
+            aria-label="About the app"
+            onPointerDown={(e) => {
+              startX.current = e.clientX;
+            }}
+            onPointerUp={(e) => {
+              if (startX.current === null) return;
+              const dx = e.clientX - startX.current;
+              startX.current = null;
+              if (Math.abs(dx) > 40) go(slide + (dx < 0 ? 1 : -1));
+              else setPaused(true);
+            }}
+          >
+            <div
+              className="flex transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none"
+              style={{ transform: `translateX(-${slide * 100}%)` }}
+            >
+              {slides.map((s, i) => (
+                <div
+                  key={s.title.join(" ")}
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label={`${i + 1} of ${slides.length}`}
+                  aria-hidden={i !== slide}
+                  className="w-full flex-none px-7.5"
+                >
+                  <h2 className="mt-1 text-app-page leading-tight font-extrabold tracking-tight text-ink-900">
+                    {s.title[0]}
+                    <br />
+                    {s.title[1]}
+                  </h2>
+                  <p className="mt-2 min-h-12 text-app-body text-ink-700">{s.text}</p>
+                  <div className="mt-1">{s.art}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="relative mt-1 mb-4 flex justify-center gap-2">
+            {slides.map((s, i) => (
+              <button
+                key={s.title.join(" ")}
+                type="button"
+                aria-label={`Slide ${i + 1} of ${slides.length}`}
+                aria-current={i === slide}
+                onClick={() => go(i)}
+                className={cn(
+                  "h-2 cursor-pointer rounded-full transition-all duration-(--duration-base)",
+                  i === slide ? "w-6 bg-accent-fill" : "w-2 bg-border-strong",
+                )}
+              />
+            ))}
+          </div>
         </div>
-        <div data-quick-link className="relative mt-3 flex justify-center">
-          {quick}
+        <div
+          className={cn(
+            "min-w-0 @3xl:col-start-2",
+            user ? "@3xl:row-start-2 @3xl:self-start" : "@3xl:row-span-2 @3xl:row-start-1",
+          )}
+        >
+          <div className="relative px-4">
+            <AppCard>
+              <SignInForm staffOnly onSignedIn={onSignedIn} />
+            </AppCard>
+          </div>
+          <div data-quick-link className="relative mt-3 flex justify-center">
+            {quick}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/*
+ * The sign-in scenes. Flat and drawn only with theme tokens, so they follow the app theme. No AI
+ * symbol appears in any of them.
+ */
+const scene = "h-40 w-full @3xl:h-56";
+
+function SceneGround() {
+  return (
+    <>
+      <path
+        d="M18 160c-12-52 26-110 100-118 44-5 62 18 108 12 54-7 92 30 88 78-3 32-26 52-62 56H66c-28-3-44-12-48-28Z"
+        fill="var(--color-art-blob)"
+      />
+      <path d="M30 176c40-16 100-14 146-6s104 6 136-6v14H30Z" fill="var(--color-art-blob-2)" />
+    </>
+  );
+}
+
+/** A road to a patient's house, a car on it and a map pin. */
+function ArtRoute() {
+  const road = "M34 186C70 150 112 146 160 146s92-12 110-46";
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <rect x="40" y="52" width="46" height="14" rx="7" fill="var(--color-surface)" />
+      <rect x="54" y="42" width="24" height="16" rx="8" fill="var(--color-surface)" />
+      <path
+        d={road}
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeOpacity=".8"
+        strokeWidth="20"
+        strokeLinecap="round"
+      />
+      <path
+        d={road}
+        fill="none"
+        stroke="var(--color-surface)"
+        strokeWidth="3"
+        strokeDasharray="7 9"
+      />
+      <path d="M246 116V82l24-20 24 20v34Z" fill="var(--color-app-2-tint)" />
+      <path
+        d="M238 86l32-28 32 28"
+        fill="none"
+        stroke="var(--color-app-2-ink)"
+        strokeWidth="6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="250" y="88" width="10" height="10" rx="2" fill="var(--color-surface)" />
+      <rect x="263" y="94" width="14" height="22" rx="3" fill="var(--color-app-2)" />
+      <path
+        d="M314 18c-10 0-18 8-18 18 0 13 18 30 18 30s18-17 18-30c0-10-8-18-18-18Z"
+        fill="var(--color-app-3)"
+      />
+      <circle cx="314" cy="36" r="6.5" fill="var(--color-surface)" />
+      <path d="M90 124l8-13h24l9 13Z" fill="var(--color-accent-fill)" />
+      <rect x="78" y="124" width="60" height="22" rx="9" fill="var(--color-accent-fill)" />
+      <path d="M96 123l5-8h7v8Z M112 123v-8h8l5 8Z" fill="var(--color-surface)" opacity=".9" />
+      <rect x="132" y="130" width="6" height="5" rx="2" fill="var(--color-app-3-tint)" />
+      <circle cx="92" cy="148" r="8" fill="var(--color-ink-700)" />
+      <circle cx="92" cy="148" r="3" fill="var(--color-surface)" />
+      <circle cx="124" cy="148" r="8" fill="var(--color-ink-700)" />
+      <circle cx="124" cy="148" r="3" fill="var(--color-surface)" />
+      <path d="M318 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)" />
+      <path d="M324 176c10-14 14-30 10-44-8 12-12 26-14 44Z" fill="var(--color-art-leaf-2)" />
+    </svg>
+  );
+}
+
+/** A phone checking in at the pin, a tick, and a clock: the arrival time is recorded. */
+function ArtCheckin() {
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <circle cx="92" cy="74" r="26" fill="var(--color-surface)" />
+      <circle cx="92" cy="74" r="20" fill="var(--color-app-3-tint)" />
+      <path
+        d="M92 62v13l9 6"
+        fill="none"
+        stroke="var(--color-app-3-ink)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <rect x="128" y="20" width="92" height="160" rx="18" fill="var(--color-ink-700)" />
+      <rect x="135" y="30" width="78" height="140" rx="12" fill="var(--color-surface)" />
+      <rect x="142" y="38" width="64" height="50" rx="8" fill="var(--color-app-2-tint)" />
+      <path
+        d="M148 80c10-10 20-2 30-12s14-12 18-18"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeDasharray="1 7"
+      />
+      <path
+        d="M196 40c-6 0-10 4-10 10 0 7 10 15 10 15s10-8 10-15c0-6-4-10-10-10Z"
+        fill="var(--color-app-3)"
+      />
+      <circle cx="196" cy="50" r="3.5" fill="var(--color-surface)" />
+      <rect x="142" y="100" width="48" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="142" y="114" width="34" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="142" y="140" width="64" height="20" rx="10" fill="var(--color-accent-fill)" />
+      <circle cx="222" cy="128" r="26" fill="var(--color-surface)" />
+      <circle cx="222" cy="128" r="20" fill="var(--color-app-2)" />
+      <path
+        d="M212 128l7 7 13-14"
+        fill="none"
+        stroke="var(--color-surface)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M44 176c-4-28 4-52 20-64-2 24-8 44-14 64Z" fill="var(--color-art-leaf)" />
+      <path d="M52 176c6-24 22-40 40-42-10 16-22 30-32 42Z" fill="var(--color-art-leaf-2)" />
+      <path d="M300 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)" />
+      <path d="M306 176c12-16 20-34 16-50-9 14-14 30-20 50Z" fill="var(--color-art-leaf-2)" />
+    </svg>
+  );
+}
+
+/** A microphone beside a clipboard of S, O, A, P rows. The hollow A is the clinician's own. */
+function ArtNotes() {
+  return (
+    <svg viewBox="0 0 340 200" aria-hidden="true" className={scene}>
+      <SceneGround />
+      <rect x="58" y="70" width="30" height="52" rx="15" fill="var(--color-accent-fill)" />
+      <path
+        d="M48 104c0 16 11 28 25 28s25-12 25-28"
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M73 132v18M60 152h26"
+        fill="none"
+        stroke="var(--color-ink-700)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M102 84c7 8 7 22 0 30"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M112 76c11 12 11 34 0 46"
+        fill="none"
+        stroke="var(--color-app-2)"
+        strokeWidth="4"
+        strokeLinecap="round"
+        opacity=".6"
+      />
+      <rect x="130" y="30" width="120" height="146" rx="14" fill="var(--color-surface)" />
+      <rect x="164" y="20" width="52" height="20" rx="8" fill="var(--color-ink-700)" />
+      <rect x="144" y="54" width="20" height="20" rx="6" fill="var(--color-accent-fill)" />
+      <rect x="144" y="82" width="20" height="20" rx="6" fill="var(--color-app-2)" />
+      <rect
+        x="145"
+        y="111"
+        width="18"
+        height="18"
+        rx="5"
+        fill="var(--color-surface)"
+        stroke="var(--color-ink-700)"
+        strokeWidth="2"
+      />
+      <rect x="144" y="138" width="20" height="20" rx="6" fill="var(--color-app-3)" />
+      <rect x="172" y="60" width="62" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="88" width="50" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="116" width="58" height="8" rx="4" fill="var(--color-sunken)" />
+      <rect x="172" y="144" width="44" height="8" rx="4" fill="var(--color-sunken)" />
+      <path d="M244 160l40-40 10 10-40 40-14 4Z" fill="var(--color-app-3)" />
+      <path d="M312 176c6-28-2-50-16-62 0 22 6 42 10 62Z" fill="var(--color-art-leaf)" />
+    </svg>
   );
 }
 
@@ -230,7 +521,7 @@ function TileSkeleton() {
   return (
     <div aria-hidden="true" className="grid grid-cols-3 gap-3">
       {[0, 1, 2].map((i) => (
-        <div key={i} className={cn("h-25 rounded-card", bone)} />
+        <div key={i} className={cn("h-31 rounded-card", bone)} />
       ))}
     </div>
   );
@@ -239,8 +530,8 @@ function TileSkeleton() {
 /** Today while it loads. `full` adds the greeting header, for before the session is known. */
 function TodaySkeleton({ full = false }: { full?: boolean }) {
   const body = (
-    <div className="grid gap-8 @3xl:grid-cols-2 @3xl:items-start">
-      <div className="flex flex-col gap-3 @3xl:gap-6">
+    <div className="grid gap-8 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @3xl:items-start">
+      <div className="flex flex-col gap-4 @3xl:gap-6">
         <SkeletonHero />
         <TileSkeleton />
       </div>
@@ -556,46 +847,43 @@ function TodayTab({
         {!d ? (
           <TodaySkeleton />
         ) : (
-          // On a tablet the next visit and tiles sit left, what's waiting and today's list right.
-          <div className="grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @3xl:items-start">
-            <div className="flex flex-col gap-3 @3xl:gap-6">
+          // On a tablet the hero, tiles and shortcuts sit left, what's waiting and today's list right.
+          <div className="grid gap-8 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @3xl:items-start">
+            <div className="flex flex-col gap-4 @3xl:gap-6">
               {next ? (
                 <NextVisitHero visit={next} now={now} ctx={ctx} />
               ) : (
-                <AppCard className="flex items-center gap-3">
-                  <IconBadge icon="done" tone="green" size={48} />
-                  <p className="type-app-row text-ink-900">
-                    {todays.length ? "All of today's visits are done" : "No visits today"}
-                  </p>
-                </AppCard>
+                <RestHero
+                  title={todays.length ? "All of today's visits are done" : "No visits today"}
+                  notes={notes}
+                  inboxTotal={inbox.total}
+                  inboxSummary={inbox.summary}
+                  onInbox={inbox.open}
+                  onNote={() => notes[0] && ctx.open(<NoteScreen visit={notes[0]} ctx={ctx} />)}
+                  onSchedule={() => onTab("schedule")}
+                />
               )}
-              <TodayTiles
+              <AppStatTiles
                 tiles={[
                   {
-                    key: "visits",
                     icon: "confirmed",
+                    tone: kindTone.visit,
                     value: `${doneToday}/${todays.length}`,
                     label: "Visits done",
-                    aria: `${doneToday} of ${todays.length} visits done`,
                     onClick: () => onTab("schedule"),
                   },
                   {
-                    key: "notes",
                     icon: "note",
+                    tone: kindTone.referral,
                     value: notes.length,
                     label: "Notes to write",
-                    aria: `${notes.length} notes to write`,
                     onClick: notes.length ? seeWaiting : undefined,
                   },
                   {
-                    key: "tasks",
                     icon: "task",
+                    tone: overdue ? "amber" : kindTone.task,
                     value: myTasks.length,
                     label: overdue ? `Tasks, ${overdue} late` : "Open tasks",
-                    aria: overdue
-                      ? `${myTasks.length} open tasks, ${overdue} late`
-                      : `${myTasks.length} open tasks`,
-                    late: overdue,
                     onClick: () => onTab("tasks"),
                   },
                 ]}
@@ -617,32 +905,37 @@ function TodayTab({
                 }
               >
                 {waiting.length ? (
-                  rowsOf(waiting.slice(0, NEEDS_SHOWN))
+                  <div className="flex flex-col gap-4">
+                    {waitingGroups.map((g) => {
+                      const shown = waiting.slice(0, NEEDS_SHOWN).filter((w) => w.group === g);
+                      if (!shown.length) return null;
+                      // The figure is the whole group, so it stays true when only some rows show.
+                      const all = waiting.filter((w) => w.group === g).length;
+                      return (
+                        <div key={g} className="flex flex-col gap-2">
+                          <p className="label-caps text-ink-500">
+                            {g} · {all}
+                          </p>
+                          {rowsOf(shown)}
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <AppCard>
-                    <p className="text-app-body text-ink-700">Nothing is waiting on you.</p>
-                  </AppCard>
+                  <AppEmpty icon="done" title="Nothing is waiting on you." compact />
                 )}
                 {inbox.sheet}
               </AppSection>
 
-              <AppSection
-                title="Today"
-                subtitle={
-                  todays.length
-                    ? `${todays.length} ${todays.length === 1 ? "visit" : "visits"}`
-                    : undefined
-                }
-                action={<SeeAll onClick={() => onTab("schedule")} />}
-              >
-                {todays.length === 0 ? (
-                  <AppEmpty icon="confirmed" title="No visits today" compact>
-                    Your next visits are on your schedule.
-                  </AppEmpty>
-                ) : (
+              {todays.length > 0 && (
+                <AppSection
+                  title="Today"
+                  subtitle={`${todays.length} ${todays.length === 1 ? "visit" : "visits"}`}
+                  action={<SeeAll onClick={() => onTab("schedule")} />}
+                >
                   <VisitList visits={todays} ctx={ctx} />
-                )}
-              </AppSection>
+                </AppSection>
+              )}
             </div>
 
             <div className="@3xl:hidden">{quick}</div>
@@ -664,65 +957,7 @@ type Waiting = { key: string; group: (typeof waitingGroups)[number]; node: React
 
 const NEEDS_SHOWN = 5;
 
-type Tile = {
-  key: string;
-  icon: IconName;
-  value: ReactNode;
-  label: string;
-  aria: string;
-  /** Overdue count; the tile turns to the watch colour and carries a badge. */
-  late?: number;
-  onClick?: () => void;
-};
-
-/** Three bold at-a-glance tiles. One without an action is a plain block, not a button. */
-function TodayTiles({ tiles, rail = false }: { tiles: Tile[]; rail?: boolean }) {
-  return (
-    <div data-app-tiles className={cn("grid grid-cols-3 gap-3", rail && "@3xl:grid-cols-1")}>
-      {tiles.map((t) => {
-        const tile = cn(
-          cardSurface,
-          "relative flex h-25 flex-col items-center justify-center gap-1 px-1 text-center",
-          rail && "@3xl:h-auto @3xl:flex-row @3xl:justify-start @3xl:gap-3 @3xl:px-4 @3xl:py-3",
-        );
-        const body = (
-          <>
-            {t.late ? (
-              <span
-                aria-hidden="true"
-                className="absolute top-2.5 right-3 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-surface bg-over px-1 text-caption leading-none font-bold text-on-accent"
-              >
-                {t.late}
-              </span>
-            ) : null}
-            <Glyph icon={t.icon} size={32} className={cn("text-accent", rail && "@3xl:size-6")} />
-            <span className="text-app-title font-extrabold text-ink-900 tabular-nums">
-              {t.value}
-            </span>
-            <span className="text-small leading-tight font-medium text-ink-500">{t.label}</span>
-          </>
-        );
-        return t.onClick ? (
-          <button
-            key={t.key}
-            type="button"
-            aria-label={t.aria}
-            data-late={t.late ? "" : undefined}
-            onClick={t.onClick}
-            className={cn(tile, "cursor-pointer active:scale-[0.98]")}
-          >
-            {body}
-          </button>
-        ) : (
-          <div key={t.key} role="group" aria-label={t.aria} className={tile}>
-            {body}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
+/** The next visit, shaped like the Patient app's: the time leads, the person sits in the footer. */
 function NextVisitHero({ visit, now, ctx }: { visit: Visit; now: number | null; ctx: Ctx }) {
   const chat = ctx.data?.clients.find((c) => c.id === visit.clientId)?.conversationId;
   return (
@@ -733,12 +968,15 @@ function NextVisitHero({ visit, now, ctx }: { visit: Visit; now: number | null; 
       watermark="visit"
       footer={
         <>
-          <p className="flex min-w-0 flex-1 items-center gap-2 text-small font-semibold">
-            <Glyph icon="time" size={18} />
-            <span className="truncate">
-              {timeOfDay(visit.start)} to {timeOfDay(visit.end)}
-            </span>
-          </p>
+          <span className="rounded-card ring-2 ring-on-accent/30">
+            <SquarePhoto name={visit.clientName} size={48} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-small font-semibold">{visit.clientName}</span>
+            {visit.modality === "Telehealth" && (
+              <span className="block text-caption opacity-85">Video call</span>
+            )}
+          </span>
           {chat && (
             <HeroIconButton
               label={`Message ${visit.clientName}`}
@@ -755,19 +993,109 @@ function NextVisitHero({ visit, now, ctx }: { visit: Visit; now: number | null; 
         </>
       }
     >
-      <div className="flex items-center gap-4">
-        <span className="rounded-card ring-2 ring-on-accent/30">
-          <SquarePhoto name={visit.clientName} size={64} />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate type-app-title">{visit.clientName}</p>
-          <p className="text-small opacity-85">
-            {visit.discipline}
-            {visit.series ? ` · visit ${visit.series.index} of ${visit.series.total}` : ""}
-          </p>
-        </div>
-      </div>
+      <p className="flex items-center gap-2 text-app-figure font-bold">
+        <Glyph icon="time" size={22} />
+        {timeOfDay(visit.start)}
+      </p>
+      <p className="pl-8 text-small opacity-85">to {timeOfDay(visit.end)}</p>
+      <p className="mt-2 flex items-center gap-2 text-app-body">
+        <Glyph icon="discipline" size={22} />
+        <span className="min-w-0 truncate">{visit.discipline}</span>
+      </p>
+      {visit.series && (
+        <p className="mt-1 pl-8 text-caption opacity-85">
+          Visit {visit.series.index} of {visit.series.total}
+        </p>
+      )}
     </AppHeroCard>
+  );
+}
+
+const heroPill =
+  "inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-4 text-small font-semibold text-on-accent hover:bg-accent-fill-hover active:scale-[0.98]";
+
+/**
+ * Today with nothing booked next: a calm surface card, not the accent card (that one means a visit
+ * is next), with the first useful thing Today already offers: the note, then updates, then the
+ * schedule.
+ */
+function RestHero({
+  title,
+  notes,
+  inboxTotal,
+  inboxSummary,
+  onInbox,
+  onNote,
+  onSchedule,
+}: {
+  title: string;
+  notes: Visit[];
+  inboxTotal: number;
+  inboxSummary: string;
+  onInbox: () => void;
+  onNote: () => void;
+  onSchedule: () => void;
+}) {
+  const action: { line: string; icon: IconName; label: string; onClick: () => void } | null =
+    notes[0]
+      ? {
+          line: `${notes.length} ${notes.length === 1 ? "note" : "notes"} to write. Next: ${notes[0].clientName}.`,
+          icon: "note",
+          label: "Write the note",
+          onClick: onNote,
+        }
+      : inboxTotal > 0
+        ? { line: inboxSummary, icon: "inbox", label: "Patient updates", onClick: onInbox }
+        : null;
+  return (
+    <section aria-label="Today" className={cn(cardSurface, "relative overflow-hidden p-5")}>
+      <svg
+        viewBox="0 0 128 104"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-4 right-3 h-20 w-25"
+      >
+        <circle cx="72" cy="56" r="44" fill="var(--color-art-blob)" />
+        <rect x="34" y="24" width="64" height="58" rx="10" fill="var(--color-surface)" />
+        <rect x="34" y="24" width="64" height="16" rx="8" fill="var(--color-accent-fill)" />
+        <rect x="34" y="32" width="64" height="8" fill="var(--color-accent-fill)" />
+        <rect x="46" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)" />
+        <rect x="80" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)" />
+        <rect x="44" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <rect x="62" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <rect x="44" y="64" width="14" height="10" rx="3" fill="var(--color-sunken)" />
+        <circle cx="98" cy="74" r="16" fill="var(--color-app-2)" />
+        <path
+          d="M91 74l5 5 9-10"
+          fill="none"
+          stroke="var(--color-surface)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {/* The art sits beside the words only, so the buttons below always have the full width. */}
+      <div className="relative min-h-20 pr-26">
+        <h3 className="type-app-title text-ink-900">{title}</h3>
+        <p className="mt-1 text-app-body text-ink-700">Your next visits are on your schedule.</p>
+        {action && <p className="mt-1 text-small text-ink-500">{action.line}</p>}
+      </div>
+      <div className="relative mt-4 flex flex-wrap items-center gap-4">
+        {action ? (
+          <>
+            <button type="button" onClick={action.onClick} className={heroPill}>
+              <Glyph icon={action.icon} size={18} />
+              {action.label}
+            </button>
+            <SeeAll label="My schedule" onClick={onSchedule} />
+          </>
+        ) : (
+          <button type="button" onClick={onSchedule} className={heroPill}>
+            <Glyph icon="visits" size={18} />
+            My schedule
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -956,14 +1284,17 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
     >
       <ScreenBody>
         <PersonBlock name={visit.clientName}>
-          <p className="text-body text-ink-500">{visit.discipline}</p>
+          <p className="text-body text-ink-500">
+            {visit.discipline} · {shortDate(visit.start)}, {timeOfDay(visit.start)} to{" "}
+            {timeOfDay(visit.end)}
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Tag tone={tag.tone}>{tag.label}</Tag>
             {visit.modality === "Telehealth" && <Tag tone="outline">Video call</Tag>}
           </div>
         </PersonBlock>
         {step === "checkin" && !visit.checkIn ? (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-5">
             <Choices
               label="Arrived at"
               value={arrived}
@@ -983,7 +1314,7 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
               onChange={setAttendees}
               placeholder="For example, participant and mother"
             />
-            <label className="flex cursor-pointer items-start gap-3 rounded-card bg-surface p-4 shadow-lift">
+            <label className={cn(cardSurface, "flex cursor-pointer items-start gap-3 p-4")}>
               <input
                 type="checkbox"
                 checked={safe}
@@ -1006,11 +1337,14 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
             />
           </div>
         ) : !b ? (
-          <>
-            {banner}
-            <Skeleton className="h-40 rounded-card" />
-            <Skeleton className="h-24 rounded-card" />
-          </>
+          // Laid out like the loaded briefing, so nothing jumps when it arrives.
+          <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
+            <div className="flex flex-col gap-4 @3xl:col-start-1">
+              {banner}
+              <Skeleton className="h-24 rounded-card" />
+            </div>
+            <Skeleton className="h-40 rounded-card @3xl:col-start-2 @3xl:row-start-1" />
+          </div>
         ) : (
           <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
             {top}
@@ -1022,8 +1356,6 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
             >
               <AppFacts
                 rows={[
-                  ["When", shortDate(visit.start)],
-                  ["Time", `${timeOfDay(visit.start)} to ${timeOfDay(visit.end)}`],
                   ["Where", `${b.location} · ${b.suburb}`],
                   ["Service", b.service],
                   ["Consent", b.consent ? "Recorded" : "Not yet recorded"],
@@ -1078,9 +1410,7 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
               )}
               {b.plan && b.plan.goals.length > 0 && (
                 <section aria-label="Goals" className="flex flex-col gap-2">
-                  <h3 className="flex items-center gap-2 type-app-section text-ink-900">
-                    <Glyph icon="goal" size={20} className="text-accent" /> Goals ({b.plan.status})
-                  </h3>
+                  <h3 className="type-app-section text-ink-900">Goals ({b.plan.status})</h3>
                   <AppList>
                     {b.plan.goals.slice(0, 3).map((g) => (
                       <AppRow
@@ -1295,28 +1625,31 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
         <div
           className={cn(
             cardSurface,
-            "flex flex-col gap-3 p-4",
+            "flex gap-3 p-4",
+            // Once a draft is being read, the dictation card shrinks to one row on a phone.
+            draft ? "flex-row items-start @3xl:flex-col @3xl:items-stretch" : "flex-col",
             twoUp && "@3xl:sticky @3xl:top-4 @3xl:col-start-2 @3xl:row-start-1",
           )}
         >
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-none flex-col items-center gap-2">
             <button
               type="button"
               onClick={dictate}
               aria-pressed={listening}
               aria-label={listening ? "Stop dictating" : "Dictate"}
               className={cn(
-                "flex size-16 cursor-pointer items-center justify-center rounded-full shadow-lift active:scale-[0.98]",
+                "flex cursor-pointer items-center justify-center rounded-full shadow-lift active:scale-[0.98]",
+                draft ? "size-11 @3xl:size-16" : "size-16",
                 listening ? "bg-over-bg text-over" : "bg-accent-fill text-on-accent",
               )}
             >
-              <Glyph icon={listening ? "micOff" : "mic"} size={28} />
+              <Glyph icon={listening ? "micOff" : "mic"} size={draft ? 22 : 28} />
             </button>
             <p aria-hidden="true" className="text-small font-bold text-ink-700">
               {listening ? "Stop" : "Dictate"}
             </p>
           </div>
-          <label className="flex flex-col gap-2">
+          <label className="flex min-w-0 flex-1 flex-col gap-2">
             <span className="text-small font-bold text-ink-700">Your rough notes</span>
             <textarea
               data-no-assist=""
@@ -1354,20 +1687,7 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
                     Redraft
                   </button>
                 </div>
-                <Area label="Subjective" value={draft.subjective} onChange={set("subjective")} />
-                <Area label="Objective" value={draft.objective} onChange={set("objective")} />
-                <Area
-                  label="Assessment (your clinical judgement)"
-                  value={draft.assessment}
-                  onChange={set("assessment")}
-                  placeholder="AI doesn't write the assessment. Add yours to sign."
-                />
-                <Area label="Plan" value={draft.plan} onChange={set("plan")} />
-                <Area
-                  label="Summary the patient sees"
-                  value={draft.forPatient}
-                  onChange={set("forPatient")}
-                />
+                {/* The gaps are read before the fields. */}
                 {missing.length > 0 && (
                   <div data-ai-only className="rounded-card bg-watch-bg p-3 text-small text-watch">
                     <p className="font-bold">Not in your notes</p>
@@ -1378,6 +1698,23 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
                     </ul>
                   </div>
                 )}
+                <Area label="Subjective" value={draft.subjective} onChange={set("subjective")} />
+                <Area label="Objective" value={draft.objective} onChange={set("objective")} />
+                {/* Solid, not dashed: the assessment is the clinician's own judgement, never AI's. */}
+                <div className="rounded-card border border-border-strong bg-surface p-3">
+                  <Area
+                    label="Assessment (your clinical judgement)"
+                    value={draft.assessment}
+                    onChange={set("assessment")}
+                    placeholder="AI doesn't write the assessment. Add yours to sign."
+                  />
+                </div>
+                <Area label="Plan" value={draft.plan} onChange={set("plan")} />
+                <Area
+                  label="Summary the patient sees"
+                  value={draft.forPatient}
+                  onChange={set("forPatient")}
+                />
               </div>
             )}
           </div>
@@ -2164,35 +2501,30 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
           </div>
           <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
             <div className="@3xl:sticky @3xl:top-4 @3xl:col-start-2 @3xl:row-start-1">
-              <TodayTiles
-                rail
+              <AppStatTiles
+                className="@3xl:grid-cols-1"
                 tiles={[
+                  { icon: "done", tone: "green", value: done, label: "Visits done" },
                   {
-                    key: "done",
-                    icon: "done",
-                    value: done,
-                    label: "Visits done",
-                    aria: `${done} visits done`,
-                  },
-                  {
-                    key: "goals",
                     icon: "goal",
+                    tone: "teal",
                     value: plan.data?.plan.goals.length ?? "–",
                     label: "Goals",
-                    aria: `${plan.data?.plan.goals.length ?? "No"} goals`,
                   },
                   {
-                    key: "next",
                     icon: "visit",
+                    tone: kindTone.visit,
                     value: nextDay ?? "–",
                     label: "Next visit",
-                    aria: nextDay ? `Next visit ${nextDay}` : "No next visit",
                   },
                 ]}
               />
             </div>
             <div className="flex flex-col gap-4 @3xl:col-start-1 @3xl:row-start-1">
-              <AppSegmented label="Patient" value={view} onChange={setView} items={views} />
+              {/* Held under the nav bar (h-13) while the history scrolls. */}
+              <div className="sticky top-13 z-10 -mx-4 bg-page px-4 py-2">
+                <AppSegmented label="Patient" value={view} onChange={setView} items={views} />
+              </div>
 
               {view === "history" &&
                 (!record.data ? (
@@ -2375,7 +2707,8 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                         </Button>
                         <div className="grid grid-cols-2 gap-2">
                           <Button
-                            variant="secondary"
+                            variant="ghost"
+                            size="sm"
                             className="rounded-full!"
                             onClick={() =>
                               setInner(
@@ -2391,7 +2724,8 @@ function PatientScreen({ c, ctx, onClose }: { c: Client; ctx: Ctx; onClose: () =
                             Record observation
                           </Button>
                           <Button
-                            variant="secondary"
+                            variant="ghost"
+                            size="sm"
                             className="rounded-full!"
                             onClick={() =>
                               setInner(

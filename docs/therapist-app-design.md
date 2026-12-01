@@ -1255,3 +1255,519 @@ strings or data. There is no new feature.
 | D4  | Needs-you rows gain chevrons (they all open something), and people across the app become square photos. These are visual only.                                                                                                                                                                                   |
 | D5  | On telehealth visits, "Start video call" is a full primary pill in the content, with the footer's check-in primary below. Both are kept prominent because joining the call and recording arrival are separate jobs that happen back to back.                                                                     |
 | D6  | No floating corner action. The only create action, Book, belongs to Today's quick actions per the inventory. Adding a second entry point on Schedule would be a new path, so it was left out.                                                                                                                    |
+
+---
+
+## Round 2: sign-in, home and work screens
+
+Follow-up to `docs/staff-apps-fix-plan.md` (Phase 2). It supersedes §2.2 (signed out) and the hero,
+tiles and "Needs you" parts of §3.1 where they differ. Everything else in this spec still stands.
+Frontend only: no logic, hook, endpoint, data shape, permission or AI-switch guard changes. The
+implementation edits `src/features/live/therapist-app.tsx` and `src/app/app-therapist.css` only.
+
+| Complaint                                                  | Answer                                                                                                                                                            |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in has no "proper login visuals" like the Patient app | The Patient welcome's structure (lock-up with tagline, 3 slides with a bold two-line headline, one line, an inline SVG scene, dots), with the form inline (R2.1). |
+| Today looks unfinished                                     | A real hero in both states, the shared stat tiles with tinted badges, "Needs you" labelled by kind, and no duplicated "No visits today" (R2.2).                   |
+| Work screens still look unfinished in places               | Small hierarchy fixes per screen (R2.4). Embedded website pages (`AppWebView`) are out of scope.                                                                  |
+
+Why slides are now in (this reverses the §2.2 note "drops the carousel"): the slide copy is no
+longer invented. Each slide's line is one of the side-panel features the app already shows
+(T-SHELL-9), so the carousel restates existing product copy with a picture. Only the three
+headlines are new words.
+
+### R2.1 Sign-in screen (`TherapistWelcome`)
+
+`PhoneFrame` keeps `hideTabs` (decision D1). The root keeps `data-t-welcome` (the CSS pill rule for
+the submit button depends on it).
+
+```
+┌──────────────────────────────── 390 ┐
+│                         ░░░░░░░░░░  │ 1-2 corner art blob (as Patient)
+│      [▲▲] Medisense                 │ 3 lock-up: BrandMark + "Medisense"
+│           THERAPY CARE              │   + tagline
+│ ┌─────────────────────────────────┐ │ 4 wrong-role banner (only when signed in as patient/staff)
+│ └─────────────────────────────────┘ │
+│ THERAPIST SIGN-IN                   │ 5 eyebrow (the old title, T-ENTRY-4)
+│ Your day,                           │ 6 carousel: headline (2 lines, extrabold)
+│ ready to go                         │
+│ Today's visits, briefings and       │   one supporting line (2 lines reserved)
+│ precautions.                        │
+│   [ road · car · house · pin ]      │   scene, h-40
+│              ●▬▬●  ●                │ 7 dots
+│ ┌─────────────────────────────────┐ │ 8 AppCard: SignInForm staffOnly (unchanged)
+│ │ Email / Password / (  Sign in  )│ │
+│ └─────────────────────────────────┘ │
+│          Quick sign-in              │ 9 quiet underlined link (QuickSignIn)
+└─────────────────────────────────────┘
+```
+
+Height check at 390×844 with no tab bar: lock-up 76 + eyebrow 40 + headline 70 + line 48 + scene
+160 + dots 34 + form card 262 + link 44 + bottom padding 32 = about 766, so the default phone shows
+the whole screen without scrolling. The ChoosePassword step (T-ENTRY-8) makes the card taller; the
+screen then scrolls, which is fine.
+
+Markup, top to bottom (token utilities only):
+
+1. Root `<div data-t-welcome className="relative -mt-2 min-h-full overflow-hidden pb-8">` with
+   `onFocusCapture={() => setPaused(true)}` (see Behaviour).
+2. Corner blob: the same `<svg viewBox="0 0 410 260">` as `PatientWelcome`
+   (`pointer-events-none absolute -top-12 right-0 w-75 fill-(--color-art-blob)`, `aria-hidden`).
+3. Lock-up, copied from `PatientWelcome`: `relative flex items-center justify-center gap-3 pt-4`,
+   `<BrandMark className="h-11 w-12" />`, then a `<div>` with
+   `<p className="text-app-hero leading-none font-extrabold tracking-tight text-ink-900">Medisense</p>`
+   and `<p className="mt-1 text-caption font-bold tracking-[0.32em] text-ink-500">THERAPY CARE</p>`.
+   The tagline is the brand's, identical in the three apps.
+4. Wrong-role banner (T-ENTRY-5), same copy and look:
+   `relative mx-6 mt-4 rounded-card bg-watch-bg px-4 py-3 text-body text-watch`.
+5. Eyebrow `<p className="relative mt-5 px-7.5 label-caps text-accent">Therapist sign-in</p>`. The
+   text stays "Therapist sign-in" (T-COPY-1); `label-caps` only renders it in capitals.
+6. Carousel: the `PatientWelcome` carousel with the same mechanics (`aria-roledescription="carousel"`,
+   `aria-label="About the app"`, 40px swipe threshold, `translateX` track with
+   `duration-(--duration-sheet) ease-out motion-reduce:transition-none`, slides
+   `w-full flex-none px-7.5`, each `role="group" aria-roledescription="slide" aria-label="{i} of 3"`,
+   `aria-hidden` when not current). Per slide:
+   - `<h2 className="mt-1 text-app-page leading-tight font-extrabold tracking-tight text-ink-900">` two lines joined by `<br />`;
+   - `<p className="mt-2 min-h-12 text-app-body text-ink-700">` (reserves two lines so the scene never jumps between slides);
+   - the scene in `<div className="mt-1">`.
+7. Dots: identical to `PatientWelcome` (`h-2 rounded-full`, current `w-6 bg-accent-fill`, others
+   `w-2 bg-border-strong`, `aria-label="Slide {i} of 3"`, `aria-current`), wrapper
+   `relative mt-1 mb-4 flex justify-center gap-2`.
+8. Form: `<div className="relative px-4"><AppCard><SignInForm staffOnly onSignedIn={onSignedIn} /></AppCard></div>`.
+   Nothing inside changes.
+9. Quick sign-in: `<div data-quick-link className="relative mt-3 flex justify-center">{quick}</div>`
+   (unchanged; Phase 1 already portals its sheet onto the device).
+
+Slides:
+
+| #   | Headline (2 lines)            | Line                                                                                                            | Scene        |
+| --- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------ |
+| 1   | "Your day," / "ready to go"   | "Today's visits, briefings and precautions."                                                                    | `ArtRoute`   |
+| 2   | "Check in," / "check out"     | "Check in and out; the actual time is recorded."                                                                | `ArtCheckin` |
+| 3   | "Notes, done" / "on the road" | `useAiText()("Dictate rough notes; AI drafts, you edit and sign.", "Dictate rough notes, then edit and sign.")` | `ArtNotes`   |
+
+Slide 3 is the only AI wording on the screen and gets its plain form when the organisation switches
+AI off (CLAUDE.md AI switch rule). No scene contains the AI mark, sparkles or a robot.
+
+Behaviour: auto-advance every 6 s as in the Patient app, never under `prefers-reduced-motion`. It
+stops for good on the first touch, swipe or dot press, and on **focus anywhere in the welcome root**,
+so the slides never move while someone types a password.
+
+Tablet (`@3xl`; the PhoneFrame content is already a `@container`): wrap items 4 to 9 in
+`mx-auto w-full max-w-4xl @3xl:grid @3xl:grid-cols-2 @3xl:items-center @3xl:gap-10 @3xl:pt-8`.
+Left column: eyebrow, carousel (scene `@3xl:h-56`), dots. Right column: banner, form card, quick
+link. The lock-up stays centred above both.
+
+#### Scenes
+
+Inline SVG, `aria-hidden="true"`, `viewBox="0 0 340 200"`, `className="h-40 w-full"`. Three local
+components in `therapist-app.tsx` (`ArtRoute`, `ArtCheckin`, `ArtNotes`), written with JSX attribute
+names (`strokeWidth`, `strokeLinecap`, `strokeLinejoin`, `strokeDasharray`, `strokeOpacity`).
+
+Colours are only `var(--color-…)` tokens and resolve per app theme under `[data-app-kind]`:
+
+| Token                                    | Medisense (default) | Green        |
+| ---------------------------------------- | ------------------- | ------------ |
+| `--color-accent-fill`                    | magenta             | green        |
+| `--color-app-2` / `-tint` / `-ink`       | aqua                | sea green    |
+| `--color-app-3` / `-tint` / `-ink`       | orange              | amber        |
+| `--color-art-blob` / `-blob-2`           | pale aqua           | pale mint    |
+| `--color-art-leaf` / `-leaf-2`           | aqua leaves         | green leaves |
+| `--color-surface`, `-sunken`, `-ink-700` | app neutrals        | app neutrals |
+
+Nothing in the markup changes per theme. Every scene starts with this background:
+
+```svg
+<path d="M18 160c-12-52 26-110 100-118 44-5 62 18 108 12 54-7 92 30 88 78-3 32-26 52-62 56H66c-28-3-44-12-48-28Z" fill="var(--color-art-blob)"/>
+<path d="M30 176c40-16 100-14 146-6s104 6 136-6v14H30Z" fill="var(--color-art-blob-2)"/>
+```
+
+`ArtRoute`: a road from bottom left to a patient's house, a car on it heading right, a map pin by
+the house, a small cloud top left.
+
+```svg
+<rect x="40" y="52" width="46" height="14" rx="7" fill="var(--color-surface)"/>
+<rect x="54" y="42" width="24" height="16" rx="8" fill="var(--color-surface)"/>
+<path d="M34 186C70 150 112 146 160 146s92-12 110-46" fill="none" stroke="var(--color-ink-700)" stroke-opacity=".8" stroke-width="20" stroke-linecap="round"/>
+<path d="M34 186C70 150 112 146 160 146s92-12 110-46" fill="none" stroke="var(--color-surface)" stroke-width="3" stroke-dasharray="7 9"/>
+<path d="M246 116V82l24-20 24 20v34Z" fill="var(--color-app-2-tint)"/>
+<path d="M238 86l32-28 32 28" fill="none" stroke="var(--color-app-2-ink)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="250" y="88" width="10" height="10" rx="2" fill="var(--color-surface)"/>
+<rect x="263" y="94" width="14" height="22" rx="3" fill="var(--color-app-2)"/>
+<path d="M314 18c-10 0-18 8-18 18 0 13 18 30 18 30s18-17 18-30c0-10-8-18-18-18Z" fill="var(--color-app-3)"/>
+<circle cx="314" cy="36" r="6.5" fill="var(--color-surface)"/>
+<path d="M90 124l8-13h24l9 13Z" fill="var(--color-accent-fill)"/>
+<rect x="78" y="124" width="60" height="22" rx="9" fill="var(--color-accent-fill)"/>
+<path d="M96 123l5-8h7v8Z M112 123v-8h8l5 8Z" fill="var(--color-surface)" opacity=".9"/>
+<rect x="132" y="130" width="6" height="5" rx="2" fill="var(--color-app-3-tint)"/>
+<circle cx="92" cy="148" r="8" fill="var(--color-ink-700)"/>
+<circle cx="92" cy="148" r="3" fill="var(--color-surface)"/>
+<circle cx="124" cy="148" r="8" fill="var(--color-ink-700)"/>
+<circle cx="124" cy="148" r="3" fill="var(--color-surface)"/>
+<path d="M318 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)"/>
+<path d="M324 176c10-14 14-30 10-44-8 12-12 26-14 44Z" fill="var(--color-art-leaf-2)"/>
+```
+
+`ArtCheckin`: a phone showing a map whose dotted route ends at a pin, a "check in" button bar, a tick
+badge over the phone's edge, and a clock (the arrival time is recorded).
+
+```svg
+<circle cx="92" cy="74" r="26" fill="var(--color-surface)"/>
+<circle cx="92" cy="74" r="20" fill="var(--color-app-3-tint)"/>
+<path d="M92 62v13l9 6" fill="none" stroke="var(--color-app-3-ink)" stroke-width="4" stroke-linecap="round"/>
+<rect x="128" y="20" width="92" height="160" rx="18" fill="var(--color-ink-700)"/>
+<rect x="135" y="30" width="78" height="140" rx="12" fill="var(--color-surface)"/>
+<rect x="142" y="38" width="64" height="50" rx="8" fill="var(--color-app-2-tint)"/>
+<path d="M148 80c10-10 20-2 30-12s14-12 18-18" fill="none" stroke="var(--color-app-2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>
+<path d="M196 40c-6 0-10 4-10 10 0 7 10 15 10 15s10-8 10-15c0-6-4-10-10-10Z" fill="var(--color-app-3)"/>
+<circle cx="196" cy="50" r="3.5" fill="var(--color-surface)"/>
+<rect x="142" y="100" width="48" height="8" rx="4" fill="var(--color-sunken)"/>
+<rect x="142" y="114" width="34" height="8" rx="4" fill="var(--color-sunken)"/>
+<rect x="142" y="140" width="64" height="20" rx="10" fill="var(--color-accent-fill)"/>
+<circle cx="222" cy="128" r="26" fill="var(--color-surface)"/>
+<circle cx="222" cy="128" r="20" fill="var(--color-app-2)"/>
+<path d="M212 128l7 7 13-14" fill="none" stroke="var(--color-surface)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 176c-4-28 4-52 20-64-2 24-8 44-14 64Z" fill="var(--color-art-leaf)"/>
+<path d="M52 176c6-24 22-40 40-42-10 16-22 30-32 42Z" fill="var(--color-art-leaf-2)"/>
+<path d="M300 176c6-30-2-54-18-66 0 24 6 46 12 66Z" fill="var(--color-art-leaf)"/>
+<path d="M306 176c12-16 20-34 16-50-9 14-14 30-20 50Z" fill="var(--color-art-leaf-2)"/>
+```
+
+`ArtNotes`: a microphone with two sound arcs beside a clipboard of four note rows (S, O, A, P as
+small tiles with text bars). The third tile (Assessment) is a hollow outline: the clinician's own.
+A pen rests on the board.
+
+```svg
+<rect x="58" y="70" width="30" height="52" rx="15" fill="var(--color-accent-fill)"/>
+<path d="M48 104c0 16 11 28 25 28s25-12 25-28" fill="none" stroke="var(--color-ink-700)" stroke-width="4" stroke-linecap="round"/>
+<path d="M73 132v18M60 152h26" fill="none" stroke="var(--color-ink-700)" stroke-width="4" stroke-linecap="round"/>
+<path d="M102 84c7 8 7 22 0 30" fill="none" stroke="var(--color-app-2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M112 76c11 12 11 34 0 46" fill="none" stroke="var(--color-app-2)" stroke-width="4" stroke-linecap="round" opacity=".6"/>
+<rect x="130" y="30" width="120" height="146" rx="14" fill="var(--color-surface)"/>
+<rect x="164" y="20" width="52" height="20" rx="8" fill="var(--color-ink-700)"/>
+<rect x="144" y="54" width="20" height="20" rx="6" fill="var(--color-accent-fill)"/>
+<rect x="144" y="82" width="20" height="20" rx="6" fill="var(--color-app-2)"/>
+<rect x="145" y="111" width="18" height="18" rx="5" fill="var(--color-surface)" stroke="var(--color-ink-700)" stroke-width="2"/>
+<rect x="144" y="138" width="20" height="20" rx="6" fill="var(--color-app-3)"/>
+<rect x="172" y="60" width="62" height="8" rx="4" fill="var(--color-sunken)"/>
+<rect x="172" y="88" width="50" height="8" rx="4" fill="var(--color-sunken)"/>
+<rect x="172" y="116" width="58" height="8" rx="4" fill="var(--color-sunken)"/>
+<rect x="172" y="144" width="44" height="8" rx="4" fill="var(--color-sunken)"/>
+<path d="M244 160l40-40 10 10-40 40-14 4Z" fill="var(--color-app-3)"/>
+<path d="M312 176c6-28-2-50-16-62 0 22 6 42 10 62Z" fill="var(--color-art-leaf)"/>
+```
+
+If the orchestrator later extracts the Patient carousel into `src/features/mobile/ui`, these scenes
+plug into it unchanged. This round keeps the carousel local so no shared file changes.
+
+### R2.2 Home dashboard (Today)
+
+Header, bell and profile are unchanged (T-TODAY-1 to 3). The body changes.
+
+```
+Phone, a visit is next                      Phone, nothing booked next
+┌──────────────────────────────── 390 ┐    ┌──────────────────────────────── 390 ┐
+│ [▲▲] Medisense          bell  (ph)  │    │ (same header)                       │
+│ Tuesday 1 December                  │    │ ┌─────────────────────────────────┐ │
+│ Good afternoon,                     │    │ │ No visits today          ░░░░  │ │ calm hero
+│ Sarah                               │    │ │ Your next visits are on  ░▣✓░  │ │ (surface card)
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │    │ │ your schedule.            ░░   │ │
+│ ┃ visit  Next visit     [In 40 min]┃ │    │ │ 8 notes to write. Next:        │ │
+│ ┃ time   2:30 pm                   ┃ │    │ │ Charlotte Anderson.            │ │
+│ ┃        to 3:30 pm                ┃ │    │ │ (note Write the note) My schedule›│
+│ ┃ disc   Occupational Therapy      ┃ │    │ └─────────────────────────────────┘ │
+│ ┃        Visit 3 of 10             ┃ │    │ [▣ 0/0   ] [✎ 8     ] [☰ 21     ]   │
+│ ┃──────────────────────────────────┃ │    │  Visits done Notes to   Tasks, 21    │
+│ ┃ [ph] Harper Nguyen  (msg)(Briefing)┃│    │              write      late        │
+│ ┃      Video call                  ┃ │    │ Needs you               [40 items ›] │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │    │ PATIENT UPDATES · 3                  │
+│ [▣ 1/4 ] [✎ 8  ] [☰ 21 ]            │    │ ┌ [inbox] Patient updates …   [3] ┐ │
+│ Needs you              [40 items ›] │    │ NOTES TO WRITE · 8                   │
+│ PATIENT UPDATES · 3                 │    │ ┌ [ph] Charlotte Anderson [Note due]┐│
+│ ┌ [inbox] Patient updates …  [3]  ┐ │    │ │ [ph] Harper Nguyen      [Note due]││
+│ NOTES TO WRITE · 8                  │    │ │ … (5 rows in total)               ││
+│ ┌ [ph] Charlotte A.   [Note due]  ┐ │    │ (no Today section: no visits)       │
+│ Today · 4 visits         See all ›  │    │ [Book] [New note] [Patients]        │
+│ ┌ 9:00 ▌[ph] Leo Campbell …       ┐ │    └─────────────────────────────────────┘
+│ [Book] [New note] [Patients]        │
+└─────────────────────────────────────┘
+```
+
+Order on a phone is unchanged: hero, tiles, Needs you, Today, quick actions.
+
+**Data behind each part** (all already computed in `TodayTab`; no new hooks or calls):
+
+| Part          | Variables                                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header        | `now = useNow()`, `greeting`, `user.name`, `overdue` (bell count), `onTab("tasks" \| "me")`                                                                                  |
+| Hero (visit)  | `next` (first `booked` of `todays`), `now` for `untilLabel`, `ctx.data.clients.find(…).conversationId` for Message, `ctx.open(<VisitScreen …/>)`                             |
+| Hero (calm)   | `todays.length` (which title), `notes` (= `d.notesToWrite`), `inbox.total`, `inbox.summary`, `inbox.open`, `onTab("schedule")`, `ctx.open(<NoteScreen visit={notes[0]} …/>)` |
+| Tiles         | `doneToday`, `todays.length`, `notes.length`, `myTasks.length`, `overdue`, `seeWaiting`, `onTab`                                                                             |
+| Needs you     | `waiting: Waiting[]` (from `inbox`, `notes`, `d.toRecord`, `d.requests`, in that order), `waitingGroups`, `NEEDS_SHOWN` (5), `seeWaiting`, `inbox.sheet`                     |
+| Today list    | `todays`, `VisitList`                                                                                                                                                        |
+| Quick actions | the existing `quick` node (`book`, `notes[0]`, `onTab("patients")`)                                                                                                          |
+
+#### Hero when a visit is next (`NextVisitHero`, still on `AppHeroCard`)
+
+Mirrors the Patient app's `NextVisit`: the time leads the body, the person sits in the footer.
+
+- `AppHeroCard label="Next visit" icon="visit" watermark="visit"`, chip unchanged
+  (`now ? untilLabel(visit.start, now) : timeOfDay(visit.start)`, T-TODAY-6).
+- Body:
+  - `<p className="flex items-center gap-2 text-app-figure font-bold"><Glyph icon="time" size={22} />{timeOfDay(visit.start)}</p>`
+  - `<p className="pl-8 text-small opacity-85">to {timeOfDay(visit.end)}</p>`
+  - `<p className="mt-2 flex items-center gap-2 text-app-body"><Glyph icon="discipline" size={22} /><span className="min-w-0 truncate">{visit.discipline}</span></p>`
+  - series only: `<p className="mt-1 pl-8 text-caption opacity-85">Visit {index} of {total}</p>`
+- Footer (the card draws the divider):
+  - `<span className="rounded-card ring-2 ring-on-accent/30"><SquarePhoto name={visit.clientName} size={48} /></span>`
+  - `<span className="min-w-0 flex-1"><span className="block truncate text-small font-semibold">{visit.clientName}</span>` and, for telehealth only, `<span className="block text-caption opacity-85">Video call</span></span>` (existing VisitList wording; no new label, R2-D3).
+  - `HeroIconButton` "Message {name}" (`messages`, only with a conversation), then `HeroPillButton`
+    `briefing` "Briefing", or `next` "Continue" once checked in. Same actions as today.
+
+#### Hero when nothing is next (calm hero, new local `RestHero`)
+
+Replaces the bare "No visits today" card. It is a surface card, not the accent card: the accent card
+keeps meaning "a visit is next" (R2-D2).
+
+- `<section aria-label="Today" className={cn(cardSurface, "relative overflow-hidden p-5")}>`
+- Mini scene, `aria-hidden`, `className="pointer-events-none absolute right-3 bottom-3 h-24 w-30"`,
+  `viewBox="0 0 128 104"` (a calendar page with a tick badge and a leaf on a blob):
+
+  ```svg
+  <circle cx="72" cy="56" r="44" fill="var(--color-art-blob)"/>
+  <rect x="34" y="24" width="64" height="58" rx="10" fill="var(--color-surface)"/>
+  <rect x="34" y="24" width="64" height="16" rx="8" fill="var(--color-accent-fill)"/>
+  <rect x="34" y="32" width="64" height="8" fill="var(--color-accent-fill)"/>
+  <rect x="46" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)"/>
+  <rect x="80" y="16" width="6" height="14" rx="3" fill="var(--color-ink-700)"/>
+  <rect x="44" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)"/>
+  <rect x="62" y="48" width="14" height="10" rx="3" fill="var(--color-sunken)"/>
+  <rect x="44" y="64" width="14" height="10" rx="3" fill="var(--color-sunken)"/>
+  <circle cx="98" cy="74" r="16" fill="var(--color-app-2)"/>
+  <path d="M91 74l5 5 9-10" fill="none" stroke="var(--color-surface)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14 98c4-18 12-30 22-34-2 14-8 26-14 34Z" fill="var(--color-art-leaf)"/>
+  ```
+
+- Text column `relative pr-28`:
+  - `<h3 className="type-app-title text-ink-900">`: "All of today's visits are done" when `todays.length > 0`, otherwise "No visits today" (T-TODAY-7).
+  - `<p className="mt-1 text-app-body text-ink-700">Your next visits are on your schedule.</p>` (T-TODAY-13's empty copy, moved here).
+- Next useful action: the first row that applies. Each is an action Today already has.
+
+  | Condition          | Extra line (`mt-1 text-small text-ink-500`)                            | Primary pill                    | Action                                                               |
+  | ------------------ | ---------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------- |
+  | `notes.length > 0` | "{n} notes to write. Next: {notes[0].clientName}." ("1 note to write") | `note` icon, "Write the note"   | `ctx.open(<NoteScreen visit={notes[0]} ctx={ctx} />)` (= "New note") |
+  | `inbox.total > 0`  | `inbox.summary`                                                        | `inbox` icon, "Patient updates" | `inbox.open()` (= the inbox row)                                     |
+  | otherwise          | none                                                                   | `visits` icon, "My schedule"    | `onTab("schedule")` (= "See all")                                    |
+
+  Pill: `inline-flex h-11 items-center gap-2 rounded-full bg-accent-fill px-4 text-small font-semibold text-on-accent hover:bg-accent-fill-hover active:scale-[0.98]`.
+  In the first two rows a `<SeeAll label="My schedule" onClick={() => onTab("schedule")} />` sits
+  beside the pill (`mt-4 flex flex-wrap items-center gap-4`), so the schedule is always one tap away.
+
+#### Tiles
+
+Replace the local `TodayTiles` with the shared `AppStatTiles` (the Patient app's tile: tinted
+`IconBadge`, bold figure, label, left aligned). Same three tiles, values, labels and targets as
+T-TODAY-8:
+
+| Tile           | `icon`      | `tone`                              | `value`                         | `label`                                      | `onClick`                               |
+| -------------- | ----------- | ----------------------------------- | ------------------------------- | -------------------------------------------- | --------------------------------------- |
+| Visits done    | `confirmed` | `kindTone.visit`                    | `${doneToday}/${todays.length}` | "Visits done"                                | `() => onTab("schedule")`               |
+| Notes to write | `note`      | `kindTone.referral`                 | `notes.length`                  | "Notes to write"                             | `notes.length ? seeWaiting : undefined` |
+| Tasks          | `task`      | `overdue ? "amber" : kindTone.task` | `myTasks.length`                | `overdue ? "Tasks, {n} late" : "Open tasks"` | `() => onTab("tasks")`                  |
+
+The red corner badge on the tasks tile goes (R2-D6): the label already says "{n} late", the amber
+badge carries the warning and the bell carries the same count. Delete the dead
+`[data-app-tiles] > [data-late]` rule from `app-therapist.css`. The local `TileSkeleton` becomes
+`h-31` (the real `AppStatTiles` height) so nothing jumps on load.
+
+#### Needs you
+
+- Section title, heading action and empty state per T-TODAY-9: `CountPill` "{n} item(s)" opening
+  `seeWaiting`, or `<Tag tone="healthy">All done</Tag>`.
+- Empty: `<AppEmpty icon="done" title="Nothing is waiting on you." compact />` (same sentence; the
+  standard dashed empty card instead of a plain card).
+- Rows: still the **first 5** of `waiting`, in the same order, now **labelled by kind**:
+  `const shown = waiting.slice(0, NEEDS_SHOWN)`; for each `g` of `waitingGroups` that has rows in
+  `shown`, render `<p className="label-caps text-ink-500">{g} · {waiting.filter((w) => w.group === g).length}</p>`
+  then `rowsOf(shown.filter((w) => w.group === g))`. The figure is the whole group's count, so "Notes
+  to write · 8" stays true when only 4 rows show. Group wrapper `flex flex-col gap-2`, groups `gap-4`
+  apart.
+- Rows themselves are unchanged (photo 48, name, short date or "{support} · {suburb}", one primary
+  tag, chevron per D4). The inbox row keeps `icon="inbox"` with `kindTone.alert`.
+- `{inbox.sheet}` stays mounted in this section (T-TODAY-12).
+
+#### Today list
+
+Shown only when `todays.length > 0`: title "Today", subtitle "{n} visit(s)", `SeeAll` to Schedule,
+`VisitList`. With no visits, the calm hero carries the empty copy and the schedule link, so the
+duplicated "No visits today" card is gone (R2-D4).
+
+#### Quick actions
+
+Unchanged (`AppQuickActions`, T-TODAY-14): Book (`book`, `kindTone.visit`), New note (`note`,
+`kindTone.referral`, disabled with no note to write), Patients (`patients`, `accent`). Phone: last
+block. Tablet: under the tiles in the left column.
+
+#### States
+
+- Loading (`!d`): `TodaySkeleton` (SkeletonHero, tiles at `h-31`, SkeletonList 3). Session loading
+  keeps `TodaySkeleton full`.
+- Home error: `ErrorNote` replaces the tab (T-ENTRY-10), unchanged.
+- Tasks still loading or failed: the tasks tile shows 0, as today (T-ENTRY-11, D2).
+- Inbox loading: the inbox row appears only once `inbox.total > 0`; the calm hero's inbox line uses
+  `inbox.summary` only in that case, so "Loading…" never shows in the hero.
+
+#### Tablet (`@3xl`)
+
+`grid gap-8 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @3xl:items-start`. Left column
+(`flex flex-col gap-6`): hero, tiles, quick actions. Right column (`flex flex-col gap-8`): Needs you,
+Today. The calm hero's scene grows to `@3xl:h-28 @3xl:w-36`.
+
+#### Icons on Today (all names exist in `src/features/mobile/icons.ts`)
+
+| Element             | Icon                          | Tone / colour                      |
+| ------------------- | ----------------------------- | ---------------------------------- |
+| Bell                | `bell`                        | ink                                |
+| Visit hero label    | `visit`, watermark `visit`    | on-accent                          |
+| Visit hero body     | `time`, `discipline`          | on-accent                          |
+| Visit hero footer   | `messages`; `briefing`/`next` | on-accent; accent text on white    |
+| Calm hero pill      | `note`, `inbox` or `visits`   | on-accent                          |
+| Tiles               | `confirmed`, `note`, `task`   | visit, referral, task (amber late) |
+| Patient updates row | `inbox`                       | alert                              |
+| Needs you empty     | `done`                        | accent (AppEmpty)                  |
+| Quick actions       | `book`, `note`, `patients`    | visit, referral, accent            |
+
+The AI glyph (`ask`) appears nowhere on Today.
+
+### R2.3 The AI mark, applied
+
+The hollow-diamond AI mark (`AiChip`, `AiIcon`, or `icons.ask` = `AiGlyph`) appears **once per AI
+area**, and only where AI drafted or is about to draft something. Everything else has its own
+meaningful icon.
+
+| Where                       | AI area?                        | Mark                                                                                                                                                                                                                       |
+| --------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in                     | No                              | None. Slide 3's line uses `useAiText`; no AI symbol in any scene.                                                                                                                                                          |
+| Today (all of it)           | No                              | None. "Book" is `book` (the booking agent confirms every change; its "AI understood" chip lives inside the sheet, shared and unchanged). The patient-updates row is `inbox`, although its count includes home-coach items. |
+| Tab bar                     | No                              | The therapist app has no AI tab; `ask` is never used.                                                                                                                                                                      |
+| Note screen, before a draft | The generate action             | `AiIcon` on "Draft the note with AI" (`data-ai-only`): the only mark on screen.                                                                                                                                            |
+| Note screen, with a draft   | The draft surface               | One `AiChip` "AI draft, needs your approval" at the top of the dashed surface. "Redraft" stays text. "Not in your notes" has no mark (inside the area). Dictate is `mic`/`micOff` (browser speech, not AI).                |
+| Patient screen              | "AI" segment and `PatientAiTab` | The segment label "AI" is text only. Marks inside `PatientAiTab` are shared code, unchanged (its robot-like Copilot icon is the known pre-existing item in §6).                                                            |
+| Assessment screen           | The report draft                | Its existing `AiChip` (draft) or `AiIcon` (generate button); shared, unchanged.                                                                                                                                            |
+| Visit screen                | No                              | None. Precaution `alert`, Call `phone`, Directions `location`, video `video`, goals `goal`, check out `done`.                                                                                                              |
+
+### R2.4 Work-screen polish (layout and hierarchy only)
+
+**Visit screen (`VisitScreen`)**
+
+1. Header meta back to the inventory's form (T-VISIT-1): under the name
+   `<p className="text-body text-ink-500">{discipline} · {shortDate(start)}, {start} to {end}</p>`,
+   and drop the "When" and "Time" rows from `AppFacts`, leaving Where, Service, Consent (T-VISIT-8).
+   The time is read once, at the top.
+2. "Goals ({status})" heading loses its leading `goal` glyph; every row already carries the goal
+   badge, so the icon was repeated four times.
+3. The loading skeleton follows the loaded layout: phone `h-24` (banner or precaution) then `h-40`
+   (facts); tablet the same `@3xl:grid-cols-[minmax(0,1fr)_20rem]` grid with the `h-40` block in
+   column 2.
+4. Check-in step: the "It's safe to start" tick card uses `cardSurface` (same look, shared class),
+   and the step's fields sit `gap-5` apart so they read as one form.
+
+**Note screen (`NoteScreen`)**
+
+1. With a draft, on a phone, the dictation card becomes one row (`flex-row items-start gap-3`): the
+   mic button at `size-11` with its visible "Dictate"/"Stop" caption under it, the 2-row textarea
+   beside it. Before a draft it stays the centred 64px layout. Tablet keeps the sticky right card.
+2. Inside the draft surface the Assessment field sits in its own solid panel
+   (`rounded-card border border-border-strong bg-surface p-3`): dashed is what AI drafted, solid is
+   the clinician's own judgement (design §6, T-COND-5). Label and placeholder unchanged.
+3. "Not in your notes" moves up to sit directly under the AI chip row, so the gaps are read before the
+   fields. Still `data-ai-only`, still the first 4 items.
+
+**Patient screen (`PatientScreen`)**
+
+1. The tiles become `AppStatTiles`, not tappable (T-PFILE-3): Visits done `done` / `green`, Goals
+   `goal` / `teal`, Next visit `visit` / `kindTone.visit`. Tablet rail via
+   `className="@3xl:grid-cols-1"`. `TodayTiles` is then unused and is deleted.
+2. The segmented control (History · Goals · Assess · AI) sticks under the nav bar while the history
+   scrolls: wrapper `sticky top-0 z-10 -mx-4 bg-page px-4 py-2`, only if `AppScreen`'s body is the
+   scroll container (otherwise leave it as is).
+3. Assessment cards keep one outline button: "Visits, report and signing" stays secondary full width;
+   "Record observation" and "Open full assessment" become `variant="ghost" size="sm"` side by side.
+   Same three actions, clearer order.
+
+**Schedule, Patients:** no change. They already follow the Patient app's patterns (large title, week
+strip, grouped lists, square photos, matching skeletons).
+
+**Clinical (`ClinicalTab`):** no required change; optional R2-D5.
+
+**Needs you screen, Tasks, Me, Messages and the sheets:** no change this round.
+
+### R2.5 Parity table (Round 2)
+
+Every inventory item on the screens touched here, and where it lives after Round 2. Nothing is
+removed. New words are limited to the tagline, the three slide headlines, the slide 3 plain form and
+the calm hero's "{n} notes to write. Next: {name}." line.
+
+| ID                | Where it lives now                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T-ENTRY-1, 2      | Unchanged (route loading, page metadata, demo accounts).                                                                                                                              |
+| T-ENTRY-3         | Unchanged: tab bar plus `TodaySkeleton full` (tile skeleton now `h-31`).                                                                                                              |
+| T-ENTRY-4         | R2.1: lock-up (item 3), "Therapist sign-in" as the eyebrow (item 5), `AppCard` + `SignInForm staffOnly` (item 8), QuickSignIn (item 9). Tab bar hidden per D1.                        |
+| T-ENTRY-5         | R2.1 item 4, same copy.                                                                                                                                                               |
+| T-ENTRY-6, 7, 8   | Inside `SignInForm`, untouched (R2.1 item 8).                                                                                                                                         |
+| T-ENTRY-9         | R2.1 item 9, untouched.                                                                                                                                                               |
+| T-ENTRY-10, 11    | Unchanged (ErrorNote; silent failures kept, D2).                                                                                                                                      |
+| T-SHELL-1 to 4    | Unchanged (tabs, Messages badge, hidden tabs, one overlay slot).                                                                                                                      |
+| T-SHELL-9         | Unchanged in the side panel; its first three features are also the slide lines (R2.1).                                                                                                |
+| T-TODAY-1, 2, 3   | Unchanged header, bell and profile.                                                                                                                                                   |
+| T-TODAY-4         | R2.2 States.                                                                                                                                                                          |
+| T-TODAY-5         | Same `todays`, `next`, `doneToday` derivation.                                                                                                                                        |
+| T-TODAY-6         | R2.2 visit hero: label, icon, watermark, chip, photo, name, discipline, series, "{start} to {end}", Message, Briefing/Continue all kept. Time moves to the body, photo to the footer. |
+| T-TODAY-7         | R2.2 calm hero title, same two sentences (green done badge replaced by the scene's tick).                                                                                             |
+| T-TODAY-8         | R2.2 Tiles (`AppStatTiles`): same values, labels and targets; corner badge dropped.                                                                                                   |
+| T-TODAY-9         | R2.2 Needs you: CountPill or "All done", first 5, empty "Nothing is waiting on you." (as `AppEmpty`).                                                                                 |
+| T-TODAY-10        | R2.2 Needs you rows: same four kinds, same order, same icon, tags and targets, now under per-kind labels.                                                                             |
+| T-TODAY-11        | Unchanged "Needs you" screen.                                                                                                                                                         |
+| T-TODAY-12        | Unchanged mount inside Needs you.                                                                                                                                                     |
+| T-TODAY-13        | R2.2 Today list when there are visits; the empty copy and the "See all" target move into the calm hero.                                                                               |
+| T-TODAY-14        | R2.2 Quick actions, unchanged (also reachable from the calm hero for "New note").                                                                                                     |
+| T-VLIST-1, 2      | Unchanged (Today and Schedule).                                                                                                                                                       |
+| T-SCHED-1 to 6    | Unchanged.                                                                                                                                                                            |
+| T-PAT-1 to 5      | Unchanged.                                                                                                                                                                            |
+| T-CLIN-1 to 5     | Unchanged.                                                                                                                                                                            |
+| T-CLIN-6          | Unchanged unless R2-D5 is approved (then the six "Clinical work" images render; rows, counts and targets the same).                                                                   |
+| T-VISIT-1         | R2.4 Visit 1: header meta "{discipline} · {date}, {start} to {end}".                                                                                                                  |
+| T-VISIT-2         | Same call; skeleton follows the layout (R2.4 Visit 3).                                                                                                                                |
+| T-VISIT-3 to 7    | Unchanged.                                                                                                                                                                            |
+| T-VISIT-8         | Facts: Where, Service, Consent (When and Time moved to the header).                                                                                                                   |
+| T-VISIT-9         | Unchanged.                                                                                                                                                                            |
+| T-VISIT-10        | Same first 3 goals; heading without the repeated glyph.                                                                                                                               |
+| T-VISIT-11 to 17  | Unchanged (Write the note, footers, check-in fields, toasts); check-in spacing only.                                                                                                  |
+| T-NOTE-1, 2       | Unchanged.                                                                                                                                                                            |
+| T-NOTE-3, 4       | Same button, aria, caption and textarea; compact row on a phone once a draft exists.                                                                                                  |
+| T-NOTE-5, 6, 7    | Unchanged.                                                                                                                                                                            |
+| T-NOTE-8          | Same chip, Redraft and five fields; Assessment in a solid panel.                                                                                                                      |
+| T-NOTE-9          | Same box, moved under the chip row.                                                                                                                                                   |
+| T-NOTE-10         | Unchanged.                                                                                                                                                                            |
+| T-PFILE-1, 2      | Unchanged.                                                                                                                                                                            |
+| T-PFILE-3         | `AppStatTiles`, same three figures, not tappable.                                                                                                                                     |
+| T-PFILE-4         | Same segments and AI fallback; sticky.                                                                                                                                                |
+| T-PFILE-5 to 9    | Unchanged.                                                                                                                                                                            |
+| T-PFILE-10        | Same card content and three actions; two as ghost buttons.                                                                                                                            |
+| T-PFILE-11        | Unchanged.                                                                                                                                                                            |
+| T-COND-2, 3, 4    | Unchanged; slide 3 adds a `useAiText` plain form.                                                                                                                                     |
+| T-COND-8, 9       | Tablet per R2.1 and R2.2; the visit hero still shows only with a booked visit today, the calm hero otherwise.                                                                         |
+| T-COPY-1          | "Therapist sign-in" kept (eyebrow). New: tagline "THERAPY CARE", three slide headlines.                                                                                               |
+| T-COPY-13, 18     | All kept. Pill labels reuse "Write the note", "Patient updates" and "My schedule".                                                                                                    |
+| T-COPY-19, 20, 22 | Unchanged.                                                                                                                                                                            |
+
+### R2.6 Decisions for review
+
+| #     | Decision                                                                                                                                                                                                                                                         |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2-D1 | Sign-in gets the Patient carousel after all. The lines are existing side-panel copy; only the headlines are new.                                                                                                                                                 |
+| R2-D2 | The calm hero is a surface card, not the accent card: accent stays the signal for "a visit is next". Its action is the first of note, updates, schedule; all three already exist on Today.                                                                       |
+| R2-D3 | The visit hero footer shows the patient's photo and name, with "Video call" under it only for telehealth. No new "Your patient" label.                                                                                                                           |
+| R2-D4 | With no visits today the "Today" section is hidden; its empty copy and schedule link live in the calm hero. To keep the section instead, drop the "Your next visits…" line from the hero.                                                                        |
+| R2-D5 | Optional: Clinical "Clinical work" as a 2-column photo tile grid using the already-defined `image` paths (photo `h-24 w-full object-cover`, icon badge, title, 2-line detail, count tag on the photo). "My practice" stays a list. Visual only; approve or skip. |
+| R2-D6 | `TodayTiles` is deleted in favour of the shared `AppStatTiles` on Today and the Patient screen; the tasks tile loses its corner badge (the bell and the "{n} late" label carry it).                                                                              |

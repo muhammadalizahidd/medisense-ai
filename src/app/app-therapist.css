@@ -29,12 +29,6 @@
   font-weight: 700;
 }
 
-/* A late tasks tile turns its glyph to the watch colour. The doubled :root out-ranks the global
-   brand colour for the third tile. */
-:root:root [data-app-kind="therapist"] [data-app-tiles] > [data-late]:nth-child(3) svg {
-  color: var(--color-watch);
-}
-
 /* Choice pills in shared forms (Pick in enhance-ui, the booking agent's radiogroups): 44px targets
    and the bolder label of the app's own choices. */
 [data-app-kind="therapist"] [data-app] [role="radiogroup"] > button[role="radio"] {

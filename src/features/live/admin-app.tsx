@@ -1,39 +1,8 @@
 "use client";
 
-import { AiIcon } from "@/components/ai/provenance";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { pageAccessFor } from "@/lib/permissions/pages";
-import {
-  ArrowRight,
-  BarChart3,
-  Workflow,
-  CalendarClock,
-  CalendarDays,
-  CalendarPlus,
-  CircleUserRound,
-  House,
-  LayoutGrid,
-  ListChecks,
-  type LucideIcon,
-  MessageCircleQuestion,
-  MessageSquarePlus,
-  NotebookPen,
-  Search,
-  ShieldCheck,
-  Stethoscope,
-  UserRoundPlus,
-  Users,
-  Video,
-  Wallet,
-} from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type ComponentType,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { resolveQuestion } from "@/components/shell/assistant-panel";
 import { Avatar, Ring } from "@/components/ui/premium";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -54,9 +23,9 @@ import {
   AppSheet,
   AppStatTiles,
   AppWebView,
-  BrandMark,
   CountPill,
   Glyph,
+  HeroPillButton,
   IconBadge,
   kindTone,
   ProfileButton,
@@ -82,7 +51,7 @@ import { ChatOverlay } from "./chat-overlay";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
-import { SignInForm } from "./sign-in-form";
+import { AdminWelcome } from "./admin-welcome";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs: AppTab[] = [
@@ -148,7 +117,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
         {/* The top padding leaves room for where the greeting header sits. */}
         <AppPage className="gap-3! pt-24!">
           <SkeletonHero />
-          <SkeletonTiles />
+          <SkeletonList rows={4} />
           <SkeletonList rows={3} />
         </AppPage>
       </PhoneFrame>
@@ -223,53 +192,6 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   );
 }
 
-/**
- * The signed-out screen, after the Patient app's welcome: the brand, the form and quick sign-in.
- * Nothing between the quick sign-in link and the device is positioned, so its sheet still covers
- * the whole screen.
- */
-function AdminWelcome({
-  wrongRole,
-  onSignedIn,
-  quick,
-}: {
-  wrongRole: string | null;
-  onSignedIn: () => void;
-  quick: ReactNode;
-}) {
-  return (
-    <div className="-mt-2 min-h-full overflow-hidden px-4 pb-8 @3xl:mx-auto @3xl:max-w-md @3xl:pt-16">
-      <div className="relative -mx-4 px-4">
-        <svg
-          viewBox="0 0 410 260"
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 right-0 w-75 fill-(--color-art-blob)"
-        >
-          <path d="M410 0v220c-60 10-110-20-130-70S220 40 260 0Z" />
-        </svg>
-        <div className="relative flex items-center justify-center gap-3 pt-6">
-          <BrandMark className="h-11 w-12" />
-          <p className="text-app-hero leading-none font-extrabold tracking-tight text-ink-900">
-            Medisense
-          </p>
-        </div>
-        <h2 className="relative mt-6 text-center type-app-large text-ink-900">Admin sign-in</h2>
-      </div>
-      {wrongRole && (
-        <p className="relative mt-6 rounded-card bg-watch-bg px-4 py-3 text-body text-watch">
-          You&apos;re signed in as {wrongRole}. Sign in with an admin account to use this app.
-        </p>
-      )}
-      <AppCard className={cn("relative p-5", wrongRole ? "mt-4" : "mt-6")}>
-        <SignInForm staffOnly onSignedIn={onSignedIn} />
-      </AppCard>
-      <div data-quick-link className="mt-3 flex justify-center">
-        {quick}
-      </div>
-    </div>
-  );
-}
-
 function quickBook(ctx: Ctx) {
   ctx.open(
     <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
@@ -331,20 +253,24 @@ const bone = "animate-pulse motion-reduce:animate-none";
 
 /* ------------------------------------------------------------------ home */
 
-/** Briefing figures on the dark hero: the number stays white, a tone dot says how urgent it is. */
-const briefDot: Record<string, string> = {
-  over: "bg-over-dot",
-  watch: "bg-watch-dot",
-  neutral: "bg-on-accent/60",
+type Figure = AdminAgentDto["briefing"][number];
+
+/** One icon per briefing figure, keyed by the server's labels in src/server/agent.ts. */
+const briefIcon: Record<string, IconRef> = {
+  "Safety escalations open": "alert",
+  "Patients waiting for a therapist": "newPatient",
+  "Open referrals": "referral",
+  "Unsigned agreements": "document",
+  "Overdue tasks": "task",
+  "Services ready to invoice": "invoice",
 };
 
-type Shortcut = {
-  label: string;
-  detail: string;
-  icon: ComponentType<{ className?: string; style?: CSSProperties; strokeWidth?: number }>;
-  tone: BadgeTone;
-  go: () => void;
-};
+/** The figure's state in words, so its colour only repeats what the text already says. */
+function stateWord(b: Figure) {
+  if (b.value > 0 && b.tone === "over") return "Urgent";
+  if (b.value > 0 && b.tone === "watch") return "Needs attention";
+  return "Nothing urgent";
+}
 
 function HomeTab({ ctx }: { ctx: Ctx }) {
   const agent = useResource<AdminAgentDto>("/api/agent", (e) => e.type === "care");
@@ -365,33 +291,10 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
   const needs = briefing.filter((b) => b.tone !== "neutral" && b.value > 0).length;
   const capacity = o ? Math.round((o.team.activeClients / Math.max(1, o.team.capacity)) * 100) : 0;
   const ai = useAiEnabled();
-  const everyShortcut: Shortcut[] = [
-    {
-      label: "Booking agent",
-      detail: "Assign and book",
-      icon: CalendarPlus,
-      tone: kindTone.visit,
-      go: () => ctx.setAskMode("booking"),
-    },
-    {
-      label: "Ask Medisense",
-      detail: "Plain English",
-      icon: AiIcon,
-      tone: kindTone.ai,
-      go: () => ctx.setAskMode("ask"),
-    },
-    {
-      label: "Work agent",
-      detail: "Proposals",
-      icon: AiIcon,
-      tone: kindTone.ai,
-      go: () => ctx.setAskMode("ops"),
-    },
-  ];
-  const shortcuts = everyShortcut.filter(
-    (s) => ai || !["Ask Medisense", "Work agent"].includes(s.label),
-  );
-  const single = shortcuts.length === 1;
+  // The hero names the one figure to deal with first: anything urgent, then anything to watch.
+  const focus =
+    briefing.find((b) => b.tone === "over" && b.value > 0) ??
+    briefing.find((b) => b.tone === "watch" && b.value > 0);
   const headline = !agent.data
     ? "Reading today's records…"
     : needs === 0
@@ -411,9 +314,12 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
           {(ctx.user.staffRoles.length ? ctx.user.staffRoles : ["Administration"]).join(" · ")}
         </p>
       </AppLandingHeader>
+      {/* On a phone both columns dissolve (contents) and `order` sets the reading order; on a
+          tablet each is a column of its own. */}
       <AppPage className="gap-6! pt-0! @3xl:grid @3xl:grid-cols-[1.1fr_1fr] @3xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
           <AppHeroCard
+            className="order-1"
             label="Today's briefing"
             icon="briefing"
             chip={
@@ -422,92 +328,157 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
                 Live
               </>
             }
+            footer={
+              !agent.data ? (
+                <div
+                  aria-hidden="true"
+                  className={cn("h-14 flex-1 rounded-control bg-on-accent/12", bone)}
+                />
+              ) : focus ? (
+                <>
+                  <span className="flex h-14 min-w-14 flex-none items-center justify-center rounded-control bg-surface px-2 text-app-title font-extrabold text-accent tabular-nums">
+                    {focus.value}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 type-app-row">{focus.label}</span>
+                    <span className="block text-caption opacity-85">{stateWord(focus)}</span>
+                  </span>
+                  {/* The arrow trails the word: it points onward, it doesn't label the action. */}
+                  <HeroPillButton onClick={() => ctx.web(focus.label, focus.href)}>
+                    Open<span className="sr-only"> {focus.label}</span>
+                    <Glyph icon="next" size={16} weight="bold" className="-mr-1" />
+                  </HeroPillButton>
+                </>
+              ) : undefined
+            }
           >
-            <p className="type-app-title">{headline}</p>
-            <p className="mt-1 text-caption opacity-85">
-              Counted from live records. Tap a figure to act.
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-2 @3xl:grid-cols-3">
-              {!agent.data
-                ? Array.from({ length: 6 }, (_, i) => (
-                    <div
-                      key={i}
-                      aria-hidden="true"
-                      className={cn("h-16 rounded-control bg-on-accent/12", bone)}
-                    />
-                  ))
-                : briefing.map((b) => (
-                    <button
-                      key={b.label}
-                      type="button"
-                      onClick={() => ctx.web(b.label, b.href)}
-                      className="relative flex min-h-16 cursor-pointer flex-col items-start justify-between gap-1 rounded-control bg-on-accent/12 p-3 text-left transition-colors duration-140 hover:bg-on-accent/20 active:scale-[0.98]"
-                    >
-                      <span className="text-app-figure leading-none font-extrabold tabular-nums">
-                        {b.value}
-                      </span>
-                      <span className="line-clamp-2 pr-3 text-caption leading-tight font-semibold">
-                        {b.label}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "absolute top-3 right-3 size-2.5 rounded-full ring-2 ring-surface",
-                          briefDot[b.tone],
-                        )}
-                      />
-                    </button>
-                  ))}
-            </div>
+            <p className="text-app-page leading-tight font-extrabold">{headline}</p>
           </AppHeroCard>
 
-          <section aria-label="Quick actions" className="flex flex-col gap-3">
+          <AppSection
+            className="order-2"
+            title="Today's figures"
+            subtitle="Counted from live records. Tap a figure to act."
+          >
+            {!agent.data ? (
+              <SkeletonList rows={6} />
+            ) : (
+              <AppList>
+                {briefing.map((b) => {
+                  const hot = b.value > 0 && b.tone !== "neutral";
+                  return (
+                    <AppRow
+                      key={b.label}
+                      icon={briefIcon[b.label] ?? "briefing"}
+                      tone={!hot ? "ink" : b.tone === "over" ? "red" : "amber"}
+                      title={b.label}
+                      titleLines={2}
+                      subtitle={stateWord(b)}
+                      meta={
+                        <span
+                          className={cn(
+                            "text-app-title font-extrabold tabular-nums",
+                            !hot ? "text-ink-900" : b.tone === "over" ? "text-over" : "text-watch",
+                          )}
+                        >
+                          {b.value}
+                        </span>
+                      }
+                      onClick={() => ctx.web(b.label, b.href)}
+                    />
+                  );
+                })}
+              </AppList>
+            )}
+          </AppSection>
+
+          <AppSection
+            className="order-6"
+            title={open.length ? `My tasks · ${open.length}` : "My tasks"}
+            action={
+              <CountPill onClick={() => ctx.web("Work and approvals", "/care/operations")}>
+                All tasks
+              </CountPill>
+            }
+          >
+            {!tasks.data ? (
+              <SkeletonList rows={2} />
+            ) : open.length === 0 ? (
+              <AppEmpty icon="task" title="No tasks waiting" compact>
+                New tasks from rules and colleagues appear here.
+              </AppEmpty>
+            ) : (
+              <AppList>
+                {open.slice(0, 4).map((t) => {
+                  const late = now > 0 && new Date(t.dueAt).getTime() < now;
+                  const tone: BadgeTone = late
+                    ? "red"
+                    : t.priority === "Urgent" || t.priority === "High"
+                      ? "amber"
+                      : kindTone.task;
+                  return (
+                    <AppRow
+                      key={t.id}
+                      leading={<IconBadge icon="task" tone={tone} size={40} />}
+                      title={t.title}
+                      titleLines={2}
+                      subtitle={`${t.participant ?? t.category} · due ${brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}`}
+                      trailing={late ? <Tag tone="over">Overdue</Tag> : undefined}
+                      onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
+                    />
+                  );
+                })}
+              </AppList>
+            )}
+          </AppSection>
+        </div>
+
+        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
+          <section aria-label="Quick actions" className="order-3">
             <AppList>
               <AppRow
-                icon={UserRoundPlus}
+                icon="newPatient"
                 tone="accent"
                 title="Book someone new"
                 subtitle="A name and phone are enough"
                 onClick={() => quickBook(ctx)}
               />
+              <AppRow
+                icon="book"
+                tone={kindTone.visit}
+                title="Booking agent"
+                subtitle="Assign and book"
+                onClick={() => ctx.setAskMode("booking")}
+              />
             </AppList>
-            <ul
-              data-admin-tiles
-              className={cn("grid gap-3", single ? "grid-cols-1" : "grid-cols-3")}
-            >
-              {shortcuts.map((a) => (
-                <li key={a.label} className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={a.go}
-                    className={cn(
-                      "flex h-full w-full cursor-pointer rounded-card border border-border/60 bg-surface shadow-lift transition-transform duration-140 active:scale-[0.98]",
-                      single
-                        ? "flex-row items-center gap-3 px-4 py-3 text-left"
-                        : "flex-col items-center gap-2 px-2 py-4 text-center",
-                    )}
-                  >
-                    <IconBadge icon={a.icon} tone={a.tone} size={44} />
-                    <span className={cn("flex min-w-0 flex-col gap-2", single && "flex-1")}>
-                      <span className="text-small leading-tight font-bold text-ink-900">
-                        {a.label}
-                      </span>
-                      <span className="-mt-1 text-caption leading-tight text-ink-500">
-                        {a.detail}
-                      </span>
-                    </span>
-                    {single && (
-                      <Glyph icon="next" size={18} weight="bold" className="text-ink-400" />
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
           </section>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <AppSection title="The practice today">
+          {ai && (
+            <section data-ai-only aria-label="Medisense AI" className="order-4 flex flex-col gap-2">
+              <h3 className="flex items-center gap-1.5 label-caps text-ink-500">
+                <Glyph icon="ask" size={16} className="text-accent" />
+                Medisense AI
+              </h3>
+              <AppList>
+                <AppRow
+                  icon="question"
+                  tone="accent"
+                  title="Ask Medisense"
+                  subtitle="Plain English"
+                  onClick={() => ctx.setAskMode("ask")}
+                />
+                <AppRow
+                  icon="flow"
+                  tone="orange"
+                  title="Work agent"
+                  subtitle="Proposals"
+                  onClick={() => ctx.setAskMode("ops")}
+                />
+              </AppList>
+            </section>
+          )}
+
+          <AppSection className="order-5" title="The practice today">
             {!o ? (
               <div aria-hidden="true" className={cn("h-56 rounded-card bg-sunken", bone)} />
             ) : (
@@ -525,15 +496,15 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
                   <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-3">
                     {(
                       [
-                        ["Visits today", o.visits.today, CalendarDays],
-                        ["Active", o.onboarding.active, Users],
-                        ["To assign", o.onboarding.needsTherapist, UserRoundPlus],
-                        ["Waiting", o.onboarding.waiting, CalendarClock],
+                        ["Visits today", o.visits.today, "visit"],
+                        ["Active", o.onboarding.active, "patients"],
+                        ["To assign", o.onboarding.needsTherapist, "newPatient"],
+                        ["Waiting", o.onboarding.waiting, "time"],
                       ] as const
-                    ).map(([label, value, Icon]) => (
+                    ).map(([label, value, icon]) => (
                       <div key={label} className="min-w-0">
                         <p className="flex items-center gap-1 text-caption text-ink-500">
-                          <Icon className="size-3.5 flex-none" aria-hidden="true" /> {label}
+                          <Glyph icon={icon} size={14} /> {label}
                         </p>
                         <p className="text-app-title leading-tight font-extrabold text-ink-900 tabular-nums">
                           {value}
@@ -584,52 +555,13 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-2 rounded-control bg-sunken px-3 py-2.5 text-caption text-ink-700">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <Stethoscope className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+                    <Glyph icon="clinical" size={14} className="text-ink-500" />
                     {o.team.therapists} clinicians · {o.team.activeClients} of {o.team.capacity}{" "}
                     places
                   </span>
                   {o.team.atRisk > 0 && <Tag tone="over">{o.team.atRisk} At Risk</Tag>}
                 </div>
               </AppCard>
-            )}
-          </AppSection>
-
-          <AppSection
-            title={open.length ? `My tasks · ${open.length}` : "My tasks"}
-            action={
-              <CountPill onClick={() => ctx.web("Work and approvals", "/care/operations")}>
-                All tasks
-              </CountPill>
-            }
-          >
-            {!tasks.data ? (
-              <SkeletonList rows={2} />
-            ) : open.length === 0 ? (
-              <AppEmpty icon={ListChecks} title="No tasks waiting" compact>
-                New tasks from rules and colleagues appear here.
-              </AppEmpty>
-            ) : (
-              <AppList>
-                {open.slice(0, 4).map((t) => {
-                  const late = now > 0 && new Date(t.dueAt).getTime() < now;
-                  const tone: BadgeTone = late
-                    ? "red"
-                    : t.priority === "Urgent" || t.priority === "High"
-                      ? "amber"
-                      : kindTone.task;
-                  return (
-                    <AppRow
-                      key={t.id}
-                      leading={<IconBadge icon="task" tone={tone} size={40} />}
-                      title={t.title}
-                      titleLines={2}
-                      subtitle={`${t.participant ?? t.category} · due ${brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}`}
-                      trailing={late ? <Tag tone="over">Overdue</Tag> : undefined}
-                      onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
-                    />
-                  );
-                })}
-              </AppList>
             )}
           </AppSection>
         </div>
@@ -767,12 +699,12 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
             <div className="@3xl:[&_ul]:grid-cols-1">
               <AppStatTiles
                 tiles={[
-                  { label: "Visits", value: shown.length, icon: CalendarDays, tone: "blue" },
-                  { label: "By video", value: video, icon: Video, tone: "violet" },
+                  { label: "Visits", value: shown.length, icon: "visit", tone: "blue" },
+                  { label: "By video", value: video, icon: "video", tone: "violet" },
                   {
                     label: "Flagged",
                     value: flagged,
-                    icon: ShieldCheck,
+                    icon: "alert",
                     tone: flagged ? "amber" : "green",
                   },
                 ]}
@@ -785,7 +717,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
             <SkeletonList rows={2} />
           ) : shown.length === 0 ? (
             <AppEmpty
-              icon={CalendarClock}
+              icon="visit"
               title="No visits this day"
               action={
                 <AppButton size="sm" onClick={() => quickBook(ctx)}>
@@ -838,11 +770,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
                         <span className="inline-flex items-center gap-1 text-caption font-semibold text-ink-500">
-                          {e.modality === "Telehealth" ? (
-                            <Video className="size-3.5" aria-hidden="true" />
-                          ) : (
-                            <House className="size-3.5" aria-hidden="true" />
-                          )}
+                          <Glyph icon={e.modality === "Telehealth" ? "video" : "home"} size={14} />
                           {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
                         </span>
                       </span>
@@ -862,7 +790,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
           <div aria-hidden="true" className="h-16" />
         </div>
       </AppPage>
-      <CornerAction label="Book someone new" icon={UserRoundPlus} onClick={() => quickBook(ctx)} />
+      <CornerAction label="Book someone new" icon="newPatient" onClick={() => quickBook(ctx)} />
     </>
   );
 }
@@ -995,9 +923,19 @@ function AskTab({
   const mode = ai ? picked : "booking";
   return (
     <>
+      {/* With AI on, the eyebrow carries the tab's one AI mark. */}
       <div className="@3xl:mx-auto @3xl:w-full @3xl:max-w-2xl">
         <AppLargeTitle
-          eyebrow={ai ? "Medisense AI" : "Medisense"}
+          eyebrow={
+            ai ? (
+              <>
+                <Glyph icon="ask" size={14} className="text-accent" />
+                Medisense AI
+              </>
+            ) : (
+              "Medisense"
+            )
+          }
           title={ai ? "Ask AI" : "Booking"}
         >
           <div
@@ -1009,11 +947,11 @@ function AskTab({
           >
             {(
               [
-                ["ask", "Ask", "Ask", MessageCircleQuestion],
-                ["ops", "Operations", "Work agent", AiIcon],
-                ["booking", "Booking", "Booking agent", CalendarPlus],
+                ["ask", "Ask", "Ask", "question"],
+                ["ops", "Operations", "Work agent", "flow"],
+                ["booking", "Booking", "Booking agent", "book"],
               ] as const
-            ).map(([id, label, name, Icon]) => (
+            ).map(([id, label, name, icon]) => (
               <button
                 key={id}
                 type="button"
@@ -1026,7 +964,7 @@ function AskTab({
                   mode === id && "bg-accent-fill text-on-accent",
                 )}
               >
-                <Icon className="size-4 flex-none" aria-hidden="true" />
+                <Glyph icon={icon} size={16} />
                 {label}
               </button>
             ))}
@@ -1121,14 +1059,14 @@ function Composer({
 
 /** The welcome before a conversation: what this assistant does, and questions to start with. */
 function AskIntro({
-  icon: Icon,
+  icon,
   tone,
   title,
   text,
   suggestions,
   onPick,
 }: {
-  icon: Shortcut["icon"];
+  icon: IconRef;
   tone: BadgeTone;
   title: string;
   text: string;
@@ -1139,7 +1077,7 @@ function AskIntro({
     <div className="flex flex-col gap-6">
       <AppCard>
         <div className="flex items-start gap-3">
-          <IconBadge icon={Icon} tone={tone} size={44} />
+          <IconBadge icon={icon} tone={tone} size={44} />
           <div className="min-w-0 flex-1">
             <p className="type-app-row text-ink-900">{title}</p>
             <p className="mt-1 text-body text-ink-700">{text}</p>
@@ -1155,7 +1093,7 @@ function AskIntro({
               tone="accent"
               title={q}
               titleLines={2}
-              trailing={<ArrowRight className="size-4 flex-none text-ink-400" aria-hidden="true" />}
+              trailing={<Glyph icon="next" size={16} className="text-ink-400" />}
               onClick={() => onPick(q)}
             />
           ))}
@@ -1200,8 +1138,8 @@ function AskChat({ ctx }: { ctx: Ctx }) {
     <>
       {turns.length === 0 && (
         <AskIntro
-          icon={MessageCircleQuestion}
-          tone="violet"
+          icon="question"
+          tone="accent"
           title="Ask in your own words"
           text="Answers come from your Medisense records, with a link to where you act."
           suggestions={ASK_SUGGESTIONS}
@@ -1216,7 +1154,10 @@ function AskChat({ ctx }: { ctx: Ctx }) {
               <Thinking label="Reading your records…" />
             ) : (
               <article data-admin-answer className="rounded-card bg-surface p-4 shadow-lift">
-                <p className="text-caption font-bold text-accent">Medisense AI</p>
+                <p className="flex items-center gap-1 text-caption font-bold text-accent">
+                  <Glyph icon="ask" size={14} />
+                  Medisense AI
+                </p>
                 <h3 className="mt-1 type-app-row text-ink-900">{t.a.title}</h3>
                 <p className="mt-1 text-body text-ink-700">{t.a.intro}</p>
                 {t.a.items.length > 0 && (
@@ -1240,12 +1181,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
                               <span className="block text-small text-ink-500">{it.detail}</span>
                             )}
                           </span>
-                          {it.href && (
-                            <ArrowRight
-                              className="mt-1 size-4 flex-none text-accent"
-                              aria-hidden="true"
-                            />
-                          )}
+                          {it.href && <Glyph icon="next" size={16} className="mt-1 text-accent" />}
                         </button>
                       </li>
                     ))}
@@ -1287,7 +1223,7 @@ function OpsChat() {
     <>
       {turns.length === 0 && (
         <AskIntro
-          icon={AiIcon}
+          icon="flow"
           tone="orange"
           title="The work agent"
           text="It reads live records and proposes changes. Nothing happens until you confirm."
@@ -1342,21 +1278,21 @@ const sectionTone: Record<string, BadgeTone> = {
   Account: "ink",
 };
 
-const sectionIcon: Record<string, LucideIcon> = {
-  Home: House,
-  Care: Users,
-  "Sessions and notes": NotebookPen,
-  "Finance and HR": Wallet,
-  Reports: BarChart3,
-  Settings: ShieldCheck,
-  Patients: Users,
-  Therapists: Stethoscope,
-  Scheduling: CalendarDays,
-  Finance: Wallet,
-  "Operations and AI": Workflow,
-  Administration: ShieldCheck,
-  Apps: LayoutGrid,
-  Account: CircleUserRound,
+const sectionIcon: Record<string, IconRef> = {
+  Home: "home",
+  Care: "patients",
+  "Sessions and notes": "note",
+  "Finance and HR": "wallet",
+  Reports: "chart",
+  Settings: "shield",
+  Patients: "patients",
+  Therapists: "clinical",
+  Scheduling: "visit",
+  Finance: "wallet",
+  "Operations and AI": "flow",
+  Administration: "shield",
+  Apps: "work",
+  Account: "me",
 };
 
 /* ------------------------------------------------------------------ messages */
@@ -1422,7 +1358,7 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
         {/* Room for the list to scroll clear of the corner action. */}
         <div aria-hidden="true" className="h-16" />
       </AppPage>
-      <CornerAction label="New message" icon={MessageSquarePlus} onClick={newMessage} />
+      <CornerAction label="New message" icon="add" onClick={newMessage} />
     </>
   );
 }
@@ -1445,7 +1381,7 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
     <>
       <AppLargeTitle eyebrow="Everything in the portal" title="Work">
         <p className="mt-2 flex items-center gap-1.5 text-small text-ink-500">
-          <ShieldCheck className="size-4 flex-none text-accent" aria-hidden="true" />
+          <Glyph icon="shield" size={16} className="text-accent" />
           {count} sections open to {ctx.user.staffRoles.join(", ") || "your role"}
         </p>
         <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-border/60 bg-surface pr-2 pl-4 shadow-lift focus-within:outline-2 focus-within:outline-accent">
@@ -1463,7 +1399,7 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
         {!q && (
           <AppList className="@3xl:col-span-2">
             <AppRow
-              icon={UserRoundPlus}
+              icon="newPatient"
               tone="accent"
               title="Book someone new"
               subtitle="A name and phone are enough"
@@ -1472,7 +1408,7 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
           </AppList>
         )}
         {sections.length === 0 && (
-          <AppEmpty icon={Search} title="No section matches" compact className="@3xl:col-span-2">
+          <AppEmpty icon="search" title="No section matches" compact className="@3xl:col-span-2">
             Try another word, or clear the search.
           </AppEmpty>
         )}
@@ -1533,7 +1469,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
                 key={r}
                 className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-tint px-3 text-small font-semibold text-accent"
               >
-                {r === "Super Admin" && <ShieldCheck className="size-3.5" aria-hidden="true" />}
+                {r === "Super Admin" && <Glyph icon="shield" size={14} />}
                 {r}
               </span>
             ))}
@@ -1551,14 +1487,14 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
         </section>
         <AppList className="order-3">
           <AppRow
-            icon={CircleUserRound}
+            icon="me"
             tone="blue"
             title="My profile and appearance"
             onClick={() => ctx.web("My profile and appearance", "/profile")}
           />
           {superAdmin && (
             <AppRow
-              icon={ShieldCheck}
+              icon="shield"
               tone="indigo"
               title="User control"
               onClick={() => ctx.web("User control", "/care/users")}
@@ -1584,7 +1520,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
               key={g.group}
               leading={
                 <IconBadge
-                  icon={sectionIcon[g.group] ?? LayoutGrid}
+                  icon={sectionIcon[g.group] ?? "work"}
                   tone={sectionTone[g.group] ?? "blue"}
                   size={40}
                 />
