@@ -3,12 +3,10 @@
 import {
   ArrowDown,
   ArrowUp,
-  CalendarDays,
   CalendarPlus,
   ClipboardCheck,
   FileCheck2,
   Layers,
-  MapPin,
   ChartColumn,
   CirclePlay,
   UserPlus,
@@ -35,8 +33,9 @@ import {
 } from "@/data/schedule";
 import { weeks } from "@/data/weeks";
 import { BookVisitSheet } from "@/features/schedule/book-visit";
-import { longDate } from "@/lib/clock";
 import { cn } from "@/lib/cn";
+import { WelcomeHero } from "@/components/shell/welcome-hero";
+import { useSession } from "@/lib/live/client";
 import { useDemoStore } from "@/state/demo-store";
 import { adjustClinician } from "@/state/story-selectors";
 import { Panel } from "./blue-overview";
@@ -66,35 +65,20 @@ function useVisits() {
 
 /* ------------------------------------------------------------------ hero */
 
+/** The Super Admin's welcome: the same panel every role sees on their home page. */
 export function Hero() {
-  const dayOffset = useDemoStore((s) => s.story.dayOffset);
+  const { user } = useSession();
   const [place] = organisation.location.split(" · ");
-  const first = currentUser.name.split(" ")[0];
-
   return (
-    <section
-      aria-label="Welcome"
-      className="flex flex-wrap items-end justify-between gap-6 rounded-card border border-border bg-surface px-5 py-6 md:px-8 md:py-7"
-    >
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 label-caps">
-          <span className="flex items-center gap-1.5">
-            <CalendarDays className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            {longDate(dayOffset)} · {formatTime(NOW)}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <MapPin className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            {place}
-          </span>
-        </p>
-        <h1 className="mt-2 type-display text-h1 text-ink-900 md:text-display">
-          Good morning, {first}
-        </h1>
-        <p className="mt-2 text-body text-ink-700 md:text-[15px]">
-          Here&apos;s what&apos;s happening across your service today.
-        </p>
-      </div>
-    </section>
+    <WelcomeHero
+      name={user?.name ?? currentUser.name}
+      place={place}
+      line="Here's what's happening across your service today, from live records."
+      actions={[
+        { href: "/care/schedule", label: "Book a visit", icon: CalendarPlus },
+        { href: "/care/reports", label: "View reports", icon: ChartColumn },
+      ]}
+    />
   );
 }
 
@@ -180,10 +164,6 @@ function KpiCard({
 
 export function KpiCards() {
   const { live, base } = useFigures();
-  const visits = useVisits().filter((v) => v.status !== "cancelled");
-  const today = visits.filter((v) => v.day === TODAY_COLUMN).length;
-  const yesterday = visits.filter((v) => v.day === TODAY_COLUMN - 1).length;
-  const perDay = scheduleDays.map((d) => visits.filter((v) => v.day === d.id).length);
   const last = (s: number[]) => s[s.length - 1] ?? 0;
   const prev = (s: number[]) => s[s.length - 2] ?? 0;
   const kpi = (label: string) => live.kpis.find((k) => k.label === label);
@@ -200,10 +180,7 @@ export function KpiCards() {
   };
 
   return (
-    <section
-      aria-label="Key figures"
-      className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
-    >
+    <section aria-label="Key figures" className="grid grid-cols-1 gap-5 sm:grid-cols-3">
       <KpiCard
         href="/patients"
         icon={UsersRound}
@@ -218,18 +195,6 @@ export function KpiCards() {
           />
         }
         visual={spark(live.series.active, weeks, "active patients")}
-      />
-      <KpiCard
-        href="/schedule"
-        icon={CalendarDays}
-        title="Today's appointments"
-        value={today}
-        footer={<Delta now={today} before={yesterday} upIsGood since="yesterday" />}
-        visual={spark(
-          perDay,
-          scheduleDays.map((d) => d.label),
-          "visits",
-        )}
       />
       <KpiCard
         href="/case-notes/mia-robinson"

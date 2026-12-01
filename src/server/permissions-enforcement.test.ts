@@ -1,3 +1,4 @@
+import { builtInRoles } from "@/lib/permissions/catalogue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeCollection, type Doc } from "@/test/fake-collection";
 import { AuthError } from "./auth-error";
@@ -57,7 +58,7 @@ describe("the central check", () => {
     db.roles.docs = [];
     const finance = await withRoles("Finance");
     expect(can(finance, "finance.work")).toBe(true);
-    expect(db.roles.docs.map((r) => r.slug)).toHaveLength(6);
+    expect(db.roles.docs.map((r) => r.slug)).toHaveLength(builtInRoles.length);
   });
 
   it("creates only the roles that are missing, and never changes one that exists", async () => {
@@ -66,7 +67,7 @@ describe("the central check", () => {
     db.roles.docs = db.roles.docs.filter((r) => r.slug !== "scheduler");
     expect(can(await withRoles("Scheduler"), "schedule.manage")).toBe(true);
     expect(role("finance").permissions).toEqual(["referrals.process"]);
-    expect(db.roles.docs).toHaveLength(6);
+    expect(db.roles.docs).toHaveLength(builtInRoles.length);
   });
 
   it("gives therapists and patients nothing here", async () => {

@@ -668,62 +668,6 @@ function RailCard({
   );
 }
 
-function EventCard({
-  e,
-  onOpen,
-  compact,
-  movable,
-}: {
-  e: ScheduleEventDto;
-  onOpen: (e: ScheduleEventDto) => void;
-  compact?: boolean;
-  movable?: boolean;
-}) {
-  const warn = e.flags.some(
-    (f) =>
-      f.kind === "conflict" || f.kind === "leave" || f.kind === "blocked" || f.kind === "change",
-  );
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(e)}
-      data-no-photo
-      draggable={movable}
-      onDragStart={(ev) => {
-        ev.dataTransfer.setData("text/plain", e.id);
-        ev.dataTransfer.effectAllowed = "move";
-      }}
-      title={`${e.ref} · ${e.patient} · ${e.support} · ${e.status}${movable ? " · drag to move" : ""}`}
-      className={cn(
-        movable && "active:cursor-grabbing",
-        "group flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden rounded-control border-l-[3px] px-2.5 py-1.5 text-left transition-all duration-(--duration-fast) hover:z-10 hover:-translate-y-px hover:shadow-lift focus-visible:z-10",
-        statusStyle[e.status],
-      )}
-    >
-      <span className="flex items-center gap-1.5">
-        <span className="flex-none text-caption font-semibold text-ink-700 tabular-nums">
-          {time(e.start)}
-        </span>
-        {e.modality === "Telehealth" && (
-          <MonitorPlay className="size-3.5 flex-none text-ink-500" aria-label="Telehealth" />
-        )}
-        {warn && (
-          <CircleAlert
-            className="ml-auto size-3.5 flex-none text-over"
-            aria-label="Has an exception"
-          />
-        )}
-      </span>
-      <span className="truncate text-small leading-tight font-semibold">{e.patient}</span>
-      {!compact && (
-        <span className="truncate text-caption leading-tight text-ink-500">
-          {e.therapist.split(" ")[0]} · {e.support}
-        </span>
-      )}
-    </button>
-  );
-}
-
 function MonthGrid({
   days,
   anchor,
@@ -740,53 +684,95 @@ function MonthGrid({
   const now = useNow() ?? 0;
   const month = keyOf(anchor).slice(0, 7);
   return (
-    <div className="grid h-[600px] grid-cols-7 grid-rows-[auto_repeat(6,1fr)]">
+    <div className="grid auto-rows-[minmax(128px,auto)] grid-cols-7 grid-rows-[auto]">
       {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-        <div
-          key={d}
-          className="border-b border-border px-3 py-2 text-caption font-semibold text-ink-500"
-        >
+        <div key={d} className="border-b border-border bg-sunken px-3 py-2 label-caps text-ink-500">
           {d}
         </div>
       ))}
       {days.map((d) => {
         const key = keyOf(d);
-        const list = events.filter((e) => keyOf(new Date(e.start).getTime()) === key);
+        const list = events
+          .filter((e) => keyOf(new Date(e.start).getTime()) === key)
+          .sort((a, b) => a.start.localeCompare(b.start));
         const today = key === keyOf(now);
+        const inMonth = key.slice(0, 7) === month;
+        const flagged = list.filter((e) =>
+          e.flags.some((f) => f.kind === "conflict" || f.kind === "leave" || f.kind === "blocked"),
+        ).length;
         return (
           <div
             key={d}
             className={cn(
-              "flex min-h-0 flex-col gap-1 border-b border-l border-border p-1.5 first:border-l-0",
-              key.slice(0, 7) !== month && "bg-canvas/60",
+              "flex min-w-0 flex-col gap-1.5 border-b border-l border-border p-2 [&:nth-child(7n+1)]:border-l-0",
+              !inMonth && "bg-canvas",
+              today && "bg-accent-tint/40",
             )}
           >
-            <button
-              type="button"
-              onClick={() => onDay(d)}
-              className={cn(
-                "w-fit cursor-pointer rounded-full px-1.5 text-caption font-semibold transition-colors hover:bg-accent-tint hover:text-accent",
-                today
-                  ? "bg-accent-fill text-on-accent"
-                  : key.slice(0, 7) === month
-                    ? "text-ink-900"
-                    : "text-ink-500",
-              )}
-            >
-              {Number(key.slice(8))}
-            </button>
-            {list.slice(0, 3).map((e) => (
-              <div key={e.id} className="h-6">
-                <EventCard e={e} onOpen={onOpen} compact />
-              </div>
-            ))}
-            {list.length > 3 && (
+            <div className="flex items-center justify-between gap-1">
               <button
                 type="button"
                 onClick={() => onDay(d)}
-                className="w-fit cursor-pointer px-1 text-label font-semibold text-accent hover:underline"
+                aria-label={`Open ${key} in day view`}
+                className={cn(
+                  "grid size-7 cursor-pointer place-items-center rounded-full text-small font-semibold transition-colors hover:bg-accent-tint hover:text-accent",
+                  today
+                    ? "bg-accent-fill text-on-accent hover:bg-accent-fill-hover hover:text-on-accent"
+                    : inMonth
+                      ? "text-ink-900"
+                      : "text-ink-500",
+                )}
               >
-                +{list.length - 3} more
+                {Number(key.slice(8))}
+              </button>
+              {list.length > 0 && (
+                <span className="flex items-center gap-1">
+                  {flagged > 0 && (
+                    <span
+                      className="flex items-center gap-0.5 rounded-tag bg-over-bg px-1.5 text-caption font-semibold text-over"
+                      title={`${flagged} with an exception`}
+                    >
+                      <CircleAlert className="size-3" aria-hidden="true" />
+                      {flagged}
+                    </span>
+                  )}
+                  <span className="rounded-tag bg-accent-tint px-1.5 text-caption font-semibold text-accent">
+                    {list.length} {list.length === 1 ? "visit" : "visits"}
+                  </span>
+                </span>
+              )}
+            </div>
+            {list.slice(0, 2).map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                onClick={() => onOpen(e)}
+                data-no-photo
+                title={`${e.ref} · ${e.patient} · ${e.support} · ${e.status}`}
+                className={cn(
+                  "flex h-6 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border-l-[3px] px-1.5 text-left text-caption transition-shadow hover:shadow-lift",
+                  statusStyle[e.status],
+                )}
+              >
+                <span className="flex-none font-semibold text-ink-700 tabular-nums">
+                  {time(e.start)}
+                </span>
+                <span className="truncate font-medium text-ink-900">{e.patient}</span>
+                {e.modality === "Telehealth" && (
+                  <MonitorPlay
+                    className="ml-auto size-3 flex-none text-ink-500"
+                    aria-label="Telehealth"
+                  />
+                )}
+              </button>
+            ))}
+            {list.length > 2 && (
+              <button
+                type="button"
+                onClick={() => onDay(d)}
+                className="mt-auto w-fit cursor-pointer rounded-tag px-1.5 text-caption font-semibold text-accent hover:bg-accent-tint"
+              >
+                +{list.length - 2} more
               </button>
             )}
           </div>

@@ -27,7 +27,7 @@ import {
 } from "@/features/mobile/ui";
 import { useLiveStatus, useNow } from "@/lib/live/client";
 import { practitioner } from "@/lib/live/catalogue";
-import { brisbaneDay, slotLabel, timeOfDay } from "@/lib/live/time";
+import { brisbaneDay, greetingAt, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, ClientHomeDto, ConversationDto, NeedDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 
@@ -35,8 +35,7 @@ const DAY = 86_400_000;
 
 function greeting(now: number | null) {
   if (now === null) return "Welcome back";
-  const hour = new Date(now + 10 * 3_600_000).getUTCHours();
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  return greetingAt(now);
 }
 
 function countdown(start: string, now: number | null) {

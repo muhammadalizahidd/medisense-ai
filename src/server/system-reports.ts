@@ -143,7 +143,6 @@ const rowNoun: Record<SystemReportId, string> = {
   "therapy-ep": "Exercise physiology visits",
   "therapy-psychology": "Psychology visits",
   "therapy-trauma": "Trauma therapy visits",
-  "therapy-dietetics": "Dietetics visits",
   "therapy-podiatry": "Podiatry visits",
   "therapy-nursing": "Nursing visits",
 };

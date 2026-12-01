@@ -188,7 +188,7 @@ export function OverviewDashboard() {
       </div>
 
       <div className="mt-6 grid items-stretch gap-6 lg:grid-cols-12">
-        <Card
+        {/* <Card
           aria-labelledby="caseload-trend"
           className="flex flex-col px-6 pt-5 pb-4 lg:col-span-7"
         >
@@ -206,7 +206,7 @@ export function OverviewDashboard() {
             <TrendChart
               label="Active patients against configured capacity"
               data={caseloadTrend}
-              xKey="week"
+              xKey="week"                                               
               height="fill"
               series={[
                 { key: "active", label: "Active patients", colour: colour.accent, kind: "area" },
@@ -241,9 +241,9 @@ export function OverviewDashboard() {
             </div>
             <ComplexityBar high={s.mix.high} medium={s.mix.medium} low={s.mix.low} />
           </div>
-        </Card>
+        </Card> */}
 
-        <Card aria-labelledby="pressure" className="px-6 pt-5 pb-4 lg:col-span-6">
+        {/* <Card aria-labelledby="pressure" className="px-6 pt-5 pb-4 lg:col-span-6">
           <CardTitle
             id="pressure"
             title="Caseload pressure by clinician"
@@ -287,7 +287,7 @@ export function OverviewDashboard() {
               <p className="py-6 text-small text-ink-500">No backlog for this selection.</p>
             )}
           </div>
-        </Card>
+        </Card> */}
       </div>
     </>
   );

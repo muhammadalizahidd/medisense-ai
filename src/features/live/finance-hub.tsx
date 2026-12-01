@@ -59,6 +59,7 @@ import {
   RulesTab,
 } from "./finance-ledger";
 import { QueueTab } from "./finance-queue";
+import { DateInput } from "@/components/ui/date-picker";
 
 // Every view keeps its own address (?tab=claims still opens Claims); the tab bar shows them as
 // five groups so the page reads as a short list of jobs.
@@ -260,15 +261,13 @@ function FilterBar({
       </div>
       {f.preset === "Custom" && (
         <>
-          <input
-            type="date"
+          <DateInput
             aria-label="From"
             value={f.from}
             onChange={(e) => setF({ from: e.target.value })}
             className="h-9 rounded-control border border-border-strong px-2 text-small"
           />
-          <input
-            type="date"
+          <DateInput
             aria-label="To"
             value={f.to}
             onChange={(e) => setF({ to: e.target.value })}

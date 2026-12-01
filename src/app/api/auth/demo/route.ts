@@ -22,8 +22,13 @@ export async function POST(request: Request) {
     const { users, clients } = await collections();
     let user = null;
     if (patient) {
-      const record = await clients.findOne({ mrn: patient.mrn });
-      if (record) user = await users.findOne({ clientId: record._id, role: "client" });
+      // A name can belong to more than one record; take the one with an app account.
+      const records = await clients
+        .find(patient.mrn ? { mrn: patient.mrn } : { name: patient.name }, {
+          projection: { _id: 1 },
+        })
+        .toArray();
+      user = await users.findOne({ clientId: { $in: records.map((r) => r._id) }, role: "client" });
     } else {
       user = await users.findOne({ email: id, role: { $in: ["admin", "therapist"] } });
     }

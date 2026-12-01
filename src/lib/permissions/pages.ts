@@ -10,8 +10,11 @@ import { appOpen, appsFor, type AppAccess } from "./apps";
  * imports, so the menu, the pages and the screens can all read it.
  */
 
-/** The care office: everyone who works with patients day to day sees the clinical summaries. */
-const CARE_OFFICE = ["records.view.clinical", "records.view.intake", "records.view.scheduling"];
+/**
+ * The care office: everyone who works with patients day to day sees the clinical summaries. The
+ * scheduling view of a record is for the scheduling board only, so it opens none of these pages.
+ */
+const CARE_OFFICE = ["records.view.clinical", "records.view.intake"];
 
 export const pagePermissions: Record<string, readonly string[]> = {
   "/care/referrals": ["referrals.process", "referrals.triage"],

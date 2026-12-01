@@ -1,0 +1,486 @@
+"use client";
+
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "@/lib/cn";
+import { Select } from "./select";
+
+/** Shaped like a native change event, so screens can swap `<input type="date">` without other edits. */
+export type DateChange = { target: { value: string } };
+
+const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAY = 86_400_000;
+
+const isDay = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
+const keyOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+const timeOf = (v: string) => Date.parse(`${v}T00:00:00Z`);
+
+/** Today in Brisbane, which has no daylight saving. */
+function todayKey() {
+  return keyOf(Date.now() + 10 * 3_600_000);
+}
+
+function label(v: string) {
+  return new Intl.DateTimeFormat("en-AU", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(timeOf(v));
+}
+
+/**
+ * Screens pass the class of the input they replaced; only its size is kept, so every date field
+ * looks the same. A short one (h-8/h-9) is a compact filter.
+ */
+function sizeOf(className = "") {
+  const compact = /(^|\s)h-(8|9)(\s|$)/.test(className);
+  const width = className.split(/\s+/).filter((c) => /^(min-|max-)?w-/.test(c));
+  return { compact, width: width.length ? width.join(" ") : compact ? "w-44" : "w-full" };
+}
+
+const field =
+  "flex cursor-pointer items-center gap-2 rounded-(--radius-field) border border-border-strong bg-surface px-3 text-left text-small text-ink-900 transition-colors duration-(--duration-fast) hover:border-accent disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-500 data-invalid:border-over";
+
+/**
+ * A designed date picker that takes and gives `YYYY-MM-DD`, like a native date input. Weeks start
+ * on Monday; days outside `min`/`max` can't be chosen. The calendar opens over everything, so a
+ * sheet or card never cuts it off, and it works from the keyboard.
+ */
+export function DateInput({
+  value,
+  onChange,
+  min,
+  max,
+  id,
+  className,
+  disabled,
+  required,
+  placeholder = "Choose a date",
+  "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+}: {
+  value: string;
+  onChange?: (event: DateChange) => void;
+  min?: string;
+  max?: string;
+  id?: string;
+  className?: string;
+  disabled?: boolean;
+  required?: boolean;
+  placeholder?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: boolean;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const gridId = useId();
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"days" | "months">("days");
+  const [month, setMonth] = useState(() => (isDay(value) ? value : todayKey()).slice(0, 7));
+  const [focus, setFocus] = useState(isDay(value) ? value : todayKey());
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
+
+  const size = sizeOf(className);
+  const lo = isDay(min) ? min : undefined;
+  const hi = isDay(max) ? max : undefined;
+  const allowed = (d: string) => (!lo || d >= lo) && (!hi || d <= hi);
+  const today = todayKey();
+
+  function measure() {
+    const rect = button.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 312;
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    const below = window.innerHeight - rect.bottom;
+    setPlace(
+      below < 400 && rect.top > below
+        ? { left, bottom: window.innerHeight - rect.top + 6 }
+        : { left, top: rect.bottom + 6 },
+    );
+  }
+
+  function show() {
+    if (disabled) return;
+    const start = isDay(value) ? value : lo && today < lo ? lo : hi && today > hi ? hi : today;
+    measure();
+    setMonth(start.slice(0, 7));
+    setFocus(start);
+    setView("days");
+    setOpen(true);
+  }
+
+  function choose(d: string) {
+    if (!allowed(d)) return;
+    if (d !== value) onChange?.({ target: { value: d } });
+    setOpen(false);
+    button.current?.focus();
+  }
+
+  function shiftMonth(by: number) {
+    const next = new Date(
+      Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1),
+    );
+    setMonth(keyOf(next.getTime()).slice(0, 7));
+  }
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      // The year list opens in its own layer; picking from it isn't a click outside.
+      if ((target as Element).closest?.('[role="listbox"]')) return;
+      if (!pop.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+    };
+    const onMove = () => measure();
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && view === "days") {
+      pop.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+    }
+  }, [open, view, focus, month]);
+
+  function onGridKey(event: KeyboardEvent<HTMLDivElement>) {
+    const moves: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    if (event.key === "Escape") {
+      // Closes only the calendar, not a sheet it sits in.
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
+    const by = moves[event.key];
+    if (by === undefined || view !== "days") return;
+    event.preventDefault();
+    const next = keyOf(timeOf(focus) + by * DAY);
+    setFocus(next);
+    if (next.slice(0, 7) !== month) setMonth(next.slice(0, 7));
+  }
+
+  // Six Monday-first weeks around the month on show.
+  const first = timeOf(`${month}-01`);
+  const lead = (new Date(first).getUTCDay() + 6) % 7;
+  const cells = Array.from({ length: 42 }, (_, i) => keyOf(first + (i - lead) * DAY));
+  const year = Number(month.slice(0, 4));
+  const mon = Number(month.slice(5, 7));
+  const years = Array.from({ length: 121 }, (_, i) => year - 100 + i).filter(
+    (y) => (!lo || y >= Number(lo.slice(0, 4))) && (!hi || y <= Number(hi.slice(0, 4))),
+  );
+
+  return (
+    <>
+      <button
+        ref={button}
+        id={id}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-invalid={ariaInvalid || undefined}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : show())}
+        className={cn(
+          field,
+          size.compact ? "h-9 rounded-control px-2.5" : "h-10",
+          size.width,
+          open && "border-accent shadow-focus",
+        )}
+      >
+        <CalendarDays
+          className={cn("size-4 flex-none", open ? "text-accent" : "text-ink-500")}
+          aria-hidden="true"
+        />
+        <span className={cn("min-w-0 flex-1 truncate", !isDay(value) && "text-ink-400")}>
+          {isDay(value) ? label(value) : placeholder}
+        </span>
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={pop}
+            role="dialog"
+            aria-label={ariaLabel ?? "Choose a date"}
+            style={{ left: place.left, top: place.top, bottom: place.bottom }}
+            className="fixed z-[65] w-78 rounded-card border border-border bg-raised p-3 text-small text-ink-900 shadow-overlay"
+            onKeyDown={onGridKey}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-label="Previous month"
+                onClick={() => (view === "days" ? shiftMonth(-1) : shiftMonth(-12))}
+                className="grid size-8 cursor-pointer place-items-center rounded-control text-ink-700 hover:bg-accent-tint hover:text-accent"
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView(view === "days" ? "months" : "days")}
+                className="cursor-pointer rounded-control px-2 py-1 text-section font-semibold hover:bg-accent-tint hover:text-accent"
+              >
+                {view === "days" ? `${MONTHS[mon - 1]} ${year}` : year}
+              </button>
+              <button
+                type="button"
+                aria-label="Next month"
+                onClick={() => (view === "days" ? shiftMonth(1) : shiftMonth(12))}
+                className="grid size-8 cursor-pointer place-items-center rounded-control text-ink-700 hover:bg-accent-tint hover:text-accent"
+              >
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {view === "months" ? (
+              <div className="flex flex-col gap-3">
+                <Select
+                  aria-label="Year"
+                  value={String(year)}
+                  onChange={(e) => setMonth(`${e.target.value}-${String(mon).padStart(2, "0")}`)}
+                >
+                  {years.map((y) => (
+                    <option key={y} value={String(y)}>
+                      {y}
+                    </option>
+                  ))}
+                </Select>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MONTHS.map((m, i) => {
+                    const key = `${year}-${String(i + 1).padStart(2, "0")}`;
+                    const blocked = (lo && key < lo.slice(0, 7)) || (hi && key > hi.slice(0, 7));
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={Boolean(blocked)}
+                        onClick={() => {
+                          setMonth(key);
+                          setView("days");
+                        }}
+                        className={cn(
+                          "h-10 cursor-pointer rounded-control text-small font-medium transition-colors hover:bg-accent-tint hover:text-accent disabled:cursor-not-allowed disabled:text-ink-400 disabled:hover:bg-transparent",
+                          key === month &&
+                            "bg-accent-fill text-on-accent hover:bg-accent-fill-hover hover:text-on-accent",
+                        )}
+                      >
+                        {m.slice(0, 3)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div role="grid" id={gridId} aria-label={`${MONTHS[mon - 1]} ${year}`}>
+                <div role="row" className="grid grid-cols-7 pb-1">
+                  {WEEKDAYS.map((d) => (
+                    <span
+                      key={d}
+                      role="columnheader"
+                      className="grid h-8 place-items-center text-caption font-semibold text-ink-500"
+                    >
+                      {d}
+                    </span>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-y-1">
+                  {cells.map((d) => {
+                    const inMonth = d.slice(0, 7) === month;
+                    const ok = allowed(d);
+                    const selected = d === value;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        role="gridcell"
+                        data-day={d}
+                        tabIndex={d === focus ? 0 : -1}
+                        aria-selected={selected}
+                        aria-disabled={!ok || undefined}
+                        aria-label={label(d)}
+                        onClick={() => choose(d)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            choose(d);
+                          }
+                        }}
+                        className={cn(
+                          "relative mx-auto grid size-9 place-items-center rounded-full text-small tabular-nums transition-colors outline-none focus-visible:shadow-focus",
+                          ok
+                            ? "cursor-pointer"
+                            : "cursor-not-allowed text-ink-400 line-through decoration-ink-400/60",
+                          ok && !selected && "hover:bg-accent-tint hover:text-accent",
+                          ok && !inMonth && !selected && "text-ink-500",
+                          ok && inMonth && !selected && "text-ink-900",
+                          selected && "bg-accent-fill font-semibold text-on-accent",
+                          d === today &&
+                            !selected &&
+                            "font-semibold text-accent ring-1 ring-accent",
+                        )}
+                      >
+                        {Number(d.slice(8))}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5">
+              {!required && isDay(value) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange?.({ target: { value: "" } });
+                    setOpen(false);
+                    button.current?.focus();
+                  }}
+                  className="cursor-pointer rounded-control px-2 py-1 text-caption font-semibold text-ink-700 hover:bg-sunken"
+                >
+                  Clear
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                disabled={!allowed(today)}
+                onClick={() => choose(today)}
+                className="cursor-pointer rounded-control px-2.5 py-1 text-caption font-semibold text-accent hover:bg-accent-tint disabled:cursor-not-allowed disabled:text-ink-400 disabled:hover:bg-transparent"
+              >
+                Today
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+const SLOTS = Array.from({ length: 96 }, (_, i) => {
+  const h = Math.floor(i / 4);
+  const m = (i % 4) * 15;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+});
+
+function timeLabel(hm: string) {
+  const h = Number(hm.slice(0, 2));
+  const m = Number(hm.slice(3, 5));
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * A date and a time together, as `YYYY-MM-DDTHH:mm` like a native datetime-local input. The date
+ * uses the designed calendar and the time a list in 15-minute steps.
+ */
+export function DateTimeInput({
+  value,
+  onChange,
+  min,
+  max,
+  id,
+  className,
+  disabled,
+  required,
+  "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+}: {
+  value: string;
+  onChange?: (event: DateChange) => void;
+  min?: string;
+  max?: string;
+  id?: string;
+  className?: string;
+  disabled?: boolean;
+  required?: boolean;
+  "aria-label"?: string;
+  "aria-invalid"?: boolean;
+}) {
+  const date = value.slice(0, 10);
+  const time = value.slice(11, 16);
+  const minDay = min?.slice(0, 10);
+  const maxDay = max?.slice(0, 10);
+  const slots = SLOTS.filter(
+    (s) =>
+      (!min || !date || date !== minDay || s >= min.slice(11, 16)) &&
+      (!max || !date || date !== maxDay || s <= max.slice(11, 16)),
+  );
+  if (time && !slots.includes(time)) slots.push(time);
+  slots.sort();
+  const size = sizeOf(className);
+  const set = (d: string, t: string) =>
+    onChange?.({ target: { value: d ? `${d}T${t || slots[0] || "09:00"}` : "" } });
+  return (
+    <span
+      className={cn(
+        "grid gap-2",
+        size.compact ? "grid-cols-[1fr_7.5rem]" : "grid-cols-[1fr_8.5rem]",
+        size.compact && size.width === "w-44" ? "w-full" : size.width,
+      )}
+    >
+      <DateInput
+        id={id}
+        value={date}
+        min={minDay}
+        max={maxDay}
+        required={required}
+        disabled={disabled}
+        aria-label={ariaLabel ? `${ariaLabel}: date` : "Date"}
+        aria-invalid={ariaInvalid}
+        className={size.compact ? "h-9 w-full" : undefined}
+        onChange={(e) => set(e.target.value, time)}
+      />
+      <span className="relative">
+        <Clock
+          className="pointer-events-none absolute top-1/2 left-3 z-[1] size-4 -translate-y-1/2 text-ink-500"
+          aria-hidden="true"
+        />
+        <Select
+          aria-label={ariaLabel ? `${ariaLabel}: time` : "Time"}
+          className={size.compact ? "h-9 pl-9" : "h-10 pl-9"}
+          disabled={disabled || !date}
+          value={time}
+          onChange={(e) => set(date, e.target.value)}
+        >
+          {!time && <option value="">Time</option>}
+          {slots.map((s) => (
+            <option key={s} value={s}>
+              {timeLabel(s)}
+            </option>
+          ))}
+        </Select>
+      </span>
+    </span>
+  );
+}

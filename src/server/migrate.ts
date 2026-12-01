@@ -61,6 +61,7 @@ export function credentialsFor(
  */
 export async function migrate(db: Db) {
   await ensureBuiltInRoles(db);
+  await schedulerSchedulingOnly(db);
   const users = db.collection<UserDoc>("users");
   for (const admin of seedAdmins) {
     await users.updateOne(
@@ -221,4 +222,47 @@ async function upgradeToMrn(db: Db) {
     { $set: { "data.funding.fundingPeriods": "Unsure" } },
   );
   if (changed) serverLog(`Gave ${changed} patient and referral records an MRN.`);
+}
+
+/**
+ * 30 Nov 2026: the Scheduler holds scheduling only. What it also held moved to narrow roles
+ * (Therapist Coordinator, Messaging, Reports Viewer, Patient Coordinator). Done once, behind a
+ * flag, so a Super Admin who later gives a permission back keeps that choice.
+ */
+async function schedulerSchedulingOnly(db: Db) {
+  const flags = db.collection<{ _id: string; at: Date }>("settings");
+  if (await flags.findOne({ _id: "scheduler-scheduling-only" })) return;
+  await db.collection("roles").updateOne(
+    { slug: "scheduler" },
+    {
+      $pull: {
+        permissions: {
+          $in: [
+            "patient-requests.process",
+            "therapists.view",
+            "therapists.add",
+            "therapists.deactivate",
+            "therapists.reset-password",
+            "therapists.export",
+            "reports.share.team",
+            "messages.use",
+            "reports.read.scheduling",
+            "reports.detail.scheduling",
+            "reports.read.telehealth",
+            "reports.detail.telehealth",
+          ],
+        },
+      } as never,
+      $set: {
+        description:
+          "Scheduling only: the calendar, booking visits, assigning therapists and the scheduling queue.",
+        updatedAt: new Date(),
+      },
+    },
+  );
+  await flags.updateOne(
+    { _id: "scheduler-scheduling-only" },
+    { $set: { at: new Date() } },
+    { upsert: true },
+  );
 }

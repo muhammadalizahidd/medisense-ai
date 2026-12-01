@@ -39,16 +39,6 @@ const longDate = (iso: string) =>
     month: "long",
     timeZone: "Australia/Brisbane",
   }).format(new Date(iso));
-const greeting = (iso: string) => {
-  const h = Number(
-    new Intl.DateTimeFormat("en-AU", {
-      hour: "numeric",
-      hourCycle: "h23",
-      timeZone: "Australia/Brisbane",
-    }).format(new Date(iso)),
-  );
-  return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
-};
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const visitHref = (id: string) => `/therapist/workspace?tab=visits&visit=${id}`;
 
@@ -205,15 +195,13 @@ export function TodayPage() {
         : t.kind === filter,
   );
   const visible = shown.slice(0, SHOWN);
-  const first = data.therapist.name.split(" ")[0];
   const pick = (f: Filter) => setFilter(filter === f ? "all" : f);
 
   return (
     <>
       <PageHeader
-        display
         eyebrow={longDate(data.now)}
-        title={`Good ${greeting(data.now)}, ${first}`}
+        title="Today"
         description={
           todos.length
             ? `${plural(todays.length, "visit")} today and ${plural(todos.length, "thing")} to do. The most urgent is at the top.`

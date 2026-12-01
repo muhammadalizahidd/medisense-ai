@@ -6,10 +6,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Segmented } from "@/components/ui/segmented";
-import { api, useNow } from "@/lib/live/client";
+import { api, useNow, useResource } from "@/lib/live/client";
 import { relativeTime, shortDate } from "@/lib/live/time";
-import type { ConversationDto } from "@/lib/live/types";
+import type { ChatPersonDto, ConversationDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { toast } from "@/components/ui/toast";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { ChatThread } from "./chat-thread";
 import { useConversations } from "./conversations";
@@ -119,6 +120,37 @@ export function MessagesPage({
         !q ||
         `${c.title} ${c.subtitle} ${c.lastMessage ?? ""}`.toLowerCase().includes(q.toLowerCase()),
     );
+  // Admins see everyone they can message, not only the people they have already talked to.
+  const directory = useResource<{ people: ChatPersonDto[] }>(
+    canStart ? "/api/conversations/people" : null,
+  );
+  const [starting, setStarting] = useState<string | null>(null);
+  const talked = new Set(conversations.map((c) => c.id));
+  const others = unreadOnly
+    ? []
+    : (directory.data?.people ?? [])
+        .filter((p) => !p.conversationId || !talked.has(p.conversationId))
+        .filter((p) => who === "all" || p.group === who)
+        .filter((p) => !q || `${p.name} ${p.role}`.toLowerCase().includes(q.toLowerCase()))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+  async function start(p: ChatPersonDto) {
+    if (p.conversationId) return open(p.conversationId);
+    setStarting(p.id);
+    try {
+      const { id } = await api<{ id: string }>("/api/conversations/direct", {
+        body: { userId: p.id },
+      });
+      reload();
+      directory.reload();
+      open(id);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't open the chat.");
+    } finally {
+      setStarting(null);
+    }
+  }
+
   const titleOf = (id: string) => conversations.find((c) => c.id === id)?.title ?? "Conversation";
   const messageHits = q.length >= 2 ? hits : [];
 
@@ -219,7 +251,7 @@ export function MessagesPage({
                 options={[
                   { id: "all", label: "All" },
                   { id: "Office staff", label: "Staff" },
-                  { id: "Clinicians", label: "Clinicians" },
+                  { id: "Clinicians", label: "Therapists" },
                   { id: "Patients", label: "Patients" },
                 ]}
               />
@@ -237,7 +269,7 @@ export function MessagesPage({
                   <Skeleton key={i} className="h-14" />
                 ))}
               </div>
-            ) : conversations.length === 0 ? (
+            ) : conversations.length === 0 && others.length === 0 ? (
               <div className="p-3">
                 <EmptyNote title="No conversations yet.">
                   {canStart
@@ -303,7 +335,39 @@ export function MessagesPage({
                     </ul>
                   </section>
                 ))}
-                {shown.length === 0 && messageHits.length === 0 && (
+                {others.length > 0 && (
+                  <section aria-label="Everyone else">
+                    <h2 className="sticky top-0 z-1 border-b border-border bg-surface/95 px-4 py-1.5 text-label font-semibold tracking-wide text-ink-500 uppercase backdrop-blur">
+                      Everyone else · {others.length}
+                    </h2>
+                    <ul className="divide-y divide-border">
+                      {others.map((p) => (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            disabled={starting !== null}
+                            onClick={() => void start(p)}
+                            className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-canvas disabled:cursor-wait"
+                          >
+                            <Avatar name={p.name} size={38} kind={p.photoKind} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-small font-semibold">
+                                <Mark text={p.name} q={q} />
+                              </span>
+                              <span className="block truncate text-caption text-ink-500">
+                                {p.group === "Patients" ? "Patient" : p.role}
+                              </span>
+                            </span>
+                            <span className="flex-none text-caption font-semibold text-accent">
+                              {starting === p.id ? "Opening…" : "Message"}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {shown.length === 0 && others.length === 0 && messageHits.length === 0 && (
                   <p className="p-4 text-small text-ink-500">
                     Nothing matches{q ? ` "${q}"` : ""}.
                   </p>

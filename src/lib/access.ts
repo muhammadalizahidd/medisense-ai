@@ -46,12 +46,14 @@ export type Session = { role: Role; apps: AppAccess; home: string };
 export function accessFor(path: string, session: Session | null): Access {
   // An app that is off for this person is closed to them, whatever the page is.
   if (session && !appOpen(path, session.apps, session.role))
-    return { allow: false, redirect: session.home };
+    return { allow: false, redirect: session.role === "client" ? "/login?switch=1" : session.home };
   if (PUBLIC.some((p) => under(path, p))) return { allow: true };
   if (!session) return { allow: false, redirect: `/login?next=${encodeURIComponent(path)}` };
   const { role, home } = session;
-  // Patients and families use the patient app only.
-  if (role === "client") return { allow: false, redirect: home };
+  // Patients and families use their portal (web, /my) and the patient app only; any staff page
+  // sends them to the portal.
+  if (role === "client")
+    return under(path, "/my") ? { allow: true } : { allow: false, redirect: "/my" };
   if (role === "therapist") {
     // The organisation overview at "/" is for leadership and admins.
     if (path === "/" || NOT_FOR_THERAPISTS.some((p) => under(path, p))) {

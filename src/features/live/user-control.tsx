@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Eye,
   KeyRound,
   type LucideIcon,
   Plus,
@@ -38,8 +39,8 @@ import { pageAccessFor } from "@/lib/permissions/pages";
 import { relativeTime, shortDate } from "@/lib/live/time";
 import type { UserAccountDto, UserControlDto, UserKind, UserStatus } from "@/lib/live/types";
 import { navigationFor } from "@/lib/navigation";
-import { AddTherapist } from "./add-therapist";
 import { RolesPermissions } from "./roles-permissions";
+import { roleIcon } from "./roles-grid";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 
 /** The roles an account can hold, for chips, pickers and the effective-permissions list. */
@@ -138,7 +139,6 @@ function AccountControl() {
         actions={
           <div className="flex items-center gap-3">
             <LiveBadge />
-            <AddTherapist secondary onAdded={reload} />
             <Button onClick={() => setTransferring(true)}>
               <ArrowRightLeft className="size-4" aria-hidden="true" />
               Transfer Super Admin
@@ -172,22 +172,26 @@ function AccountControl() {
           <MetricBand
             size="stat-sm"
             label="Account figures"
+            // People by responsibility, one card per role from the roles list (never a name in
+            // code), between the Super Admin and those still to sign in.
             metrics={[
-              { label: "Staff logins", value: users.length },
-              { label: "Office staff", value: count((u) => u.kind === "Office staff") },
-              { label: "Therapists", value: count((u) => u.kind === "Therapist") },
-              { label: "Deactivated", value: count((u) => u.status === "Deactivated") },
-              {
-                label: "Still to sign in",
-                value: waiting,
-                caption: "Never signed in or must set a password",
-                tone: "watch",
-                flagged: waiting > 0,
-              },
               {
                 label: "Super Admin",
                 value: data?.superAdmins ?? 0,
                 caption: "One for the whole platform",
+                icon: ShieldCheck,
+              },
+              ...roleList.slice(0, 6).map((r) => ({
+                label: r.name,
+                value: r.memberCount,
+                icon: roleIcon(r.permissions),
+              })),
+              {
+                label: "Still to sign in",
+                value: waiting,
+                caption: "Never signed in or must set a password",
+                tone: "watch" as const,
+                flagged: waiting > 0,
               },
             ]}
           />
@@ -222,7 +226,13 @@ function AccountControl() {
           </div>
         </div>
       )}
-      {creating && <CreateUserSheet onClose={() => setCreating(false)} onCreated={reload} />}
+      {creating && (
+        <CreateUserSheet
+          taken={users.map((u) => ({ email: u.email.toLowerCase(), name: u.name }))}
+          onClose={() => setCreating(false)}
+          onCreated={reload}
+        />
+      )}
       {transferring && <TransferSheet users={users} onClose={() => setTransferring(false)} />}
     </RolesContext.Provider>
   );
@@ -553,102 +563,124 @@ function UserSheet({
   ];
 
   return (
-    <Sheet title={u.name} description="Account details and access." onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <section className="flex items-center gap-4 rounded-card bg-ink-900 p-5 text-page">
-          <Avatar name={u.name} size={64} kind="staff" className="ring-4 ring-page/20" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate type-display text-h2 leading-tight">{u.name}</p>
-            <p className="truncate text-small opacity-75">{u.email}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+    <Sheet
+      title={u.name}
+      description="Account details and access."
+      onClose={onClose}
+      size="lg"
+      fluid
+    >
+      <div className="grid items-start gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
+        {/* The person stays in view while their access scrolls beside them. */}
+        <div className="flex flex-col gap-4 lg:sticky lg:top-0">
+          <section className="flex flex-col items-center gap-3 rounded-card bg-sidebar px-5 py-6 text-center text-sidebar-ink">
+            <Avatar name={u.name} size={88} kind="staff" className="ring-4 ring-sidebar-ink/20" />
+            <div className="min-w-0">
+              <p className="type-display text-h2 leading-tight">{u.name}</p>
+              <p className="mt-1 truncate text-small text-sidebar-muted">{u.email}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               <Tag tone={STATUS_TONE[u.status]}>{u.status}</Tag>
-              <span className="rounded-full bg-page/12 px-2.5 py-0.5 text-caption font-semibold">
+              <span className="rounded-full bg-sidebar-ink/12 px-2.5 py-0.5 text-caption font-semibold">
                 {u.kind}
               </span>
             </div>
-          </div>
-        </section>
-
-        <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-2.5 rounded-card border border-border bg-surface p-4 text-small">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-500">{k}</dt>
-              <dd className="min-w-0 break-words text-ink-900">{v}</dd>
-            </div>
-          ))}
-        </dl>
-
-        {u.kind === "Office staff" && (
-          <section className="flex flex-col gap-3">
-            <p className="label-caps text-ink-500">Responsibilities</p>
-            <Responsibilities user={u} />
-            <MenuPreview roles={u.staffRoles} title="What they can open" />
-            <EffectivePermissions user={u} />
           </section>
-        )}
 
-        {u.isSelf && (
-          <p className="rounded-control bg-accent-tint px-3 py-2 text-small text-ink-700">
-            This is your own account. Change your password in My profile.
-          </p>
-        )}
+          <dl className="flex flex-col divide-y divide-border rounded-card border border-border bg-surface">
+            {facts.map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-0.5 px-4 py-3">
+                <dt className="label-caps text-ink-500">{k}</dt>
+                <dd className="min-w-0 text-body font-semibold break-words text-ink-900">{v}</dd>
+              </div>
+            ))}
+          </dl>
 
-        {(actions.length > 0 || u.href) && (
-          <section className="flex flex-col gap-2">
-            <p className="label-caps text-ink-500">Actions</p>
-            {actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                onClick={a.go}
-                className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-card border bg-surface p-3 text-left transition-colors duration-140",
-                  a.danger
-                    ? "border-border hover:border-over hover:bg-over-bg"
-                    : "border-border hover:border-accent hover:bg-accent-tint",
-                )}
-              >
-                <span
+          {u.isSelf && (
+            <p className="rounded-control bg-accent-tint px-3 py-2 text-small text-ink-700">
+              This is your own account. Change your password in My profile.
+            </p>
+          )}
+
+          {(actions.length > 0 || u.href) && (
+            <section className="flex flex-col gap-2">
+              <p className="label-caps text-ink-500">Actions</p>
+              {actions.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={a.go}
                   className={cn(
-                    "flex size-9 flex-none items-center justify-center rounded-control",
-                    a.danger ? "bg-over-bg text-over" : "bg-accent-tint text-accent",
+                    "flex cursor-pointer items-center gap-3 rounded-card border bg-surface p-3 text-left transition-colors duration-140",
+                    a.danger
+                      ? "border-border hover:border-over hover:bg-over-bg"
+                      : "border-border hover:border-accent hover:bg-accent-tint",
                   )}
                 >
-                  <a.icon className="size-4.5" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
                   <span
                     className={cn(
-                      "block text-small font-semibold",
-                      a.danger ? "text-over" : "text-ink-900",
+                      "flex size-9 flex-none items-center justify-center rounded-control",
+                      a.danger ? "bg-over-bg text-over" : "bg-accent-tint text-accent",
                     )}
                   >
-                    {a.label}
+                    <a.icon className="size-4.5" aria-hidden="true" />
                   </span>
-                  <span className="block text-caption text-ink-500">{a.detail}</span>
-                </span>
-                <ChevronRight className="size-4 flex-none text-ink-500" aria-hidden="true" />
-              </button>
-            ))}
-            {u.href && (
-              <Link
-                href={u.href}
-                className="flex items-center gap-3 rounded-card border border-border bg-surface p-3 text-left text-ink-900 transition-colors duration-140 hover:border-accent hover:bg-accent-tint hover:no-underline"
-              >
-                <span className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
-                  <ArrowUpRight className="size-4.5" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-small font-semibold">Open their record</span>
-                  <span className="block text-caption text-ink-500">
-                    Their staff record, caseload and credentials
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "block text-small font-semibold",
+                        a.danger ? "text-over" : "text-ink-900",
+                      )}
+                    >
+                      {a.label}
+                    </span>
+                    <span className="block text-caption text-ink-500">{a.detail}</span>
                   </span>
-                </span>
-                <ChevronRight className="size-4 flex-none text-ink-500" aria-hidden="true" />
-              </Link>
-            )}
-          </section>
-        )}
+                  <ChevronRight className="size-4 flex-none text-ink-500" aria-hidden="true" />
+                </button>
+              ))}
+              {u.href && (
+                <Link
+                  href={u.href}
+                  className="flex items-center gap-3 rounded-card border border-border bg-surface p-3 text-left text-ink-900 transition-colors duration-140 hover:border-accent hover:bg-accent-tint hover:no-underline"
+                >
+                  <span className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
+                    <ArrowUpRight className="size-4.5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-small font-semibold">Open their record</span>
+                    <span className="block text-caption text-ink-500">
+                      Their staff record, caseload and credentials
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 flex-none text-ink-500" aria-hidden="true" />
+                </Link>
+              )}
+            </section>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-4">
+          {u.kind === "Office staff" ? (
+            <>
+              <section className="rounded-card border border-border bg-surface p-4">
+                <p className="text-section font-semibold text-ink-900">Responsibilities</p>
+                <p className="mb-3 text-caption text-ink-500">
+                  These decide which menus and pages they get.
+                </p>
+                <Responsibilities user={u} />
+              </section>
+              <MenuPreview roles={u.staffRoles} title="What they can open" />
+              <EffectivePermissions user={u} />
+            </>
+          ) : (
+            <p className="rounded-card border border-dashed border-border-strong bg-surface p-6 text-small text-ink-500">
+              {u.kind === "Therapist"
+                ? "Therapists open their own portal and app; their access follows their caseload."
+                : "Patients open only their own patient app."}
+            </p>
+          )}
+        </div>
       </div>
     </Sheet>
   );
@@ -665,22 +697,46 @@ function MenuPreview({ roles, title }: { roles: string[]; title: string }) {
   const menu = roles.length
     ? navigationFor("Admin", pageAccessFor({ permissions, staffRoles }), { liveOnly: true })
     : [];
+  const pages = menu.reduce((n, g) => n + g.items.length, 0);
   return (
-    <section aria-label={title} className="rounded-card border border-border bg-sunken p-4">
-      <p className="label-caps text-ink-500">{title}</p>
+    <section
+      aria-label={title}
+      className="overflow-hidden rounded-card border-2 border-accent/40 bg-surface"
+    >
+      <header className="flex items-center gap-3 border-b border-border bg-accent-tint px-5 py-4">
+        <span className="grid size-10 flex-none place-items-center rounded-control bg-accent-fill text-on-accent">
+          <Eye className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-section font-semibold text-ink-900">{title}</p>
+          <p className="text-caption text-ink-700">
+            {menu.length
+              ? `${pages} pages in ${menu.length} sections of their menu`
+              : "Their menu appears here as you choose responsibilities"}
+          </p>
+        </div>
+      </header>
       {menu.length === 0 ? (
-        <p className="mt-2 text-small text-ink-500">
+        <p className="px-5 py-6 text-small text-ink-500">
           Choose a responsibility to preview their menu.
         </p>
       ) : (
-        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        <div className="grid gap-3 p-4 sm:grid-cols-2">
           {menu.map((g) => (
-            <div key={g.group} className="min-w-0">
-              <p className="text-caption font-semibold text-ink-900">{g.group}</p>
-              <ul className="mt-1 flex flex-col gap-0.5">
+            <div
+              key={g.group}
+              className="min-w-0 rounded-control border border-border bg-canvas p-3"
+            >
+              <p className="flex items-center justify-between gap-2 text-small font-semibold text-ink-900">
+                {g.group}
+                <span className="rounded-full bg-accent-tint px-2 text-caption font-semibold text-accent">
+                  {g.items.length}
+                </span>
+              </p>
+              <ul className="mt-2 flex flex-col gap-1">
                 {g.items.map((i) => (
-                  <li key={i.href} className="flex items-center gap-1.5 text-caption text-ink-700">
-                    <i.icon className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+                  <li key={i.href} className="flex items-center gap-2 text-small text-ink-700">
+                    <i.icon className="size-4 flex-none text-accent" aria-hidden="true" />
                     <span className="truncate">{i.label}</span>
                   </li>
                 ))}
@@ -780,7 +836,16 @@ function PasswordReveal({
   );
 }
 
-function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+function CreateUserSheet({
+  taken,
+  onClose,
+  onCreated,
+}: {
+  /** Everyone who already has an account, so a used email is caught before Create. */
+  taken: { email: string; name: string }[];
+  onClose: () => void;
+  onCreated: () => void;
+}) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -788,11 +853,16 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ email: string; temporaryPassword: string } | null>(null);
+  const owner = taken.find((t) => t.email === email.trim().toLowerCase());
+  const emailTaken = owner
+    ? `A user with this email already exists: ${owner.name}. Use a different email.`
+    : null;
 
   async function submit() {
     setError(null);
     if (name.trim().length < 3) return setError("Enter their full name.");
     if (!email.includes("@")) return setError("Enter their work email.");
+    if (emailTaken) return setError(emailTaken);
     if (!roles.length) return setError("Choose at least one responsibility.");
     setBusy(true);
     try {
@@ -803,7 +873,12 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
       onCreated();
       toast(`${name} can now sign in`, { detail: "Pass on the temporary password." });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't create the user.");
+      const message = e instanceof Error ? e.message : "Couldn't create the user.";
+      setError(
+        /already uses this email/i.test(message)
+          ? "A user with this email already exists. Use a different email."
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -842,7 +917,7 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
   return (
     <Sheet
       title="Create user"
-      description="An office staff account. Therapists are added with Add therapist, which also takes their credentials."
+      description="An office staff account. Therapists are added from the Therapists page, which also takes their credentials."
       onClose={onClose}
       footer={
         <>
@@ -854,6 +929,14 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
       }
     >
       <div className="flex flex-col gap-4">
+        {error && (
+          <p
+            role="alert"
+            className="rounded-control border border-over bg-over-bg px-4 py-3 text-small font-semibold text-over"
+          >
+            {error}
+          </p>
+        )}
         <Field label="Full name">
           <input
             className={inputClass}
@@ -863,14 +946,20 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Work email" hint="They sign in with this.">
+          <Field label="Work email" hint={emailTaken ? undefined : "They sign in with this."}>
             <input
-              className={inputClass}
+              className={cn(inputClass, emailTaken && "border-over")}
               type="email"
               value={email}
+              aria-invalid={Boolean(emailTaken)}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@medisense.com.au"
             />
+            {emailTaken && (
+              <span role="alert" className="mt-1 block text-caption font-semibold text-over">
+                {emailTaken}
+              </span>
+            )}
           </Field>
           <Field label="Phone (optional)">
             <input
@@ -882,11 +971,6 @@ function CreateUserSheet({ onClose, onCreated }: { onClose: () => void; onCreate
           </Field>
         </div>
         <RolePicker value={roles} onChange={setRoles} />
-        {error && (
-          <p role="alert" className="text-small font-medium text-over">
-            {error}
-          </p>
-        )}
       </div>
     </Sheet>
   );

@@ -2,6 +2,7 @@
 
 import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
+import { isAiOnlyRoute } from "@/lib/ai/routes";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
 import { AskMedisenseScreen } from "./ask-medisense";
 import { AssessmentAppScreen } from "./app-assessment";
@@ -52,7 +53,7 @@ import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
 import { api, signOut, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
-import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
+import { brisbaneDay, greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
 import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
@@ -727,16 +728,7 @@ function TodayTab({
     (t) => t.mine && !["Completed", "Cancelled"].includes(t.status),
   );
   const overdue = myTasks.filter((t) => t.overdue).length;
-  const hour = now
-    ? Number(
-        new Intl.DateTimeFormat("en-AU", {
-          hour: "numeric",
-          hour12: false,
-          timeZone: "Australia/Brisbane",
-        }).format(now),
-      )
-    : 9;
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting = now ? greetingAt(now) : "Welcome";
   const inbox = useTherapistInbox();
   const notes = d?.notesToWrite ?? [];
   const waiting: Waiting[] = [
@@ -3263,6 +3255,13 @@ const hub: {
         icon: "folder",
         tone: "indigo",
       },
+      {
+        title: "AI assistants",
+        detail: "Check-ins, home coach, goal insights, copilot",
+        href: "/therapist/ai",
+        icon: "ask",
+        tone: "blue",
+      },
     ],
   },
   {
@@ -3337,6 +3336,7 @@ const hub: {
 ];
 
 function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
+  const ai = useAiEnabled();
   const open = (rows ?? []).filter((t) => t.mine && !["Completed", "Cancelled"].includes(t.status));
   const late = open.filter((t) => t.overdue).length;
   const counts: Record<string, number | undefined> = {
@@ -3360,23 +3360,27 @@ function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
           {hub.map((g) => (
             <AppSection key={g.group} title={g.group}>
               <AppList>
-                {g.items.map((it) => {
-                  const n = counts[it.title];
-                  return (
-                    <AppRow
-                      key={it.title}
-                      icon={it.icon}
-                      tone={it.tone}
-                      title={it.title}
-                      subtitle={it.detail}
-                      subtitleLines={2}
-                      status={n ? <Tag tone="over">{n}</Tag> : undefined}
-                      onClick={() =>
-                        ctx.open(<AppWebView title={it.title} href={it.href} onClose={ctx.close} />)
-                      }
-                    />
-                  );
-                })}
+                {g.items
+                  .filter((it) => ai || !isAiOnlyRoute(it.href))
+                  .map((it) => {
+                    const n = counts[it.title];
+                    return (
+                      <AppRow
+                        key={it.title}
+                        icon={it.icon}
+                        tone={it.tone}
+                        title={it.title}
+                        subtitle={it.detail}
+                        subtitleLines={2}
+                        status={n ? <Tag tone="over">{n}</Tag> : undefined}
+                        onClick={() =>
+                          ctx.open(
+                            <AppWebView title={it.title} href={it.href} onClose={ctx.close} />,
+                          )
+                        }
+                      />
+                    );
+                  })}
               </AppList>
             </AppSection>
           ))}

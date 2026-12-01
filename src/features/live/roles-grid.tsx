@@ -1,38 +1,70 @@
 "use client";
 
+import {
+  BadgeDollarSign,
+  CalendarDays,
+  type LucideIcon,
+  ShieldCheck,
+  Stethoscope,
+  UserPlus,
+  Wallet,
+  Workflow,
+} from "lucide-react";
+import { createElement } from "react";
 import { Tag } from "@/components/ui/tag";
 import type { RoleDto } from "@/lib/permissions/types";
 
-const CARD =
-  "flex h-full min-h-40 w-full cursor-pointer flex-col rounded-card border text-left transition-[border-color,box-shadow,background-color] duration-(--duration-fast)";
+/**
+ * A role's icon, read from what it may do rather than its name, so a renamed or new role still
+ * gets a fitting one. The first match wins: triage marks the clinical lead, and so on.
+ */
+export function roleIcon(permissions: readonly string[]): LucideIcon {
+  const has = (p: string) => permissions.includes(p);
+  if (has("referrals.triage")) return Stethoscope;
+  if (has("operations.manage")) return Workflow;
+  if (has("finance.approve")) return BadgeDollarSign;
+  if (has("finance.work")) return Wallet;
+  if (has("schedule.manage")) return CalendarDays;
+  if (has("referrals.process")) return UserPlus;
+  return ShieldCheck;
+}
 
-/** One role: what it is called, what it is for, and how many people and permissions it has. */
+/** One role, compact: its icon and name, what it is for, and how many people and permissions. */
 function RoleCard({ role, onOpen }: { role: RoleDto; onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={`${role.name}: open permissions`}
-      className={`${CARD} gap-2 border-border bg-surface p-4 hover:border-border-strong hover:shadow-lift`}
+      className="flex h-full w-full cursor-pointer items-start gap-3 rounded-card border border-border bg-surface p-3.5 text-left transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-accent hover:shadow-lift"
     >
-      <span className="flex items-start justify-between gap-3">
-        <span className="min-w-0 text-section font-semibold text-ink-900">{role.name}</span>
-        <Tag tone={role.builtIn ? "outline" : "available"}>
-          {role.builtIn ? "Built-in" : "Custom"}
-        </Tag>
+      <span className="grid size-10 flex-none place-items-center rounded-control bg-accent-tint text-accent">
+        {createElement(roleIcon(role.permissions), { className: "size-5", "aria-hidden": true })}
       </span>
-      <span className="line-clamp-2 text-small text-ink-700">
-        {role.description || "No description."}
-      </span>
-      <span className="mt-auto pt-2 text-caption text-ink-500 tabular-nums">
-        {role.memberCount} {role.memberCount === 1 ? "person" : "people"} ·{" "}
-        {role.permissions.length} permissions
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-small font-semibold text-ink-900">{role.name}</span>
+          <Tag tone={role.builtIn ? "outline" : "available"}>
+            {role.builtIn ? "Built-in" : "Custom"}
+          </Tag>
+        </span>
+        <span className="line-clamp-1 text-caption text-ink-500">
+          {role.description || "No description."}
+        </span>
+        <span className="mt-1 flex flex-wrap gap-1.5 text-caption font-semibold tabular-nums">
+          <span className="rounded-full bg-sunken px-2 py-0.5 text-ink-700">
+            {role.memberCount} {role.memberCount === 1 ? "person" : "people"}
+          </span>
+          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-accent">
+            {role.permissions.length} permissions
+          </span>
+        </span>
       </span>
     </button>
   );
 }
 
-const GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
+const GRID = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
 /** Every role as a card. Selecting one opens its permissions. */
 export function RolesGrid({
@@ -51,7 +83,7 @@ export function RolesGrid({
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <div
             key={i}
-            className="h-40 animate-pulse rounded-card bg-sunken motion-reduce:animate-none"
+            className="h-24 animate-pulse rounded-card bg-sunken motion-reduce:animate-none"
           />
         ))}
       </div>

@@ -14,7 +14,7 @@ import { PatientRequests } from "./patient-requests";
 import { ReferralQueue } from "./referral-queue";
 
 const allTabs = [
-  { id: "patients", label: "Patients" },
+  { id: "patients", label: "All Patients" },
   { id: "referrals", label: "Referrals" },
   { id: "requests", label: "Patient requests" },
 ] as const;

@@ -851,7 +851,7 @@ function Consent({ r }: { r: RecordDto }) {
 function CareTeam({ r }: { r: RecordDto }) {
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-2">
-      <FCard icon={Stethoscope} title="Clinicians" sub="One per course of care" flush>
+      <FCard icon={Stethoscope} title="Therapists" sub="One per course of care" flush>
         <ul className="divide-y divide-border">
           {r.careTeam.clinicians.map((c, i) => (
             <li key={i} className="flex items-center gap-3 px-5 py-3">

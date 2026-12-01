@@ -80,7 +80,8 @@ describe("requirePageUser", () => {
   it("follows permissions rather than role names", async () => {
     as("admin", ["Scheduler"]);
     expect(await outcome("/care/schedule", "admin")).toBe(actor);
-    expect(await outcome("/care/funding", "admin")).toBe("REDIRECT /care");
+    // Scheduling only: their home is the scheduling calendar.
+    expect(await outcome("/care/funding", "admin")).toBe("REDIRECT /care/schedule");
   });
 
   it("opens pages that need no permission to every admin", async () => {

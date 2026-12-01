@@ -63,6 +63,7 @@ import {
   type ReportFilters,
   type ShareScope,
 } from "@/lib/live/reports";
+import { DateInput } from "@/components/ui/date-picker";
 
 export const th = "px-3 py-2.5 text-left label-caps whitespace-nowrap text-ink-500";
 export const td = "px-3 py-2.5 align-top text-small text-ink-900";
@@ -200,16 +201,14 @@ export function FilterBar({
         </div>
         {d.preset === "Custom" ? (
           <>
-            <input
-              type="date"
+            <DateInput
               aria-label="From"
               value={d.from}
               onChange={(e) => patch({ from: e.target.value })}
               aria-invalid={Boolean(err)}
               className="h-9 rounded-control border border-border-strong bg-surface px-2 text-small aria-invalid:border-over"
             />
-            <input
-              type="date"
+            <DateInput
               aria-label="To"
               value={d.to}
               onChange={(e) => patch({ to: e.target.value })}

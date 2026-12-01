@@ -15,6 +15,7 @@ import { DonutChart } from "@/components/charts/donut-chart";
 import { colour } from "@/components/charts/chart-kit";
 import { ButtonLink } from "@/components/ui/button";
 import { PageContainer } from "@/components/ui/page";
+import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { AiMark } from "@/components/ai/marks";
 import { caseNotes } from "@/data/case-note";
 import { referrals } from "@/data/referrals";
@@ -22,6 +23,7 @@ import { cn } from "@/lib/cn";
 import { useDemoStore } from "@/state/demo-store";
 import { unownedFollowUps } from "@/state/story-selectors";
 import { useBriefing } from "../ai-briefing";
+import { DashboardVisits } from "@/features/live/dashboard-visits";
 import { LiveCarePanel } from "@/features/live/live-care-panel";
 import { AssistantCard, MonthCalendar, Notifications, UpcomingSupervision } from "./blue-rail";
 import {
@@ -127,7 +129,7 @@ function TeamStatus({ className }: { className?: string }) {
         stacked
         size={132}
         centre={live.list.length}
-        centreCaption="Clinicians"
+        centreCaption="Therapists"
         slices={[
           { id: "healthy", label: "Healthy", value: count("healthy"), colour: colour.healthy },
           { id: "monitor", label: "Watch", value: count("monitor"), colour: colour.monitor },
@@ -303,43 +305,72 @@ const ROW = "grid gap-6 md:grid-cols-2 xl:grid-cols-12";
 const THIRD = "xl:col-span-4";
 const LAST_THIRD = "md:col-span-2 xl:col-span-4";
 
-/** One 12-column grid with one 24 px gap, so every row lines up across the page. */
+type DashTab = "overview" | "live" | "team" | "notes";
+const DASH_TABS: readonly TabDef<DashTab>[] = [
+  { id: "overview", label: "Overview" },
+  { id: "live", label: "Live care" },
+  { id: "team", label: "Team and caseload" },
+  { id: "notes", label: "Notes and reminders" },
+];
+
+/**
+ * The visit counts sit at the top; everything else is split into tabs, so the dashboard is one
+ * screen at a time instead of a long scroll. One 12-column grid with one 24 px gap per tab.
+ */
 export function BlueOverview({ children }: { children: ReactNode }) {
+  const [tab, setTab] = useTab(DASH_TABS);
   return (
     <PageContainer>
       <div className="flex flex-col gap-6">
         <Hero />
-        <KpiCards />
-        <QuickActions />
-        <LiveCarePanel />
-        <div className={ROW}>
-          <TodaysSchedule className={THIRD} />
-          <ClientStatus className={THIRD} />
-          <CaseloadOverview className={LAST_THIRD} />
-        </div>
-        <BriefingCard />
-        <div className={ROW}>
-          <TeamStatus className="xl:col-span-4" />
-          <ReviewAlerts className="xl:col-span-5" />
-          <MonthCalendar className="md:col-span-2 xl:col-span-3" />
-        </div>
-        <div className={ROW}>
-          <RecentNotes className={THIRD} />
-          <Reminders className={THIRD} />
-          <UpcomingSupervision className={LAST_THIRD} />
-        </div>
-        <div className={ROW}>
-          <Notifications className="xl:col-span-5" />
-          <AssistantCard className="md:col-span-2 xl:col-span-7" />
+        <DashboardVisits />
+        <div>
+          <Tabs tabs={DASH_TABS} value={tab} onChange={setTab} label="Dashboard sections" />
+          <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex flex-col gap-6">
+            {tab === "overview" && (
+              <>
+                <KpiCards />
+                <QuickActions />
+                <div className={ROW}>
+                  <TodaysSchedule className={THIRD} />
+                  <ClientStatus className={THIRD} />
+                  <CaseloadOverview className={LAST_THIRD} />
+                </div>
+              </>
+            )}
+            {tab === "live" && <LiveCarePanel />}
+            {tab === "team" && (
+              <>
+                <BriefingCard />
+                <div className={ROW}>
+                  <TeamStatus className="xl:col-span-4" />
+                  <ReviewAlerts className="xl:col-span-5" />
+                  <MonthCalendar className="md:col-span-2 xl:col-span-3" />
+                </div>
+                <section aria-labelledby="team-detail" className="mt-6">
+                  <h2 id="team-detail" className="mb-5 type-display text-h1">
+                    Team detail
+                  </h2>
+                  {children}
+                </section>
+              </>
+            )}
+            {tab === "notes" && (
+              <>
+                <div className={ROW}>
+                  <RecentNotes className={THIRD} />
+                  <Reminders className={THIRD} />
+                  <UpcomingSupervision className={LAST_THIRD} />
+                </div>
+                <div className={ROW}>
+                  <Notifications className="xl:col-span-5" />
+                  <AssistantCard className="md:col-span-2 xl:col-span-7" />
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
-
-      <section aria-labelledby="team-detail" className="mt-12">
-        <h2 id="team-detail" className="mb-5 type-display text-h1">
-          Team detail
-        </h2>
-        {children}
-      </section>
     </PageContainer>
   );
 }

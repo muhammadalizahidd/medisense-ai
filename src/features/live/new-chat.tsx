@@ -13,6 +13,8 @@ import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 
 type Group = "all" | ChatPersonDto["group"];
 const groups: ChatPersonDto["group"][] = ["Office staff", "Clinicians", "Patients"];
+/** What each group is called on screen; the stored group keeps its name. */
+const groupLabel = (g: ChatPersonDto["group"]) => (g === "Clinicians" ? "Therapists" : g);
 
 /** The web's New message panel. */
 export function NewChatSheet({
@@ -82,7 +84,10 @@ export function PeoplePicker({ onOpen }: { onOpen: (conversationId: string) => v
         onChange={setGroup}
         options={[
           { id: "all", label: `Everyone${data ? ` (${people.length})` : ""}` },
-          ...groups.map((g) => ({ id: g, label: data ? `${g} (${count(g)})` : g })),
+          ...groups.map((g) => ({
+            id: g,
+            label: data ? `${groupLabel(g)} (${count(g)})` : groupLabel(g),
+          })),
         ]}
       />
       {error && !data ? (
@@ -99,8 +104,8 @@ export function PeoplePicker({ onOpen }: { onOpen: (conversationId: string) => v
         groups
           .filter((g) => shown.some((p) => p.group === g))
           .map((g) => (
-            <section key={g} aria-label={g}>
-              <h3 className="mb-1 label-caps text-ink-500">{g}</h3>
+            <section key={g} aria-label={groupLabel(g)}>
+              <h3 className="mb-1 label-caps text-ink-500">{groupLabel(g)}</h3>
               <ul className="divide-y divide-border overflow-hidden rounded-card border border-border">
                 {shown
                   .filter((p) => p.group === g)

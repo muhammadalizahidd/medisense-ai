@@ -225,6 +225,7 @@ export function PatientWelcome({
   quick,
   onSignIn,
   onMrn,
+  onEmailCode,
   onRefer,
 }: {
   /** Someone is signed in, but as staff. */
@@ -235,6 +236,8 @@ export function PatientWelcome({
   quick: ReactNode;
   onSignIn: () => void;
   onMrn: () => void;
+  /** Sign in with a one-time code sent by email. */
+  onEmailCode?: () => void;
   onRefer?: () => void;
 }) {
   const [slide, setSlide] = useState(0);
@@ -347,6 +350,15 @@ export function PatientWelcome({
         >
           I have an MRN
         </button>
+        {onEmailCode && (
+          <button
+            type="button"
+            onClick={onEmailCode}
+            className="cursor-pointer text-center text-app-body font-bold text-accent hover:underline"
+          >
+            Email me a sign-in code
+          </button>
+        )}
       </div>
       {onRefer && (
         <p className="relative mt-4.5 text-center text-app-body text-ink-700">

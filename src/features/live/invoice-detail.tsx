@@ -48,6 +48,7 @@ import {
   th,
 } from "./finance-bits";
 import { AdjustmentSheet } from "./finance-ledger";
+import { todayInput } from "@/lib/live/time";
 
 type Data = {
   invoice: InvoiceDto07;
@@ -411,6 +412,7 @@ function Loaded({
                     <TextField
                       label="Due date"
                       type="date"
+                      min={todayInput()}
                       value={form.dueDate}
                       onChange={(x) => set({ dueDate: x })}
                     />

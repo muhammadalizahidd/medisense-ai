@@ -55,6 +55,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard } from "./funding-bits";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 const tabs = [
   { id: "overview", label: "Overview" },
@@ -240,8 +242,8 @@ function Overview({ p, post }: { p: PlanFullDto; post: Post }) {
   const edit = p.canEdit && draft;
   const field = (k: "startDate" | "reviewDate" | "expectedEnd", label: string) => (
     <Field label={label}>
-      <input
-        type="date"
+      <DateInput
+        min={k === "startDate" ? undefined : todayInput()}
         className={inputClass}
         disabled={!edit}
         value={v[k]}
@@ -1143,8 +1145,8 @@ function GoalSheet({
         <div className="grid grid-cols-2 gap-3">
           {sel("Review frequency", "reviewFrequency", reviewFrequencies)}
           <Field label="Target date">
-            <input
-              type="date"
+            <DateInput
+              min={todayInput()}
               className={inputClass}
               value={v.targetDate}
               onChange={(e) => setV({ ...v, targetDate: e.target.value })}
@@ -1571,8 +1573,8 @@ function Progress({ p, post }: { p: PlanFullDto; post: Post }) {
                 aria-label="Review notes"
               />
               {r.decision === "Continue" && (
-                <input
-                  type="date"
+                <DateInput
+                  min={todayInput()}
                   aria-label="Next review date"
                   value={r.nextReviewDate}
                   onChange={(e) => setR({ ...r, nextReviewDate: e.target.value })}

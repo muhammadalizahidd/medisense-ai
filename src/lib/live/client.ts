@@ -244,7 +244,7 @@ export function sessionChanged() {
 }
 
 export function useSession() {
-  const me = useResource<{ user: SessionUser | null }>("/api/auth/me");
+  const me = useResource<{ user: SessionUser | null; home?: string }>("/api/auth/me");
   const { reload } = me;
   useEffect(() => {
     sessionListeners.add(reload);
@@ -252,7 +252,13 @@ export function useSession() {
       sessionListeners.delete(reload);
     };
   }, [reload]);
-  return { user: me.data?.user ?? null, loading: me.loading && !me.data, reload };
+  return {
+    user: me.data?.user ?? null,
+    /** The page this person lands on after signing in. */
+    home: me.data?.home ?? null,
+    loading: me.loading && !me.data,
+    reload,
+  };
 }
 
 export async function signOut() {

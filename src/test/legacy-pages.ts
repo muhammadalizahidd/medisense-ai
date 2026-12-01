@@ -9,21 +9,26 @@ const FIN = "Finance";
 const FINM = "Finance Manager";
 const OPS = "Operations Manager";
 const LEAD = "Clinical Lead";
-const CARE = [INTAKE, SCHED, LEAD, OPS];
+const TCO = "Therapist Coordinator";
+const MSG = "Messaging";
+const RVW = "Reports Viewer";
+const PCO = "Patient Coordinator";
+// Since 30 Nov 2026 the Scheduler holds scheduling only; the narrow roles took the rest.
+const CARE = [INTAKE, LEAD, OPS];
 
 export const legacyPageAccess: Record<string, string[]> = {
   "/care/referrals": [INTAKE, LEAD],
-  "/care": [INTAKE, SCHED, LEAD],
-  "/care/patient-requests": [INTAKE, SCHED, LEAD],
+  "/care": [INTAKE, LEAD, PCO],
+  "/care/patient-requests": [INTAKE, LEAD, PCO],
   "/care/records": CARE,
   "/care/assessments": CARE,
   "/care/plans": CARE,
   "/care/progress": CARE,
-  "/care/therapists": [SCHED, LEAD, OPS],
+  "/care/therapists": [LEAD, OPS, TCO],
   "/care/sessions": CARE,
   "/care/documentation": CARE,
-  "/care/coordination": [INTAKE, SCHED, LEAD, OPS],
-  "/telehealth/recordings": [SCHED, LEAD, OPS],
+  "/care/coordination": [INTAKE, LEAD, OPS],
+  "/telehealth/recordings": [LEAD, OPS, TCO],
   "/care/schedule": [SCHED, OPS],
   "/care/schedule/resources": [SCHED, OPS],
   "/care/schedule/reminders": [SCHED, OPS],
@@ -31,13 +36,13 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/funding": [INTAKE, FIN, FINM],
   "/care/billing": [FIN, FINM],
   "/care/operations": [INTAKE, SCHED, FINM, LEAD, OPS],
-  "/care/reports": [INTAKE, SCHED, FINM, LEAD, OPS],
+  "/care/reports": [INTAKE, FINM, LEAD, OPS, RVW],
   // System report pages follow the row-level detail their reports need.
-  "/care/reports/system/types": [SCHED, LEAD, OPS],
-  "/care/reports/system/therapy": [SCHED, LEAD, OPS],
-  "/care/reports/system/patients": [INTAKE, LEAD, OPS],
-  "/care/reports/system/therapists": [SCHED, LEAD, OPS],
-  "/care/reports/system/visits": [SCHED, LEAD, OPS],
+  "/care/reports/system/types": [LEAD, OPS, RVW],
+  "/care/reports/system/therapy": [LEAD, OPS, RVW],
+  "/care/reports/system/patients": [INTAKE, LEAD, OPS, RVW],
+  "/care/reports/system/therapists": [LEAD, OPS, RVW],
+  "/care/reports/system/visits": [LEAD, OPS, RVW],
   "/care/ai-agent": [INTAKE, SCHED, OPS],
   "/care/ai-oversight": CARE,
   // Since pay rates (28 Nov 2026), Finance opens People and HR for its Pay rates tab.
@@ -45,6 +50,7 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/hr/leave": [LEAD, OPS],
   "/care/hr/timesheets": [LEAD, OPS],
   "/care/hr/pay": [LEAD, OPS, FIN, FINM],
+  "/care/messages": [INTAKE, FIN, FINM, OPS, LEAD, MSG],
   "/": [],
   "/care/users": [],
 };

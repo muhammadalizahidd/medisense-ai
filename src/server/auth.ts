@@ -64,24 +64,48 @@ export async function currentUser(): Promise<UserDoc | null> {
   const id = sha256(token);
   // Every API call on a page asks this, and the database is far away: one round trip, kept for a
   // few seconds. Any change to a user clears it (see cache.ts); signing out clears it at once.
-  return cached(`auth:${id}`, 15_000, async () => {
+  const load = async () => {
     const { sessions } = await collections();
     const [row] = await sessions
-      .aggregate<{ user: UserDoc[] }>([
+      .aggregate<{ user: UserDoc[]; activeClientId?: ObjectId | null }>([
         { $match: { _id: id, expiresAt: { $gt: new Date() } } },
         { $limit: 1 },
         { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "user" } },
-        { $project: { user: 1 } },
+        { $project: { user: 1, activeClientId: 1 } },
       ])
       .toArray();
-    const user = row?.user[0] ?? null;
+    let user = row?.user[0] ?? null;
     if (!user || user.disabled) return null;
+    // A family account looking at a linked patient: only while the link is still approved, so a
+    // revoked link closes every page and API at once.
+    const active = row?.activeClientId;
+    if (user.role === "client" && active && user.clientId && !active.equals(user.clientId)) {
+      const { patientAccess } = await collections();
+      const ok = await patientAccess.findOne(
+        { userId: user._id, clientId: active, status: "Approved" },
+        { projection: { scope: 1 } },
+      );
+      if (ok) {
+        user = { ...user, homeClientId: user.clientId, clientId: active, accessScope: ok.scope ?? [] };
+      }
+    }
     // What this person may do is worked out once here and read by can() for the rest of the request.
     return loadPermissions(user);
-  });
+  };
+  const user = await cached(`auth:${id}`, 15_000, load);
+  // Someone still on a temporary password is read fresh every time: the moment they save their own,
+  // every server copy must let them in, not send them back to choose it again from a stale copy.
+  return user?.mustChangePassword ? load() : user;
 }
 
 export { AuthError };
+
+/** The id of this request's session (the hash of its cookie), or null when signed out. */
+export async function currentSessionId() {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  return token ? sha256(token) : null;
+}
 
 export async function requireUser(...roles: UserRole[]) {
   const user = await currentUser();

@@ -20,7 +20,7 @@ import {
   type PlanStatus,
   type ReviewDecision,
 } from "@/lib/live/clinical";
-import { relativeTime, shortDate } from "@/lib/live/time";
+import { relativeTime, shortDate, todayInput } from "@/lib/live/time";
 import { ErrorNote, Panel, Skeleton } from "./bits";
 import { Choice, TextArea, TextField } from "./form-bits";
 
@@ -162,6 +162,7 @@ function Plan({ p, reload }: { p: PlanDto; reload: () => void }) {
               <TextField
                 label="Review date"
                 type="date"
+                min={todayInput()}
                 required
                 value={d.reviewDate}
                 onChange={(v) => setD((x) => ({ ...x, reviewDate: v }))}
@@ -455,6 +456,7 @@ function Review({
           <TextField
             label="Next review date"
             type="date"
+            min={todayInput()}
             required
             value={next}
             onChange={setNext}

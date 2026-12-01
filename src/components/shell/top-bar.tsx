@@ -2,7 +2,15 @@
 
 import { PageGuideButton } from "./page-guide";
 import { WelcomeTour } from "./welcome-tour";
-import { ArrowUpRight, Bell, ChevronRight, History } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bell,
+  ChevronRight,
+  HeartPulse,
+  History,
+  Stethoscope,
+  Tablet,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +22,7 @@ import { api, useResource, useSession } from "@/lib/live/client";
 import { relativeTime } from "@/lib/live/time";
 import type { NotificationDto } from "@/lib/live/types";
 import { isStandalone, routeMeta } from "@/lib/navigation";
+import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { useUnreadMessages } from "@/features/live/conversations";
 import { useDemoStore } from "@/state/demo-store";
 import { QuickAdd } from "./quick-add";
@@ -198,19 +207,16 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-10 print:hidden">
+      <header className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-8 print:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex max-w-[45%] min-w-0 shrink items-center gap-1.5 text-small lg:max-w-[40%]"
-          >
-            <span className="hidden truncate text-ink-500 sm:inline">{text(section)}</span>
+          <nav aria-label="Breadcrumb" className="flex flex-none items-center gap-1.5 text-small">
+            <span className="hidden text-ink-500 2xl:inline">{text(section)}</span>
             <ChevronRight
-              className="hidden size-3.5 flex-none text-ink-500 sm:block"
+              className="hidden size-3.5 flex-none text-ink-500 2xl:block"
               strokeWidth={1.5}
               aria-hidden="true"
             />
-            <span className="truncate font-medium text-ink-900" aria-current="page">
+            <span className="max-w-48 truncate font-medium text-ink-900" aria-current="page">
               {text(page)}
             </span>
           </nav>
@@ -235,7 +241,7 @@ export function TopBar() {
               placeholder="Ask Medisense about patients, referrals, visits…"
               className="min-w-0 flex-1 border-0 bg-transparent text-small text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
             />
-            <kbd className="hidden rounded-tag border border-border px-1.5 font-mono text-label text-ink-500 xl:block">
+            <kbd className="hidden rounded-tag border border-border px-1.5 font-mono text-label text-ink-500 2xl:block">
               ⌘K
             </kbd>
             <button
@@ -252,6 +258,7 @@ export function TopBar() {
         </div>
 
         <div className="flex flex-none items-center justify-end gap-1">
+          <AppLinks />
           <PageGuideButton />
           <QuickAdd />
 
@@ -285,5 +292,42 @@ export function TopBar() {
         />
       )}
     </>
+  );
+}
+
+const APPS = [
+  { href: "/mobile/staff", label: "Admin app", short: "Admin", icon: Tablet },
+  { href: "/mobile/therapist", label: "Therapist app", short: "Therapist", icon: Stethoscope },
+  { href: "/mobile/patient", label: "Patient app", short: "Patient", icon: HeartPulse },
+] as const;
+
+/** The mobile apps, up in the header where they are easy to find; only those this person opens. */
+function AppLinks() {
+  const { user } = useSession();
+  if (user?.role !== "admin") return null;
+  const access = pageAccessFor(user);
+  const shown = APPS.filter((a) => canOpenPage(a.href, access));
+  if (!shown.length) return null;
+  return (
+    <nav
+      aria-label="Apps"
+      className="mr-1 hidden items-center gap-1 rounded-full border border-accent/30 bg-accent-tint p-1 lg:flex 2xl:pl-3"
+    >
+      <span className="mr-1 hidden label-caps text-accent 2xl:inline">Apps</span>
+      {shown.map((a) => (
+        <Link
+          key={a.href}
+          href={a.href}
+          title={`Open the ${a.label}`}
+          className="group flex h-8 items-center gap-1.5 rounded-full bg-surface pr-3 pl-1 text-caption font-semibold text-ink-900 shadow-lift ring-1 ring-border transition-all duration-(--duration-fast) hover:-translate-y-px hover:text-accent hover:no-underline hover:ring-accent/50 active:scale-[0.98]"
+        >
+          <span className="grid size-6 place-items-center rounded-full bg-accent-fill text-on-accent transition-transform group-hover:scale-105">
+            <a.icon className="size-3.5" aria-hidden="true" />
+          </span>
+          <span className="hidden xl:inline">{a.short}</span>
+          <span className="sr-only xl:hidden">{a.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -53,6 +53,8 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard, th, td } from "./funding-bits";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
+import { todayInput } from "@/lib/live/time";
+import { DateInput } from "@/components/ui/date-picker";
 
 const tabs = [
   { id: "overview", label: "Overview" },
@@ -1274,8 +1276,8 @@ function Evidence({ a, post }: { a: AssessDto; post: Post }) {
               />
             </Field>
             <Field label="Date">
-              <input
-                type="date"
+              <DateInput
+                max={todayInput()}
                 className={inputClass}
                 value={v.date}
                 onChange={(e) => setV({ ...v, date: e.target.value })}

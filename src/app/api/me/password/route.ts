@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allowAttempt, checkPassword, hashPassword, requireUser } from "@/server/auth";
+import { clearCache } from "@/server/cache";
 import { collections } from "@/server/db";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { audit } from "@/server/live";
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
       { _id: user._id },
       { $set: { passwordHash: await hashPassword(next), mustChangePassword: false } },
     );
+    // The sign-in check is cached; the next page must see the new password straight away.
+    clearCache();
     await audit(
       user,
       user.mustChangePassword

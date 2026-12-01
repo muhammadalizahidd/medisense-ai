@@ -6,7 +6,6 @@ import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
@@ -23,7 +22,8 @@ import { AssessmentCell, PlanCell, usePatientWork } from "./patient-actions";
 import { BookVisitPanel } from "./quick-book";
 import { Sheet } from "@/components/ui/sheet";
 
-type Filter = "all" | ClientStage;
+/** The figure cards double as the filter: a stage, patients added this week, or everyone. */
+type Filter = "all" | ClientStage | "week";
 
 export function CareBoard({
   embedded = false,
@@ -64,7 +64,13 @@ export function CareBoard({
   const digits = (v: string) => v.replace(/\D/g, "");
   const q = query.trim().toLowerCase();
   const rows = clients
-    .filter((c) => filter === "all" || c.stage === filter)
+    .filter((c) =>
+      filter === "all"
+        ? true
+        : filter === "week"
+          ? new Date(c.createdAt).getTime() > weekAgo
+          : c.stage === filter,
+    )
     .filter((c) => !status || c.participantStatus === status)
     .filter((c) => !service || c.needs.some((n) => n.support === service))
     .filter((c) => !clinician || c.needs.some((n) => n.therapistName === clinician))
@@ -78,6 +84,13 @@ export function CareBoard({
         (digits(q).length >= 4 && digits(c.phone ?? "").includes(digits(q))),
     );
   const filtering = Boolean(status || service || clinician || incomplete);
+  // A searched MRN or name that is still a referral (not yet a patient) is found there instead.
+  const referralHits =
+    q && rows.length === 0
+      ? (referrals.data?.referrals ?? [])
+          .filter((r) => `${r.reference} ${r.name}`.toLowerCase().includes(q))
+          .slice(0, 6)
+      : [];
 
   return (
     <>
@@ -118,39 +131,41 @@ export function CareBoard({
       <MetricBand
         size="stat-sm"
         label="Onboarding figures"
-        metrics={[
-          {
-            label: "Needs a therapist",
-            value: count("Needs a therapist"),
-            tone: "over",
-            flagged: count("Needs a therapist") > 0,
-          },
-          {
-            label: "Waiting for therapist",
-            value: count("Waiting for therapist"),
-          },
-          { label: "Active", value: count("Active") },
-          {
-            label: "Added this week",
-            value: clients.filter((c) => new Date(c.createdAt).getTime() > weekAgo).length,
-          },
-          { label: "All patients", value: clients.length },
-        ]}
+        metrics={(
+          [
+            {
+              id: "Needs a therapist",
+              label: "Needs a therapist",
+              value: count("Needs a therapist"),
+              tone: "over",
+              flagged: count("Needs a therapist") > 0,
+            },
+            {
+              id: "Waiting for therapist",
+              label: "Waiting for therapist",
+              value: count("Waiting for therapist"),
+            },
+            { id: "Active", label: "Active", value: count("Active") },
+            {
+              id: "week",
+              label: "Added this week",
+              value: clients.filter((c) => new Date(c.createdAt).getTime() > weekAgo).length,
+            },
+            { id: "all", label: "All patients", value: clients.length },
+          ] as const
+        ).map(({ id, ...m }) => ({
+          ...m,
+          selected: filter === id,
+          // Clicking the chosen card again shows everyone.
+          onSelect: () => setFilter(filter === id && id !== "all" ? "all" : id),
+        }))}
       />
 
       <div className="mt-4 mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-lift">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Segmented
-            label="Show"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { id: "all", label: "All" },
-              { id: "Needs a therapist", label: "Needs a therapist" },
-              { id: "Waiting for therapist", label: "Waiting" },
-              { id: "Active", label: "Active" },
-            ]}
-          />
+          <p className="text-small font-semibold text-ink-900">
+            {filter === "all" ? "All patients" : filter === "week" ? "Added this week" : filter}
+          </p>
           <label className="flex h-10 w-80 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
             <Search className="size-4 text-ink-500" aria-hidden="true" />
             <input
@@ -248,6 +263,41 @@ export function CareBoard({
             {[0, 1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-14" />
             ))}
+          </div>
+        ) : rows.length === 0 && referralHits.length > 0 ? (
+          <div className="flex flex-col gap-3 p-6">
+            <div>
+              <p className="text-section font-semibold text-ink-900">Not a patient yet</p>
+              <p className="text-small text-ink-700">
+                This is a referral that hasn&apos;t become a patient. It becomes one once it is
+                accepted.
+              </p>
+            </div>
+            <ul className="divide-y divide-border rounded-card border border-border">
+              {referralHits.map((r) => (
+                <li key={r.id}>
+                  <Link
+                    href={`/care/referrals/${r.id}`}
+                    className="flex items-center gap-3 px-4 py-3 hover:bg-canvas hover:no-underline"
+                  >
+                    <Avatar name={r.name} size={36} kind="patient" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-small font-semibold text-ink-900">
+                        {r.name}
+                      </span>
+                      <span className="block font-mono text-caption text-ink-500">
+                        {r.reference}
+                      </span>
+                    </span>
+                    <Tag tone="watch">{r.status}</Tag>
+                    <span className="flex items-center gap-1 text-caption font-semibold text-accent">
+                      Open referral
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : rows.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6">

@@ -22,10 +22,13 @@ async function SignInGate({ searchParams }: { searchParams: LoginSearch }) {
   let offline = false;
   // Signed in with a temporary password: they choose their own here before going anywhere.
   let pending: SessionUser | null = null;
+  // Someone already signed in who came to switch account (a patient opening the website).
+  let current: { name: string; home: string } | null = null;
   try {
     const user = await currentUser();
     if (user?.mustChangePassword) pending = await sessionUser(user);
     else if (user && !switching) redirect(next ?? homeFor(user.role, user.staffRoles));
+    else if (user) current = { name: user.name, home: homeFor(user.role, user.staffRoles) };
   } catch (error) {
     if (!(error instanceof DatabaseUnavailable)) throw error;
     offline = true;
@@ -35,6 +38,7 @@ async function SignInGate({ searchParams }: { searchParams: LoginSearch }) {
       next={next}
       offline={offline}
       pendingUser={pending}
+      current={current}
       testAccounts={pending ? null : websiteDemoAccounts()}
       oneClick={demoEnabled()}
     />

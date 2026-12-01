@@ -90,8 +90,12 @@ describe("listing roles", () => {
       "Finance",
       "Finance Manager",
       "Intake Officer",
+      "Messaging",
       "Operations Manager",
+      "Patient Coordinator",
+      "Reports Viewer",
       "Scheduler",
+      "Therapist Coordinator",
       "Triage Desk",
     ]);
     expect(roles.find((r) => r.name === "Scheduler")?.memberCount).toBe(1);
@@ -112,8 +116,12 @@ describe("listing roles", () => {
       "Finance",
       "Finance Manager",
       "Intake Officer",
+      "Messaging",
       "Operations Manager",
+      "Patient Coordinator",
+      "Reports Viewer",
       "Scheduler",
+      "Therapist Coordinator",
     ]);
     expect(roles.every((r) => r.permissions.length > 0)).toBe(true);
     expect(roles.find((r) => r.name === "Clinical Lead")?.memberCount).toBe(1);

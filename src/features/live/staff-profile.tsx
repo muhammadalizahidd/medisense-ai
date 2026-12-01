@@ -53,7 +53,7 @@ import {
   type StaffProfileInput,
   type StaffRecordDto,
 } from "@/lib/live/staff";
-import { relativeTime, shortDate } from "@/lib/live/time";
+import { relativeTime, shortDate, todayInput } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
 import { Choice, TextArea, TextField, Tick } from "./form-bits";
 
@@ -556,6 +556,7 @@ function CredentialSheet({
           <TextField
             label="Expires"
             type="date"
+            min={todayInput()}
             value={c.expiry}
             onChange={(v) => set("expiry", v)}
           />
@@ -1257,6 +1258,7 @@ function ProfileSheet({
           <TextField
             label="End date"
             type="date"
+            min={p.startDate || undefined}
             value={p.endDate}
             onChange={(v) => set("endDate", v)}
           />

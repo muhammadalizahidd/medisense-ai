@@ -393,7 +393,6 @@ export const systemReports = [
   therapyReport("therapy-ep", "Exercise Physiology", "Exercise Physiology"),
   therapyReport("therapy-psychology", "Psychology", "Psychology"),
   therapyReport("therapy-trauma", "Trauma Therapy", "Trauma Therapy"),
-  therapyReport("therapy-dietetics", "Dietetics", "Dietetics"),
   therapyReport("therapy-podiatry", "Podiatry", "Podiatry"),
   therapyReport("therapy-nursing", "Nursing", "Nursing"),
 ] as const;
