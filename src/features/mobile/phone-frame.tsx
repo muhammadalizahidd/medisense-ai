@@ -2,14 +2,13 @@
 
 import { IconContext, type IconProps } from "@phosphor-icons/react";
 import { ArrowLeft, Check, HeartPulse, LockKeyhole } from "lucide-react";
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { jakarta } from "@/app/fonts";
 import { type AppKind, AppKindContext } from "./app-kind";
 import { ThemeMenu } from "@/components/shell/theme-menu";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useNow, useResource } from "@/lib/live/client";
-import type { IconName } from "./icons";
 import { AppThemeMenu } from "./app-theme-menu";
 import { DeviceContext, type Device } from "./ui/device";
 import { Glyph } from "./ui/icon";
@@ -37,89 +36,9 @@ export {
   heroPillButton,
 } from "./ui/legacy";
 
-/*
- * Which device the apps are drawn in on a large screen. The choice is shared by every app and
- * remembered in this browser. On a real phone it is always the phone, because the app fills the
- * screen.
- */
-const DEVICE_KEY = "medisense-device";
-const LARGE_SCREEN = "(min-width: 48rem)";
-const listeners = new Set<() => void>();
-let chosen: Device | null = null;
-
-function readDevice(): Device {
-  try {
-    if (!window.matchMedia(LARGE_SCREEN).matches) return "phone";
-    const stored = chosen ?? localStorage.getItem(DEVICE_KEY);
-    return stored === "tablet" ? "tablet" : "phone";
-  } catch {
-    return chosen ?? "phone";
-  }
-}
-
-function subscribeDevice(onChange: () => void) {
-  listeners.add(onChange);
-  const media = window.matchMedia(LARGE_SCREEN);
-  media.addEventListener("change", onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    listeners.delete(onChange);
-    media.removeEventListener("change", onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-function chooseDevice(device: Device) {
-  chosen = device;
-  try {
-    localStorage.setItem(DEVICE_KEY, device);
-  } catch {
-    // Private windows can refuse storage; the choice still holds until the page is closed.
-  }
-  listeners.forEach((l) => l());
-}
-
+/** The apps are shown as a phone only; the tablet view was removed. */
 export function useDevice(): Device {
-  return useSyncExternalStore(subscribeDevice, readDevice, () => "phone");
-}
-
-const devices: { id: Device; label: string; icon: IconName }[] = [
-  { id: "phone", label: "Phone", icon: "devicePhone" },
-  { id: "tablet", label: "Tablet", icon: "deviceTablet" },
-];
-
-function DeviceSwitch({ value }: { value: Device }) {
-  return (
-    // Drawn in the device's own dark finish, with a light thumb that slides to the chosen one.
-    <div
-      role="group"
-      aria-label="Show the app on"
-      className="relative grid grid-cols-2 rounded-full bg-ink-900 p-1 shadow-overlay"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-page transition-transform duration-300 ease-out motion-reduce:transition-none",
-          value === "tablet" && "translate-x-full",
-        )}
-      />
-      {devices.map(({ id, label, icon }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={value === id}
-          onClick={() => chooseDevice(id)}
-          className={cn(
-            "relative z-10 flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-small font-semibold whitespace-nowrap transition-colors duration-300 active:scale-[0.98]",
-            value === id ? "text-ink-900" : "text-page/65 hover:text-page",
-          )}
-        >
-          <Glyph icon={icon} size={16} weight={value === id ? "bold" : "regular"} />
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  return "phone";
 }
 
 /** The device's status bar, shown only when the app is drawn inside a phone on a large screen. */
@@ -214,23 +133,12 @@ export function PhoneFrame({
             <div className="fixed top-4 left-4 z-10 hidden md:block">
               <BackToWebsite />
             </div>
-            <div
-              className={cn(
-                "fixed top-4 left-1/2 z-10 hidden -translate-x-1/2 md:block",
-                !tablet && "lg:hidden",
-              )}
-            >
-              <DeviceSwitch value={device} />
-            </div>
             {/* Beside the floating Guide button: it themes the website and the app alike. */}
             <div className="fixed top-3 right-28 z-30 hidden md:block">
               {kind ? <AppThemeMenu /> : <ThemeMenu floating />}
             </div>
 
             <div className={cn("hidden max-w-96", !tablet && "lg:block")}>
-              <div className="mb-10 w-fit">
-                <DeviceSwitch value={device} />
-              </div>
               <p className="flex items-center gap-2.5 text-label font-semibold tracking-[0.12em] text-ink-500 uppercase">
                 <span
                   aria-hidden="true"
