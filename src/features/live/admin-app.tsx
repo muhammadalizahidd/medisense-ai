@@ -201,7 +201,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
 
 function quickBook(ctx: Ctx) {
   ctx.open(
-    <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
+    <AppSheet size="large" title="Book a Visit" onClose={ctx.close}>
       <div data-admin-book>
         <BookVisitPanel initial="new" />
       </div>
@@ -330,7 +330,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
         <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
           <AppHeroCard
             className="order-1"
-            label="Today's briefing"
+            label="Today's Briefing"
             icon="briefing"
             chip={
               <>
@@ -367,7 +367,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
 
           <AppSection
             className="order-2"
-            title="Today's figures"
+            title="Today's Figures"
             subtitle="Counted from live records. Tap a figure to act."
           >
             {!agent.data ? (
@@ -488,7 +488,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
             </section>
           )}
 
-          <AppSection className="order-5" title="The practice today">
+          <AppSection className="order-5" title="The Practice Today">
             {!o ? (
               <div aria-hidden="true" className={cn("h-56 rounded-card bg-sunken", bone)} />
             ) : (
@@ -1094,7 +1094,7 @@ function AskIntro({
           </div>
         </div>
       </AppCard>
-      <AppSection title="Try asking">
+      <AppSection title="Try Asking">
         <AppList>
           {suggestions.map((q) => (
             <AppRow
@@ -1150,7 +1150,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
         <AskIntro
           icon="question"
           tone="accent"
-          title="Ask in your own words"
+          title="Ask in Your Own Words"
           text="Answers come from your Medisense records, with a link to where you act."
           suggestions={ASK_SUGGESTIONS}
           onPick={(q) => void send(q)}
@@ -1235,7 +1235,7 @@ function OpsChat() {
         <AskIntro
           icon="flow"
           tone="orange"
-          title="The work agent"
+          title="The Work Agent"
           text="It reads live records and proposes changes. Nothing happens until you confirm."
           suggestions={OPS_SUGGESTIONS}
           onPick={(q) => void send(q)}
@@ -1317,7 +1317,7 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
   const unread = (all ?? []).reduce((s, c) => s + c.unread, 0);
   const newMessage = () =>
     ctx.open(
-      <AppSheet size="large" title="New message" onClose={ctx.close}>
+      <AppSheet size="large" title="New Message" onClose={ctx.close}>
         <div data-admin-people>
           <PeoplePicker
             onOpen={(id) => {
@@ -1330,7 +1330,7 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
     );
   return (
     <>
-      <AppLargeTitle eyebrow="Messages" title="Your team and patients">
+      <AppLargeTitle eyebrow="Messages" title="Your Team and Patients">
         <p className="mt-2 text-body text-ink-500">
           {all ? `${all.length} conversation${all.length === 1 ? "" : "s"}` : "Loading…"}
           {unread > 0 && <span className="font-semibold text-over"> · {unread} unread</span>}
@@ -1523,7 +1523,7 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
           Sign out
         </button>
       </div>
-      <AppSection title="What you can open" className="order-2 @3xl:col-start-2 @3xl:row-start-1">
+      <AppSection title="What You Can Open" className="order-2 @3xl:col-start-2 @3xl:row-start-1">
         <AppList>
           {sections.map((g) => (
             <AppRow

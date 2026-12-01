@@ -137,7 +137,7 @@ function InboxSheet({
       />
     );
   return (
-    <AppSheet title="Patient updates" onClose={onClose}>
+    <AppSheet title="Patient Updates" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <AiOnly>
           <Group title="AI answers flagged" empty="No flagged AI answers." n={d.feedback.length}>
@@ -1323,7 +1323,7 @@ function InsightReview({ i, onClose }: { i: InsightDto; onClose: () => void }) {
   };
   return (
     <AppSheet
-      title="Clinical review"
+      title="Clinical Review"
       onClose={onClose}
       footer={
         <div className="flex gap-2">

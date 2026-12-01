@@ -1729,7 +1729,11 @@ input:-webkit-autofill:focus {
   --shadow-underline-accent: inset 0 -1px 0 var(--color-accent);
 }
 
-/* Web screens opened inside the mobile apps: the app supplies its own navigation. */
+/* Web screens opened inside the mobile apps: the app supplies its own navigation. With no top
+   bar, sticky tab strips stick to the very top, right under the app's own heading. */
+html[data-embedded] {
+  --topbar-h: 0px;
+}
 html[data-embedded] [data-chrome] {
   display: none !important;
 }

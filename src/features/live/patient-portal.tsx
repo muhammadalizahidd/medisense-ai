@@ -303,7 +303,7 @@ export function PortalForYou({
   return (
     <>
       <AppSection
-        title="For you today"
+        title="For You Today"
         subtitle="Needs your attention"
         action={
           rows.length ? (
@@ -322,7 +322,7 @@ export function PortalForYou({
         )}
       </AppSection>
       {all && (
-        <AppSheet size="large" title="For you today" onClose={() => setAll(false)}>
+        <AppSheet size="large" title="For You Today" onClose={() => setAll(false)}>
           {list(rows, () => setAll(false))}
         </AppSheet>
       )}
@@ -359,7 +359,7 @@ export function PortalVisits() {
       title: upcoming[0] && daysAway(upcoming[0]) <= 0 ? "Today" : "Tomorrow",
       list: upcoming.filter((a) => daysAway(a) <= 1),
     },
-    { title: "This week", list: upcoming.filter((a) => daysAway(a) > 1 && daysAway(a) < 7) },
+    { title: "This Week", list: upcoming.filter((a) => daysAway(a) > 1 && daysAway(a) < 7) },
     { title: "Later", list: upcoming.filter((a) => daysAway(a) >= 7) },
   ];
   const months = past.reduce<{ title: string; list: PortalAppointment[] }[]>((acc, a) => {
@@ -666,7 +666,7 @@ function VisitScreen({
   return (
     <>
       <AppScreen
-        title="Visit details"
+        title="Visit Details"
         alwaysTitle
         header={<span className="block h-1" />}
         onClose={onClose}
@@ -930,7 +930,7 @@ function BookingSheet({
   const site = ["School", "Daycare", "Day Program"].includes(mode);
   return (
     <AppScreen
-      title="Request a visit"
+      title="Request a Visit"
       alwaysTitle
       header={<span className="block h-1" />}
       onClose={onClose}
@@ -1033,7 +1033,7 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
   const d = portal.data;
   return (
     <>
-      <AppLargeTitle title="My care" />
+      <AppLargeTitle title="My Care" />
       <AppPage className="gap-4!">
         <AppSegmented
           label="My care"
@@ -1365,7 +1365,7 @@ function ClarifySheet({
   const [busy, setBusy] = useState(false);
   return (
     <AppSheet
-      title="Ask about your plan"
+      title="Ask About Your Plan"
       onClose={onClose}
       footer={
         <Button
@@ -1527,7 +1527,7 @@ export type MeView = "profile" | "funding" | "documents" | "payments" | "referra
 
 const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[] = [
   { id: "profile", title: "Profile", icon: "me", tone: "ink" },
-  { id: "funding", title: "Funding and team", icon: "wallet", tone: kindTone.money },
+  { id: "funding", title: "Funding and Team", icon: "wallet", tone: kindTone.money },
   { id: "documents", title: "Documents", icon: "document", tone: kindTone.document },
   { id: "payments", title: "Payments", icon: "money", tone: kindTone.money },
   { id: "referrals", title: "Referrals", icon: "referral", tone: kindTone.referral },
@@ -1654,7 +1654,7 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
   return (
     <>
       <AppSection
-        title="My details"
+        title="My Details"
         action={
           <Button size="sm" variant="ghost" onClick={() => setSheet("details")}>
             <Glyph icon="edit" size={16} /> Edit
@@ -1718,7 +1718,7 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
         />
       </AppSection>
       <AppSection
-        title="How we contact you"
+        title="How We Contact You"
         action={
           <Button size="sm" variant="ghost" onClick={() => setSheet("prefs")}>
             <Glyph icon="edit" size={16} /> Edit
@@ -2217,7 +2217,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
           </>
         )}
       </AppSection>
-      <AppSection title="My care team">
+      <AppSection title="My Care Team">
         {d.careTeam.length === 0 ? (
           <Note>Your care team appears here once a therapist accepts.</Note>
         ) : (
@@ -2235,7 +2235,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
           </AppList>
         )}
       </AppSection>
-      <AppSection title="People who can act for me">
+      <AppSection title="People Who Can Act for Me">
         {d.representatives.length === 0 ? (
           <Note>
             No representatives are recorded. Ask your care team to add a guardian or nominee.
@@ -2363,7 +2363,7 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
   return (
     <>
       <AppSection
-        title="Shared with me"
+        title="Shared with Me"
         action={
           <Button size="sm" variant="soft" onClick={() => setUpload(true)}>
             <Glyph icon="upload" size={16} /> Upload
@@ -2401,7 +2401,7 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
           </AppList>
         )}
       </AppSection>
-      <AppSection title="Uploaded by me">
+      <AppSection title="Uploaded by Me">
         {d.uploads.length === 0 ? (
           <Note>
             Upload your NDIS plan, a referral or a previous assessment. PDF, JPG, PNG or Word, up to

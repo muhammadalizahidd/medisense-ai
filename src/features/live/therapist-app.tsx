@@ -736,7 +736,7 @@ function TodayTab({
       ? [
           {
             key: "inbox",
-            group: "Patient updates" as const,
+            group: "Patient Updates" as const,
             node: (
               <AppRow
                 icon="inbox"
@@ -753,7 +753,7 @@ function TodayTab({
       : []),
     ...notes.map((v) => ({
       key: `note-${v.id}`,
-      group: "Notes to write" as const,
+      group: "Notes to Write" as const,
       node: (
         <AppRow
           leading={<SquarePhoto name={v.clientName} size={48} />}
@@ -766,7 +766,7 @@ function TodayTab({
     })),
     ...(d?.toRecord ?? []).map((v) => ({
       key: `record-${v.id}`,
-      group: "Did it happen?" as const,
+      group: "Did It Happen?" as const,
       node: (
         <AppRow
           leading={<SquarePhoto name={v.clientName} size={48} />}
@@ -779,7 +779,7 @@ function TodayTab({
     })),
     ...(d?.requests ?? []).map((r) => ({
       key: `request-${r.id}`,
-      group: "New patients" as const,
+      group: "New Patients" as const,
       node: (
         <AppRow
           leading={<SquarePhoto name={r.clientName} size={48} />}
@@ -800,7 +800,7 @@ function TodayTab({
   );
   const seeWaiting = () =>
     ctx.open(
-      <AppScreen title="Needs you" onClose={ctx.close}>
+      <AppScreen title="Needs You" onClose={ctx.close}>
         <ScreenBody className="grid gap-6 @3xl:grid-cols-2 @3xl:items-start">
           {waitingGroups.map((g) => {
             const list = waiting.filter((w) => w.group === g);
@@ -817,7 +817,7 @@ function TodayTab({
     );
   const book = () =>
     ctx.open(
-      <AppSheet size="large" title="Booking agent" onClose={ctx.close}>
+      <AppSheet size="large" title="Booking Agent" onClose={ctx.close}>
         <BookingAgent compact />
       </AppSheet>,
     );
@@ -911,7 +911,7 @@ function TodayTab({
 
             <div className="flex flex-col gap-8">
               <AppSection
-                title="Needs you"
+                title="Needs You"
                 action={
                   waiting.length ? (
                     <CountPill onClick={seeWaiting}>
@@ -965,10 +965,10 @@ function TodayTab({
 }
 
 const waitingGroups = [
-  "Patient updates",
-  "Notes to write",
-  "Did it happen?",
-  "New patients",
+  "Patient Updates",
+  "Notes to Write",
+  "Did It Happen?",
+  "New Patients",
 ] as const;
 
 type Waiting = { key: string; group: (typeof waitingGroups)[number]; node: ReactNode };
@@ -980,7 +980,7 @@ function NextVisitHero({ visit, now, ctx }: { visit: Visit; now: number | null; 
   const chat = ctx.data?.clients.find((c) => c.id === visit.clientId)?.conversationId;
   return (
     <AppHeroCard
-      label="Next visit"
+      label="Next Visit"
       icon="visit"
       chip={now ? untilLabel(visit.start, now) : timeOfDay(visit.start)}
       watermark="visit"
@@ -1766,7 +1766,7 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
   }
   return (
     <AppSheet
-      title="New patient request"
+      title="New Patient Request"
       onClose={ctx.close}
       footer={
         declining ? (
@@ -2178,7 +2178,7 @@ function MeTab({
             subtitleLines={2}
             onClick={() =>
               ctx.open(
-                <AppSheet size="large" title="My earnings" onClose={ctx.close}>
+                <AppSheet size="large" title="My Earnings" onClose={ctx.close}>
                   <MyEarnings compact />
                 </AppSheet>,
               )
@@ -2261,7 +2261,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
   if (!day || !ctx.data)
     return (
       <>
-        <AppLargeTitle title="My schedule" />
+        <AppLargeTitle title="My Schedule" />
         <AppPage className="mx-auto w-full max-w-3xl gap-4!">
           <div aria-hidden="true" className="grid grid-cols-7 gap-1.5">
             {[0, 1, 2, 3, 4, 5, 6].map((i) => (
@@ -2292,7 +2292,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
     <>
       <AppLargeTitle
         eyebrow={dayText(day, { month: "long", year: "numeric" })}
-        title="My schedule"
+        title="My Schedule"
         aside={
           <div className="flex items-center gap-1.5">
             {arrow("Previous week", "back", -7)}
@@ -2922,7 +2922,7 @@ function MeasureSheet({
   const [busy, setBusy] = useState(false);
   return (
     <AppSheet
-      title="Record progress"
+      title="Record Progress"
       onClose={onClose}
       footer={
         <Button
@@ -3004,7 +3004,7 @@ function GoalSheet({
   const numeric = Boolean(unit.trim());
   return (
     <AppSheet
-      title="Add a goal"
+      title="Add a Goal"
       onClose={onClose}
       footer={
         <Button
@@ -3241,7 +3241,7 @@ const hub: {
   }[];
 }[] = [
   {
-    group: "Clinical work",
+    group: "Clinical Work",
     items: [
       {
         title: "Assessments",
@@ -3252,7 +3252,7 @@ const hub: {
         tone: "violet",
       },
       {
-        title: "Treatment plans",
+        title: "Treatment Plans",
         detail: "Goals, interventions, budgets, sharing",
         href: "/therapist/plans",
         image: "/images/tiles/treatment-plans.jpg",
@@ -3276,7 +3276,7 @@ const hub: {
         tone: "orange",
       },
       {
-        title: "Progress and reports",
+        title: "Progress and Reports",
         detail: "Outcome trends, progress reports, release",
         href: "/therapist/progress",
         image: "/images/tiles/progress-reports.jpg",
@@ -3284,7 +3284,7 @@ const hub: {
         tone: "green",
       },
       {
-        title: "Clinical records",
+        title: "Clinical Records",
         detail: "History, risks, medications, documents",
         href: "/therapist/records",
         image: "/images/tiles/clinical-records.jpg",
@@ -3292,7 +3292,7 @@ const hub: {
         tone: "indigo",
       },
       {
-        title: "AI assistants",
+        title: "AI Assistants",
         detail: "Check-ins, home coach, goal insights, copilot",
         href: "/therapist/ai",
         icon: "ask",
@@ -3301,10 +3301,10 @@ const hub: {
     ],
   },
   {
-    group: "My practice",
+    group: "My Practice",
     items: [
       {
-        title: "New patients",
+        title: "New Patients",
         detail: "Requests to accept or decline",
         href: "/therapist",
         image: "/images/tiles/new-patients.jpg",
@@ -3312,7 +3312,7 @@ const hub: {
         tone: "red",
       },
       {
-        title: "My workspace",
+        title: "My Workspace",
         detail: "Workload, briefs and what's next",
         href: "/therapist/workspace",
         image: "/images/tiles/my-workspace.jpg",
@@ -3320,7 +3320,7 @@ const hub: {
         tone: "ink",
       },
       {
-        title: "Schedule and billing",
+        title: "Schedule and Billing",
         detail: "Calendar, availability, billable visits",
         href: "/therapist/schedule",
         image: "/images/tiles/schedule-billing.jpg",
@@ -3328,7 +3328,7 @@ const hub: {
         tone: "blue",
       },
       {
-        title: "Care coordination",
+        title: "Care Coordination",
         detail: "Shared tasks, handovers, the care team",
         href: "/therapist/coordination",
         image: "/images/tiles/care-coordination.jpg",
@@ -3336,7 +3336,7 @@ const hub: {
         tone: "teal",
       },
       {
-        title: "Work tasks",
+        title: "Work Tasks",
         detail: "Tasks routed to me by rules",
         href: "/therapist/tasks",
         image: "/images/tiles/work-tasks.jpg",
@@ -3344,7 +3344,7 @@ const hub: {
         tone: "amber",
       },
       {
-        title: "My reports",
+        title: "My Reports",
         detail: "My activity and outcomes",
         href: "/therapist/reports",
         image: "/images/tiles/my-reports.jpg",
@@ -3352,7 +3352,7 @@ const hub: {
         tone: "violet",
       },
       {
-        title: "Video recordings",
+        title: "Video Recordings",
         detail: "Telehealth recordings and consent",
         href: "/telehealth/recordings",
         image: "/images/tiles/video-recordings.jpg",
@@ -3360,7 +3360,7 @@ const hub: {
         tone: "red",
       },
       {
-        title: "Profile and availability",
+        title: "Profile and Availability",
         detail: "Hours, time off, credentials",
         href: "/profile",
         image: "/images/tiles/profile-availability.jpg",
@@ -3376,7 +3376,7 @@ function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
   const open = (rows ?? []).filter((t) => t.mine && !["Completed", "Cancelled"].includes(t.status));
   const late = open.filter((t) => t.overdue).length;
   const counts: Record<string, number | undefined> = {
-    "New patients": ctx.data?.requests.length,
+    "New Patients": ctx.data?.requests.length,
     Documentation: ctx.data?.notesToWrite.length,
   };
   return (
@@ -3388,11 +3388,11 @@ function ClinicalTab({ ctx, rows }: { ctx: Ctx; rows: TaskRow[] | null }) {
             {/* Two per row on a phone, four on a tablet. */}
             <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
               {/* My tasks leads the first group, so every row holds two tiles. */}
-              {g.group === "Clinical work" && (
+              {g.group === "Clinical Work" && (
                 <ClinicalTile
                   icon="task"
                   tone={kindTone.task}
-                  title="My tasks"
+                  title="My Tasks"
                   detail={`${open.length} open${late ? ` · ${late} overdue` : ""}`}
                   count={late || undefined}
                   onClick={() => ctx.onTab("tasks")}

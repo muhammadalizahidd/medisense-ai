@@ -86,7 +86,7 @@ if(!s){try{s=JSON.parse(localStorage.getItem("ms-appearance")||"null")}catch(e){
 if(!s){var lp=null;try{lp=localStorage.getItem("medisense-theme")||localStorage.getItem("palette")||localStorage.getItem("ms-palette")}catch(e){}if(lp&&LP[lp])s={theme:LP[lp]};}
 s=Object.assign({},D,s||{});
 var h=document.documentElement,mq=window.matchMedia("(prefers-color-scheme: dark)");
-var AE=null;try{var q=new URLSearchParams(location.search);if(window.self!==window.top&&q.get("embed")==="1"&&/^(patient|therapist|admin)$/.test(q.get("app")||""))AE=q.get("app")}catch(e){}
+var AE=null;try{if(window.self!==window.top){var q=new URLSearchParams(location.search),k=q.get("app");if(!k){var pk=window.parent.document.querySelector("[data-app-kind]");k=pk&&pk.getAttribute("data-app-kind")}if(/^(patient|therapist|admin)$/.test(k||""))AE=k}}catch(e){}
 if(AE){h.setAttribute("data-app-embed",AE);s=Object.assign({},D,{type:s.type})}
 function apply(){
   var t=s.theme==="system"?(mq.matches?s.darkTheme:s.lightTheme):s.theme;

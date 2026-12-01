@@ -62,7 +62,7 @@ function NextVisit({
   const soon = countdown(visit.start, now);
   return (
     <AppHeroCard
-      label="Your next visit"
+      label="Your Next Visit"
       icon="visit"
       chip={soon}
       watermark="visit"
@@ -313,7 +313,7 @@ export function PatientHome({
             {assistant}
 
             {(data.team.length > 0 || data.upcoming.length > 1) && (
-              <AppSection title="Your care team">
+              <AppSection title="Your Care Team">
                 {data.team.length > 0 && (
                   <AppList>
                     {data.team.map((t) => {

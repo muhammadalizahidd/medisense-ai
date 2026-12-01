@@ -175,7 +175,7 @@ export function PhoneFrame({
             {tablet ? (
               <div
                 data-app
-                className="relative flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
+                className="relative isolate flex h-[min(52rem,calc(100dvh-7rem))] w-[min(80rem,100%)] overflow-hidden rounded-[40px] border-[14px] border-ink-900 bg-page shadow-overlay ring-1 ring-border-strong"
               >
                 <span
                   aria-hidden="true"
@@ -196,7 +196,7 @@ export function PhoneFrame({
             ) : (
               <div
                 data-app="phone"
-                className="relative flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
+                className="relative isolate flex h-dvh w-full flex-col overflow-hidden bg-page md:h-[866px] md:w-[412px] md:flex-none md:rounded-[56px] md:border-[11px] md:border-ink-900 md:shadow-overlay md:ring-1 md:ring-border-strong"
               >
                 <span
                   aria-hidden="true"

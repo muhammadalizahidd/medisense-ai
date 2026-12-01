@@ -23,7 +23,7 @@ export function PatientProgress({
 }) {
   return (
     <>
-      {!bare && <AppLargeTitle eyebrow="My care" title="Your progress" />}
+      {!bare && <AppLargeTitle eyebrow="My care" title="Your Progress" />}
       <div className={cn("flex flex-col gap-3", !bare && "px-4 pb-4")}>
         {!data ? (
           <Skeleton className="h-40" />
@@ -36,7 +36,7 @@ export function PatientProgress({
                 </p>
               </AppCard>
             )}
-            <AppSection title="Goals and reports" />
+            <AppSection title="Goals and Reports" />
             {data.progress.plans.length === 0 && data.progress.reports.length === 0 && (
               <AppEmpty icon={Target} title="No goals or reports yet">
                 Your goals appear here once your therapist has assessed you and agreed a plan with
@@ -160,7 +160,7 @@ function MyAgreements() {
       {viewing && (
         <AppWebView title="Service agreement" href={viewing} onClose={() => setViewing(null)} />
       )}
-      <AppSection title="Service agreements" />
+      <AppSection title="Service Agreements" />
       {list.length === 0 ? (
         <AppEmpty icon={FileSignature} title="No agreements yet" compact>
           When Medisense sends your service agreement, you can read and accept it here.
