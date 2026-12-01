@@ -206,7 +206,7 @@ export function OverviewDashboard() {
             <TrendChart
               label="Active patients against configured capacity"
               data={caseloadTrend}
-              xKey="week"
+              xKey="week"                                               
               height="fill"
               series={[
                 { key: "active", label: "Active patients", colour: colour.accent, kind: "area" },

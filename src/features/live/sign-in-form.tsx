@@ -7,8 +7,9 @@ import { Segmented } from "@/components/ui/segmented";
 import { api, sessionChanged } from "@/lib/live/client";
 import type { PublicReferralDto, SessionUser } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { EmailCodeForm } from "./email-code-form";
 
-type Mode = "sign-in" | "activate";
+type Mode = "sign-in" | "activate" | "email-code";
 
 function IconField({
   id,
@@ -142,6 +143,20 @@ export function SignInForm({
     </button>
   );
 
+  if (mode === "email-code") {
+    return (
+      <EmailCodeForm
+        variant={variant === "welcome" ? "welcome" : "plain"}
+        initialEmail={email}
+        onSignedIn={onSignedIn}
+        onBack={() => {
+          setMode("activate");
+          setError(null);
+        }}
+      />
+    );
+  }
+
   if (pending) {
     return (
       <ChoosePassword
@@ -248,6 +263,18 @@ export function SignInForm({
               {activating ? "Sign in with email" : "Sign in with MRN"}
             </button>
           )}
+          {!staffOnly && activating && (
+            <button
+              type="button"
+              className={cn("si-link", "si-end")}
+              onClick={() => {
+                setMode("email-code");
+                setError(null);
+              }}
+            >
+              Email me a code instead
+            </button>
+          )}
           {!activating && (
             <button
               type="button"
@@ -289,6 +316,7 @@ export function SignInForm({
           options={[
             { id: "sign-in", label: "Sign in" },
             { id: "activate", label: "I have an MRN" },
+            { id: "email-code", label: "Email code" },
           ]}
         />
       )}

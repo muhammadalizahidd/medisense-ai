@@ -27,9 +27,10 @@ describe("page access", () => {
   });
 
   it("keeps patients in the patient app", () => {
-    expect(to("/team-capacity", "client")).toBe("/login?switch=1");
-    expect(to("/", "client")).toBe("/login?switch=1");
-    expect(to("/care/referrals", "client")).toBe("/login?switch=1");
+    expect(to("/team-capacity", "client")).toBe("/my");
+    expect(to("/", "client")).toBe("/my");
+    expect(to("/care/referrals", "client")).toBe("/my");
+    expect(to("/my", "client")).toBe("allow");
     expect(to("/therapist", "client")).toBe("/login?switch=1");
   });
 

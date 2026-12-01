@@ -50,9 +50,10 @@ export function accessFor(path: string, session: Session | null): Access {
   if (PUBLIC.some((p) => under(path, p))) return { allow: true };
   if (!session) return { allow: false, redirect: `/login?next=${encodeURIComponent(path)}` };
   const { role, home } = session;
-  // Patients and families use the patient app only. On the website they get the sign-in page
-  // (kept open while signed in), which links back to their app and lets someone else sign in.
-  if (role === "client") return { allow: false, redirect: "/login?switch=1" };
+  // Patients and families use their portal (web, /my) and the patient app only; any staff page
+  // sends them to the portal.
+  if (role === "client")
+    return under(path, "/my") ? { allow: true } : { allow: false, redirect: "/my" };
   if (role === "therapist") {
     // The organisation overview at "/" is for leadership and admins.
     if (path === "/" || NOT_FOR_THERAPISTS.some((p) => under(path, p))) {

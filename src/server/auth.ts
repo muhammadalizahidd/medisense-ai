@@ -67,15 +67,28 @@ export async function currentUser(): Promise<UserDoc | null> {
   const load = async () => {
     const { sessions } = await collections();
     const [row] = await sessions
-      .aggregate<{ user: UserDoc[] }>([
+      .aggregate<{ user: UserDoc[]; activeClientId?: ObjectId | null }>([
         { $match: { _id: id, expiresAt: { $gt: new Date() } } },
         { $limit: 1 },
         { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "user" } },
-        { $project: { user: 1 } },
+        { $project: { user: 1, activeClientId: 1 } },
       ])
       .toArray();
-    const user = row?.user[0] ?? null;
+    let user = row?.user[0] ?? null;
     if (!user || user.disabled) return null;
+    // A family account looking at a linked patient: only while the link is still approved, so a
+    // revoked link closes every page and API at once.
+    const active = row?.activeClientId;
+    if (user.role === "client" && active && user.clientId && !active.equals(user.clientId)) {
+      const { patientAccess } = await collections();
+      const ok = await patientAccess.findOne(
+        { userId: user._id, clientId: active, status: "Approved" },
+        { projection: { scope: 1 } },
+      );
+      if (ok) {
+        user = { ...user, homeClientId: user.clientId, clientId: active, accessScope: ok.scope ?? [] };
+      }
+    }
     // What this person may do is worked out once here and read by can() for the rest of the request.
     return loadPermissions(user);
   };
@@ -86,6 +99,13 @@ export async function currentUser(): Promise<UserDoc | null> {
 }
 
 export { AuthError };
+
+/** The id of this request's session (the hash of its cookie), or null when signed out. */
+export async function currentSessionId() {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  return token ? sha256(token) : null;
+}
 
 export async function requireUser(...roles: UserRole[]) {
   const user = await currentUser();

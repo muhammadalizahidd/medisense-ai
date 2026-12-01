@@ -115,6 +115,15 @@ export interface UserDoc {
   /** Null until a client activates their account with an invite code. */
   passwordHash: string | null;
   invite: { codeHash: string; expiresAt: Date } | null;
+  /**
+   * Set only while a patient account looks at a linked patient: its own record. clientId is then
+   * the patient being looked at, so every patient page and API follows the chosen person.
+   */
+  homeClientId?: ObjectId | null;
+  /** With homeClientId: the modules the link allows (Appointments, Care plan, …). */
+  accessScope?: string[] | null;
+  /** The latest one-time sign-in code sent by email: only its hash, its expiry and the tries. */
+  otp?: { codeHash: string; expiresAt: Date; attempts: number; sentAt: Date } | null;
   therapistId: ObjectId | null;
   clientId: ObjectId | null;
   phone?: string | null;
@@ -170,6 +179,30 @@ export interface SessionDoc {
   _id: string;
   userId: ObjectId;
   expiresAt: Date;
+  /** A patient account looking at a linked patient (a parent's child): which one, this session. */
+  activeClientId?: ObjectId | null;
+}
+
+/**
+ * An account's verified access to a patient other than its own (Patient App & Web Portal spec,
+ * PatientAccountAccess): a parent or representative asks to link a record, staff verify it.
+ */
+export interface PatientAccessDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** The record the request matched by MRN and date of birth; null when nothing matched. */
+  clientId: ObjectId | null;
+  relationship: "Parent or guardian" | "Authorised representative" | "Self";
+  scope: string[];
+  status: "Pending" | "Approved" | "Rejected" | "Revoked";
+  method: "MRN";
+  /** What the person typed, kept for staff to check; never shown back to them. */
+  entered: { mrn: string; dob: string; patientName: string };
+  note: string;
+  requestedAt: Date;
+  decidedBy: { id: ObjectId; name: string } | null;
+  decidedAt: Date | null;
+  reason: string;
 }
 
 export interface WeeklyHours {

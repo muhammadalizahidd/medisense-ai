@@ -9,6 +9,7 @@ import { Field, Sheet, inputClass } from "@/components/ui/sheet";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
+import { FamilyAccessRequests } from "./access-requests";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard, td, th } from "./funding-bits";
 import { KpiBand, ops, tableBox, tableHead, when } from "./ops-bits";
@@ -91,6 +92,7 @@ export function PatientRequests({
           actions={<LiveBadge />}
         />
       )}
+      <FamilyAccessRequests />
       <KpiBand
         label="Request figures"
         items={[

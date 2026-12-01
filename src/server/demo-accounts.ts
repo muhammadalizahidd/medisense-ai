@@ -16,8 +16,19 @@ import { staffEmail } from "./seed";
 
 export const demoEnabled = () => process.env.HIDE_TEST_ACCOUNTS !== "1";
 
-/** The seeded patient. The browser only ever sees the id; the MRN stays on the server. */
-export const DEMO_PATIENTS = [{ id: "harper", name: "Harper Nguyen", mrn: PORTAL_MRN }];
+/**
+ * Demo patients with an app account. The browser only ever sees the id; the server finds the
+ * record by MRN (Harper, the seeded portal patient) or by name.
+ */
+export const DEMO_PATIENTS: { id: string; name: string; mrn?: string }[] = [
+  { id: "harper", name: "Harper Nguyen", mrn: PORTAL_MRN },
+  { id: "noah", name: "Noah Bennett" },
+  { id: "leila", name: "Leila Haddad" },
+  { id: "marcus", name: "Marcus Doyle" },
+];
+
+const patientAccounts = (): DemoAccount[] =>
+  DEMO_PATIENTS.map(({ id, name }) => ({ id, name, role: "Patient" }));
 
 const adminAccounts: DemoAccount[] = [
   ["Neil Hensley", "Super Admin · Clinical Lead"],
@@ -42,7 +53,7 @@ const therapistAccounts: DemoAccount[] = therapistIds.flatMap((id) => {
 
 /** The staff accounts the website's sign-in page lists. */
 export function websiteDemoAccounts(): DemoAccount[] | null {
-  return demoEnabled() ? [...adminAccounts, ...therapistAccounts] : null;
+  return demoEnabled() ? [...adminAccounts, ...therapistAccounts, ...patientAccounts()] : null;
 }
 
 /** Only admins whose role switches the staff app on; anyone else would be sent elsewhere. */
@@ -70,5 +81,5 @@ export async function appDemoAccounts(app: "therapist" | "staff" | "patient") {
   if (!demoEnabled()) return [];
   if (app === "therapist") return therapistAccounts;
   if (app === "staff") return withStaffApp(adminAccounts);
-  return DEMO_PATIENTS.map(({ id, name }) => ({ id, name, role: "Patient" }));
+  return patientAccounts();
 }

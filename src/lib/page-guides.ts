@@ -1340,6 +1340,23 @@ export const guides: Record<string, PageGuide> = {
     ],
     "Everything a visit needs, on the phone, and the note is signed before you reach the car.",
   ),
+  "/my": g(
+    "Patient portal",
+    "The patient's own portal on the web: visits, telehealth, the shared plan, documents, messages, payments, referrals and account, from the same records as the patient app.",
+    [
+      "See your next visit, what needs your attention and how your goals are going on Home",
+      "Confirm a visit, or ask to change or cancel it",
+      "Join a video visit when it opens",
+      "Read your plan and documents, and message your care team",
+      "See invoices, referrals and who can see your record",
+    ],
+    [
+      "Sign in on the website.",
+      "Start on Home: work through what needs your attention.",
+      "Use the menu on the left for everything else.",
+    ],
+    "Your care, on a bigger screen, with the same information as your phone.",
+  ),
   "/mobile/patient": g(
     "Patient app",
     "The patient's own app: what needs attention, visits, the shared plan, check-ins, profile, funding, documents, payments and referrals.",

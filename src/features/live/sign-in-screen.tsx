@@ -158,7 +158,9 @@ export function SignInScreen({
               <p role="status" className="si-notice">
                 Signed in as {current.name}.{" "}
                 <a href={current.home} className="font-bold underline underline-offset-2">
-                  {current.home.startsWith("/mobile/patient") ? "Open the patient app" : "Continue"}
+                  {current.home.startsWith("/my") || current.home.startsWith("/mobile/patient")
+                    ? "Open your patient portal"
+                    : "Continue"}
                 </a>{" "}
                 or sign in with another account below.
               </p>

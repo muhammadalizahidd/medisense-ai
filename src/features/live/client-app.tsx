@@ -91,7 +91,7 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   } | null>(null);
   const [formKey, setFormKey] = useState(0);
   /** The sign-in sheet on the welcome screen, and which way in it opens on. */
-  const [signingIn, setSigningIn] = useState<"sign-in" | "activate" | null>(null);
+  const [signingIn, setSigningIn] = useState<"sign-in" | "activate" | "email-code" | null>(null);
   const signedIn = user?.role === "client";
   const referralOverlay = referring ? (
     <ReferralOverlay
@@ -204,6 +204,7 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
             quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
             onSignIn={() => setSigningIn("sign-in")}
             onMrn={() => setSigningIn("activate")}
+            onEmailCode={() => setSigningIn("email-code")}
             onRefer={sent ? undefined : () => setReferring(true)}
           />
         )}
