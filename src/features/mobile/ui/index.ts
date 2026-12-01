@@ -1,5 +1,4 @@
 /* The shared parts of the phone apps. None of them has an outer margin: screens set the spacing. */
-export { AiBubble } from "./ai-bubble";
 export { MessageBanner } from "./banner";
 export { AppButton } from "./button";
 export { AppCard } from "./card";
@@ -28,5 +27,5 @@ export { AppSegmented } from "./segmented";
 export { AppSheet } from "./sheet";
 export { SkeletonHero, SkeletonList, SkeletonTiles } from "./skeleton";
 export { AppStatTiles, type StatTile } from "./stat-tiles";
-export { AppTabBar, type AppTab } from "./tab-bar";
+export { AppTabBar, type AppCenterAction, type AppTab } from "./tab-bar";
 export { AppWebView } from "./web-view";

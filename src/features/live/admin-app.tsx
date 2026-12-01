@@ -53,7 +53,6 @@ import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
 import { AdminWelcome } from "./admin-welcome";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
-import { AiBubble } from "@/features/mobile/ui/ai-bubble";
 
 const tabs: AppTab[] = [
   { id: "home", label: "Home", icon: "home" },
@@ -107,7 +106,7 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
   const [chat, setChat] = useState<string | null>(null);
   const signedIn = user?.role === "admin";
   const unread = useUnreadMessages(signedIn);
-  // With AI on, Ask AI opens from the floating AI bubble instead of the tab bar. With AI off the
+  // With AI on, Ask AI opens from the AI button docked in the middle of the tab bar. With AI off the
   // same screen is plain Booking, so it keeps its tab.
   const named = ai
     ? tabs.filter((t) => t.id !== "ask")
@@ -170,15 +169,17 @@ export function AdminApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }
       tabs={withBadges}
       active={tab}
       onTab={setTab}
+      center={
+        ai && tab !== "ask"
+          ? { label: "Ask AI", text: "AI", onClick: () => setTab("ask") }
+          : undefined
+      }
       overlay={
-        <>
-          {ai && tab !== "ask" && <AiBubble label="Ask AI" onOpen={() => setTab("ask")} />}
-          {chat ? (
-            <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
-          ) : (
-            sheet
-          )}
-        </>
+        chat ? (
+          <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
+        ) : (
+          (sheet ?? undefined)
+        )
       }
     >
       {tab === "schedule" ? (

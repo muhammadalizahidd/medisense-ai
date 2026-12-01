@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { AppSheet, IconBadge, kindTone } from "@/features/mobile/phone-frame";
-import { AiBubble, AppFeatureCard } from "@/features/mobile/ui";
+import { AppFeatureCard } from "@/features/mobile/ui";
 import { useResource } from "@/lib/live/client";
 import {
   changeOptions,
@@ -163,21 +163,29 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
 }
 
 /**
- * The floating AI bubble for the whole app: it opens the same Ask Medisense chat as the Home card.
- * Shown only while AI is on; with AI off the Home card offers plain booking instead.
+ * The Ask Medisense chat opened from the AI button in the tab bar: the same chat as the Home card.
+ * The button shows only while AI is on; with AI off the Home card offers plain booking instead.
  */
-export function PatientAiBubble({ onTab }: { onTab: (t: string) => void }) {
+export function PatientAskSheet({
+  onClose,
+  onTab,
+}: {
+  onClose: () => void;
+  onTab: (t: string) => void;
+}) {
   const r = usePatientEnhance();
-  const ai = useAiEnabled();
-  const [open, setOpen] = useState(false);
   const d = r.data;
-  if (!ai || !d || d.accessDenied) return null;
-  return (
-    <>
-      {!open && <AiBubble label="Ask Medisense" onOpen={() => setOpen(true)} />}
-      {open && <ChatSheet d={d} onClose={() => setOpen(false)} onTab={onTab} reload={r.reload} />}
-    </>
-  );
+  if (d?.accessDenied) return null;
+  if (!d)
+    return (
+      <AppSheet title="Ask Medisense" onClose={onClose}>
+        <div role="status" aria-label="Loading" className="flex flex-col gap-3">
+          <Skeleton className="h-10 rounded-full" />
+          <Skeleton className="h-24 rounded-card" />
+        </div>
+      </AppSheet>
+    );
+  return <ChatSheet d={d} onClose={onClose} onTab={onTab} reload={r.reload} />;
 }
 
 function ChatSheet({

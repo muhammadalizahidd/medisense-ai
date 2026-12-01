@@ -4,7 +4,6 @@ import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
 import { AskMedisenseScreen } from "./ask-medisense";
-import { AiBubble } from "@/features/mobile/ui/ai-bubble";
 import { AssessmentAppScreen } from "./app-assessment";
 import { BookingAgent } from "./booking-agent";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -162,29 +161,29 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
       tabs={withBadges}
       active={tab}
       onTab={setTab}
-      overlay={
-        <>
-          {/* Ask Medisense, the same assistant as the website's top bar, from a floating bubble. */}
-          {ai && !sheet && !chat && (
-            <AiBubble
-              label="Ask Medisense"
-              onOpen={() =>
+      // Ask Medisense, the same assistant as the website's top bar, from the AI button.
+      center={
+        ai
+          ? {
+              label: "Ask Medisense",
+              text: "AI",
+              onClick: () =>
                 setSheet(
                   <AskMedisenseScreen
                     suggestions={THERAPIST_QUESTIONS}
                     placeholder="Ask about your patients, visits, notes…"
                     onClose={close}
                   />,
-                )
-              }
-            />
-          )}
-          {chat ? (
-            <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
-          ) : (
-            sheet
-          )}
-        </>
+                ),
+            }
+          : undefined
+      }
+      overlay={
+        chat ? (
+          <ChatOverlay conversationId={chat} myId={user.id} onBack={() => setChat(null)} />
+        ) : (
+          (sheet ?? undefined)
+        )
       }
     >
       <Tabs

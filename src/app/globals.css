@@ -2574,6 +2574,12 @@ html[data-embedded] *::-webkit-scrollbar {
   border-top-color: transparent;
   box-shadow: 0 -1px 12px rgb(27 26 46 / 0.07);
 }
+/* The hump behind the tab bar's middle AI button carries the bar's top shadow on its raised part
+   only; the part inside the bar is clipped so no shadow falls on the bar. */
+[data-app-kind] [data-app-tabs] [data-app-hump] {
+  box-shadow: 0 -1px 12px rgb(27 26 46 / 0.07);
+  clip-path: inset(-16px -16px 20px -16px);
+}
 [data-app-kind] [data-app-tabs] [data-app-tab-pill] {
   width: 4rem;
   height: 2.125rem;
