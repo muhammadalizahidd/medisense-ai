@@ -17,9 +17,10 @@ import {
   Pencil,
   Phone,
   Users,
+  ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PhotoPicker } from "@/components/ui/photo-picker";
 import { Field } from "@/components/ui/sheet";
@@ -57,6 +58,14 @@ import { cn } from "@/lib/cn";
 import { Skeleton } from "./bits";
 import { Choice, DateField, FormGroup, TextArea, TextField, Tick } from "./form-bits";
 import { SupportPicker } from "./support-picker";
+import {
+  markPresetUsed,
+  presetReferral,
+  referralPresets,
+  resetPresets,
+  usedPresets,
+  type ReferralPreset,
+} from "@/lib/live/referral-presets";
 import type { KnownPatient } from "@/lib/live/referral";
 
 /** A step holds one or more sections of the form; each section owns part of the referral. */
@@ -353,6 +362,8 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
     ]);
   }
 
+  const [presetId, setPresetId] = useState<string | null>(null);
+
   async function submit() {
     const found = issuesFor();
     setErrors(found);
@@ -381,6 +392,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
       const json = (await response.json()) as Sent & { error?: string };
       if (!response.ok) throw new Error(json.error ?? "The referral couldn't be sent.");
       window.localStorage.removeItem(draftKey);
+      if (presetId) markPresetUsed(presetId);
       setSent(json);
       if (embedded) {
         window.parent.postMessage(
@@ -450,9 +462,18 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
     <div className="flex flex-col gap-6">
       {known && shows("participant") && (
         <p className="rounded-control border border-accent/30 bg-accent-tint px-3 py-2.5 text-small text-ink-900">
-          Filled in from your Medisense record (<span className="font-mono">{known.mrn}</span>).
-          Check it and change anything that&apos;s out of date. This referral joins your record; it
-          doesn&apos;t create a new one.
+          {form.submitter.role === "Participant" ? (
+            <>
+              Filled in from your Medisense record (<span className="font-mono">{known.mrn}</span>).
+              Check it and change anything that&apos;s out of date. This referral joins your record;
+              it doesn&apos;t create a new one.
+            </>
+          ) : (
+            <>
+              You&apos;re referring someone else. Enter their details as the participant: the
+              referral starts their own record, not yours.
+            </>
+          )}
         </p>
       )}
       {shows("you") && !submitterOpen && (
@@ -480,7 +501,29 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
               label="I am the"
               options={submitterRoles}
               value={form.submitter.role}
-              onChange={(v) => set("submitter.role", v)}
+              onChange={(v) => {
+                // Referring someone else from a signed-in account: the participant isn't you, so
+                // the details filled in from your record are cleared for theirs.
+                if (
+                  known &&
+                  v !== "Participant" &&
+                  form.participant.firstName === known.firstName &&
+                  form.participant.lastName === known.lastName
+                ) {
+                  setForm((f) => ({
+                    ...f,
+                    participant: {
+                      ...f.participant,
+                      firstName: "",
+                      lastName: "",
+                      dateOfBirth: "",
+                      email: "",
+                      phone: "",
+                    },
+                  }));
+                }
+                set("submitter.role", v);
+              }}
             />
           </div>
           <TextField
@@ -1245,8 +1288,10 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   );
   const isLast = step === steps.length - 1;
   /** Fills every step with fictional details and jumps to the review, for testing and demos. */
-  const fillSample = () => {
-    const sample = sampleReferral();
+  const fillSample = (preset?: ReferralPreset) => {
+    const sample = preset ? presetReferral(preset) : sampleReferral();
+    // Remember which ready-made referral this is, so sending it takes it off the list.
+    setPresetId(preset?.id ?? null);
     setForm(sample);
     setHasCoordinator(sample.supportCoordinator.name ? "Yes" : "No");
     setBookingSame(sameContact(sample.signatory, sample.booking));
@@ -1267,13 +1312,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
             <p className="label-caps text-accent">
               Step {step + 1} of {steps.length}
             </p>
-            <button
-              type="button"
-              onClick={fillSample}
-              className="flex cursor-pointer items-center gap-1 rounded-full border border-border-strong px-2.5 py-1 text-caption font-semibold text-accent hover:bg-accent-tint"
-            >
-              <FlaskConical className="size-3" aria-hidden="true" /> Fill sample data
-            </button>
+            <SampleMenu compact onFill={fillSample} />
           </div>
           <h2 id="step-title" className="mt-1 type-display text-[26px] leading-[1.1]">
             {current.title}
@@ -1377,13 +1416,9 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
           <Lock className="mt-0.5 size-3.5 flex-none" aria-hidden="true" />
           Your answers are saved as a draft on this device until you send them.
         </p>
-        <button
-          type="button"
-          onClick={fillSample}
-          className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-border-strong px-3 py-2 text-caption font-semibold text-accent hover:border-accent hover:bg-accent-tint lg:w-auto"
-        >
-          <FlaskConical className="size-3.5" aria-hidden="true" /> Fill sample data (testing)
-        </button>
+        <div className="mt-3">
+          <SampleMenu onFill={fillSample} />
+        </div>
       </nav>
 
       <section
@@ -1688,6 +1723,131 @@ function ReferralSent({
           </Link>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Fill sample data" with a menu: the ready-made test referrals not sent yet from this device
+ * (sending one takes it off), a random one, and a way to bring the list back.
+ */
+function SampleMenu({
+  onFill,
+  compact = false,
+}: {
+  onFill: (preset?: ReferralPreset) => void;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState<string[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const left = referralPresets.filter((p) => !used.includes(p.id));
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setUsed(usedPresets());
+          setOpen(!open);
+        }}
+        className={cn(
+          "flex cursor-pointer items-center gap-1.5 font-semibold text-accent hover:bg-accent-tint",
+          compact
+            ? "rounded-full border border-border-strong px-2.5 py-1 text-caption"
+            : "w-full justify-center rounded-control border border-dashed border-border-strong px-3 py-2 text-caption hover:border-accent lg:w-auto",
+        )}
+      >
+        <FlaskConical className="size-3.5" aria-hidden="true" /> Fill sample data
+        <ChevronDown className="size-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className={cn(
+            "absolute z-40 mt-1.5 w-80 rounded-card border border-border bg-raised p-1.5 text-ink-900 shadow-overlay",
+            compact ? "right-0" : "left-0",
+          )}
+        >
+          <p className="flex items-center justify-between px-2.5 pt-1.5 pb-1 label-caps">
+            Test referrals <span className="normal-case">{left.length} left</span>
+          </p>
+          {left.length === 0 ? (
+            <p className="px-2.5 py-2 text-caption text-ink-500">
+              All ten are used. Reset the list to use them again.
+            </p>
+          ) : (
+            <ul className="max-h-72 overflow-y-auto">
+              {left.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      onFill(p);
+                    }}
+                    className="flex w-full cursor-pointer items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-accent-tint"
+                  >
+                    <span className="grid size-7 flex-none place-items-center rounded-full bg-accent-tint text-caption font-bold text-accent">
+                      {p.first[0]}
+                      {p.last[0]}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-small font-semibold">
+                        {p.first} {p.last}
+                      </span>
+                      <span className="block text-caption text-ink-500">
+                        {p.support} · {p.funding} · {p.suburb}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-1 flex gap-1 border-t border-border pt-1">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onFill();
+              }}
+              className="flex-1 cursor-pointer rounded-control px-2.5 py-2 text-left text-caption font-semibold text-accent hover:bg-accent-tint"
+            >
+              Random sample
+            </button>
+            {used.length > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  resetPresets();
+                  setUsed([]);
+                }}
+                className="cursor-pointer rounded-control px-2.5 py-2 text-caption font-semibold text-ink-700 hover:bg-sunken"
+              >
+                Reset list ({used.length} used)
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

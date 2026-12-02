@@ -383,17 +383,14 @@ export function PatientWebPortal() {
         ) : view === "family" ? (
           <MyPatientsView family={family.data} reload={family.reload} />
         ) : view === "home" ? (
-          <>
-            {patients.length > 1 && <FamilyOverview patients={patients} />}
-            <HomeView
-              home={home.data}
-              d={portal.data}
-              unread={unread}
-              due={due}
-              go={setView}
-              reload={portal.reload}
-            />
-          </>
+          <HomeView
+            home={home.data}
+            d={portal.data}
+            unread={unread}
+            due={due}
+            go={setView}
+            reload={portal.reload}
+          />
         ) : view === "appointments" ? (
           <AppointmentsView d={portal.data} reload={portal.reload} />
         ) : view === "telehealth" ? (
@@ -867,72 +864,6 @@ function PatientSwitcher({
         </ul>
       )}
     </div>
-  );
-}
-
-/** Two or more people on the account: everyone's next visit at a glance, one click to open. */
-function FamilyOverview({ patients }: { patients: FamilyPatientDto[] }) {
-  return (
-    <section aria-labelledby="family-title" className="mb-6">
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <div>
-          <h2 id="family-title" className="text-section font-semibold text-ink-900">
-            Family overview
-          </h2>
-          <p className="text-caption text-ink-500">
-            Everyone on your account. Choose who to look at.
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {patients.map((x) => (
-          <button
-            key={x.clientId}
-            type="button"
-            onClick={() =>
-              !x.active && void switchTo(x.relationship === "Self" ? null : x.clientId)
-            }
-            className={cn(
-              "flex cursor-pointer flex-col gap-3 rounded-card border p-4 text-left shadow-lift transition-all hover:-translate-y-0.5",
-              x.active
-                ? "border-accent bg-accent-tint"
-                : "border-border bg-surface hover:border-accent",
-            )}
-          >
-            <span className="flex items-center gap-3">
-              <Avatar name={x.name} size={44} kind="patient" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-section font-semibold text-ink-900">
-                  {x.name}
-                </span>
-                <span className="block text-caption text-ink-500">
-                  {x.relationship === "Self" ? "You" : x.relationship}
-                </span>
-              </span>
-              {x.active && <Tag tone="healthy">Viewing</Tag>}
-            </span>
-            <span className="rounded-control bg-canvas px-3 py-2 text-small">
-              {x.nextVisit ? (
-                <>
-                  <span className="block font-semibold text-ink-900">
-                    Next: {slotLabel(x.nextVisit.start)}
-                  </span>
-                  <span className="block text-caption text-ink-500">
-                    {x.nextVisit.discipline}
-                    {x.nextVisit.therapistName ? ` with ${x.nextVisit.therapistName}` : ""}
-                  </span>
-                </>
-              ) : (
-                <span className="text-ink-500">No visit booked</span>
-              )}
-            </span>
-            <span className="text-caption text-ink-500">
-              {x.upcoming} upcoming visit{x.upcoming === 1 ? "" : "s"}
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -1454,6 +1385,8 @@ function documentIcon(kind: string): LucideIcon {
 
 function statusTone(s: string): TagTone {
   const v = s.toLowerCase();
+  // "Unverified", "Unpaid" and the like contain a good word but aren't good.
+  if (/^un/.test(v)) return "watch";
   if (/(paid|complete|confirmed|active|accepted|signed|verified|approved)/.test(v))
     return "healthy";
   if (/(cancel|overdue|declined|disputed|rejected)/.test(v)) return "over";
@@ -2820,6 +2753,15 @@ function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
             <p className="-mt-2 mb-4 font-mono text-caption text-ink-500">
               {r.ref} · sent {shortDate(r.submitted)}
             </p>
+            {r.forOther && (
+              <p className="mb-4 flex items-start gap-2 rounded-control bg-available-bg px-3 py-2 text-small text-available">
+                <UserPlus className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+                <span>
+                  <strong>For {r.forOther}.</strong> You referred {r.forOther}. They manage their
+                  own care and sign in themselves; you can follow the progress here.
+                </span>
+              </p>
+            )}
             {r.actionNeeded && (
               <p className="mb-4 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
                 <strong>We need:</strong> {r.actionNeeded}

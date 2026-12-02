@@ -40,6 +40,9 @@ import type {
 } from "@/lib/live/types";
 import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
+import { referralAcceptedEmail } from "./email-template";
+import { mailConfigured, sendMail } from "./mailer";
+import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { UserFacingError } from "./http";
 import { adminIds, notify, publish } from "./live";
@@ -197,6 +200,7 @@ export async function submitReferral(
   files: IncomingFile[],
   staff: UserDoc | null,
   patient: ClientDoc | null = null,
+  referrer: UserDoc | null = null,
 ) {
   const input = referralSchema.parse(raw);
   if (input.participant.dateOfBirth > brisbaneDay(new Date()).toISOString().slice(0, 10)) {
@@ -243,6 +247,7 @@ export async function submitReferral(
     clientId: null,
     submittedBy: staff ? "staff" : "public",
     createdBy: staff?._id ?? null,
+    referredBy: referrer ? { userId: referrer._id, name: referrer.name } : null,
     history: [
       { status: "Submitted", byName: by, note: "", at: now },
       {
@@ -319,6 +324,44 @@ function publicView(r: ReferralDoc): PublicReferralDto {
       : null,
     canWithdraw: !isFinal(r.status) && r.status !== "Accepted",
   };
+}
+
+/** Emails for an accepted referral: the participant's side, and a referrer with a portal account. */
+async function emailAccepted(r: ReferralDoc, services: string[]) {
+  if (!mailConfigured()) return;
+  const d = r.data;
+  const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
+  const to = (d.participant.email || d.booking?.email || "").trim();
+  if (to) {
+    const first = d.participant.email
+      ? d.participant.firstName
+      : ((d.booking?.name ?? "").split(" ")[0] ?? "");
+    const mail = referralAcceptedEmail({
+      firstName: first,
+      reference: r.reference,
+      services,
+      recipient: to,
+    });
+    await sendMail(to, mail.subject, mail.text, mail.html, mail.attachments);
+  }
+  if (r.referredBy) {
+    const { users } = await collections();
+    const referrer = await users.findOne(
+      { _id: r.referredBy.userId },
+      { projection: { email: 1, name: 1 } },
+    );
+    const email = referrer?.email?.trim();
+    if (email && email.toLowerCase() !== to.toLowerCase()) {
+      const mail = referralAcceptedEmail({
+        firstName: (referrer?.name ?? "").split(" ")[0] ?? "",
+        reference: r.reference,
+        services: [],
+        referredName: participant,
+        recipient: email,
+      });
+      await sendMail(email, mail.subject, mail.text, mail.html, mail.attachments);
+    }
+  }
 }
 
 async function setStatus(
@@ -1244,6 +1287,14 @@ async function accept(
       services,
       outcome: { reason: "Ready for booking", byName: admin.name, at: new Date() },
     },
+  );
+  // Tell the participant (or their booking contact), and anyone who referred them from their own
+  // portal. A failed email never undoes the acceptance.
+  await emailAccepted(
+    updated,
+    needs.map((n) => n.support),
+  ).catch((e: unknown) =>
+    serverLog(`Referral accepted email failed: ${e instanceof Error ? e.message : String(e)}`),
   );
   await log(
     admin.name,

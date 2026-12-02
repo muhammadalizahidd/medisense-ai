@@ -668,6 +668,11 @@ export interface ReferralDoc {
   clientId: ObjectId | null;
   submittedBy: "public" | "staff";
   createdBy: ObjectId | null;
+  /**
+   * A signed-in patient who referred someone else (a friend, say). They can follow the referral's
+   * progress from their own portal, nothing more: the record and the care are the participant's.
+   */
+  referredBy?: { userId: ObjectId; name: string } | null;
   history: { status: ReferralStatus; byName: string; note: string; at: Date }[];
   createdAt: Date;
   updatedAt: Date;

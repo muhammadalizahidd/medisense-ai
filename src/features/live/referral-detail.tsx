@@ -7,8 +7,23 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CalendarDays,
+  ClipboardList,
+  HeartPulse,
+  Hourglass,
+  Mail,
+  MapPin,
+  Phone,
+  Send,
   ShieldAlert,
+  ShieldCheck,
+  Target,
+  Undo2,
   UserRound,
+  UsersRound,
+  Wallet,
+  XCircle,
+  type LucideIcon,
 } from "lucide-react";
 import { AiChip, AiIcon, RuleMark } from "@/components/ai/provenance";
 import Link from "next/link";
@@ -16,6 +31,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
+import { Avatar } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/sheet";
 import { Sheet } from "@/components/ui/sheet";
@@ -139,16 +155,19 @@ export function ReferralDetail({ id }: { id: string }) {
             )}
             {open && <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />}
             {open && r.status !== "Waitlisted" && (
-              <Button size="sm" variant="ghost" onClick={() => setSheet("waitlist")}>
+              <Button size="sm" variant="secondary" onClick={() => setSheet("waitlist")}>
+                <Hourglass className="size-3.5" aria-hidden="true" />
                 Waitlist
               </Button>
             )}
             {open && (
               <>
-                <Button size="sm" variant="danger" onClick={() => setSheet("decline")}>
+                <Button size="sm" variant="soft-danger" onClick={() => setSheet("decline")}>
+                  <XCircle className="size-3.5" aria-hidden="true" />
                   Decline
                 </Button>
-                <Button size="sm" variant="danger" onClick={() => setSheet("withdraw")}>
+                <Button size="sm" variant="soft-danger" onClick={() => setSheet("withdraw")}>
+                  <Undo2 className="size-3.5" aria-hidden="true" />
                   Withdraw
                 </Button>
               </>
@@ -681,17 +700,6 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
             </CheckRow>
           </ul>
         </section>
-
-        <AiReview
-          id={r.id}
-          onUse={(items) => {
-            setChosen((list) => [
-              ...list,
-              ...items.filter((i) => !list.some((c) => c.field === i.field)),
-            ]);
-            setAsking(true);
-          }}
-        />
       </div>
 
       <aside className="flex flex-col gap-4 xl:sticky xl:top-[calc(var(--topbar-h)+4rem)] xl:col-span-4 xl:self-start">
@@ -741,6 +749,19 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
         </section>
         <ReferralFacts r={r} />
       </aside>
+
+      <div className="xl:col-span-12">
+        <AiReview
+          id={r.id}
+          onUse={(items) => {
+            setChosen((list) => [
+              ...list,
+              ...items.filter((i) => !list.some((c) => c.field === i.field)),
+            ]);
+            setAsking(true);
+          }}
+        />
+      </div>
 
       {asking && (
         <RequestInfoSheet
@@ -1268,95 +1289,225 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** One part of the referral: an icon tile, a title and its fields. */
+function InfoCard({
+  icon: Icon,
+  title,
+  wide = false,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className="border-t border-border pt-4 first:border-0 first:pt-0">
-      <h3 className="mb-2 text-caption font-semibold tracking-wide text-ink-500 uppercase">
-        {title}
-      </h3>
-      <dl className="grid gap-x-6 gap-y-1.5 text-small md:grid-cols-[200px_1fr]">{children}</dl>
+    <section
+      className={cn(
+        "flex flex-col rounded-card border border-border bg-surface p-5",
+        wide && "lg:col-span-2",
+      )}
+    >
+      <header className="mb-4 flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent"
+        >
+          <Icon className="size-4" />
+        </span>
+        <h3 className="text-section text-ink-900">{title}</h3>
+      </header>
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{children}</dl>
     </section>
   );
 }
 
-function Row({ label, value }: { label: string; value: ReactNode }) {
+function Info({
+  label,
+  value,
+  full = false,
+  tone,
+}: {
+  label: string;
+  value: ReactNode;
+  full?: boolean;
+  tone?: "over" | "healthy";
+}) {
   if (value === "" || value === null || value === undefined) return null;
   return (
-    <>
-      <dt className="text-ink-500">{label}</dt>
-      <dd className="whitespace-pre-line">{value}</dd>
-    </>
+    <div className={cn("min-w-0", full && "sm:col-span-2")}>
+      <dt className="label-caps text-ink-500">{label}</dt>
+      <dd
+        className={cn(
+          "mt-1 text-small break-words whitespace-pre-line",
+          tone === "over"
+            ? "font-semibold text-over"
+            : tone === "healthy"
+              ? "font-semibold text-healthy"
+              : "text-ink-900",
+        )}
+      >
+        {value}
+      </dd>
+    </div>
   );
 }
+
+/** A phone and email pair, each on its own line with an icon. */
+function ContactLines({ phone, email }: { phone?: string; email?: string }) {
+  if (!phone && !email) return null;
+  return (
+    <span className="flex flex-col gap-1">
+      {phone && (
+        <span className="flex items-center gap-2">
+          <Phone className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+          {phone}
+        </span>
+      )}
+      {email && (
+        <span className="flex min-w-0 items-center gap-2">
+          <Mail className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+          <span className="truncate">{email}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const outlineChip =
+  "rounded-tag border border-border-strong px-2 py-0.5 text-caption font-semibold text-ink-700";
 
 /** The referral exactly as submitted. Intake decisions never change it. */
 function ReferralContent({ r }: { r: ReferralDetailDto }) {
   const d = r.data;
   const addr = (a: { street: string; suburb: string; state: string; postcode: string }) =>
     [a.street, a.suburb, a.state, a.postcode].filter(Boolean).join(", ");
-  const contact = (c: { name: string; email: string; phone: string }) =>
-    [c.name, c.phone, c.email].filter(Boolean).join(" · ");
+  const person = (c: { name: string; email: string; phone: string }, role?: string) =>
+    c.name || c.phone || c.email ? (
+      <span className="flex flex-col gap-1">
+        <span className="font-semibold">
+          {c.name}
+          {role && <span className="font-normal text-ink-500"> · {role}</span>}
+        </span>
+        <ContactLines phone={c.phone} email={c.email} />
+      </span>
+    ) : (
+      ""
+    );
+  const name = `${d.participant.firstName} ${d.participant.lastName}`.trim();
+  const risky = d.clinical.knownRisk === "Yes" || d.clinical.behaviours === "Yes";
+  const hasBooking = Boolean(d.booking.name || d.booking.phone || d.booking.email);
   return (
-    <Panel title="Referral as submitted">
-      <div className="flex flex-col gap-4">
-        <Section title="Submitted by">
-          <Row label="Name" value={`${d.submitter.name} (${d.submitter.role})`} />
-          <Row label="Organisation" value={d.submitter.organisation} />
-          <Row
+    <div className="flex flex-col gap-5">
+      <section className="flex flex-wrap items-center gap-5 rounded-card border border-border bg-surface p-5">
+        <Avatar name={name} size={64} kind="patient" />
+        <div className="min-w-0 flex-1">
+          <p className="label-caps text-ink-500">Participant</p>
+          <h3 className="type-display text-h2 text-ink-900">{name}</h3>
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-ink-700">
+            <span className="flex items-center gap-1.5">
+              <CalendarDays className="size-3.5 text-ink-500" aria-hidden="true" />
+              {birthDate(d.participant.dateOfBirth)} · {ageLabel(d.participant.dateOfBirth)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <MapPin className="size-3.5 text-ink-500" aria-hidden="true" />
+              {addr(d.participant.address)}
+            </span>
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Tag tone="available">{d.funding.source}</Tag>
+            {d.supports.map((x) => (
+              <span key={x.support} className={outlineChip}>
+                {x.support}
+              </span>
+            ))}
+            <span className={outlineChip}>{d.location.type}</span>
+          </div>
+        </div>
+        <div className="rounded-control bg-sunken px-4 py-3 text-small">
+          <p className="label-caps text-ink-500">Submitted by</p>
+          <p className="mt-1 font-semibold text-ink-900">{d.submitter.name}</p>
+          <p className="text-caption text-ink-500">
+            {d.submitter.role}
+            {d.submitter.organisation ? ` · ${d.submitter.organisation}` : ""}
+          </p>
+          <p
+            className={cn(
+              "mt-2 flex items-center gap-1.5 text-caption font-semibold",
+              d.submitter.authorityConfirmed ? "text-healthy" : "text-watch",
+            )}
+          >
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            {d.submitter.authorityConfirmed ? "Authority declared" : "Authority not declared"}
+          </p>
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <InfoCard icon={UserRound} title="Participant">
+          <Info label="Full name" value={name} />
+          <Info label="Date of birth" value={birthDate(d.participant.dateOfBirth)} />
+          <Info label="Address" value={addr(d.participant.address)} full />
+          <Info
             label="Contact"
-            value={[d.submitter.phone, d.submitter.email].filter(Boolean).join(" · ")}
+            value={<ContactLines phone={d.participant.phone} email={d.participant.email} />}
+            full
           />
-          <Row
+        </InfoCard>
+
+        <InfoCard icon={Send} title="Submitted by">
+          <Info label="Name" value={d.submitter.name} />
+          <Info label="Role" value={d.submitter.role} />
+          <Info label="Organisation" value={d.submitter.organisation} />
+          <Info
             label="Authority"
             value={d.submitter.authorityConfirmed ? "Declared" : "Not declared"}
+            tone={d.submitter.authorityConfirmed ? "healthy" : "over"}
           />
-        </Section>
-        <Section title="Participant">
-          <Row label="Name" value={`${d.participant.firstName} ${d.participant.lastName}`} />
-          <Row label="Date of birth" value={birthDate(d.participant.dateOfBirth)} />
-          <Row label="Address" value={addr(d.participant.address)} />
-          <Row
+          <Info
             label="Contact"
-            value={[d.participant.phone, d.participant.email].filter(Boolean).join(" · ")}
+            value={<ContactLines phone={d.submitter.phone} email={d.submitter.email} />}
+            full
           />
-        </Section>
-        <Section title="Funding">
-          <Row label="Source" value={d.funding.source} />
+        </InfoCard>
+
+        <InfoCard icon={Wallet} title="Funding">
+          <Info label="Source" value={d.funding.source} />
           {d.funding.source === "NDIS" ? (
             <>
-              <Row label="NDIS number" value={d.funding.ndisNumber} />
-              <Row label="Plan type" value={d.funding.planType} />
-              <Row
+              <Info
+                label="NDIS number"
+                value={
+                  d.funding.ndisNumber ? (
+                    <span className="font-mono">{d.funding.ndisNumber}</span>
+                  ) : (
+                    ""
+                  )
+                }
+              />
+              <Info label="Plan type" value={d.funding.planType} />
+              <Info
                 label="Plan end date"
                 value={d.funding.planEndDate ? shortDate(`${d.funding.planEndDate}T00:00:00Z`) : ""}
               />
-              <Row label="Funding periods" value={d.funding.fundingPeriods} />
-              <Row label="Periods" value={periodsLine(d.funding.periods ?? [])} />
-              <Row
+              <Info label="Funding periods" value={d.funding.fundingPeriods} />
+              <Info label="Periods" value={periodsLine(d.funding.periods ?? [])} full />
+              <Info
                 label="Plan manager"
                 value={[d.funding.planManagerCompany, d.funding.planManagerEmail]
                   .filter(Boolean)
                   .join(" · ")}
+                full
               />
             </>
           ) : (
-            <Row label="Details" value={d.funding.otherDetails} />
+            <Info label="Details" value={d.funding.otherDetails} full />
           )}
-        </Section>
-        <Section title="Contacts">
-          <Row label="Support coordinator" value={contact(d.supportCoordinator)} />
-          <Row
-            label="Agreement signatory"
-            value={`${contact(d.signatory)} (${d.signatory.role})`}
-          />
-          <Row
-            label="Booking contact"
-            value={`${contact(d.booking)} (${d.booking.role}) · prefers ${d.booking.method.toLowerCase()}${d.booking.preferredTime ? `, ${d.booking.preferredTime}` : ""}`}
-          />
-        </Section>
-        <Section title="Service location">
-          <Row label="Location" value={d.location.type} />
-          <Row
+        </InfoCard>
+
+        <InfoCard icon={MapPin} title="Service location">
+          <Info label="Location" value={d.location.type} />
+          <Info
             label="Address"
             value={
               d.location.type === "Telehealth"
@@ -1366,47 +1517,78 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
                   : addr(d.location.address)
             }
           />
-          <Row
+          <Info
             label="Location contact"
-            value={[d.location.contactName, d.location.contactPhone, d.location.contactEmail]
-              .filter(Boolean)
-              .join(" · ")}
+            value={person({
+              name: d.location.contactName,
+              phone: d.location.contactPhone,
+              email: d.location.contactEmail,
+            })}
+            full
           />
-          <Row label="Access notes" value={d.location.contactNotes} />
-        </Section>
-        <Section title="Supports requested">
-          {d.supports.map((s) => (
-            <Row
-              key={s.support}
-              label={s.support}
-              value={
-                supportLine(s).split(" · ").slice(1).join(" · ") +
-                (s.details ? ` · ${s.details}` : "")
-              }
-            />
-          ))}
-        </Section>
-        <Section title="Health and safety (as reported)">
-          <Row label="Diagnosis" value={d.clinical.diagnosis || "Not given"} />
-          <Row
+          <Info label="Access notes" value={d.location.contactNotes} full />
+        </InfoCard>
+
+        <InfoCard icon={UsersRound} title="Contacts" wide>
+          <Info label="Support coordinator" value={person(d.supportCoordinator)} />
+          <Info label="Agreement signatory" value={person(d.signatory, d.signatory.role)} />
+          <Info
+            label="Booking contact"
+            value={
+              hasBooking ? (
+                <span className="flex flex-col gap-1">
+                  {person(d.booking, d.booking.role)}
+                  <span className="text-caption text-ink-500">
+                    Prefers {d.booking.method.toLowerCase()}
+                    {d.booking.preferredTime ? `, ${d.booking.preferredTime}` : ""}
+                  </span>
+                </span>
+              ) : (
+                ""
+              )
+            }
+          />
+        </InfoCard>
+
+        <InfoCard icon={ClipboardList} title="Supports requested" wide>
+          <div className="grid gap-3 sm:col-span-2 md:grid-cols-2">
+            {d.supports.map((x) => (
+              <div key={x.support} className="rounded-control border border-border bg-sunken p-4">
+                <p className="font-semibold text-ink-900">{x.support}</p>
+                <p className="mt-0.5 text-caption text-ink-500">
+                  {supportLine(x).split(" · ").slice(1).join(" · ")}
+                </p>
+                {x.details && <p className="mt-2 text-small text-ink-700">{x.details}</p>}
+              </div>
+            ))}
+          </div>
+        </InfoCard>
+
+        <InfoCard icon={risky ? ShieldAlert : HeartPulse} title="Health and safety (as reported)">
+          <Info label="Diagnosis" value={d.clinical.diagnosis || "Not given"} full />
+          <Info
             label="Behaviours of concern"
             value={`${d.clinical.behaviours}${d.clinical.behavioursDetails ? `: ${d.clinical.behavioursDetails}` : ""}`}
+            tone={d.clinical.behaviours === "Yes" ? "over" : undefined}
           />
-          <Row
+          <Info
             label="Known risk"
             value={`${d.clinical.knownRisk}${d.clinical.riskDetails ? `: ${d.clinical.riskDetails}` : ""}`}
+            tone={d.clinical.knownRisk === "Yes" ? "over" : undefined}
           />
-          <Row
+          <Info
             label="Person present"
             value={d.clinical.personPresent ? d.clinical.personPresentDetails : "Not required"}
+            full
           />
-        </Section>
-        <Section title="Goals and comments">
-          <Row label="NDIS goals" value={d.goals || "Not given"} />
-          <Row label="Comments" value={d.comments} />
-        </Section>
+        </InfoCard>
+
+        <InfoCard icon={Target} title="Goals and comments">
+          <Info label="NDIS goals" value={d.goals || "Not given"} full />
+          <Info label="Comments" value={d.comments} full />
+        </InfoCard>
       </div>
-    </Panel>
+    </div>
   );
 }
 
@@ -1465,8 +1647,9 @@ function ReasonSheet({
 }
 
 /**
- * AI referral review (section 13): suggestions for what's missing or unclear. Each one is chosen
- * by a person before anything is sent.
+ * AI referral review (section 13): suggestions for what's missing or unclear. A prominent card at
+ * the foot of the tab opens the review in a modal; each suggestion is chosen by a person before
+ * anything is sent.
  */
 function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) {
   type Item = { field: string; label: string; why: string };
@@ -1474,6 +1657,7 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   async function run() {
     setBusy(true);
@@ -1491,55 +1675,114 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
     }
   }
 
+  function start() {
+    setOpen(true);
+    if (!items && !busy) void run();
+  }
+
   const chosen = (items ?? []).filter((i) => picked.includes(i.field + i.label));
 
   return (
-    <section
-      data-ai-only
-      aria-labelledby="ai-review"
-      className="overflow-hidden rounded-card surface-draft"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-        <div>
-          <h2
-            id="ai-review"
-            className="flex items-center gap-2 text-section font-semibold text-ink-900"
-          >
-            <AiIcon className="size-4" /> AI completeness review
+    <>
+      <section
+        data-ai-only
+        aria-labelledby="ai-review"
+        className="flex flex-wrap items-center gap-5 rounded-card p-6 surface-draft"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-14 flex-none items-center justify-center rounded-card bg-accent-tint text-accent"
+        >
+          <AiIcon className="size-7" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="label-caps text-accent">AI · suggestions only</p>
+          <h2 id="ai-review" className="mt-1 type-display text-h2 text-ink-900">
+            AI completeness review
           </h2>
-          <p className="text-caption text-ink-500">
-            Reads the referral for anything a clinician would need that&apos;s missing or unclear ·
-            suggestions only
+          <p className="mt-1 max-w-160 text-small text-ink-700">
+            Reads the whole referral for anything a clinician would need that&apos;s missing or
+            unclear. You choose what, if anything, goes into a request.
           </p>
-        </div>
-        <Button size="sm" loading={busy} onClick={run}>
-          {busy ? "Reviewing…" : items ? "Review again" : "Review with AI"}
-        </Button>
-      </div>
-
-      {busy && !items && (
-        <div role="status" aria-label="Reviewing" className="flex flex-col gap-2 px-5 pb-5">
-          <span className="ai-shimmer h-3 w-11/12 rounded-tag" />
-          <span className="ai-shimmer h-3 w-8/12 rounded-tag" />
-          <span className="ai-shimmer h-3 w-10/12 rounded-tag" />
-        </div>
-      )}
-      {fail && <p className="px-5 pb-4 text-small text-over">{fail}</p>}
-
-      {items && (
-        <>
-          {items.length === 0 ? (
-            <p className="border-t border-draft-rule/60 px-5 py-4 text-small text-ink-700">
-              Nothing missing found. You still verify the checks above.
+          {items && (
+            <p className="mt-2 text-caption font-semibold text-ink-700">
+              {items.length === 0
+                ? "Last review: nothing missing found."
+                : `Last review: ${items.length} suggestion${items.length === 1 ? "" : "s"}.`}
             </p>
-          ) : (
-            <ul className="border-t border-draft-rule/60 bg-surface">
+          )}
+        </div>
+        <Button variant="primary" className="h-11 px-5" onClick={start}>
+          <AiIcon className="size-4" />
+          {items ? "Open AI review" : "Review with AI"}
+        </Button>
+      </section>
+
+      {open && (
+        <Sheet
+          title="AI completeness review"
+          description="Suggestions only. Nothing is sent until you choose."
+          onClose={() => setOpen(false)}
+          size="lg"
+          footer={
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-caption text-ink-500">
+                {items && items.length > 0
+                  ? `${chosen.length} of ${items.length} selected`
+                  : "You still verify the intake checks yourself."}
+              </p>
+              <div className="flex gap-2">
+                <Button loading={busy} onClick={() => void run()}>
+                  {busy ? "Reviewing…" : "Review again"}
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!chosen.length || busy}
+                  onClick={() => {
+                    onUse(chosen.map((i) => ({ field: `ai:${i.field}`, label: i.label })));
+                    setOpen(false);
+                  }}
+                >
+                  Add to a request
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          {busy && (
+            <div
+              role="status"
+              aria-label="Reviewing"
+              className="flex flex-col gap-3 rounded-card p-5 surface-draft"
+            >
+              <span className="ai-shimmer h-3.5 w-11/12 rounded-tag" />
+              <span className="ai-shimmer h-3.5 w-8/12 rounded-tag" />
+              <span className="ai-shimmer h-3.5 w-10/12 rounded-tag" />
+              <span className="ai-shimmer h-3.5 w-7/12 rounded-tag" />
+            </div>
+          )}
+          {fail && !busy && <p className="text-small text-over">{fail}</p>}
+          {items && !busy && items.length === 0 && (
+            <div className="flex items-center gap-3 rounded-card border border-border bg-healthy-bg p-5 text-small text-healthy">
+              <CircleCheck className="size-5 flex-none" aria-hidden="true" />
+              Nothing missing found. You still verify the intake checks.
+            </div>
+          )}
+          {items && !busy && items.length > 0 && (
+            <ul className="flex flex-col gap-3">
               {items.map((i) => {
                 const key = i.field + i.label;
                 const on = picked.includes(key);
                 return (
-                  <li key={key} className="border-b border-border last:border-0">
-                    <label className="flex cursor-pointer gap-3 px-5 py-3 hover:bg-sunken/60">
+                  <li key={key}>
+                    <label
+                      className={cn(
+                        "flex cursor-pointer gap-3 rounded-card border p-4 transition-colors duration-(--duration-fast)",
+                        on
+                          ? "border-accent bg-accent-tint"
+                          : "border-border bg-surface hover:bg-sunken",
+                      )}
+                    >
                       <input
                         type="checkbox"
                         checked={on}
@@ -1554,7 +1797,7 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
                         <span className="block text-small font-semibold text-ink-900">
                           {i.label}
                         </span>
-                        <span className="block text-small text-ink-700">{i.why}</span>
+                        <span className="mt-0.5 block text-small text-ink-700">{i.why}</span>
                       </span>
                     </label>
                   </li>
@@ -1562,25 +1805,9 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
               })}
             </ul>
           )}
-          {items.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-draft-rule/60 px-5 py-3">
-              <p className="text-caption text-ink-500">
-                {chosen.length} of {items.length} selected · nothing is sent until you choose
-              </p>
-              <Button
-                size="sm"
-                disabled={!chosen.length}
-                onClick={() =>
-                  onUse(chosen.map((i) => ({ field: `ai:${i.field}`, label: i.label })))
-                }
-              >
-                Add to a request
-              </Button>
-            </div>
-          )}
-        </>
+        </Sheet>
       )}
-    </section>
+    </>
   );
 }
 

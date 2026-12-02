@@ -44,12 +44,21 @@ const therapistIds = [
   "daniel-okafor",
   "olivia-reyes",
   "nadia-hassan",
+  "aisha-karim",
 ];
 
 const therapistAccounts: DemoAccount[] = therapistIds.flatMap((id) => {
   const c = clinicians.find((x) => x.id === id);
   return c ? [{ id: staffEmail(c.name), name: c.name, role: c.discipline }] : [];
 });
+
+/**
+ * The demo staff account behind a quick sign-in id. A demo account may have been given a real
+ * inbox (to receive emails), so it is also found by name, not only by its demo address.
+ */
+export function staffDemoAccount(id: string) {
+  return [...adminAccounts, ...therapistAccounts].find((a) => a.id === id) ?? null;
+}
 
 /** The staff accounts the website's sign-in page lists. */
 export function websiteDemoAccounts(): DemoAccount[] | null {
@@ -60,14 +69,22 @@ export function websiteDemoAccounts(): DemoAccount[] | null {
 async function withStaffApp(accounts: DemoAccount[]) {
   try {
     const { users } = await collections();
-    const found = await users.find({ email: { $in: accounts.map((a) => a.id) } }).toArray();
+    const found = await users
+      .find({
+        role: "admin",
+        $or: [
+          { email: { $in: accounts.map((a) => a.id) } },
+          { name: { $in: accounts.map((a) => a.name) } },
+        ],
+      })
+      .toArray();
     const open = new Set<string>();
     for (const user of found) {
       await loadPermissions(user);
       const apps = appsForRole(user.role, heldPermissions(user), user.staffRoles);
-      if (user.email && !user.disabled && apps.mobile.staff) open.add(user.email);
+      if (!user.disabled && apps.mobile.staff) open.add(user.name);
     }
-    return accounts.filter((a) => open.has(a.id));
+    return accounts.filter((a) => open.has(a.name));
   } catch (error) {
     // The app's own sign-in explains that the database can't be reached.
     if (error instanceof DatabaseUnavailable) return [];

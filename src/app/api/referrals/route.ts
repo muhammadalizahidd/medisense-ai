@@ -11,12 +11,27 @@ export async function POST(request: Request) {
       throw new UserFacingError("Too many referrals from this connection. Try again in a minute.");
     }
     const { referral, files } = await readMultipart(request);
-    // From inside the patient app, a signed-in patient's referral joins their own record.
+    // A signed-in patient's referral for themselves joins their own record. A referral they make
+    // for someone else (a child, say) is about that person, so it starts their record instead.
     const user = await currentUser();
-    const patient =
+    const own =
       user?.role === "client" && user.clientId
         ? await (await collections()).clients.findOne({ _id: user.clientId })
         : null;
-    return submitReferral(referral, files, null, patient);
+    const p = (referral as { participant?: Record<string, unknown> } | null)?.participant ?? {};
+    const same = (a: unknown, b: unknown) =>
+      String(a ?? "")
+        .trim()
+        .toLowerCase() ===
+      String(b ?? "")
+        .trim()
+        .toLowerCase();
+    const forSelf =
+      own !== null &&
+      same(`${String(p.firstName ?? "").trim()} ${String(p.lastName ?? "").trim()}`, own.name) &&
+      (!own.dateOfBirth || same(p.dateOfBirth, own.dateOfBirth));
+    // Referring someone else: the referrer can follow its progress from their portal, nothing more.
+    const referrer = !forSelf && user?.role === "client" ? user : null;
+    return submitReferral(referral, files, null, forSelf ? own : null, referrer);
   });
 }

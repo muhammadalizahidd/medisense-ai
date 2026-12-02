@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckinButton, PatientCareAi } from "./enhance-patient";
+import { AppFamilyView } from "./app-family";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -1522,10 +1523,11 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
 
 /* ------------------------------------------------------------------ me (Modules 18, 19, 22) */
 
-export type MeView = "profile" | "funding" | "documents" | "payments" | "referrals";
+export type MeView = "profile" | "family" | "funding" | "documents" | "payments" | "referrals";
 
 const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[] = [
   { id: "profile", title: "Profile", icon: "me", tone: "ink" },
+  { id: "family", title: "My Family", icon: "family", tone: "violet" },
   { id: "funding", title: "Funding and Team", icon: "wallet", tone: kindTone.money },
   { id: "documents", title: "Documents", icon: "document", tone: kindTone.document },
   { id: "payments", title: "Payments", icon: "money", tone: kindTone.money },
@@ -1630,6 +1632,8 @@ export function PortalMe({
             <Loading />
           ) : view === "profile" ? (
             <ProfileView portal={portal} d={d} />
+          ) : view === "family" ? (
+            <AppFamilyView />
           ) : view === "funding" ? (
             <FundingView portal={portal} d={d} />
           ) : view === "documents" ? (
@@ -2234,7 +2238,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
           </AppList>
         )}
       </AppSection>
-      <AppSection title="People Who Can Act for Me">
+      <AppSection title="Who Can See My Record">
         {d.representatives.length === 0 ? (
           <Note>
             No representatives are recorded. Ask your care team to add a guardian or nominee.
@@ -2751,6 +2755,12 @@ function ReferralsView({ portal, d }: { portal: Portal; d: PortalDto }) {
             <span className="font-mono break-all text-ink-700">{r.ref}</span> · sent{" "}
             {shortDate(r.submitted)}
           </p>
+          {r.forOther && (
+            <p className="mb-3 rounded-control bg-available-bg px-3 py-2.5 text-caption text-available">
+              <strong>For {r.forOther}.</strong> You referred them. They manage their own care and
+              sign in themselves; you can follow the progress here.
+            </p>
+          )}
           {r.actionNeeded && (
             <div className="mb-3 rounded-control bg-watch-bg px-3 py-2.5 text-caption text-watch">
               <p className="font-semibold">{r.actionNeeded}</p>

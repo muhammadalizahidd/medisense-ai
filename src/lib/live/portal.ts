@@ -128,6 +128,8 @@ export type PortalDto = {
   } | null;
   referrals: {
     ref: string;
+    /** Made by this person for someone else: that person's name. Progress only, no actions. */
+    forOther: string | null;
     submitted: string;
     status: string;
     services: { name: string; status: string }[];

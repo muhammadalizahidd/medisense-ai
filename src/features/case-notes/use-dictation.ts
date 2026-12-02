@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** The parts of the browser Web Speech API this screen uses; it ships without TypeScript types. */
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
@@ -48,6 +48,12 @@ export function useDictation(onPhrase: (text: string) => void) {
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
+  // The latest callback, so a phrase heard later never uses the text as it was when dictation
+  // started (which replaced earlier dictation instead of adding to it).
+  const phrase = useRef(onPhrase);
+  useEffect(() => {
+    phrase.current = onPhrase;
+  });
 
   const start = useCallback(() => {
     const Ctor = recognitionConstructor();
@@ -63,7 +69,7 @@ export function useDictation(onPhrase: (text: string) => void) {
         if (!result) continue;
         const text = result[0].transcript.trim();
         if (result.isFinal) {
-          if (text) onPhrase(text.charAt(0).toUpperCase() + text.slice(1));
+          if (text) phrase.current(text.charAt(0).toUpperCase() + text.slice(1));
         } else {
           pending += ` ${text}`;
         }
@@ -80,7 +86,7 @@ export function useDictation(onPhrase: (text: string) => void) {
     setError(null);
     setListening(true);
     r.start();
-  }, [onPhrase]);
+  }, []);
 
   const stop = useCallback(() => recognition.current?.stop(), []);
 

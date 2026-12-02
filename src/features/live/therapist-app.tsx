@@ -1507,7 +1507,10 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
       lang: string;
       continuous: boolean;
       interimResults: boolean;
-      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onresult: (e: {
+        resultIndex: number;
+        results: ArrayLike<{ isFinal: boolean } & ArrayLike<{ transcript: string }>>;
+      }) => void;
       onend: () => void;
       start: () => void;
       stop: () => void;
@@ -1533,10 +1536,15 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
     r.continuous = true;
     r.interimResults = false;
     r.onresult = (e) => {
+      // Only the phrases that finished in this event: earlier ones were added already, so taking
+      // every result again repeated the whole dictation each time.
       const text = Array.from(e.results)
-        .map((x) => x[0]?.transcript ?? "")
+        .slice(e.resultIndex)
+        .filter((x) => x.isFinal)
+        .map((x) => x[0]?.transcript.trim() ?? "")
+        .filter(Boolean)
         .join(" ");
-      setRough((t) => `${t} ${text}`.trim());
+      if (text) setRough((t) => `${t} ${text}`.trim());
     };
     r.onend = () => setListening(false);
     recogniser.current = r;
