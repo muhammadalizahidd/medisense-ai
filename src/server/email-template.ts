@@ -61,7 +61,7 @@ function layout({
 <tr><td align="center" style="padding:48px 20px 56px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px">
     <tr><td style="padding:0 4px 24px">
-      <img src="cid:${LOGO_CID}" width="132" alt="Medisense" style="display:block;border:0;outline:none;width:132px;height:auto">
+      <img src="cid:${LOGO_CID}" width="96" alt="Medisense" style="display:block;border:0;outline:none;width:96px;height:auto">
     </td></tr>
     <tr><td style="background:${C.card};border:1px solid ${C.hairline};border-radius:12px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">

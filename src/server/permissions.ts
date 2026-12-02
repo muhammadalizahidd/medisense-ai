@@ -5,6 +5,7 @@ import { AuthError } from "./auth-error";
 import { serverLog } from "./log";
 import type { UserDoc } from "./models";
 import { loadRoles } from "./roles";
+import { collections } from "./db";
 
 /*
  * The central permission check. Each request resolves the signed-in person's permissions once,
@@ -34,6 +35,22 @@ export async function loadPermissions<T extends Actor>(user: T): Promise<T> {
       : new Set(),
   );
   return user;
+}
+
+/**
+ * Every active staff member who holds the permission, for sending a notification only to the
+ * people who can act on it (Super Admins hold every permission).
+ */
+export async function staffWithPermission(permission: string) {
+  const [{ users }, roles] = await Promise.all([collections(), loadRoles()]);
+  const staff = await users
+    .find({ role: "admin", disabled: { $ne: true } }, { projection: { _id: 1, staffRoles: 1 } })
+    .toArray();
+  return staff
+    .filter((u) =>
+      limitToApps(new Set(effectivePermissions(u.staffRoles, roles)), u.staffRoles).has(permission),
+    )
+    .map((u) => u._id);
 }
 
 /** Sets a person's permissions directly. For tests and for code that already holds the set. */

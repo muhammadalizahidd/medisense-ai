@@ -180,7 +180,7 @@ export function PhoneFrame({
                   </span>
                   Medisense
                 </p>
-                <h1 className="mt-6 type-display text-[52px] leading-[1.02] tracking-tight">
+                <h1 className="mt-6 type-display text-[52px] leading-[1.02] tracking-tight text-ink-900">
                   {name}
                 </h1>
                 <p className="mt-4 text-body leading-relaxed text-ink-700">{description}</p>

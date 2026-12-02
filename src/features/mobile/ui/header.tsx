@@ -3,17 +3,13 @@
 import { createContext, use, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
+import { MedisenseMark } from "@/components/ui/brand";
 import { Glyph } from "./icon";
 import { CountBadge } from "./count-badge";
 
-/** The Medisense two-leaf mark, drawn in the theme's accent. */
+/** The Medisense "M" mark, the same picture as on the website. */
 export function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 28" aria-hidden="true" className={cn("h-7 w-8 flex-none", className)}>
-      <path d="M1 3c9 0 15 5 15 13v9C7 25 1 18 1 9Z" className="fill-accent" />
-      <path d="M31 6c-8 0-13 4-13 11v8c8-1 13-7 13-14Z" className="fill-accent-fill" />
-    </svg>
-  );
+  return <MedisenseMark className={cn("h-7 w-auto", className)} />;
 }
 
 /** Soft rolling shapes behind a landing greeting. Flat fills only. */

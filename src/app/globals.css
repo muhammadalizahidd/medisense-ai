@@ -2502,6 +2502,8 @@ html[data-embedded] *::-webkit-scrollbar {
   --text-app-body: 0.875rem;
   --text-app-body--line-height: 1.45;
   font-family: var(--font-sans);
+  /* Text takes this palette's ink, not the page theme's (a dark theme's light ink would wash out). */
+  color: var(--color-ink-900);
 }
 :root[data-app-theme="green"] [data-app-kind],
 :root[data-app-theme="green"][data-app-embed] body {

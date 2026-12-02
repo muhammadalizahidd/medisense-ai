@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { WelcomeHero } from "@/components/shell/welcome-hero";
 import { PageGuideButton } from "@/components/shell/page-guide";
 import { ThemeMenu } from "@/components/shell/theme-menu";
@@ -407,7 +407,7 @@ export function PatientWebPortal() {
         ) : view === "payments" ? (
           <PaymentsView d={portal.data} />
         ) : view === "referrals" ? (
-          <ReferralsView d={portal.data} />
+          <ReferralsView d={portal.data} reload={portal.reload} />
         ) : (
           <AccountView d={portal.data} name={user.name} />
         )}
@@ -2750,16 +2750,61 @@ function PaymentsView({ d }: { d: PortalDto }) {
 
 /* -------------------------------------------------------------------- referrals */
 
-function ReferralsView({ d }: { d: PortalDto }) {
+/**
+ * Make a referral without leaving the portal: the same form as the patient app (it starts from the
+ * patient's record), in a large centred modal. The form tells this page when it's sent or closed.
+ */
+function ReferralModal({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; reference?: string };
+      if (data.type === "medisense-referral" && data.reference) {
+        toast(`Referral ${data.reference} sent`, {
+          tone: "success",
+          detail: "The care team will be in touch. You can follow it here.",
+        });
+        onSent();
+      }
+      if (data.type === "medisense-referral-close") onClose();
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [onClose, onSent]);
+  return (
+    <Sheet
+      title="Make a referral"
+      description="Your details are filled in from your record. Your draft is saved as you go."
+      onClose={onClose}
+      size="lg"
+      fluid
+    >
+      <iframe
+        title="Referral form"
+        src="/refer/app"
+        className="h-[70vh] w-full rounded-card border border-border bg-page"
+      />
+    </Sheet>
+  );
+}
+
+function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
+  const [making, setMaking] = useState(false);
   return (
     <div className="flex flex-col gap-6">
+      {making && (
+        <ReferralModal
+          onClose={() => setMaking(false)}
+          onSent={() => {
+            setMaking(false);
+            reload();
+          }}
+        />
+      )}
       <div className="flex justify-end">
-        <Link
-          href="/refer"
-          className="inline-flex h-10 items-center gap-2 rounded-control bg-accent-fill px-4 text-small font-semibold text-on-accent hover:bg-accent-fill-hover hover:text-on-accent hover:no-underline"
-        >
+        <Button variant="primary" onClick={() => setMaking(true)}>
           <ClipboardList className="size-4" aria-hidden="true" /> Make a new referral
-        </Link>
+        </Button>
       </div>
       {d.referrals.length === 0 ? (
         <EmptyNote title="No referrals.">

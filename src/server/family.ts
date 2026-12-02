@@ -13,7 +13,8 @@ import type { ClientHomeDto } from "@/lib/live/types";
 import { clearCache } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
-import { adminIds, audit, notify } from "./live";
+import { audit, notify } from "./live";
+import { staffWithPermission } from "./permissions";
 import type { UserDoc } from "./models";
 
 /*
@@ -224,8 +225,8 @@ export async function requestLink(user: UserDoc, input: LinkRequestInput) {
     reason: "",
   });
   await audit(user, `Asked to link a patient record (${input.relationship})`, match?._id ?? null);
-  // Staff hear about it straight away, so the family isn't left waiting.
-  await notify(await adminIds(), {
+  // The staff who can approve it hear about it straight away, so the family isn't left waiting.
+  await notify(await staffWithPermission("patient-requests.process"), {
     title: "New family access request",
     body: `${user.name} asked to link ${input.patientName} as ${input.relationship.toLowerCase()}.`,
     href: "/care/patient-requests",
@@ -272,7 +273,7 @@ export async function editLinkRequest(user: UserDoc, id: string, input: LinkRequ
     },
   );
   await audit(user, "Corrected a family access request", match?._id ?? null);
-  await notify(await adminIds(), {
+  await notify(await staffWithPermission("patient-requests.process"), {
     title: "Family access request updated",
     body: `${user.name} changed the details of their request to link ${input.patientName}.`,
     href: "/care/patient-requests",

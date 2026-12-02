@@ -1,14 +1,31 @@
 import { cn } from "@/lib/cn";
 
-/**
- * The Medisense mark: two leaves, as in the apps. Its colours are the brand's own (the brand-leaf
- * tokens), the same in every theme, so the logo never changes with the palette.
- */
+/** The Medisense logo's "M" mark, as a picture (public/brand). Its colours never follow the theme. */
 export function MedisenseMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 28" aria-hidden="true" className={cn("h-7 w-8 flex-none", className)}>
-      <path d="M1 3c9 0 15 5 15 13v9C7 25 1 18 1 9Z" className="fill-brand-leaf" />
-      <path d="M31 6c-8 0-13 4-13 11v8c8-1 13-7 13-14Z" className="fill-brand-leaf-2" />
-    </svg>
+    // A fixed brand picture: next/image would add nothing for a 20 KB local file.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/brand/medisense-mark.png"
+      alt=""
+      aria-hidden="true"
+      width={194}
+      height={146}
+      className={cn("h-7 w-auto flex-none object-contain", className)}
+    />
+  );
+}
+
+/** The full Medisense logo: the "M" mark over the MEDISENSE wordmark. */
+export function MedisenseLogo({ className }: { className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/brand/medisense-logo.png"
+      alt="Medisense"
+      width={289}
+      height={191}
+      className={cn("h-16 w-auto flex-none object-contain", className)}
+    />
   );
 }

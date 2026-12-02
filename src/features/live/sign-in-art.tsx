@@ -7,15 +7,9 @@
 export function SignInLogo({ className }: { className?: string }) {
   return (
     <div className={className}>
-      {/* The Medisense mark, as in the apps. */}
-      <svg viewBox="0 0 32 28" aria-hidden="true">
-        <path d="M1 3c9 0 15 5 15 13v9C7 25 1 18 1 9Z" className="fill-brand-leaf" />
-        <path d="M31 6c-8 0-13 4-13 11v8c8-1 13-7 13-14Z" className="fill-brand-leaf-2" />
-      </svg>
-      <p>
-        <span>Medisense</span>
-        <span>Therapy care</span>
-      </p>
+      {/* The full Medisense logo: the "M" mark over the wordmark. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/medisense-logo.png" alt="Medisense" width={289} height={191} />
     </div>
   );
 }

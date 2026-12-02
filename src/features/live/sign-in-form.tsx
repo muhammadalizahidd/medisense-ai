@@ -75,6 +75,9 @@ export function SignInForm({
   variant?: "plain" | "welcome";
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
+  // On the website, the person first says who they are; it sets the options and the wording.
+  const [who, setWho] = useState<"staff" | "patient">("staff");
+  const patient = !staffOnly && who === "patient";
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState(initialCode);
@@ -171,6 +174,30 @@ export function SignInForm({
   if (variant === "welcome") {
     return (
       <form onSubmit={submit} className="si-form" noValidate>
+        {!staffOnly && (
+          <div role="tablist" aria-label="Sign in as" className="si-who">
+            {(
+              [
+                ["staff", "Staff", "Admins and therapists"],
+                ["patient", "Patient", "Patients and families"],
+              ] as const
+            ).map(([id, label, sub]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={who === id}
+                onClick={() => {
+                  setWho(id);
+                  setError(null);
+                }}
+              >
+                <span>{label}</span>
+                <small>{sub}</small>
+              </button>
+            ))}
+          </div>
+        )}
         {activating ? (
           <div className="si-field">
             <label htmlFor="code" className="si-label">
@@ -208,7 +235,7 @@ export function SignInForm({
                   autoComplete="email"
                   inputMode="email"
                   required
-                  placeholder="name@medisense.com.au"
+                  placeholder={patient ? "you@example.com" : "name@medisense.com.au"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -254,7 +281,7 @@ export function SignInForm({
         <div className="si-links">
           {/* Patients sign in with their email: a password, or a code sent to it. The MRN is
               no longer a way in. */}
-          {!staffOnly && (
+          {patient && (
             <button
               type="button"
               className="si-link"
@@ -279,8 +306,9 @@ export function SignInForm({
         </div>
         {forgot && !activating && (
           <p role="status" className="si-hint">
-            Staff can ask a Medisense admin for a temporary password.
-            {!staffOnly && " Patients can sign in with a code sent to their email instead."}
+            {patient
+              ? "Sign in with a code sent to your email instead, then set a new password in Account and security."
+              : "Ask a Medisense admin for a temporary password."}
           </p>
         )}
         <button type="submit" disabled={busy} className="si-submit">

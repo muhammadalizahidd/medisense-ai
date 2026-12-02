@@ -64,7 +64,7 @@ export function AppSheet({
             aria-label={`Close ${title}`}
             data-tip="Close"
             data-tip-pos="below"
-            className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full bg-sunken text-ink-700"
+            className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-full bg-over-bg text-over ring-1 ring-over/20 transition-colors duration-(--duration-fast) hover:bg-over hover:text-on-accent active:scale-95"
           >
             <Glyph icon="close" size={20} />
           </button>
