@@ -411,14 +411,19 @@ export function ClientStatus({ className }: { className?: string }) {
 
 /* ------------------------------------------------------- caseload overview */
 
-export function CaseloadOverview({ className }: { className?: string }) {
+/** Visits booked per day this week across the team, as the caseload chart draws them. */
+export function useVisitsByDay() {
   const visits = useVisits().filter((v) => v.status !== "cancelled");
-  const data = scheduleDays.map((d) => ({
+  return scheduleDays.map((d) => ({
     day: d.short,
     label: d.label,
     visits: visits.filter((v) => v.day === d.id).length,
     today: d.id === TODAY_COLUMN,
   }));
+}
+
+export function CaseloadOverview({ className }: { className?: string }) {
+  const data = useVisitsByDay();
 
   return (
     <Panel

@@ -26,6 +26,7 @@ export { AppSection, CountPill, SeeAll } from "./section";
 export { AppSegmented } from "./segmented";
 export { AppSheet } from "./sheet";
 export { SkeletonHero, SkeletonList, SkeletonTiles } from "./skeleton";
+export { AppKpiCards, type KpiCard } from "./kpi-cards";
 export { AppStatTiles, type StatTile } from "./stat-tiles";
 export { AppTabBar, type AppCenterAction, type AppTab } from "./tab-bar";
 export { AppWebView } from "./web-view";
