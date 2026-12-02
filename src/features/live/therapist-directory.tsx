@@ -89,11 +89,11 @@ export function TherapistDirectory() {
           </div>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
-        <span className="mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
+      <div className="mb-4 grid grid-cols-2 items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift sm:flex sm:flex-wrap">
+        <span className="col-span-2 mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
           Filter
         </span>
-        <div className="w-48 flex-none">
+        <div className="min-w-0 sm:w-48 sm:flex-none">
           <Select
             aria-label="Discipline"
             className="h-9"
@@ -106,7 +106,7 @@ export function TherapistDirectory() {
             ))}
           </Select>
         </div>
-        <div className="w-44 flex-none">
+        <div className="min-w-0 sm:w-44 sm:flex-none">
           <Select
             aria-label="Status"
             className="h-9"
@@ -119,7 +119,7 @@ export function TherapistDirectory() {
             ))}
           </Select>
         </div>
-        <div className="w-60 flex-none">
+        <div className="min-w-0 sm:w-60 sm:flex-none">
           <Select
             aria-label="Eligible for service"
             className="h-9"
@@ -132,7 +132,7 @@ export function TherapistDirectory() {
             ))}
           </Select>
         </div>
-        <div className="w-48 flex-none">
+        <div className="min-w-0 sm:w-48 sm:flex-none">
           <Select
             aria-label="Sort"
             className="h-9"
@@ -152,12 +152,12 @@ export function TherapistDirectory() {
               setStatus("");
               setService("");
             }}
-            className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
+            className="col-span-2 h-9 cursor-pointer justify-self-start px-2 text-small font-semibold text-accent"
           >
             Clear filters
           </button>
         )}
-        <label className="ml-auto flex h-9 w-72 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
+        <label className="col-span-2 flex h-9 w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus sm:ml-auto sm:w-72 sm:max-w-full">
           <Search className="size-4 text-ink-500" aria-hidden="true" />
           <input
             value={query}

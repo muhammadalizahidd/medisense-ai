@@ -1777,13 +1777,18 @@ html[data-embedded] *::-webkit-scrollbar {
   }
   html[data-embedded] table,
   html[data-embedded] table tbody,
+  html[data-embedded] table tfoot,
   html[data-embedded] table tr,
   html[data-embedded] table td {
     display: block;
     width: 100% !important;
     max-width: none !important;
   }
-  html[data-embedded] table tbody tr {
+  html[data-embedded] table tfoot td:empty {
+    display: none;
+  }
+  html[data-embedded] table tbody tr,
+  html[data-embedded] table tfoot tr {
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--color-border);
   }
@@ -1794,6 +1799,25 @@ html[data-embedded] *::-webkit-scrollbar {
   }
   html[data-embedded] table td:first-child {
     font-weight: 600;
+  }
+  /* A labelled cell reads as "Label … value" on one line, so stacked figures keep their meaning. */
+  html[data-embedded] table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: right;
+  }
+  html[data-embedded] table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--color-ink-500);
+    text-align: left;
+  }
+  html[data-embedded] table td[data-label]:empty::after {
+    content: "—";
   }
 }
 
