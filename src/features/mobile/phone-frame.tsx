@@ -12,7 +12,7 @@ import { AppThemeMenu } from "./app-theme-menu";
 import { DeviceContext, type Device } from "./ui/device";
 import { Glyph } from "./ui/icon";
 import { AppTabBar, type AppCenterAction, type AppTab } from "./ui/tab-bar";
-import { AppTopBar, AppTopBarShown, ProfileButton } from "./ui/header";
+import { AppTopBar, AppTopBarShown, ProfileButton, TopTabButton } from "./ui/header";
 import { AppNotificationsSheet, useAppNotifications } from "./app-notifications";
 
 /* The device the apps are drawn in. The shared parts that screens use live in ./ui. */
@@ -128,6 +128,9 @@ export function PhoneFrame({
   const device = useDevice();
   const tablet = device === "tablet";
   const bar = profile && !hideTabs;
+  const barTabs = tabs.filter((t) => !t.top);
+  // "Me" needs no button of its own up there: the photo opens it.
+  const topTabs = tabs.filter((t) => t.top && t.id !== "me");
   // The bell opens the person's notifications (not Messages, which has its own tab and badge).
   const notes = useAppNotifications(Boolean(bar));
   const unreadNotes = (notes.data?.notifications ?? []).filter((n) => !n.read).length;
@@ -144,7 +147,17 @@ export function PhoneFrame({
         onBell={() => setBellOpen(true)}
         bellCount={unreadNotes}
         aside={
-          <ProfileButton name={profile.name} kind={profile.kind} onClick={() => onTab("me")} />
+          <>
+            {topTabs.map((t) => (
+              <TopTabButton
+                key={t.id}
+                tab={t}
+                current={active === t.id}
+                onClick={() => onTab(t.id)}
+              />
+            ))}
+            <ProfileButton name={profile.name} kind={profile.kind} onClick={() => onTab("me")} />
+          </>
         }
       />
     </div>
@@ -213,7 +226,7 @@ export function PhoneFrame({
                     className="absolute top-1/2 -left-[9px] z-30 size-1.5 -translate-y-1/2 rounded-full bg-ink-700"
                   />
                   <StatusBar />
-                  {!hideTabs && <AppTabBar rail tabs={tabs} active={active} onTab={onTab} />}
+                  {!hideTabs && <AppTabBar rail tabs={barTabs} active={active} onTab={onTab} />}
                   <div className="relative flex min-w-0 flex-1 flex-col">
                     {topBar}
                     <div
@@ -251,7 +264,7 @@ export function PhoneFrame({
                     {children}
                   </div>
                   {!hideTabs && (
-                    <AppTabBar tabs={tabs} active={active} onTab={onTab} center={center} />
+                    <AppTabBar tabs={barTabs} active={active} onTab={onTab} center={center} />
                   )}
                   {overlay}
                   {bellSheet}

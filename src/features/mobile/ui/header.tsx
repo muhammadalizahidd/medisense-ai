@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { MedisenseMark } from "@/components/ui/brand";
 import { Glyph } from "./icon";
 import { CountBadge } from "./count-badge";
+import type { AppTab } from "./tab-bar";
 
 /** The Medisense "M" mark, the same picture as on the website. */
 export function BrandMark({ className }: { className?: string }) {
@@ -57,6 +58,35 @@ export function ProfileButton({
           live ? "bg-healthy-dot" : "bg-watch-dot",
         )}
       />
+    </button>
+  );
+}
+
+/** A section that lives in the top bar instead of the tab bar, with its unread count. */
+export function TopTabButton({
+  tab,
+  current,
+  onClick,
+}: {
+  tab: AppTab;
+  current: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={tab.badge ? `${tab.label}, ${tab.badge} unread` : tab.label}
+      aria-current={current ? "page" : undefined}
+      data-tip={tab.label}
+      data-tip-pos="below"
+      onClick={onClick}
+      className={cn(
+        "relative flex size-11 flex-none cursor-pointer items-center justify-center rounded-full active:scale-95",
+        current ? "bg-accent-tint text-accent" : "text-ink-900",
+      )}
+    >
+      <Glyph icon={tab.icon} size={24} weight={current ? "fill" : "regular"} />
+      {tab.badge ? <CountBadge count={tab.badge} className="top-0 right-0" /> : null}
     </button>
   );
 }

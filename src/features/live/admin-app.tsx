@@ -64,7 +64,7 @@ const tabs: AppTab[] = [
   { id: "ask", label: "Ask AI", icon: "ask" },
   { id: "messages", label: "Chat", icon: "messages" },
   { id: "work", label: "Work", icon: "work" },
-  { id: "me", label: "Me", icon: "me" },
+  { id: "me", label: "Me", icon: "me", top: true },
 ];
 
 const frame = {
