@@ -117,7 +117,7 @@ export function appForPath(path: string): "admin" | "therapist" | `mobile.${Mobi
   const p = clean(path);
   if (under(p, "/therapist") || under(p, "/telehealth/room")) return "therapist";
   // The patient web portal is the patient app on a bigger screen: the same switch opens both.
-  if (under(p, "/my")) return "mobile.patient";
+  if (under(p, "/my") || under(p, "/patient")) return "mobile.patient";
   const mobile = /^\/mobile\/([a-z]+)/.exec(p)?.[1];
   if (mobile && (MOBILE_APPS as readonly string[]).includes(mobile)) {
     return `mobile.${mobile as MobileApp}`;

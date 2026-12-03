@@ -1,6 +1,7 @@
-import { Document, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import { FONT, pdfColour as c, pdfSize as size } from "./theme";
+import { PDF_MARK_PNG } from "./logo-mark";
 
 /*
  * The building blocks of every Medisense PDF. A document is a few of these in order; the look
@@ -49,8 +50,6 @@ const s = StyleSheet.create({
   logo: {
     width: 20,
     height: 20,
-    borderRadius: 4,
-    backgroundColor: c.accent,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -173,24 +172,13 @@ export function Doc({
   );
 }
 
-/** The platform's mark (the pulse in a heart, as in the app's sidebar), drawn as vectors. */
+/** The Medisense mark (two leaves, as in the apps), drawn as vectors on a white tile. */
 export function LogoMark() {
   return (
     <View style={s.logo}>
-      <Svg width={12} height={12} viewBox="0 0 24 24">
-        <Path
-          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
-          stroke={c.white}
-          strokeWidth={2.2}
-          fill="none"
-        />
-        <Path
-          d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"
-          stroke={c.white}
-          strokeWidth={2.2}
-          fill="none"
-        />
-      </Svg>
+      {/* The Medisense "M" mark, the same picture as on the website. */}
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
+      <Image src={PDF_MARK_PNG} style={{ width: 16, height: 12 }} />
     </View>
   );
 }

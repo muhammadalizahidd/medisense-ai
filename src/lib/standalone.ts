@@ -8,6 +8,7 @@ export function isStandalone(pathname: string) {
     pathname.startsWith("/mobile") ||
     pathname === "/my" ||
     pathname.startsWith("/my/") ||
+    pathname.startsWith("/patient/") ||
     pathname === "/login" ||
     pathname === "/refer" ||
     pathname.startsWith("/refer/") ||

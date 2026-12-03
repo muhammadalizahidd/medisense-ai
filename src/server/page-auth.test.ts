@@ -91,7 +91,7 @@ describe("requirePageUser", () => {
 
   it("still sends the wrong kind of account to its own home", async () => {
     as("therapist", []);
-    expect(await outcome("/care/billing", "admin")).toBe("REDIRECT /therapist/today");
+    expect(await outcome("/care/billing", "admin")).toBe("REDIRECT /therapist/home");
   });
 
   it("does not apply admin page permissions to a therapist on a page they may open", async () => {

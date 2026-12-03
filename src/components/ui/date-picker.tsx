@@ -92,7 +92,9 @@ export function DateInput({
   const pop = useRef<HTMLDivElement>(null);
   const gridId = useId();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"days" | "months">("days");
+  const [view, setView] = useState<"days" | "months" | "years">("days");
+  // The first year of the 20 shown in the years view.
+  const [yearsFrom, setYearsFrom] = useState(0);
   const [month, setMonth] = useState(() => (isDay(value) ? value : todayKey()).slice(0, 7));
   const [focus, setFocus] = useState(isDay(value) ? value : todayKey());
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
@@ -194,9 +196,15 @@ export function DateInput({
   const cells = Array.from({ length: 42 }, (_, i) => keyOf(first + (i - lead) * DAY));
   const year = Number(month.slice(0, 4));
   const mon = Number(month.slice(5, 7));
-  const years = Array.from({ length: 121 }, (_, i) => year - 100 + i).filter(
-    (y) => (!lo || y >= Number(lo.slice(0, 4))) && (!hi || y <= Number(hi.slice(0, 4))),
-  );
+  const yearOutside = (y: number) =>
+    Boolean((lo && y < Number(lo.slice(0, 4))) || (hi && y > Number(hi.slice(0, 4))));
+  const pageYears = Array.from({ length: 20 }, (_, i) => yearsFrom + i);
+  const step = (dir: 1 | -1) =>
+    view === "days"
+      ? shiftMonth(dir)
+      : view === "months"
+        ? shiftMonth(12 * dir)
+        : setYearsFrom((f) => f + 20 * dir);
 
   return (
     <>
@@ -238,42 +246,82 @@ export function DateInput({
             <div className="mb-2 flex items-center justify-between gap-2">
               <button
                 type="button"
-                aria-label="Previous month"
-                onClick={() => (view === "days" ? shiftMonth(-1) : shiftMonth(-12))}
+                aria-label={
+                  view === "days"
+                    ? "Previous month"
+                    : view === "months"
+                      ? "Previous year"
+                      : "Earlier years"
+                }
+                onClick={() => step(-1)}
                 className="grid size-8 cursor-pointer place-items-center rounded-control text-ink-700 hover:bg-accent-tint hover:text-accent"
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
-                onClick={() => setView(view === "days" ? "months" : "days")}
+                onClick={() => {
+                  // Days, then months, then years: each tap zooms out one step.
+                  if (view === "days") setView("months");
+                  else if (view === "months") {
+                    setYearsFrom(year - (year % 20));
+                    setView("years");
+                  } else setView("days");
+                }}
                 className="cursor-pointer rounded-control px-2 py-1 text-section font-semibold hover:bg-accent-tint hover:text-accent"
               >
-                {view === "days" ? `${MONTHS[mon - 1]} ${year}` : year}
+                {view === "days"
+                  ? `${MONTHS[mon - 1]} ${year}`
+                  : view === "months"
+                    ? year
+                    : `${yearsFrom}–${yearsFrom + 19}`}
               </button>
               <button
                 type="button"
-                aria-label="Next month"
-                onClick={() => (view === "days" ? shiftMonth(1) : shiftMonth(12))}
+                aria-label={
+                  view === "days" ? "Next month" : view === "months" ? "Next year" : "Later years"
+                }
+                onClick={() => step(1)}
                 className="grid size-8 cursor-pointer place-items-center rounded-control text-ink-700 hover:bg-accent-tint hover:text-accent"
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </button>
             </div>
 
-            {view === "months" ? (
+            {view === "years" ? (
+              <div className="grid grid-cols-4 gap-1.5">
+                {pageYears.map((y) => (
+                  <button
+                    key={y}
+                    type="button"
+                    disabled={yearOutside(y)}
+                    onClick={() => {
+                      setMonth(`${y}-${String(mon).padStart(2, "0")}`);
+                      setView("months");
+                    }}
+                    className={cn(
+                      "h-10 cursor-pointer rounded-control text-small font-medium tabular-nums transition-colors hover:bg-accent-tint hover:text-accent disabled:cursor-not-allowed disabled:text-ink-400 disabled:hover:bg-transparent",
+                      y === year &&
+                        "bg-accent-fill text-on-accent hover:bg-accent-fill-hover hover:text-on-accent",
+                    )}
+                  >
+                    {y}
+                  </button>
+                ))}
+              </div>
+            ) : view === "months" ? (
               <div className="flex flex-col gap-3">
-                <Select
-                  aria-label="Year"
-                  value={String(year)}
-                  onChange={(e) => setMonth(`${e.target.value}-${String(mon).padStart(2, "0")}`)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYearsFrom(year - (year % 20));
+                    setView("years");
+                  }}
+                  className="flex h-10 cursor-pointer items-center justify-between rounded-control border border-border-strong bg-surface px-3 text-small font-medium text-ink-900 hover:border-accent"
                 >
-                  {years.map((y) => (
-                    <option key={y} value={String(y)}>
-                      {y}
-                    </option>
-                  ))}
-                </Select>
+                  Year: {year}
+                  <ChevronRight className="size-4 text-ink-500" aria-hidden="true" />
+                </button>
                 <div className="grid grid-cols-3 gap-1.5">
                   {MONTHS.map((m, i) => {
                     const key = `${year}-${String(i + 1).padStart(2, "0")}`;

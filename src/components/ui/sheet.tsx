@@ -99,16 +99,16 @@ export function Sheet({
         <OverlayCrumbs title={title} below={below} onClose={onClose} />
         <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div className="min-w-0">
-            <h2 className="type-display text-h2">{title}</h2>
+            <h2 className="type-display text-h2 text-ink-900">{title}</h2>
             {description && <div className="mt-1 text-small text-ink-700">{description}</div>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-control text-ink-700 hover:bg-sunken"
+            className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full bg-over-bg text-over ring-1 ring-over/20 transition-colors duration-(--duration-fast) hover:bg-over hover:text-on-accent active:scale-95"
           >
-            <X className="size-4" strokeWidth={1.5} aria-hidden="true" />
+            <X className="size-4.5" strokeWidth={2.25} aria-hidden="true" />
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-5">

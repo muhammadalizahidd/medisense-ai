@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, HeartPulse, Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
+import { MedisenseMark } from "@/components/ui/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
@@ -137,61 +138,60 @@ export function Sidebar() {
       style={darkFocus}
       className="no-scrollbar sticky top-0 hidden h-screen w-(--rail-w) flex-none flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar px-2 pt-4 pb-4 md:flex xl:w-(--sidebar-w) xl:px-3 print:hidden"
     >
-      <Link
-        href="/"
-        aria-label="Medisense home"
-        className="flex items-center justify-center gap-2.5 px-1 pb-2 text-sidebar-ink hover:text-sidebar-ink hover:no-underline xl:justify-start xl:px-2"
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-8 flex-none items-center justify-center rounded-control bg-ink-900 text-page"
+      {/* The logo and the menu search stay at the top while the menu scrolls under them. */}
+      <div className="sticky -top-4 z-10 -mx-2 -mt-4 flex flex-col gap-4 border-b border-sidebar-border bg-sidebar px-2 pt-4 pb-3 xl:-mx-3 xl:px-3">
+        <Link
+          href="/"
+          aria-label="Medisense home"
+          className="flex items-center justify-center gap-2.5 px-1 pb-2 text-sidebar-ink hover:text-sidebar-ink hover:no-underline xl:justify-start xl:px-2"
         >
-          <HeartPulse className="size-4.5" strokeWidth={2} />
-        </span>
-        <span className="hidden min-w-0 flex-col leading-tight xl:flex">
-          <span className="text-[15px] font-bold">Medisense</span>
-          <span className="truncate text-label text-sidebar-muted">
-            Clinical Operations &amp; Supervision
+          {/* The mark sits straight on the sidebar: no tile behind it. */}
+          <MedisenseMark className="h-8 w-auto" />
+          <span className="hidden min-w-0 flex-col leading-tight xl:flex">
+            <span className="text-[15px] font-bold">Medisense</span>
+            <span className="truncate text-label text-sidebar-muted">
+              Clinical Operations &amp; Supervision
+            </span>
           </span>
-        </span>
-      </Link>
+        </Link>
 
-      <div className="sticky -top-4 z-10 -mx-2 -mt-2 hidden bg-sidebar px-2 pt-2 pb-1 xl:-mx-3 xl:block xl:px-3">
-        <label className="flex h-9 items-center gap-2 rounded-control border border-sidebar-border bg-sidebar-hover px-2.5 text-sidebar-ink focus-within:border-accent-fill focus-within:shadow-focus">
-          <Search className="size-4 flex-none text-sidebar-muted" aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setQuery("");
-              if (e.key === "Enter" && firstMatch) {
-                router.push(firstMatch.href);
-                setQuery("");
-              }
-            }}
-            aria-label="Search the menu"
-            placeholder="Search the menu"
-            className="h-full min-w-0 flex-1 bg-transparent text-small text-sidebar-ink outline-none placeholder:text-sidebar-muted focus-visible:shadow-none [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-              className="flex size-5 flex-none cursor-pointer items-center justify-center rounded-full text-sidebar-muted hover:text-sidebar-ink"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
+        <div className="hidden xl:block">
+          <label className="flex h-9 items-center gap-2 rounded-control border border-sidebar-border bg-sidebar-hover px-2.5 text-sidebar-ink focus-within:border-accent-fill focus-within:shadow-focus">
+            <Search className="size-4 flex-none text-sidebar-muted" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && firstMatch) {
+                  router.push(firstMatch.href);
+                  setQuery("");
+                }
+              }}
+              aria-label="Search the menu"
+              placeholder="Search the menu"
+              className="h-full min-w-0 flex-1 bg-transparent text-small text-sidebar-ink outline-none placeholder:text-sidebar-muted focus-visible:shadow-none [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="flex size-5 flex-none cursor-pointer items-center justify-center rounded-full text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </label>
+          {q && (
+            <p role="status" className="px-1 pt-1.5 text-label text-sidebar-muted">
+              {firstMatch
+                ? `${groups.reduce((n, g) => n + g.items.length, 0)} found · Enter opens the first`
+                : "No pages match. Try another word."}
+            </p>
           )}
-        </label>
-        {q && (
-          <p role="status" className="px-1 pt-1.5 text-label text-sidebar-muted">
-            {firstMatch
-              ? `${groups.reduce((n, g) => n + g.items.length, 0)} found · Enter opens the first`
-              : "No pages match. Try another word."}
-          </p>
-        )}
+        </div>
       </div>
 
       {/* Until we know who is signed in, show the menu's shape rather than pages they may not open. */}

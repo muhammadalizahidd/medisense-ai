@@ -30,6 +30,19 @@ export function addDays(day: Date, days: number) {
 }
 
 /** "Thu 13 Nov" */
+/**
+ * A date of birth always shows its year: "11 Dec 1979". Read as a calendar date (no time zone
+ * shift), from "YYYY-MM-DD" or a full ISO time.
+ */
+export function birthDate(value: string) {
+  return new Intl.DateTimeFormat("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
+}
+
 export function shortDate(value: Date | string) {
   return new Intl.DateTimeFormat("en-AU", {
     timeZone: ZONE,
@@ -113,9 +126,15 @@ export function partOfDay(
   );
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 17) return "afternoon";
-  if (hour >= 17 && hour < 21) return "evening";
+  if (hour >= 17) return "evening";
   return "night";
 }
 
-/** "Good morning", "Good afternoon", "Good evening" or "Good night", by the time in Brisbane. */
-export const greetingAt = (at: Date | string | number) => `Good ${partOfDay(at)}`;
+/**
+ * "Good morning", "Good afternoon" or "Good evening" by the time in Brisbane; after midnight a
+ * plain "Hello" ("Good night" is a goodbye, not a greeting).
+ */
+export const greetingAt = (at: Date | string | number) => {
+  const part = partOfDay(at);
+  return part === "night" ? "Hello" : `Good ${part}`;
+};

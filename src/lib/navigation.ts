@@ -72,7 +72,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
   {
     group: "Organisation",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: [L, A] },
+      { href: "/admin/home", label: "Dashboard", icon: LayoutDashboard, roles: [L, A] },
       { href: "/since-yesterday", label: "Since yesterday", icon: History, roles: [L] },
       { href: "/before-after", label: "Before and after", icon: ArrowLeftRight, roles: [L] },
       { href: "/team-capacity", label: "Team capacity", icon: Users, roles: [L, S] },
@@ -175,7 +175,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/ai-agent", label: "Work agent", icon: BotMessageSquare, roles: [L, A] },
       { href: "/care/ai-oversight", label: "AI oversight", icon: BotMessageSquare, roles: [L, A] },
       { href: "/care/users", label: "User control", icon: UserCog, roles: [A] },
-      { href: "/therapist/today", label: "Today", icon: Sun, roles: [C] },
+      { href: "/therapist/home", label: "Today", icon: Sun, roles: [C] },
       { href: "/therapist/patients", label: "Patients", icon: Contact, roles: [C] },
       { href: "/therapist/workspace", label: "My workspace", icon: Briefcase, roles: [C] },
       { href: "/therapist/tasks", label: "My tasks", icon: ListChecks, roles: [C] },
@@ -270,7 +270,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       group: "My work",
       live: true,
       hrefs: [
-        "/therapist/today",
+        "/therapist/home",
         { href: "/therapist/schedule", label: "Schedule" },
         "/therapist/patients",
         { href: "/therapist/documentation", label: "Notes", icon: FileText },
@@ -295,7 +295,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
   Admin: [
     // Four headings, so the menu reads as a short list of jobs. The organisation dashboard comes
     // first: only a Super Admin opens it (see pageAccess).
-    { group: "Home", live: true, hrefs: ["/", "/care/messages", "/care/operations"] },
+    { group: "Home", live: true, hrefs: ["/admin/home", "/care/messages", "/care/operations"] },
     {
       group: "Care",
       live: true,
@@ -710,7 +710,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   { prefix: "/care/messages", meta: { section: "Live care", page: "Messages", role: "Admin" } },
   { prefix: "/care/", meta: { section: "Patients", page: "Patient", role: "Admin" } },
   { prefix: "/care", meta: { section: "Live care", page: "Patients", role: "Admin" } },
-  { prefix: "/therapist/today", meta: { section: "My work", page: "Today", role: "Clinician" } },
+  { prefix: "/therapist/home", meta: { section: "My work", page: "Today", role: "Clinician" } },
   {
     prefix: "/therapist",
     meta: { section: "Live care", page: "My new patients", role: "Clinician" },
@@ -832,7 +832,7 @@ export function isActive(pathname: string, href: string) {
 }
 
 export const roleHome: Record<Role, string> = {
-  Leadership: "/",
+  Leadership: "/admin/home",
   Admin: "/admin-queue",
   Supervisor: "/supervision/sarah-thompson",
   Clinician: "/my-day",

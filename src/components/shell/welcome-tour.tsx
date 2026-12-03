@@ -12,6 +12,10 @@ export const TOUR_EVENT = "medisense:tour";
 const DONE_KEY = "medisense-tour:v1:";
 const CARD_W = 340;
 const GAP = 14;
+/** About how tall the card is, to keep it inside the screen. */
+const CARD_H = 230;
+/** Below this width the menu is a drawer: no automatic tour, and the card is a bottom sheet. */
+const SMALL = 1024;
 
 type Step = { target: string; title: string; body: string };
 
@@ -93,9 +97,11 @@ export function WelcomeTour() {
     setSteps(null);
   }, [user]);
 
-  // First sign-in: wait a moment so the page has laid out before pointing at it.
+  // First sign-in: wait a moment so the page has laid out before pointing at it. Phones and small
+  // tablets use a drawer menu the tour can't point at well, so there it only runs when asked for.
   useEffect(() => {
     if (!user || user.role === "client" || doneFor(user.id)) return undefined;
+    if (window.innerWidth < SMALL) return undefined;
     const t = window.setTimeout(start, 900);
     return () => window.clearTimeout(t);
   }, [user, start]);
@@ -139,17 +145,26 @@ export function WelcomeTour() {
       }
     : null;
 
-  // A tall, narrow target (the menu) gets the card beside it; anything else gets it underneath.
-  const beside = Boolean(rect && rect.height > vh * 0.5);
+  // A tall, narrow target (the menu) gets the card beside it when there is room; anything else gets
+  // it underneath, or above when the target sits low. On a small screen the card is a bottom sheet.
+  // The card never leaves the screen.
+  const small = vw < SMALL;
   const width = Math.min(CARD_W, vw - 32);
-  const position = !rect
-    ? { top: vh / 2 - 100, left: vw / 2 - width / 2 }
-    : beside
-      ? { top: Math.min(Math.max(rect.top + 96, 16), vh - 260), left: rect.right + GAP }
-      : {
-          top: rect.bottom + GAP,
-          left: Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 16), vw - width - 16),
-        };
+  const clampTop = (top: number) => Math.min(Math.max(top, 16), Math.max(16, vh - CARD_H - 16));
+  const besideFits = Boolean(rect && rect.height > vh * 0.5 && rect.right + GAP + width <= vw - 16);
+  const position = small
+    ? { top: Math.max(16, vh - CARD_H - 16), left: 16 }
+    : !rect
+      ? { top: clampTop(vh / 2 - CARD_H / 2), left: vw / 2 - width / 2 }
+      : besideFits
+        ? { top: clampTop(rect.top + 96), left: rect.right + GAP }
+        : {
+            top:
+              rect.bottom + GAP + CARD_H <= vh
+                ? rect.bottom + GAP
+                : clampTop(rect.top - GAP - CARD_H),
+            left: Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 16), vw - width - 16),
+          };
 
   return createPortal(
     <div className="fixed inset-0 z-50 print:hidden">

@@ -14,6 +14,7 @@ import type { Role } from "./live/types";
  * with the roles in the sidebar menu (src/lib/navigation.ts).
  */
 const NOT_FOR_THERAPISTS = [
+  "/admin",
   "/care",
   "/since-yesterday",
   "/before-after",
@@ -53,7 +54,11 @@ export function accessFor(path: string, session: Session | null): Access {
   // Patients and families use their portal (web, /my) and the patient app only; any staff page
   // sends them to the portal.
   if (role === "client")
-    return under(path, "/my") ? { allow: true } : { allow: false, redirect: "/my" };
+    return under(path, "/patient") || under(path, "/my")
+      ? { allow: true }
+      : { allow: false, redirect: "/patient/home" };
+  // The patient portal is for patients and families only; staff land back on their own home.
+  if (under(path, "/patient") || under(path, "/my")) return { allow: false, redirect: home };
   if (role === "therapist") {
     // The organisation overview at "/" is for leadership and admins.
     if (path === "/" || NOT_FOR_THERAPISTS.some((p) => under(path, p))) {

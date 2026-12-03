@@ -3,10 +3,14 @@
 import { cn } from "@/lib/cn";
 import { CountBadge } from "./count-badge";
 import { Glyph, type IconRef } from "./icon";
+import { AiGlyph } from "../ai-glyph";
 
 export type AppTab = { id: string; label: string; icon: IconRef; badge?: number };
 
-/** A round button docked in a notch at the middle of the tab bar, such as the way into AI. */
+/**
+ * A round button cradled in a curve at the middle of the tab bar: the way into AI. `text` is the
+ * short label under it, in line with the other tabs.
+ */
 export type AppCenterAction = { label: string; text: string; onClick: () => void };
 
 /** One section button: along the bottom on a phone, down the side rail on a tablet. */
@@ -87,38 +91,74 @@ export function AppTabBar({
         {buttons}
       </nav>
     );
+  const foot = (
+    <>
+      <span
+        aria-hidden="true"
+        className="mx-auto mb-2 hidden h-1.5 w-32 rounded-full bg-ink-900 md:block"
+      />
+      <span aria-hidden="true" className="block h-[env(safe-area-inset-bottom)] md:hidden" />
+    </>
+  );
+  if (!center)
+    return (
+      <nav
+        aria-label="App sections"
+        data-app-tabs
+        className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-surface"
+      >
+        <div className="flex px-2 pt-1 pb-1">{buttons}</div>
+        {foot}
+      </nav>
+    );
+  // With AI on, it takes the exact middle: the bar curves down into a cradle and the round AI button
+  // sits in it, with its label in line with the other tabs. Each side shares its half evenly.
+  const half = Math.ceil(buttons.length / 2);
   return (
     <nav
       aria-label="App sections"
       data-app-tabs
-      className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-surface"
+      data-notched
+      className="absolute inset-x-0 bottom-0 z-10"
     >
-      {center && (
-        <>
-          {/* The bar rises in a round hump in the middle; the button sits in it with a soft halo. */}
-          <span
+      <div className="flex">
+        <div className="flex min-w-0 bg-surface pt-1 pb-1 pl-2" style={{ flex: 1 }}>
+          {buttons.slice(0, half)}
+        </div>
+        <div className="relative flex w-20 flex-none flex-col">
+          <svg
             aria-hidden="true"
-            data-app-hump
-            className="absolute -top-12 left-1/2 size-17 -translate-x-1/2 rounded-full bg-surface"
-          />
+            viewBox="0 0 80 26"
+            preserveAspectRatio="none"
+            className="block h-6.5 w-20 flex-none text-surface"
+          >
+            <path
+              fill="currentColor"
+              d="M0 0H6C13 0 15 3 17.5 9.5C20.5 17.5 29 23 40 23S59.5 17.5 62.5 9.5C65 3 67 0 74 0H80V26H0Z"
+            />
+          </svg>
+          <div className="flex-1 bg-surface" />
           <button
             type="button"
             data-app-center
             aria-label={center.label}
             data-tip={center.label}
             onClick={center.onClick}
-            className="absolute -top-10.5 left-1/2 flex size-14 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-app-body font-extrabold tracking-tight text-on-accent ring-4 ring-accent-tint transition-transform duration-140 hover:bg-accent-fill-hover active:scale-95"
+            className="group absolute inset-x-0 -top-7 bottom-0 flex cursor-pointer flex-col items-center justify-between pb-1 active:scale-[0.98]"
           >
-            {center.text}
+            <span className="flex size-14 items-center justify-center rounded-full bg-accent-fill text-on-accent shadow-lift ring-4 ring-surface transition-transform duration-140 group-hover:bg-accent-fill-hover group-active:scale-95">
+              <AiGlyph size={26} weight="fill" />
+            </span>
+            <span className="max-w-full truncate text-caption font-semibold text-accent">
+              {center.text}
+            </span>
           </button>
-        </>
-      )}
-      <div className={cn("flex px-2 pb-1", center ? "pt-5" : "pt-1")}>{buttons}</div>
-      <span
-        aria-hidden="true"
-        className="mx-auto mb-2 hidden h-1.5 w-32 rounded-full bg-ink-900 md:block"
-      />
-      <span aria-hidden="true" className="block h-[env(safe-area-inset-bottom)] md:hidden" />
+        </div>
+        <div className="flex min-w-0 bg-surface pt-1 pr-2 pb-1" style={{ flex: 1 }}>
+          {buttons.slice(half)}
+        </div>
+      </div>
+      <div className="bg-surface">{foot}</div>
     </nav>
   );
 }

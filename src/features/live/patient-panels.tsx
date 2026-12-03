@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { CircleCheck, Eye, EyeOff } from "lucide-react";
+import { toast } from "@/components/ui/toast";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/sheet";
@@ -10,6 +11,7 @@ import { api, useResource } from "@/lib/live/client";
 import { slotLabel } from "@/lib/live/time";
 import type { AppointmentDto, ClientHomeDto } from "@/lib/live/types";
 import { Stars } from "./bits";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 /** The patient rates a completed visit and can add a comment. It can be done once per visit. */
 export function RateVisitPanel({
@@ -178,108 +180,185 @@ export function PatientDetailsCard({
   );
 }
 
+/** Whether the signed-in patient has a password yet, and the email they sign in with. */
+export function usePatientSignIn() {
+  return useResource<{ email: string; hasPassword: boolean }>("/api/me/sign-in");
+}
+
 /**
- * Sign-in details: a patient who came in with their MRN adds an email and password, so they can
- * sign in either way. Their MRN confirms it's them, and also resets a forgotten password.
+ * Set, change or reset a password so the patient can sign in with email and password instead of a
+ * code every time. A fresh code emailed to them confirms it's really them. Used on the phone app's
+ * Me page and the web portal's Account and security page.
  */
-export function PatientSignInCard() {
-  const { data, reload } = useResource<{ email: string; hasPassword: boolean }>("/api/me/sign-in");
-  const [email, setEmail] = useState<string | null>(null);
+export function PasswordForm({
+  onSaved,
+  onDone,
+}: {
+  onSaved?: () => void;
+  /** Closes whatever holds the form (the portal's modal) from the success screen. */
+  onDone?: () => void;
+}) {
+  const { data, reload } = usePatientSignIn();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [mrn, setMrn] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState<{ note: string; demo: string | null } | null>(null);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({
     busy: false,
     error: null,
     done: false,
   });
-  const shownEmail = email ?? data?.email ?? "";
-  // The sign-in check is cached for a few seconds, so a fresh save counts even before it shows.
-  const [saved, setSaved] = useState<string | null>(null);
-  const hasPassword = Boolean(data?.hasPassword) || saved !== null;
+  // The sign-in check is cached for a moment, so a fresh save counts before it shows.
+  const [saved, setSaved] = useState(false);
+  const hasPassword = Boolean(data?.hasPassword) || saved;
 
-  // A message from the last try goes as soon as the person changes anything.
   const typed = (set: (value: string) => void) => (value: string) => {
     set(value);
-    setState((s) => (s.error || s.done ? { ...s, error: null, done: false } : s));
+    setState((st) => (st.error || st.done ? { ...st, error: null, done: false } : st));
   };
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (password.length < 10) {
-      return setState({
-        busy: false,
-        error: "Use at least 10 characters for the password.",
-        done: false,
-      });
-    }
-    if (password !== again) {
-      return setState({ busy: false, error: "The two passwords don't match.", done: false });
-    }
+  async function sendCode() {
+    if (!data?.email) return;
     setState({ busy: true, error: null, done: false });
     try {
-      await api("/api/me/sign-in", { body: { email: shownEmail, password, mrn } });
-      setPassword("");
-      setAgain("");
-      setMrn("");
-      setSaved(shownEmail);
-      setState({ busy: false, error: null, done: true });
-      reload();
+      const r = await api<{ demoCode?: string }>("/api/auth/otp/request", {
+        body: { email: data.email },
+      });
+      setSent({
+        note: `We sent a 6-digit code to ${data.email}. It works for 1 minute.`,
+        demo: r.demoCode ?? null,
+      });
+      setState({ busy: false, error: null, done: false });
     } catch (e) {
       setState({
         busy: false,
-        error: e instanceof Error ? e.message : "Couldn't save your sign-in details.",
+        error: e instanceof Error ? e.message : "Couldn't send a code. Try again.",
         done: false,
       });
     }
   }
 
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (password.length < PASSWORD_MIN)
+      return setState({
+        busy: false,
+        error: `Use at least ${PASSWORD_MIN} characters for the password.`,
+        done: false,
+      });
+    if (password !== again)
+      return setState({ busy: false, error: "The two passwords don't match.", done: false });
+    if (!/^\d{6}$/.test(code))
+      return setState({
+        busy: false,
+        error: "Enter the 6-digit code from the email.",
+        done: false,
+      });
+    setState({ busy: true, error: null, done: false });
+    try {
+      await api("/api/me/sign-in", { body: { password, code } });
+      setPassword("");
+      setAgain("");
+      setCode("");
+      setSent(null);
+      setSaved(true);
+      setState({ busy: false, error: null, done: true });
+      toast("Password saved", { tone: "success" });
+      reload();
+      onSaved?.();
+    } catch (e) {
+      setState({
+        busy: false,
+        error: e instanceof Error ? e.message : "Couldn't save your password.",
+        done: false,
+      });
+    }
+  }
+
+  // After saving, the whole panel becomes a clear confirmation instead of a line under the form.
+  if (state.done)
+    return (
+      <div role="status" className="flex flex-col items-center gap-3 py-4 text-center">
+        <span className="grid size-16 place-items-center rounded-full bg-healthy-bg text-healthy ring-8 ring-healthy-bg/50">
+          <CircleCheck className="size-8" strokeWidth={2} aria-hidden="true" />
+        </span>
+        <p className="text-h2 font-bold text-ink-900">Password saved</p>
+        <p className="max-w-sm text-small text-ink-700">
+          Next time, sign in with <strong>{data?.email ?? "your email"}</strong> and your new
+          password. A code sent to your email still works if you forget it.
+        </p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {onDone && (
+            <Button variant="primary" onClick={onDone}>
+              Done
+            </Button>
+          )}
+          <Button onClick={() => setState({ busy: false, error: null, done: false })}>
+            Change it again
+          </Button>
+        </div>
+      </div>
+    );
+
   return (
-    <AppCard title={hasPassword ? "Sign-in details" : "Sign in with email"}>
-      <p className="mb-3 text-small text-ink-700">
+    <form onSubmit={save} className="flex flex-col gap-3" noValidate>
+      <p className="text-small text-ink-700">
         {hasPassword
-          ? `You can sign in with ${saved ?? data?.email ?? "your email"} and your password, or with your MRN.`
-          : "Right now you sign in with your MRN. Add an email and password so you can sign in either way."}
+          ? `You sign in with ${data?.email ?? "your email"} and your password, or with a code sent to your email. Change or reset your password here.`
+          : `Right now you sign in with a code sent to ${data?.email ?? "your email"}. Set a password to sign in with your email and password instead.`}
       </p>
-      <form onSubmit={save} className="flex flex-col gap-3" noValidate>
-        <Field label="Email">
+      <Field
+        label={hasPassword ? "New password" : "Password"}
+        hint={`At least ${PASSWORD_MIN} characters.`}
+      >
+        <PasswordInput value={password} onChange={typed(setPassword)} />
+      </Field>
+      <Field label="Password again">
+        <PasswordInput value={again} onChange={typed(setAgain)} />
+      </Field>
+      <Field
+        label="Code from your email"
+        hint={sent ? sent.note : "To confirm it's you, we email you a 6-digit code."}
+      >
+        <span className="flex gap-2">
           <input
-            type="email"
-            autoComplete="email"
-            value={shownEmail}
-            onChange={(e) => typed(setEmail)(e.target.value)}
-            className={inputClass}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="123456"
+            value={code}
+            onChange={(e) => typed(setCode)(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            className={cn(inputClass, "min-w-0 flex-1 font-mono tracking-[0.3em]")}
           />
-        </Field>
-        <Field label={hasPassword ? "New password" : "Password"} hint="At least 10 characters.">
-          <PasswordInput value={password} onChange={typed(setPassword)} />
-        </Field>
-        <Field label="Password again">
-          <PasswordInput value={again} onChange={typed(setAgain)} />
-        </Field>
-        <Field label="Your MRN" hint="To confirm it's you, for example MRN-12112026-0001.">
-          <input
-            autoComplete="off"
-            autoCapitalize="characters"
-            value={mrn}
-            onChange={(e) => typed(setMrn)(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        {state.error && (
-          <p role="alert" className="text-small text-over">
-            {state.error}
-          </p>
-        )}
-        {state.done && (
-          <p role="status" className="text-small text-healthy">
-            Saved. Next time, sign in with your email and password, or with your MRN.
-          </p>
-        )}
-        <Button type="submit" variant="primary" disabled={state.busy || !data}>
-          {state.busy ? "Saving…" : hasPassword ? "Change password" : "Save email and password"}
-        </Button>
-      </form>
+          <Button type="button" onClick={() => void sendCode()} disabled={state.busy || !data}>
+            {sent ? "Send again" : "Email me a code"}
+          </Button>
+        </span>
+      </Field>
+      {sent?.demo && (
+        <p className="text-caption text-ink-500">
+          Demo account: your code is{" "}
+          <strong className="font-mono tracking-widest">{sent.demo}</strong>
+        </p>
+      )}
+      {state.error && (
+        <p role="alert" className="text-small text-over">
+          {state.error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" disabled={state.busy || !data}>
+        {state.busy ? "Saving…" : hasPassword ? "Change password" : "Set password"}
+      </Button>
+    </form>
+  );
+}
+
+/** The phone app's Me page: the password card. */
+export function PatientSignInCard() {
+  const { data } = usePatientSignIn();
+  return (
+    <AppCard title={data?.hasPassword ? "Password" : "Set a password"}>
+      <PasswordForm />
     </AppCard>
   );
 }

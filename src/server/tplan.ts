@@ -649,7 +649,9 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
   } else {
     if (v !== "edit")
       throw new UserFacingError("Only the treating clinician changes this plan.", 409);
-    if (["Superseded", "Completed", "Discontinued"].includes(e.state))
+    // A closed plan is read-only, except that a completed one may still be shared with the patient.
+    const sharingCompleted = action.type === "share" && e.state === "Completed";
+    if (["Superseded", "Completed", "Discontinued"].includes(e.state) && !sharingCompleted)
       throw new UserFacingError("This plan is closed and read-only.", 409);
     const draftOnly = ["header", "goal", "intervention"].includes(action.type);
     if (draftOnly && signedLocked)
@@ -1074,7 +1076,8 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         break;
       }
       case "share": {
-        if (!["Active", "Under Review"].includes(e.state))
+        // A completed plan can still be shared, so the patient sees how their goals ended.
+        if (!["Active", "Under Review", "Completed"].includes(e.state))
           throw new UserFacingError("Share once the plan is signed and active.", 409);
         const allowed = new Set([
           "Participant",

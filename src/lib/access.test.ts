@@ -27,17 +27,17 @@ describe("page access", () => {
   });
 
   it("keeps patients in the patient app", () => {
-    expect(to("/team-capacity", "client")).toBe("/my");
-    expect(to("/", "client")).toBe("/my");
-    expect(to("/care/referrals", "client")).toBe("/my");
-    expect(to("/my", "client")).toBe("allow");
+    expect(to("/team-capacity", "client")).toBe("/patient/home");
+    expect(to("/", "client")).toBe("/patient/home");
+    expect(to("/care/referrals", "client")).toBe("/patient/home");
+    expect(to("/patient/home", "client")).toBe("allow");
     expect(to("/therapist", "client")).toBe("/login?switch=1");
   });
 
   it("keeps therapists out of admin and leadership screens", () => {
-    expect(to("/care/billing", "therapist")).toBe("/therapist/today");
-    expect(to("/team-capacity", "therapist")).toBe("/therapist/today");
-    expect(to("/admin-queue", "therapist")).toBe("/therapist/today");
+    expect(to("/care/billing", "therapist")).toBe("/therapist/home");
+    expect(to("/team-capacity", "therapist")).toBe("/therapist/home");
+    expect(to("/admin-queue", "therapist")).toBe("/therapist/home");
     expect(to("/therapist/patients/x", "therapist")).toBe("allow");
     expect(to("/my-day", "therapist")).toBe("allow");
     expect(to("/patients/emily-carter", "therapist")).toBe("allow");

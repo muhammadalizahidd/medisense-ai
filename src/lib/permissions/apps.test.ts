@@ -87,7 +87,7 @@ describe("closing an app that is off", () => {
     expect(landingPath("admin", [], staff("app.therapist"))).toBe("/therapist");
     expect(landingPath("admin", [], staff("app.mobile.staff"))).toBe("/mobile/staff");
     expect(landingPath("admin", [], NO_APPS)).toBe("/profile");
-    expect(landingPath("admin", ["Super Admin"], ALL_APPS)).toBe("/");
+    expect(landingPath("admin", ["Super Admin"], ALL_APPS)).toBe("/admin/home");
     expect(landingPath("admin", [], staff("app.admin", "finance.work"))).toBe("/care");
   });
 
@@ -107,7 +107,7 @@ describe("closing an app that is off", () => {
     expect(accessFor("/my-day", session(apps, "therapist"))).toEqual({ allow: true });
     expect(accessFor("/mobile/staff", session(apps, "therapist"))).toEqual({
       allow: false,
-      redirect: "/therapist/today",
+      redirect: "/therapist/home",
     });
   });
 

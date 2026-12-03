@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Mic, MicOff, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { AiIcon } from "@/components/ai/provenance";
 import { useDictation } from "@/features/case-notes/use-dictation";
@@ -32,9 +32,17 @@ export function NoteAssist({
   const [busy, setBusy] = useState(false);
   const [before, setBefore] = useState<string | null>(null);
   const [fail, setFail] = useState<string | null>(null);
+  // What the field holds right now, including phrases added a moment ago that haven't come back
+  // through `value` yet: each new phrase is added after them, never instead of them.
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
   const dictation = useDictation((phrase) => {
     setBefore(null);
-    onChange(value.trim() ? `${value.trim()} ${phrase}` : phrase);
+    const next = latest.current.trim() ? `${latest.current.trim()} ${phrase}` : phrase;
+    latest.current = next;
+    onChange(next);
   });
 
   async function write() {

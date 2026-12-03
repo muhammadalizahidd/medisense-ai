@@ -69,10 +69,11 @@ describe("greetingAt", () => {
     expect(greetingAt(at(9))).toBe("Good morning");
     expect(greetingAt(at(13))).toBe("Good afternoon");
     expect(greetingAt(at(18))).toBe("Good evening");
-    expect(greetingAt(at(22))).toBe("Good night");
-    expect(greetingAt(at(3))).toBe("Good night");
+    expect(greetingAt(at(22))).toBe("Good evening");
+    expect(greetingAt(at(3))).toBe("Hello");
     expect(partOfDay(at(5))).toBe("morning");
     expect(partOfDay(at(12))).toBe("afternoon");
-    expect(partOfDay(at(21))).toBe("night");
+    expect(partOfDay(at(21))).toBe("evening");
+    expect(partOfDay(at(1))).toBe("night");
   });
 });

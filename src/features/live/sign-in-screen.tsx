@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarDays, ChartNoAxesCombined, HeartPulse, MapPin, UsersRound, X } from "lucide-react";
+import { MedisenseMark } from "@/components/ui/brand";
+import { CalendarDays, ChartNoAxesCombined, MapPin, UsersRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { jakarta } from "@/app/fonts";
 import { sessionChanged } from "@/lib/live/client";
@@ -158,7 +159,8 @@ export function SignInScreen({
               <p role="status" className="si-notice">
                 Signed in as {current.name}.{" "}
                 <a href={current.home} className="font-bold underline underline-offset-2">
-                  {current.home.startsWith("/my") || current.home.startsWith("/mobile/patient")
+                  {current.home.startsWith("/patient/") ||
+                  current.home.startsWith("/mobile/patient")
                     ? "Open your patient portal"
                     : "Continue"}
                 </a>{" "}
@@ -236,12 +238,7 @@ export function SignInScreen({
 export function Brand({ light = false }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="flex size-11 items-center justify-center rounded-control bg-ink-900 text-page"
-      >
-        <HeartPulse className="size-6" strokeWidth={2} />
-      </span>
+      <MedisenseMark className="h-10" />
       <span>
         <span className={cn("block type-display text-h2 leading-6", light && "text-surface")}>
           Medisense

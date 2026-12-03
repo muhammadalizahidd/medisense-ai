@@ -2,7 +2,8 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { KpiLabel } from "@/components/ui/kpi-icon";
+import { KpiLabel, kpiIconFor } from "@/components/ui/kpi-icon";
+import { ArrowRight } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import type { TagTone } from "@/components/ui/tag";
 import { Tag } from "@/components/ui/tag";
@@ -142,6 +143,7 @@ const columns: Record<number, string> = {
 export function KpiBand({
   items,
   label,
+  variant = "band",
 }: {
   items: {
     label: string;
@@ -152,7 +154,10 @@ export function KpiBand({
     icon?: LucideIcon;
   }[];
   label: string;
+  /** "cards": separate tiles, each with its own colour, for a page's headline figures. */
+  variant?: "band" | "cards";
 }) {
+  if (variant === "cards") return <KpiCards items={items} label={label} />;
   return (
     <section
       aria-label={label}
@@ -184,6 +189,88 @@ export function KpiBand({
           <span className="text-caption text-ink-500">{k.sub}</span>
         </button>
       ))}
+    </section>
+  );
+}
+
+/** One colour per tile, in order; a late or alert figure takes its status colour instead. */
+const CARD_LOOKS = [
+  { tile: "bg-accent-tint text-accent", bar: "bg-accent-fill" },
+  { tile: "bg-kind-blue/12 text-kind-blue", bar: "bg-kind-blue" },
+  { tile: "bg-kind-violet/12 text-kind-violet", bar: "bg-kind-violet" },
+  { tile: "bg-kind-teal/12 text-kind-teal", bar: "bg-kind-teal" },
+  { tile: "bg-kind-orange/12 text-kind-orange", bar: "bg-kind-orange" },
+];
+
+function KpiCards({
+  items,
+  label,
+}: {
+  items: Parameters<typeof KpiBand>[0]["items"];
+  label: string;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className={cn(
+        "grid grid-cols-2 gap-4",
+        columns[items.length] ?? "sm:grid-cols-3 xl:grid-cols-6",
+      )}
+    >
+      {items.map((k, i) => {
+        const base = CARD_LOOKS[i % CARD_LOOKS.length] ?? {
+          tile: "bg-accent-tint text-accent",
+          bar: "bg-accent-fill",
+        };
+        const look =
+          k.tone === "over"
+            ? { tile: "bg-over-bg text-over", bar: "bg-over" }
+            : k.tone === "watch"
+              ? { tile: "bg-watch-bg text-watch", bar: "bg-watch" }
+              : base;
+        const Icon = k.icon ?? kpiIconFor(k.label);
+        return (
+          <button
+            key={k.label}
+            type="button"
+            onClick={k.onClick}
+            disabled={!k.onClick}
+            className="group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-card border border-border bg-surface p-5 text-left shadow-lift transition-all duration-(--duration-fast) hover:-translate-y-0.5 hover:border-border-strong disabled:cursor-default disabled:hover:translate-y-0"
+          >
+            <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1", look.bar)} />
+            <span className="flex items-start justify-between gap-3">
+              <span className="text-small font-semibold text-ink-700">{k.label}</span>
+              <span
+                aria-hidden="true"
+                className={cn("grid size-10 flex-none place-items-center rounded-card", look.tile)}
+              >
+                <Icon className="size-5" strokeWidth={2} />
+              </span>
+            </span>
+            <span
+              className={cn(
+                "mt-2 text-[2rem] leading-none font-bold tracking-tight tabular-nums",
+                k.tone === "over"
+                  ? "text-over"
+                  : k.tone === "watch"
+                    ? "text-watch"
+                    : "text-ink-900",
+              )}
+            >
+              {k.value}
+            </span>
+            <span className="mt-2 flex items-center justify-between gap-2 text-caption text-ink-500">
+              {k.sub}
+              {k.onClick && (
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-3.5 flex-none text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                />
+              )}
+            </span>
+          </button>
+        );
+      })}
     </section>
   );
 }

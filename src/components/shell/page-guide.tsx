@@ -88,7 +88,7 @@ function useGuide() {
 }
 
 /** The guide button in the top bar, on every page that uses the app shell. */
-export function PageGuideButton() {
+export function PageGuideButton({ onAccent = false }: { onAccent?: boolean } = {}) {
   const { guide, open, setOpen } = useGuide();
   if (!guide) return null;
   return (
@@ -99,7 +99,12 @@ export function PageGuideButton() {
         aria-label="Page guide"
         data-tour="guide"
         title="Page guide: what this page is for and how to use it (?)"
-        className="flex h-9 cursor-pointer items-center gap-1.5 rounded-control px-2 text-small font-medium text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900"
+        className={cn(
+          "flex h-9 cursor-pointer items-center gap-1.5 rounded-control px-2 text-small font-medium transition-colors duration-(--duration-fast)",
+          onAccent
+            ? "text-on-accent hover:bg-on-accent/15"
+            : "text-ink-700 hover:bg-sunken hover:text-ink-900",
+        )}
       >
         <CircleHelp className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
         <span className="hidden whitespace-nowrap xl:inline">Guide</span>

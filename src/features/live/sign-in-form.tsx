@@ -8,6 +8,7 @@ import { api, sessionChanged } from "@/lib/live/client";
 import type { PublicReferralDto, SessionUser } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { EmailCodeForm } from "./email-code-form";
+import { PASSWORD_MIN } from "@/lib/live/password";
 
 type Mode = "sign-in" | "activate" | "email-code";
 
@@ -74,6 +75,9 @@ export function SignInForm({
   variant?: "plain" | "welcome";
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
+  // On the website, the person first says who they are; it sets the options and the wording.
+  const [who, setWho] = useState<"staff" | "patient">("staff");
+  const patient = !staffOnly && who === "patient";
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState(initialCode);
@@ -150,7 +154,7 @@ export function SignInForm({
         initialEmail={email}
         onSignedIn={onSignedIn}
         onBack={() => {
-          setMode("activate");
+          setMode("sign-in");
           setError(null);
         }}
       />
@@ -170,6 +174,30 @@ export function SignInForm({
   if (variant === "welcome") {
     return (
       <form onSubmit={submit} className="si-form" noValidate>
+        {!staffOnly && (
+          <div role="tablist" aria-label="Sign in as" className="si-who">
+            {(
+              [
+                ["staff", "Staff", "Admins and therapists"],
+                ["patient", "Patient", "Patients and families"],
+              ] as const
+            ).map(([id, label, sub]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={who === id}
+                onClick={() => {
+                  setWho(id);
+                  setError(null);
+                }}
+              >
+                <span>{label}</span>
+                <small>{sub}</small>
+              </button>
+            ))}
+          </div>
+        )}
         {activating ? (
           <div className="si-field">
             <label htmlFor="code" className="si-label">
@@ -207,7 +235,7 @@ export function SignInForm({
                   autoComplete="email"
                   inputMode="email"
                   required
-                  placeholder="name@medisense.com.au"
+                  placeholder={patient ? "you@example.com" : "name@medisense.com.au"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -251,22 +279,12 @@ export function SignInForm({
           </p>
         )}
         <div className="si-links">
-          {!staffOnly && (
+          {/* Patients sign in with their email: a password, or a code sent to it. The MRN is
+              no longer a way in. */}
+          {patient && (
             <button
               type="button"
               className="si-link"
-              onClick={() => {
-                setMode(activating ? "sign-in" : "activate");
-                setError(null);
-              }}
-            >
-              {activating ? "Sign in with email" : "Sign in with MRN"}
-            </button>
-          )}
-          {!staffOnly && activating && (
-            <button
-              type="button"
-              className={cn("si-link", "si-end")}
               onClick={() => {
                 setMode("email-code");
                 setError(null);
@@ -288,8 +306,9 @@ export function SignInForm({
         </div>
         {forgot && !activating && (
           <p role="status" className="si-hint">
-            Staff can ask a Medisense admin for a temporary password.
-            {!staffOnly && " Patients can ask their care team for their MRN."}
+            {patient
+              ? "Sign in with a code sent to your email instead, then set a new password in Account and security."
+              : "Ask a Medisense admin for a temporary password."}
           </p>
         )}
         <button type="submit" disabled={busy} className="si-submit">
@@ -315,7 +334,6 @@ export function SignInForm({
           }}
           options={[
             { id: "sign-in", label: "Sign in" },
-            { id: "activate", label: "I have an MRN" },
             { id: "email-code", label: "Email code" },
           ]}
         />
@@ -421,7 +439,7 @@ function ChoosePassword({
     event.preventDefault();
     setError(null);
     if (!current) return setError("Enter the temporary password you were given.");
-    if (next.length < 10) return setError("Use at least 10 characters.");
+    if (next.length < PASSWORD_MIN) return setError(`Use at least ${PASSWORD_MIN} characters.`);
     if (next !== again) return setError("The two passwords don't match.");
     if (next === current) return setError("Choose a password different from the temporary one.");
     setBusy(true);
@@ -435,7 +453,8 @@ function ChoosePassword({
     }
   }
 
-  const strength = next.length >= 14 ? "Strong" : next.length >= 10 ? "Good" : "Too short";
+  const strength =
+    next.length >= 12 ? "Strong" : next.length >= PASSWORD_MIN ? "Good" : "Too short";
   return (
     <form onSubmit={save} className="flex flex-col gap-4" noValidate>
       <p className="rounded-control bg-accent-tint px-3 py-2 text-caption text-ink-700">
@@ -458,7 +477,11 @@ function ChoosePassword({
         id="new-password"
         label="New password"
         icon={<Lock className="size-4" />}
-        hint={next ? `${strength} · at least 10 characters` : "At least 10 characters"}
+        hint={
+          next
+            ? `${strength} · at least ${PASSWORD_MIN} characters`
+            : `At least ${PASSWORD_MIN} characters`
+        }
         trailing={
           <button
             type="button"

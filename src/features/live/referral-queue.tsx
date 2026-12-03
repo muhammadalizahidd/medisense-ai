@@ -3,6 +3,10 @@
 import {
   AlertTriangle,
   ChevronRight,
+  CircleCheck,
+  Landmark,
+  Stethoscope,
+  Wallet,
   Copy,
   ExternalLink,
   FileQuestion,
@@ -235,11 +239,33 @@ export function ReferralQueue({
                         : r.submitterRole.toLowerCase()}
                     </span>
                   </td>
-                  <td className="max-w-80 px-4 py-3 text-ink-700">
-                    {r.supports.slice(0, 3).join("; ")}
-                    {r.supports.length > 3 && ` +${r.supports.length - 3} more`}
+                  <td className="max-w-96 px-4 py-3">
+                    <span className="flex flex-wrap gap-1.5">
+                      {r.supports.slice(0, 3).map((x) => {
+                        const [name, how] = x.split(" · ");
+                        return (
+                          <span
+                            key={x}
+                            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-sunken py-0.5 pr-2.5 pl-1 text-caption"
+                          >
+                            <span className="grid size-5 flex-none place-items-center rounded-full bg-accent-tint text-accent">
+                              <Stethoscope className="size-3" aria-hidden="true" />
+                            </span>
+                            <span className="truncate font-semibold text-ink-900">{name}</span>
+                            {how && <span className="flex-none text-ink-500">{how}</span>}
+                          </span>
+                        );
+                      })}
+                      {r.supports.length > 3 && (
+                        <span className="inline-flex items-center rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent">
+                          +{r.supports.length - 3} more
+                        </span>
+                      )}
+                    </span>
                   </td>
-                  <td className="px-4 py-3 text-ink-700">{r.funding}</td>
+                  <td className="px-4 py-3">
+                    <FundingBadge funding={r.funding} />
+                  </td>
                   <td className="px-4 py-3">
                     <span className="flex flex-wrap gap-1.5">
                       {r.risk && (
@@ -253,12 +279,14 @@ export function ReferralQueue({
                         </Tag>
                       )}
                       {r.gaps > 0 && (
-                        <Tag tone="neutral">
+                        <Tag tone="watch">
                           <FileQuestion className="size-3" aria-hidden="true" /> {r.gaps} to confirm
                         </Tag>
                       )}
                       {!r.risk && !r.duplicates && !r.gaps && (
-                        <span className="text-caption text-ink-500">Complete</span>
+                        <Tag tone="healthy">
+                          <CircleCheck className="size-3" aria-hidden="true" /> Complete
+                        </Tag>
                       )}
                     </span>
                   </td>
@@ -279,5 +307,28 @@ export function ReferralQueue({
         )}
       </TableFrame>
     </>
+  );
+}
+
+/** The funding source as a coloured badge: one colour per kind of payer. */
+function FundingBadge({ funding }: { funding: string }) {
+  const f = funding.toLowerCase();
+  const look = /ndis/.test(f)
+    ? "bg-kind-blue/12 text-kind-blue"
+    : /aged|home care|support at home/.test(f)
+      ? "bg-kind-teal/12 text-kind-teal"
+      : /medicare|dva|insur|work/.test(f)
+        ? "bg-kind-violet/12 text-kind-violet"
+        : /private|self/.test(f)
+          ? "bg-kind-orange/12 text-kind-orange"
+          : "bg-sunken text-ink-700";
+  const Icon = /ndis|aged|medicare|dva/.test(f) ? Landmark : Wallet;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap ${look}`}
+    >
+      <Icon className="size-3.5" aria-hidden="true" />
+      {funding || "Not given"}
+    </span>
   );
 }

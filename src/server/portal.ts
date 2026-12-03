@@ -272,7 +272,18 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     .toArray();
   const shared: PortalPlan[] = [];
   for (const p of plans) {
-    const x = exts.find((y) => y._id.equals(p._id));
+    const found = exts.find((y) => y._id.equals(p._id));
+    // A plan with no sharing choices on record (made outside the plan builder) is shared in full
+    // once it's approved; where the clinician chose what to share, that choice stands.
+    const x: (typeof exts)[number] | undefined =
+      found ??
+      (["Active", "Completed", "Closed"].includes(String(p.status))
+        ? {
+            _id: p._id,
+            sharing: { shared: true, goalIds: p.goals.map((g) => g.id) },
+            state: String(p.status),
+          }
+        : undefined);
     if (!x?.sharing?.shared || ["Superseded", "Draft", "Pending Review"].includes(x.state ?? ""))
       continue;
     const need = c.needs.find((n) => n.id === p.needId);
@@ -444,9 +455,14 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
   });
 
   /* Referrals and funding (Modules 18–19). */
-  const refs = c.mrn
-    ? await db.referrals.find({ mrn: c.mrn }).sort({ createdAt: -1 }).toArray()
-    : [];
+  // Their own referrals, plus (on their own record only) referrals they made for someone else.
+  const mine = !u.homeClientId;
+  const refs = await db.referrals
+    .find({
+      $or: [...(c.mrn ? [{ mrn: c.mrn }] : []), ...(mine ? [{ "referredBy.userId": u._id }] : [])],
+    })
+    .sort({ createdAt: -1 })
+    .toArray();
   const friendly = (s: string) =>
     (
       ({
@@ -511,6 +527,30 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       tab: "care",
     });
 
+  /*
+   * People given access through the portal (a parent or authorised representative whose request
+   * staff approved), so the patient can see everyone who looks at their record.
+   */
+  const links = await db.patientAccess
+    .find(
+      { clientId: c._id, status: "Approved" },
+      { projection: { userId: 1, relationship: 1, scope: 1 } },
+    )
+    .toArray();
+  const linkUsers = links.length
+    ? await db.users
+        .find({ _id: { $in: links.map((l) => l.userId) } }, { projection: { name: 1 } })
+        .toArray()
+    : [];
+  const familyAccess = links.map((l) => ({
+    name: linkUsers.find((x) => x._id.equals(l.userId))?.name ?? "A family member",
+    role: "Portal access",
+    relationship: l.relationship,
+    status: "Approved",
+    expires: "",
+    scope: l.scope ?? [],
+  }));
+
   return {
     profile: {
       mrn: c.mrn ?? "",
@@ -551,43 +591,56 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
               : "",
         }
       : null,
-    referrals: refs.map((r) => ({
-      ref: r.reference,
-      submitted: r.createdAt.toISOString(),
-      status: friendly(String(r.status)),
-      services: (r.data.supports ?? []).map((sp, i) => ({
-        name: sp.support,
-        status: friendly(
-          String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
-        ),
-      })),
-      actionNeeded:
-        String(r.status) === "Needs Information" ? "Send the information we asked for" : "",
-      question:
-        String(r.status) === "Needs Information"
-          ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
-          : "",
-      canWithdraw: !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
-      // Patients see the status path only; internal notes stay with staff.
-      timeline: r.history.map((h) => ({
-        status: friendly(String(h.status)),
-        at: h.at.toISOString(),
-        note: "",
-      })),
-    })),
+    referrals: refs.map((r) => {
+      // Made for someone else: progress only, no actions (the participant manages their care).
+      const other =
+        r.mrn !== c.mrn && r.referredBy?.userId.equals(u._id)
+          ? `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim()
+          : null;
+      return {
+        ref: r.reference,
+        forOther: other,
+        submitted: r.createdAt.toISOString(),
+        status: friendly(String(r.status)),
+        services: (r.data.supports ?? []).map((sp, i) => ({
+          name: sp.support,
+          status: friendly(
+            String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
+          ),
+        })),
+        actionNeeded:
+          !other && String(r.status) === "Needs Information"
+            ? "Send the information we asked for"
+            : "",
+        question:
+          !other && String(r.status) === "Needs Information"
+            ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
+            : "",
+        canWithdraw: !other && !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
+        // Patients see the status path only; internal notes stay with staff.
+        timeline: r.history.map((h) => ({
+          status: friendly(String(h.status)),
+          at: h.at.toISOString(),
+          note: "",
+        })),
+      };
+    }),
     careTeam: care,
-    representatives: (c.contacts ?? []).map((x) => ({
-      name: x.name,
-      role: x.role,
-      relationship: x.relationship,
-      status: x.revoked
-        ? "Revoked"
-        : x.authorityExpires && x.authorityExpires < new Date().toISOString().slice(0, 10)
-          ? "Expired"
-          : x.state,
-      expires: x.authorityExpires,
-      scope: x.authorityScope,
-    })),
+    representatives: [
+      ...familyAccess,
+      ...(c.contacts ?? []).map((x) => ({
+        name: x.name,
+        role: x.role,
+        relationship: x.relationship,
+        status: x.revoked
+          ? "Revoked"
+          : x.authorityExpires && x.authorityExpires < new Date().toISOString().slice(0, 10)
+            ? "Expired"
+            : x.state,
+        expires: x.authorityExpires,
+        scope: x.authorityScope,
+      })),
+    ],
     requests: e.requests
       .map((r) => ({
         id: r.id,

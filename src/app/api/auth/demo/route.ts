@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { startSession } from "@/server/auth";
 import { collections } from "@/server/db";
-import { DEMO_PATIENTS, demoEnabled } from "@/server/demo-accounts";
+import { DEMO_PATIENTS, demoEnabled, staffDemoAccount } from "@/server/demo-accounts";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { sessionUser } from "@/server/session-user";
 
@@ -17,7 +17,8 @@ export async function POST(request: Request) {
     if (!demoEnabled()) throw new UserFacingError("Not found.", 404);
     const { email: id } = await readJson(request, schema);
     const patient = DEMO_PATIENTS.find((p) => p.id === id);
-    if (!patient && !id.endsWith("@medisense.test"))
+    const staff = patient ? null : staffDemoAccount(id);
+    if (!patient && !staff && !id.endsWith("@medisense.test"))
       throw new UserFacingError("Only demo accounts.", 404);
     const { users, clients } = await collections();
     let user = null;
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
         .toArray();
       user = await users.findOne({ clientId: { $in: records.map((r) => r._id) }, role: "client" });
     } else {
-      user = await users.findOne({ email: id, role: { $in: ["admin", "therapist"] } });
+      user = await users.findOne({
+        role: { $in: ["admin", "therapist"] },
+        $or: [{ email: id }, ...(staff ? [{ name: staff.name }] : [])],
+      });
     }
     if (!user || user.disabled) throw new UserFacingError("Demo account not found.", 404);
     await startSession(user._id);

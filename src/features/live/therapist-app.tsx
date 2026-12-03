@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
+
 import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { NoteAssist, wantsAssist } from "@/components/ai/note-assist";
 import { isAiOnlyRoute } from "@/lib/ai/routes";
@@ -51,7 +53,7 @@ import {
 import { cardSurface } from "@/features/mobile/ui/styles";
 import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
-import { api, signOut, useNow, useResource, useSession } from "@/lib/live/client";
+import { api, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
 import { brisbaneDay, greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
@@ -161,13 +163,14 @@ export function TherapistApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount
       kind="therapist"
       tabs={withBadges}
       active={tab}
+      profile={{ name: user.name, kind: "staff" }}
       onTab={setTab}
       // Ask Medisense, the same assistant as the website's top bar, from the AI button.
       center={
         ai
           ? {
               label: "Ask Medisense",
-              text: "AI",
+              text: "Ask AI",
               onClick: () =>
                 setSheet(
                   <AskMedisenseScreen
@@ -1504,7 +1507,10 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
       lang: string;
       continuous: boolean;
       interimResults: boolean;
-      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onresult: (e: {
+        resultIndex: number;
+        results: ArrayLike<{ isFinal: boolean } & ArrayLike<{ transcript: string }>>;
+      }) => void;
       onend: () => void;
       start: () => void;
       stop: () => void;
@@ -1530,10 +1536,15 @@ function NoteScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
     r.continuous = true;
     r.interimResults = false;
     r.onresult = (e) => {
+      // Only the phrases that finished in this event: earlier ones were added already, so taking
+      // every result again repeated the whole dictation each time.
       const text = Array.from(e.results)
-        .map((x) => x[0]?.transcript ?? "")
+        .slice(e.resultIndex)
+        .filter((x) => x.isFinal)
+        .map((x) => x[0]?.transcript.trim() ?? "")
+        .filter(Boolean)
         .join(" ");
-      setRough((t) => `${t} ${text}`.trim());
+      if (text) setRough((t) => `${t} ${text}`.trim());
     };
     r.onend = () => setListening(false);
     recogniser.current = r;
@@ -2225,10 +2236,7 @@ function MeTab({
         </AppList>
         <button
           type="button"
-          onClick={async () => {
-            await signOut();
-            onSignedOut();
-          }}
+          onClick={() => confirmSignOut(onSignedOut)}
           className="flex min-h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-app-body font-bold text-over hover:bg-over-bg active:scale-[0.98]"
         >
           <Glyph icon="signOut" size={20} />

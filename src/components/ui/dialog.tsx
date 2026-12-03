@@ -121,7 +121,7 @@ export function Dialog({
         <header className="relative flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
           <div className="min-w-0 flex-1 pr-12 sm:pr-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="type-display text-h2 leading-tight">{title}</h2>
+              <h2 className="type-display text-h2 leading-tight text-ink-900">{title}</h2>
               {meta}
             </div>
             {description && <div className="mt-1 text-small text-ink-700">{description}</div>}
@@ -133,9 +133,9 @@ export function Dialog({
             type="button"
             onClick={() => request.current()}
             aria-label={`Close ${title}`}
-            className="absolute top-3 right-3 flex size-10 flex-none cursor-pointer items-center justify-center rounded-control text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900 sm:static sm:order-last"
+            className="absolute top-3 right-3 flex size-10 flex-none cursor-pointer items-center justify-center rounded-full bg-over-bg text-over ring-1 ring-over/20 transition-colors duration-(--duration-fast) hover:bg-over hover:text-on-accent active:scale-95 sm:static sm:order-last"
           >
-            <X className="size-5" strokeWidth={1.5} aria-hidden="true" />
+            <X className="size-5" strokeWidth={2.25} aria-hidden="true" />
           </button>
         </header>
         {toolbar && (

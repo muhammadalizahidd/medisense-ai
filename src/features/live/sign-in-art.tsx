@@ -7,24 +7,9 @@
 export function SignInLogo({ className }: { className?: string }) {
   return (
     <div className={className}>
-      <svg viewBox="0 0 66 56" aria-hidden="true">
-        <defs>
-          <linearGradient id="login-leaf" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--login-teal)" />
-            <stop offset="1" stopColor="var(--login-mint)" />
-          </linearGradient>
-        </defs>
-        <path d="M1 10c18 1 36 14 36 33 0 5-2 9-4 12C14 55 1 40 1 10Z" fill="var(--login-green)" />
-        <path
-          d="M65 1C40 3 21 19 21 38c0 7 4 14 12 17 20-2 33-22 32-54Z"
-          fill="url(#login-leaf)"
-          opacity="0.88"
-        />
-      </svg>
-      <p>
-        <span>Medisense</span>
-        <span>Australia</span>
-      </p>
+      {/* The full Medisense logo: the "M" mark over the wordmark. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/medisense-logo.png" alt="Medisense" width={289} height={191} />
     </div>
   );
 }

@@ -35,6 +35,11 @@ const g = (
 
 /** Pages that never show: they forward to another screen. */
 export const redirectOnly = [
+  // Role homes moved: "/" to /admin/home, /my to /patient/…, /therapist/today to /therapist/home.
+  "/",
+  "/my",
+  "/patient",
+  "/therapist/today",
   // Opens the Pay rates tab of People and HR.
   "/care/hr/pay",
   "/admin-operations",
@@ -55,7 +60,7 @@ export const redirectOnly = [
 
 export const guides: Record<string, PageGuide> = {
   /* ------------------------------------------------------------------ leadership story */
-  "/": g(
+  "/admin/home": g(
     "Dashboard",
     "The leadership view of the whole practice: caseload health, capacity, documentation and patients who need attention, on one screen.",
     [
@@ -707,7 +712,7 @@ export const guides: Record<string, PageGuide> = {
     ],
     "Every patient seen on time, with nothing left open.",
   ),
-  "/therapist/today": g(
+  "/therapist/home": g(
     "Today",
     "Where your day starts: the next visit, today's visits and one list of what needs doing.",
     [
@@ -1340,7 +1345,7 @@ export const guides: Record<string, PageGuide> = {
     ],
     "Everything a visit needs, on the phone, and the note is signed before you reach the car.",
   ),
-  "/my": g(
+  "/patient/[view]": g(
     "Patient portal",
     "The patient's own portal on the web: visits, telehealth, the shared plan, documents, messages, payments, referrals and account, from the same records as the patient app.",
     [
@@ -1368,7 +1373,7 @@ export const guides: Record<string, PageGuide> = {
       "View documents your clinician released, upload your own and pay invoices",
     ],
     [
-      "Sign in with your MRN.",
+      "Sign in with your email, using a password or a code sent to it.",
       "Work through the items on Home.",
       "Use Visits, My care and Me for everything else; changes that need staff go to them as requests.",
     ],

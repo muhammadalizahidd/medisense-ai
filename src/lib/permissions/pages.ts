@@ -65,6 +65,7 @@ export const pagePermissions: Record<string, readonly string[]> = {
   // No permission opens the dashboard: it belongs to the Super Admin. Role managers open User
   // control for the roles tab; the account actions there stay with the Super Admin.
   "/": [],
+  "/admin/home": [],
   "/care/users": ["roles.manage"],
   // Pay rate holders open People and HR for its Pay rates tab only; the other tabs need hr.manage.
   "/care/hr": ["hr.manage", "pay.view", "pay.manage"],

@@ -8,7 +8,32 @@
  * theme looks like the design. These live here, beside the rules that use them, so a deployment can
  * never ship the layout without its colours.
  */
+/*
+ * The sign-in page is always the Green look, whatever theme this browser last used: the tokens
+ * below pin Green's light values here, and the login colours further down are mixed from them.
+ */
 [data-signin] {
+  --color-page: #f2faf5;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-sunken: #f5fbf7;
+  --color-border: #e6ece9;
+  --color-border-strong: #ced8d3;
+  --color-ink-900: #0a2015;
+  --color-ink-700: #3f5249;
+  --color-ink-500: #4f6359;
+  --color-ink-400: #58695f;
+  --color-watch: #a8480a;
+  --color-watch-bg: #fef1df;
+  --color-over: #c0271c;
+  --color-over-bg: #feeceb;
+  --color-accent: #056b3a;
+  --color-accent-tint: #e6f3ed;
+  --color-accent-fill: #08844a;
+  --color-accent-fill-hover: #067a42;
+  --color-on-accent: #ffffff;
+  --color-focus: #08844a;
+  color-scheme: light;
   --login-brand: color-mix(in srgb, var(--color-accent-fill) 28%, var(--color-ink-900));
   --login-green: var(--color-accent-fill);
   --login-green-light: color-mix(in srgb, var(--color-accent-fill) 65%, var(--color-surface));
@@ -62,9 +87,9 @@
   align-items: center;
   gap: calc(var(--u) * 16);
 }
-.si-logo svg {
-  width: calc(var(--u) * 66);
-  height: calc(var(--u) * 56);
+.si-logo img {
+  width: auto;
+  height: calc(var(--u) * 96);
 }
 .si-logo p {
   display: flex;
@@ -360,6 +385,46 @@
   height: 1.15em;
   margin-top: 0.15em;
 }
+/* Who is signing in: staff or a patient. */
+.si-who {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 5);
+  border-radius: calc(var(--u) * 18);
+  margin-bottom: calc(var(--u) * 10);
+  background: var(--login-mint-pale);
+}
+.si-who button {
+  display: flex;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 14);
+  padding: calc(var(--u) * 10) calc(var(--u) * 8);
+  color: var(--login-brand);
+  transition: background-color 140ms ease;
+}
+.si-who button span {
+  font-size: max(14px, calc(var(--u) * 18));
+  font-weight: 700;
+  line-height: 1.2;
+}
+.si-who button small {
+  font-size: max(11px, calc(var(--u) * 13));
+  font-weight: 500;
+  opacity: 0.75;
+}
+.si-who button:hover {
+  background: var(--login-mint);
+}
+.si-who button[aria-selected="true"] {
+  background: var(--login-button);
+  color: var(--color-on-accent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+
 .si-links {
   display: flex;
   align-items: center;

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { api, useNow, useResource } from "@/lib/live/client";
-import { ageLabel, relativeTime, shortDate, slotLabel } from "@/lib/live/time";
+import { ageLabel, relativeTime, shortDate, slotLabel, birthDate } from "@/lib/live/time";
 import type { AssignmentDto, ClientDetailDto, DocumentDto, NeedDto } from "@/lib/live/types";
 import {
   EmptyNote,
@@ -279,9 +279,7 @@ export function ClientDetail({ clientId }: { clientId: string }) {
               <dt className="text-ink-500">Phone</dt>
               <dd>{client.phone ?? "Not given"}</dd>
               <dt className="text-ink-500">Born</dt>
-              <dd>
-                {client.dateOfBirth ? shortDate(`${client.dateOfBirth}T00:00:00Z`) : "Not given"}
-              </dd>
+              <dd>{client.dateOfBirth ? birthDate(client.dateOfBirth) : "Not given"}</dd>
               <dt className="text-ink-500">Funding</dt>
               <dd>{client.funding}</dd>
               <dt className="text-ink-500">Emergency</dt>

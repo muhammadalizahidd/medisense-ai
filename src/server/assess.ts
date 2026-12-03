@@ -253,6 +253,9 @@ async function coSignRequired(a: AssessmentDoc) {
 
 /* ------------------------------------------------------------------ DTO */
 
+/** Some older records hold dates as text; accept either. */
+const isoDate = (d: Date | string) => new Date(d).toISOString();
+
 export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto> {
   const { db, a, client } = await load(id);
   const access = viewOf(u, a);
@@ -285,7 +288,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     { clientId: a.clientId, needId: a.needId, status: "booked", start: { $gte: new Date() } },
     { sort: { start: 1 } },
   );
-  const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+  const iso = (d: Date | string | null | undefined) => (d ? isoDate(d) : null);
   return {
     id: a._id.toHexString(),
     ref: e.caseCode ? `${e.ref} · ${e.caseCode}` : e.ref,
@@ -311,16 +314,16 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     riskNote: clinical ? e.riskNote : "",
     domains: clinical ? domains : domains.map((d) => ({ ...d, items: [], reason: "" })),
     custom: clinical ? e.custom : [],
-    observations: clinical ? e.observations.map((o) => ({ ...o, date: o.date.toISOString() })) : [],
-    measurements: clinical ? e.measurements.map((m) => ({ ...m, date: m.date.toISOString() })) : [],
-    scores: clinical ? e.scores.map((s) => ({ ...s, date: s.date.toISOString() })) : [],
+    observations: clinical ? e.observations.map((o) => ({ ...o, date: isoDate(o.date) })) : [],
+    measurements: clinical ? e.measurements.map((m) => ({ ...m, date: isoDate(m.date) })) : [],
+    scores: clinical ? e.scores.map((s) => ({ ...s, date: isoDate(s.date) })) : [],
     evidence: clinical ? e.evidence : [],
     visits: e.visits.map((v) => ({
       ...v,
-      date: v.date.toISOString(),
+      date: isoDate(v.date),
       summary: clinical ? v.summary : "",
     })),
-    report: clinical && e.report ? { ...e.report, at: e.report.at.toISOString() } : null,
+    report: clinical && e.report ? { ...e.report, at: isoDate(e.report.at) } : null,
     outcome: e.outcome,
     outcomeNote: clinical ? e.outcomeNote : "",
     coSign: { required: cs, by: e.coSign?.by ?? null, at: iso(e.coSign?.at) },
@@ -335,7 +338,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
         }))
       : [],
     history: e.history
-      .map((h) => ({ ...h, at: h.at.toISOString(), reason: clinical ? h.reason : "" }))
+      .map((h) => ({ ...h, at: isoDate(h.at), reason: clinical ? h.reason : "" }))
       .reverse(),
     blockers: blockersOf(e, a),
     baseline:
@@ -343,8 +346,8 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
         ? {
             ref: prevExt.ref,
             date: prev.createdAt.toISOString(),
-            measurements: prevExt.measurements.map((m) => ({ ...m, date: m.date.toISOString() })),
-            scores: prevExt.scores.map((s) => ({ ...s, date: s.date.toISOString() })),
+            measurements: prevExt.measurements.map((m) => ({ ...m, date: isoDate(m.date) })),
+            scores: prevExt.scores.map((s) => ({ ...s, date: isoDate(s.date) })),
           }
         : null,
     restricted,
