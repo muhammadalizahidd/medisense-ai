@@ -6,6 +6,7 @@ import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { restrictedDisciplines } from "@/lib/live/records";
 import {
+  goalCategories,
   planMoves,
   progressShare,
   type GoalDto,
@@ -69,6 +70,7 @@ export interface PlanExtDoc {
   };
   timeline: { at: Date; by: string; action: string; reason: string }[];
   aiGoals: { text: string; at: Date } | null;
+  aiPlan?: { at: Date; goals: number; interventions: number } | null;
   aiProgress: { text: string; cautions: string[]; at: Date } | null;
   supersedes: ObjectId | null;
   scenario?: string | null;
@@ -173,7 +175,15 @@ function viewOf(u: UserDoc, p: PlanDoc, discipline: string) {
   return restrictedDisciplines.includes(discipline) ? ("status" as const) : ("status" as const);
 }
 
+/**
+ * Clinical Lead co-signature is switched off for now (decided 4 Dec 2026): the treating clinician
+ * signs on their own. Set CO_SIGN to true to bring back co-signing for restricted disciplines and
+ * graduate clinicians.
+ */
+const CO_SIGN = false;
+
 async function coSignRequired(p: PlanDoc, discipline: string) {
+  if (!CO_SIGN) return false;
   if (restrictedDisciplines.includes(discipline)) return true;
   const { therapists } = await collections();
   const t = await therapists.findOne({ _id: p.therapistId }, { projection: { seniority: 1 } });
@@ -441,6 +451,7 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
       at: r.at.toISOString(),
     })),
     aiGoals: clinical && e.aiGoals ? { ...e.aiGoals, at: e.aiGoals.at.toISOString() } : null,
+    aiPlan: clinical && e.aiPlan ? { ...e.aiPlan, at: e.aiPlan.at.toISOString() } : null,
     aiProgress:
       clinical && e.aiProgress ? { ...e.aiProgress, at: e.aiProgress.at.toISOString() } : null,
     contacts: [
@@ -1113,6 +1124,119 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         note = "AI drafted goal wording (needs your edit)";
         break;
       }
+      case "ai-plan": {
+        if (signedLocked)
+          throw new UserFacingError("A signed plan isn't redrafted. Use Revise first.", 409);
+        // The source assessment: the one this plan cites, or the latest signed one for the service.
+        const source =
+          (e.sources.length
+            ? await db.assessments.findOne({ _id: e.sources[0] })
+            : await db.assessments.findOne(
+                {
+                  clientId: p.clientId,
+                  support: p.support,
+                  status: { $in: ["Signed", "Amended"] },
+                },
+                { sort: { createdAt: -1 } },
+              )) ?? null;
+        const draft = await aiPlanDraft(p, client, source, action.notes);
+        const start = e.startDate || now.toISOString().slice(0, 10);
+        const addDays = (n: number) =>
+          new Date(Date.parse(`${start}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+        const goals = draft.goals.map((g) => ({ ...g, id: randomUUID() as string }));
+        setP.goals = goals.map((g) => ({
+          id: g.id,
+          description: g.description,
+          domain: g.category,
+          measure: "Observation",
+          baseline: g.baseline,
+          target: g.target,
+          current: g.baseline,
+          status: "Active",
+          rationale: g.why,
+          history: [],
+        }));
+        setE.goals = Object.fromEntries(
+          goals.map((g) => [
+            g.id,
+            {
+              ...defaultGoalExt({
+                id: g.id,
+                description: g.description,
+                domain: g.category,
+                measure: "Observation",
+                baseline: g.baseline,
+                target: g.target,
+                current: g.baseline,
+                status: "Active",
+                rationale: g.why,
+                history: [],
+              }),
+              title: g.title,
+              ownership: "Shared decision" as const,
+              priority: g.priority,
+              horizon: g.weeks <= 12 ? ("Short-term" as const) : ("Medium-term" as const),
+              type: "Observation" as const,
+              direction: "Descriptive" as const,
+              context: g.why,
+              reviewFrequency: "Every 4 sessions" as const,
+              targetDate: addDays(g.weeks * 7),
+              state: "Not Started" as const,
+            },
+          ]),
+        );
+        setE.interventions = draft.interventions
+          .map((i) => ({
+            id: randomUUID(),
+            name: i.name,
+            goalIds: i.goals
+              .map((n) => goals[n - 1]?.id)
+              .filter((x): x is string => typeof x === "string"),
+            rationale: i.why,
+            mode: (e.setting === "Telehealth"
+              ? "Telehealth"
+              : "In person") as InterventionDto["mode"],
+            sessionsPerWeek: i.sessionsPerWeek,
+            minutes: i.minutes,
+            weeks: draft.weeks,
+            dosage: {
+              sets: "",
+              reps: "",
+              distance: "",
+              time: "",
+              resistance: "",
+              assistance: "",
+              prompts: "",
+            },
+            home: i.homeProgram
+              ? {
+                  activity: i.homeProgram,
+                  instructions: "",
+                  frequency: "",
+                  equipment: "",
+                  carer: "",
+                }
+              : null,
+            precautions: "",
+            stopCriteria: "",
+            status: "Planned" as const,
+          }))
+          .filter((i) => i.goalIds.length > 0);
+        setP.interventions = (setE.interventions ?? []).map((x) => x.name).join("; ");
+        if (!p.indication.trim() && draft.rationale) setP.indication = draft.rationale;
+        if (!p.frequency.trim()) setP.frequency = draft.frequency;
+        if (!p.duration?.trim()) setP.duration = `${draft.weeks} weeks`;
+        if (!p.reviewDate) setP.reviewDate = addDays(Math.min(draft.weeks, 8) * 7);
+        if (!e.startDate) setE.startDate = start;
+        if (!e.sources.length && source) setE.sources = [source._id];
+        setE.aiPlan = {
+          at: now,
+          goals: goals.length,
+          interventions: setE.interventions?.length ?? 0,
+        };
+        note = `AI drafted ${goals.length} goals and ${setE.interventions?.length ?? 0} interventions (needs your review)`;
+        break;
+      }
       case "ai-progress": {
         const out = await aiProgress(p, e);
         setE.aiProgress = { ...out, at: now };
@@ -1206,6 +1330,190 @@ async function aiGoals(p: PlanDoc, name: string, notes: string) {
       .map((g, i) => `${i + 1}. ${g}`)
       .join("\n");
   } catch (error) {
+    rethrowDisabled(error);
+    if (error instanceof AiError)
+      throw new UserFacingError(`AI isn't available right now: ${error.message}`, 409);
+    throw new UserFacingError("The AI answer couldn't be read. Try again.", 409);
+  }
+}
+
+type DraftGoal = {
+  title: string;
+  description: string;
+  category: (typeof goalCategories)[number];
+  priority: "High" | "Medium" | "Low";
+  baseline: string;
+  target: string;
+  weeks: number;
+  why: string;
+};
+
+/**
+ * A whole draft plan from the signed assessment: goals worded with the participant's own priorities,
+ * baselines taken from the findings, and the interventions for each. The clinician checks it all
+ * before signing; nothing here is a clinical decision on its own.
+ */
+async function aiPlanDraft(
+  p: PlanDoc,
+  client: ClientDoc,
+  source: { findings: string; _id: ObjectId } | null,
+  notes: string,
+) {
+  const db = await collections();
+  const [referral, ext] = await Promise.all([
+    db.referrals.findOne(
+      { clientId: p.clientId },
+      { sort: { createdAt: -1 }, projection: { data: 1 } },
+    ),
+    source
+      ? db.db
+          .collection<{
+            observations: {
+              domain: string;
+              notes: string;
+              performance: string;
+              accepted: boolean;
+            }[];
+          }>("assessExt")
+          .findOne({ _id: source._id }, { projection: { observations: 1 } })
+      : null,
+  ]);
+  const facts = [
+    ...(notes.trim() ? [`[clinician notes] ${notes.trim()}`] : []),
+    ...(source ? [`[assessment report] ${source.findings}`] : []),
+    ...(ext?.observations ?? [])
+      .filter((o) => o.accepted)
+      .map((o) => `[assessment finding: ${o.domain}] ${o.notes} (ability: ${o.performance})`),
+    ...(referral?.data
+      ? [
+          `[referral goals] ${referral.data.goals || "none given"}`,
+          `[referral diagnosis] ${referral.data.clinical.diagnosis || "not given"}`,
+        ]
+      : []),
+    ...(client.precautions ? [`[precaution] ${client.precautions}`] : []),
+  ];
+  try {
+    const out = await generateJson("plan-draft", {
+      system: [
+        "You are an experienced allied health clinician drafting a treatment plan for a colleague to check and sign.",
+        "Write 2 to 4 SMART goals in plain words, centred on what the participant wants (their referral goals) and the problems the assessment found. Each goal says who will do what, how well and by when.",
+        "Keep each baseline and target under 100 characters. Baseline: the current level, taken only from the assessment facts (quote them briefly). Target: the realistic level to reach. Never invent a measurement, score or number the facts don't give; describe levels in words instead (for example 'showers with supervision' to 'showers independently with a rail').",
+        "Then the interventions: 1 to 2 per goal, named concretely (for example 'Bathroom equipment prescription: shower chair and rail'), each linked by number to its goals, with sessions per week, minutes per session and an optional home program.",
+        "Also give a one-paragraph clinical rationale, the visit frequency (for example 'Weekly') and the plan length in weeks.",
+        "Stay within the service's own discipline. Never recommend food or fluid textures, swallowing techniques, medicines or diets; where those matter, the intervention is a referral to the right discipline.",
+        "Use only the facts given. Never diagnose. The clinician edits and signs.",
+      ].join(" "),
+      user: JSON.stringify({
+        participant: client.name,
+        service: `${p.support}`,
+        categories: goalCategories,
+        facts,
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["rationale", "frequency", "weeks", "goals", "interventions"],
+        properties: {
+          rationale: { type: "string" },
+          frequency: { type: "string" },
+          weeks: { type: "integer" },
+          goals: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: [
+                "title",
+                "description",
+                "category",
+                "priority",
+                "baseline",
+                "target",
+                "weeks",
+                "why",
+              ],
+              properties: {
+                title: { type: "string" },
+                description: { type: "string" },
+                category: { type: "string", enum: [...goalCategories] },
+                priority: { type: "string", enum: ["High", "Medium", "Low"] },
+                baseline: { type: "string" },
+                target: { type: "string" },
+                weeks: { type: "integer" },
+                why: { type: "string" },
+              },
+            },
+          },
+          interventions: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["name", "goals", "why", "sessionsPerWeek", "minutes", "homeProgram"],
+              properties: {
+                name: { type: "string" },
+                goals: { type: "array", items: { type: "integer" } },
+                why: { type: "string" },
+                sessionsPerWeek: { type: "number" },
+                minutes: { type: "integer" },
+                homeProgram: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      schemaName: "plan_draft",
+      maxTokens: 2600,
+    });
+    const d = JSON.parse(out.text) as {
+      rationale: string;
+      frequency: string;
+      weeks: number;
+      goals: DraftGoal[];
+      interventions: {
+        name: string;
+        goals: number[];
+        why: string;
+        sessionsPerWeek: number;
+        minutes: number;
+        homeProgram: string;
+      }[];
+    };
+    // Cut at a word, never mid-word, when a field runs long.
+    const clip = (s: string, n: number) => {
+      const x = s.trim();
+      if (x.length <= n) return x;
+      const cut = x.slice(0, n - 1);
+      return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), n / 2)).trimEnd()}…`;
+    };
+    const goals = d.goals.slice(0, 4).map((g) => ({
+      title: clip(g.title, 120),
+      description: clip(g.description, 600),
+      category: goalCategories.includes(g.category) ? g.category : ("Other" as const),
+      priority: g.priority,
+      baseline: clip(g.baseline, 120) || "Not yet measured",
+      target: clip(g.target, 120),
+      weeks: Math.min(52, Math.max(2, Math.round(g.weeks) || 8)),
+      why: clip(g.why, 300),
+    }));
+    if (!goals.length)
+      throw new UserFacingError("AI couldn't draft goals from the record yet.", 409);
+    return {
+      rationale: clip(d.rationale, 3000),
+      frequency: clip(d.frequency, 60) || "Weekly",
+      weeks: Math.min(52, Math.max(2, Math.round(d.weeks) || 8)),
+      goals,
+      interventions: d.interventions.slice(0, 8).map((i) => ({
+        name: clip(i.name, 160),
+        goals: i.goals.filter((n) => n >= 1 && n <= goals.length),
+        why: clip(i.why, 600),
+        sessionsPerWeek: Math.min(14, Math.max(0, i.sessionsPerWeek || 1)),
+        minutes: Math.min(480, Math.max(0, Math.round(i.minutes) || 60)),
+        homeProgram: clip(i.homeProgram, 200),
+      })),
+    };
+  } catch (error) {
+    if (error instanceof UserFacingError) throw error;
     rethrowDisabled(error);
     if (error instanceof AiError)
       throw new UserFacingError(`AI isn't available right now: ${error.message}`, 409);

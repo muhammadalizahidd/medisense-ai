@@ -197,3 +197,65 @@ export function referralAcceptedEmail({
     attachments: [logoAttachment()],
   };
 }
+
+/**
+ * Medisense needs more details before it can go on with a referral. Sent to whoever made the
+ * referral and the participant's contact, with the list of what's needed and where to answer.
+ */
+export function referralInfoRequestEmail({
+  firstName,
+  reference,
+  participantName,
+  items,
+  message,
+  recipient,
+}: {
+  firstName: string;
+  reference: string;
+  participantName: string;
+  items: string[];
+  message: string;
+  recipient: string;
+}) {
+  const name = escapeHtml(firstName || "there");
+  const p = (text: string, extra = "") =>
+    `<p style="margin:0;font-size:15px;line-height:1.65;color:${C.body};${extra}">${text}</p>`;
+  const list = items.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 8px">
+      <tr><td style="background:${C.well};border:1px solid ${C.hairline};border-radius:10px;padding:18px 22px">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${C.muted}">What we need</p>
+        ${items.map((x) => `<p style="margin:0;font-size:15px;line-height:1.7;font-weight:600;color:${C.ink}">&bull; ${escapeHtml(x)}</p>`).join("")}
+      </td></tr>
+    </table>`
+    : "";
+  const note = message.trim()
+    ? p(`&ldquo;${escapeHtml(message.trim())}&rdquo;`, "margin-top:14px;font-style:italic")
+    : "";
+  const body = `
+    <p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:${C.muted}">Referral ${escapeHtml(reference)}</p>
+    <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.01em;color:${C.ink}">We need a few more details</h1>
+    ${p(`Hi ${name}, thanks for the referral for ${escapeHtml(participantName)}. Before we can go on, we need the details below.`)}
+    ${list}
+    ${note}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px"><tr><td style="border-radius:8px;background:${C.link}">
+      <a href="${appUrl()}/login" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Open Medisense</a>
+    </td></tr></table>
+    ${p("Sign in with this email address and open <strong>Referrals</strong> to send the details. You can also use the private tracking link you got when you sent the referral, or call us on weekdays.", "font-size:13px;margin-top:12px")}`;
+  const text = [
+    `Hi ${firstName || "there"},`,
+    "",
+    `Thanks for the referral for ${participantName} (${reference}). Before we can go on, we need:`,
+    ...items.map((x) => `- ${x}`),
+    ...(message.trim() ? ["", message.trim()] : []),
+    "",
+    `Sign in at ${appUrl()}/login with this email address and open Referrals to send the details, or use your private tracking link.`,
+    "",
+    `Medisense Therapy Care · ${appUrl()}`,
+  ].join("\n");
+  return {
+    subject: `Medisense needs a few details for referral ${reference}`,
+    html: layout({ preheader: "We need a few more details for your referral.", body, recipient }),
+    text,
+    attachments: [logoAttachment()],
+  };
+}

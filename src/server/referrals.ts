@@ -40,7 +40,7 @@ import type {
 } from "@/lib/live/types";
 import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
-import { referralAcceptedEmail } from "./email-template";
+import { referralAcceptedEmail, referralInfoRequestEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
@@ -324,6 +324,55 @@ function publicView(r: ReferralDoc): PublicReferralDto {
       : null,
     canWithdraw: !isFinal(r.status) && r.status !== "Accepted",
   };
+}
+
+/**
+ * Medisense asked for more details: email whoever made the referral and the participant's contact
+ * (each address once), and put it in the bell of anyone among them with a portal account.
+ */
+async function tellInfoNeeded(r: ReferralDoc, items: string[], message: string) {
+  const d = r.data;
+  const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
+  const { users } = await collections();
+  const referrer = r.referredBy
+    ? await users.findOne({ _id: r.referredBy.userId }, { projection: { email: 1, name: 1 } })
+    : null;
+  const people = [
+    { email: d.submitter.email, name: d.submitter.name },
+    { email: referrer?.email ?? "", name: referrer?.name ?? "" },
+    { email: d.participant.email, name: participant },
+    { email: d.booking?.email ?? "", name: d.booking?.name ?? "" },
+  ];
+  const seen = new Set<string>();
+  const to = people.filter((x) => {
+    const e = x.email?.trim().toLowerCase();
+    if (!e || seen.has(e)) return false;
+    seen.add(e);
+    return true;
+  });
+  if (mailConfigured()) {
+    for (const x of to) {
+      const mail = referralInfoRequestEmail({
+        firstName: x.name.split(" ")[0] ?? "",
+        reference: r.reference,
+        participantName: participant,
+        items,
+        message,
+        recipient: x.email.trim(),
+      });
+      await sendMail(x.email.trim(), mail.subject, mail.text, mail.html, mail.attachments);
+    }
+  }
+  const accounts = await users
+    .find({ role: "client", email: { $in: [...seen] } }, { projection: { _id: 1 } })
+    .toArray();
+  const ids = [...accounts.map((u) => u._id), ...(r.referredBy ? [r.referredBy.userId] : [])];
+  const unique = ids.filter((id, i) => ids.findIndex((x) => x.equals(id)) === i);
+  await notify(unique, {
+    title: `Referral ${r.reference} needs more details`,
+    body: items.length ? items.join(", ") : message,
+    href: "/patient/referrals",
+  });
 }
 
 /** Emails for an accepted referral: the participant's side, and a referrer with a portal account. */
@@ -869,6 +918,16 @@ export async function referralAction(admin: UserDoc, id: ObjectId, action: Refer
         admin._id,
         `Requested information: ${action.items.map((i) => i.label).join(", ") || action.message}`,
         r,
+      );
+      // Tell them, or the referral just waits. A failed email never undoes the request.
+      await tellInfoNeeded(
+        r,
+        action.items.map((i) => i.label),
+        action.message,
+      ).catch((e: unknown) =>
+        serverLog(
+          `Referral info request email failed: ${e instanceof Error ? e.message : String(e)}`,
+        ),
       );
       break;
     }
@@ -1427,12 +1486,44 @@ export async function aiReferralReview(id: ObjectId) {
   const docs = await documents
     .find({ referralId: id }, { projection: { kind: 1, name: 1 } })
     .toArray();
+  // Only the fields that apply to this referral reach the model, so it can't ask for NDIS plan
+  // details on an aged care referral or an organisation from a participant referring themselves.
+  const d = r.data;
+  const ndis = d.funding.source === "NDIS";
+  const relevant = {
+    ...d,
+    comments: undefined,
+    goals: undefined,
+    submitter:
+      d.submitter.role === "Participant"
+        ? { ...d.submitter, organisation: undefined }
+        : d.submitter,
+    funding: ndis
+      ? {
+          ...d.funding,
+          otherDetails: undefined,
+          ...(d.funding.planType === "Plan Managed"
+            ? {}
+            : { planManagerCompany: undefined, planManagerEmail: undefined }),
+          ...(d.funding.fundingPeriods === "Yes" ? {} : { periods: undefined }),
+        }
+      : { source: d.funding.source, otherDetails: d.funding.otherDetails },
+  };
+  const irrelevant = [
+    ...(ndis ? [] : [/ndis/i, /plan ?(type|end|manager)/i, /funding ?period/i, /periods?/i]),
+    ...(ndis && d.funding.planType !== "Plan Managed" ? [/plan ?manager/i] : []),
+    ...(d.submitter.role === "Participant" ? [/organi[sz]ation/i] : []),
+    /support ?coordinator/i,
+  ];
   try {
     const out = await generateJson("referral-review", {
-      system:
-        "You check allied health referrals for completeness before intake. List information intake will need that is missing, unclear or inconsistent (for example a plan end date already passed, a location needing a contact, supports that need documents). Never infer consent, risk clearance, diagnosis or eligibility. Each item names the field or document. An admin verifies every item.",
+      system: [
+        "You check allied health referrals before intake. Keep it simple: list only required information that is missing or clearly wrong, such as no way to contact anyone, a plan end date already passed, or a needed document not attached.",
+        "Only judge the fields given: anything left out does not apply. Ignore free-text comments, goals and optional fields. Never ask for NDIS details unless the funding source is NDIS.",
+        "Never infer consent, risk clearance, diagnosis or eligibility. Name each item in plain words. Return at most 5 items, and an empty list when nothing important is missing.",
+      ].join(" "),
       user: JSON.stringify({
-        referral: r.data,
+        referral: relevant,
         documents: docs.map((d) => ({ kind: d.kind, name: d.name })),
         today: new Date().toISOString().slice(0, 10),
       }),
@@ -1459,10 +1550,13 @@ export async function aiReferralReview(id: ObjectId) {
       schemaName: "referral_review",
       maxTokens: 900,
     });
-    return {
-      ...(JSON.parse(out.text) as { items: { field: string; label: string; why: string }[] }),
-      model: out.model,
+    const parsed = JSON.parse(out.text) as {
+      items: { field: string; label: string; why: string }[];
     };
+    const items = parsed.items
+      .filter((i) => !irrelevant.some((re) => re.test(`${i.field} ${i.label}`)))
+      .slice(0, 6);
+    return { items, model: out.model };
   } catch (error) {
     rethrowDisabled(error);
     if (error instanceof AiError)

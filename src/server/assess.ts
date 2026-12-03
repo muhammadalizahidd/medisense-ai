@@ -198,6 +198,8 @@ function domainState(e: AssessExtDoc, key: string) {
     if (key === "safety" && e.risk !== "Unknown") return "Complete" as const;
     return "Not started" as const;
   }
+  // A clinician's quick note covers the whole section.
+  if (obs.some((o) => o.item === "Quick note")) return "Complete" as const;
   const d = domainsOf(e).find((x) => x.key === key);
   const covered = new Set(obs.map((o) => o.item));
   return d && covered.size >= Math.min(2, d.items.length)
@@ -244,7 +246,15 @@ async function load(id: ObjectId) {
   return { db, a, client };
 }
 
+/**
+ * Clinical Lead co-signature is switched off for now (decided 4 Dec 2026): the treating clinician
+ * signs on their own. Set CO_SIGN to true to bring back co-signing for restricted disciplines and
+ * graduate clinicians.
+ */
+const CO_SIGN = false;
+
 async function coSignRequired(a: AssessmentDoc) {
+  if (!CO_SIGN) return false;
   if (restrictedDisciplines.includes(a.discipline)) return true;
   const { therapists } = await collections();
   const t = await therapists.findOne({ _id: a.therapistId }, { projection: { seniority: 1 } });
@@ -792,6 +802,67 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         note = "AI report draft prepared (needs review)";
         break;
       }
+      case "ai-notes": {
+        // AI drafts one quick note per open section from what's already on record; each stays a
+        // suggestion until the clinician accepts it.
+        const open = domainsOf(e).filter(
+          (d) =>
+            (d.essential || !e.excluded.includes(d.key)) &&
+            !["identity", "consent", "safety"].includes(d.key) &&
+            domainState(e, d.key) === "Not started" &&
+            !e.observations.some((o) => o.domain === d.key),
+        );
+        if (!open.length) throw new UserFacingError("Every section already has a note.", 409);
+        const drafts = await aiQuickNotes(a, e, client, open, action.text);
+        if (!drafts.length) {
+          const names = open.map((d) => d.title).join(", ");
+          throw new UserFacingError(
+            action.text.trim()
+              ? `What you wrote doesn't mention ${names}. Add a line about ${open.length === 1 ? "it" : "them"} and try again, or write the quick note yourself.`
+              : `Nothing on record covers ${names} yet. Say what you found at the visit, then try again.`,
+            409,
+          );
+        }
+        set.observations = [
+          ...e.observations,
+          ...drafts.map((s) => ({
+            id: randomUUID(),
+            domain: s.domain,
+            item: "Quick note",
+            source: "Prior document" as const,
+            performance: s.ability,
+            context: (e.mode === "Telehealth"
+              ? "Telehealth"
+              : e.mode === "School"
+                ? "School"
+                : "Home") as "Telehealth" | "School" | "Home",
+            frequency: "Unknown" as const,
+            result:
+              s.ability === "Independent"
+                ? ("Completed safely" as const)
+                : ("Completed with difficulty" as const),
+            quality: "Documented historical" as const,
+            notes: s.note,
+            reason: "",
+            date: now,
+            author: "AI suggestion",
+            visitId: null,
+            aiSuggested: true,
+            accepted: false,
+          })),
+        ];
+        note = `AI drafted ${drafts.length} quick notes (need review)`;
+        break;
+      }
+      case "accept-ai-notes": {
+        const pending = e.observations.filter((o) => o.aiSuggested && !o.accepted).length;
+        if (!pending) throw new UserFacingError("No AI notes are waiting.", 409);
+        set.observations = e.observations.map((o) =>
+          o.aiSuggested && !o.accepted ? { ...o, accepted: true, author: u.name } : o,
+        );
+        note = `Accepted ${pending} AI-drafted notes after review`;
+        break;
+      }
       case "review-report":
         set.report = {
           ...(e.report ?? { sections: [], aiDrafted: false, aiDisclosure: false }),
@@ -1163,6 +1234,156 @@ async function aiReport(e: AssessExtDoc, a: AssessmentDoc, name: string) {
       sections: parsed.sections.slice(0, 8),
       suggested: parsed.suggested.slice(0, 3),
     };
+  } catch (error) {
+    rethrowDisabled(error);
+    if (error instanceof AiError)
+      throw new UserFacingError(`AI isn't available right now: ${error.message}`, 409);
+    throw new UserFacingError("The AI answer couldn't be read. Try again.", 409);
+  }
+}
+
+/**
+ * Quick notes for the open sections, drafted only from what is already on record: the referral,
+ * the patient's record and signed visit notes. A section with nothing on record is left out.
+ */
+async function aiQuickNotes(
+  a: AssessmentDoc,
+  e: AssessExtDoc,
+  client: ClientDoc,
+  open: { key: string; title: string; items: readonly string[]; hint: string }[],
+  /** What the clinician said or typed about this visit: the strongest source. */
+  dictation = "",
+) {
+  const db = await collections();
+  const [referral, visits, earlier] = await Promise.all([
+    db.referrals.findOne(
+      { clientId: a.clientId },
+      { sort: { createdAt: -1 }, projection: { data: 1 } },
+    ),
+    db.appointments
+      .find(
+        { clientId: a.clientId, $or: [{ note: { $ne: null } }, { checkIn: { $ne: null } }] },
+        {
+          sort: { start: -1 },
+          limit: 8,
+          projection: { note: 1, checkIn: 1, start: 1, purpose: 1 },
+        },
+      )
+      .toArray(),
+    db.assessments
+      .find(
+        { clientId: a.clientId, _id: { $ne: a._id }, status: { $in: ["Signed", "Amended"] } },
+        {
+          sort: { createdAt: -1 },
+          limit: 3,
+          projection: { support: 1, findings: 1, createdAt: 1 },
+        },
+      )
+      .toArray(),
+  ]);
+  const d = referral?.data;
+  const pr = client.profile;
+  const day = (x: Date) => x.toISOString().slice(0, 10);
+  // Every fact carries a tag, so each note can say where it came from.
+  const facts = [
+    ...(dictation.trim() ? [`[clinician dictation] ${dictation.trim()}`] : []),
+    `[record] ${client.name}, born ${client.dateOfBirth ?? "unknown"}, lives in ${client.suburb}; funding ${client.funding}${
+      client.precautions ? `; precaution: ${client.precautions}` : ""
+    }${pr?.reportedDiagnosis ? `; reported diagnosis: ${pr.reportedDiagnosis.text}` : ""}${
+      pr?.language ? `; language ${pr.language}${pr.interpreter ? " (interpreter)" : ""}` : ""
+    }${pr?.accessibility?.length ? `; accessibility: ${pr.accessibility.join(", ")} ${pr.accessibilityNotes}` : ""}${
+      client.notes ? `; record notes: ${client.notes}` : ""
+    }`,
+    ...(d
+      ? [
+          `[referral] diagnosis: ${d.clinical.diagnosis || "not given"}; behaviours of concern: ${d.clinical.behaviours} ${d.clinical.behavioursDetails}; known risk: ${d.clinical.knownRisk} ${d.clinical.riskDetails}; person present needed: ${d.clinical.personPresent ? d.clinical.personPresentDetails : "no"}`,
+          `[referral] goals: ${d.goals || "none"}; comments: ${d.comments || "none"}`,
+          `[referral] service at ${d.location.type}${d.location.contactNotes ? `, access: ${d.location.contactNotes}` : ""}; supports: ${d.supports
+            .map((x) => `${x.support} ${x.frequency}${x.details ? ` (${x.details})` : ""}`)
+            .join(
+              "; ",
+            )}; booking contact ${d.booking.name} (${d.booking.role}); signatory ${d.signatory.name} (${d.signatory.role})${
+            d.supportCoordinator?.name ? `; support coordinator ${d.supportCoordinator.name}` : ""
+          }`,
+        ]
+      : []),
+    ...e.observations
+      .filter((o) => o.accepted)
+      .map((o) => `[this assessment] ${o.domain} · ${o.item}: ${o.performance}. ${o.notes}`),
+    ...e.visits.map((v) => `[assessment visit ${day(v.date)}] ${v.summary}`),
+    ...visits.flatMap((v) => [
+      ...(v.checkIn?.notes ? [`[check-in ${day(v.start)}] ${v.checkIn.notes}`] : []),
+      ...(v.note
+        ? [
+            `[visit note ${day(v.start)}] ${
+              [v.note.subjective, v.note.objective, v.note.assessment, v.note.plan]
+                .filter(Boolean)
+                .join(" | ") || v.note.text
+            }`,
+          ]
+        : []),
+    ]),
+    ...earlier.map((x) => `[earlier assessment ${day(x.createdAt)}, ${x.support}] ${x.findings}`),
+  ];
+  try {
+    const out = await generateJson("assessment-quick-notes", {
+      system: [
+        "You are an experienced allied health clinician helping a colleague complete an assessment, so they only need to read and accept.",
+        "For each section, write one clear clinical note of one or two sentences (at most 40 words) in plain Australian English. Cover what the section's items ask about where the facts allow, and be specific: who, what, how much help, which aid, where.",
+        "Use only the facts given. Combine facts from different sources when they agree. Never invent a finding, measurement, aid, score or ability the facts don't support, and never diagnose. Say 'reported' for what the participant or referrer said, as opposed to what a clinician observed.",
+        "State only what a fact says directly; never stretch it. 'Lives alone' does not mean independent in the community or needing no carer; 'falls risk' does not say which aid is used. A fact belongs to a section only if it answers that section's own items.",
+        "The clinician dictation is what the clinician observed at this visit: it outranks every other source, and its observations are direct, not reported.",
+        "End each note with its source in brackets, for example (referral) or (visit note 2026-12-04).",
+        "If the facts say nothing relevant to a section, leave it out rather than guess.",
+        "Choose the ability the facts support: Independent, Partial physical assistance or Full assistance / dependent.",
+      ].join(" "),
+      user: JSON.stringify({
+        participant: client.name,
+        service: `${a.support} (${a.discipline})`,
+        sections: open.map((x) => ({ key: x.key, title: x.title, covers: x.items, hint: x.hint })),
+        facts,
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["notes"],
+        properties: {
+          notes: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["key", "note", "ability"],
+              properties: {
+                key: { type: "string" },
+                note: { type: "string" },
+                ability: {
+                  type: "string",
+                  enum: [
+                    "Independent",
+                    "Partial physical assistance",
+                    "Full assistance / dependent",
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      schemaName: "assessment_quick_notes",
+      maxTokens: 2400,
+    });
+    const parsed = JSON.parse(out.text) as {
+      notes: {
+        key: string;
+        note: string;
+        ability: "Independent" | "Partial physical assistance" | "Full assistance / dependent";
+      }[];
+    };
+    const keys = new Set(open.map((x) => x.key));
+    return parsed.notes
+      .filter((n) => keys.has(n.key) && n.note.trim().length > 2)
+      .map((n) => ({ domain: n.key, note: n.note.trim().slice(0, 600), ability: n.ability }));
   } catch (error) {
     rethrowDisabled(error);
     if (error instanceof AiError)

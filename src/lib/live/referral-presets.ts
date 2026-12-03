@@ -185,6 +185,8 @@ export function presetReferral(p: ReferralPreset): ReferralInput {
       planManagerEmail: "",
       otherDetails: ndis ? "" : (otherFunding[p.funding] ?? ""),
     },
+    // The sample comments describe another person's funding; a preset starts with none.
+    comments: "",
     signatory: self,
     booking: { ...base.booking, ...self },
     location: { ...base.location, type: "Home", sameAsHome: true },

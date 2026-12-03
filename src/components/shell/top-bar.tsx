@@ -269,7 +269,10 @@ export function TopBar() {
       <header className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-8 print:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           {pathname !== "/" && <BackButton pathname={pathname} />}
-          <nav aria-label="Breadcrumb" className="flex flex-none items-center gap-1.5 text-small">
+          <nav
+            aria-label="Breadcrumb"
+            className="hidden min-w-0 items-center gap-1.5 text-small sm:flex"
+          >
             <span className="hidden text-ink-500 2xl:inline">{text(section)}</span>
             <ChevronRight
               className="hidden size-3.5 flex-none text-ink-500 2xl:block"

@@ -4,9 +4,12 @@ import { useAiEnabled } from "@/components/ai/ai-switch";
 import {
   Activity,
   ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
   ClipboardCheck,
   ClipboardList,
   FileSignature,
+  Flag,
   History,
   ListChecks,
   Lock,
@@ -14,13 +17,14 @@ import {
   LogOut,
   RefreshCcw,
   ShieldAlert,
+  ShieldCheck,
   Target,
   Users,
   Video,
   Wallet,
 } from "lucide-react";
 import { useState } from "react";
-import { AiDraft, RuleMark, Signature } from "@/components/ai/provenance";
+import { AiDraft, AiIcon, RuleMark, Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Stepper } from "@/components/ui/premium";
@@ -86,6 +90,7 @@ export function SessionWorkspace({
     (e) => e.type === "care",
   );
   const [tab, setTab] = useTab(allTabs);
+  const [mode, setMode] = useState<"guided" | "full" | null>(null);
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data) return <Skeleton className="h-[760px]" />;
   const p = data.session;
@@ -113,6 +118,8 @@ export function SessionWorkspace({
     return true;
   });
   const current = visible.some((t) => t.id === tab) ? tab : "overview";
+  const editable = p.view === "edit";
+  const view = mode ?? (editable ? "guided" : "full");
   const open = p.checklist.filter((c) => !c.state || c.state === "Unresolved").length;
   // Panels remount after each change so their forms always start from the saved record.
   const k = p.timeline.length;
@@ -187,52 +194,276 @@ export function SessionWorkspace({
             : "Status view: attendance, times and next steps. Clinical content isn't shown to your role."}
         </p>
       )}
-      <div className="mt-2">
-        <Tabs
-          label="Session"
-          tabs={visible.map((t) => ({
-            ...t,
-            count:
-              t.id === "activities"
-                ? p.interventions.length || undefined
-                : t.id === "prepare"
-                  ? open || undefined
-                  : t.id === "notes"
-                    ? p.noteGaps.length || undefined
-                    : undefined,
-          }))}
-          value={current}
-          onChange={(t: T) => setTab(t)}
-        />
-      </div>
-      <TabPanel id="overview" value={current}>
-        <Overview key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="prepare" value={current}>
-        <Prepare key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="checkin" value={current}>
-        <CheckIn key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="activities" value={current}>
-        <Activities key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="assessment" value={current}>
-        <Assessment key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="notes" value={current}>
-        <Notes key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="telehealth" value={current}>
-        <Telehealth p={p} />
-      </TabPanel>
-      <TabPanel id="end" value={current}>
-        <End key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="history" value={current}>
-        <Timeline p={p} />
-      </TabPanel>
+      {editable && (
+        <div className="mt-2 flex justify-end">
+          <div
+            role="group"
+            aria-label="Layout"
+            className="inline-flex rounded-control border border-border bg-surface p-1"
+          >
+            {(
+              [
+                ["guided", "Guided steps"],
+                ["full", "All tabs"],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={view === m}
+                onClick={() => setMode(m)}
+                className={cn(
+                  "h-8 cursor-pointer rounded-control px-3 text-caption font-semibold transition-colors duration-(--duration-fast)",
+                  view === m ? "bg-accent-fill text-on-accent" : "text-ink-700 hover:bg-sunken",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {view === "guided" ? (
+        <SessionGuided k={k} p={p} post={post} onFull={() => setMode("full")} />
+      ) : (
+        <>
+          <div className="mt-2">
+            <Tabs
+              label="Session"
+              tabs={visible.map((t) => ({
+                ...t,
+                count:
+                  t.id === "activities"
+                    ? p.interventions.length || undefined
+                    : t.id === "prepare"
+                      ? open || undefined
+                      : t.id === "notes"
+                        ? p.noteGaps.length || undefined
+                        : undefined,
+              }))}
+              value={current}
+              onChange={(t: T) => setTab(t)}
+            />
+          </div>
+          <TabPanel id="overview" value={current}>
+            <Overview key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="prepare" value={current}>
+            <Prepare key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="checkin" value={current}>
+            <CheckIn key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="activities" value={current}>
+            <Activities key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="assessment" value={current}>
+            <Assessment key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="notes" value={current}>
+            <Notes key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="telehealth" value={current}>
+            <Telehealth p={p} />
+          </TabPanel>
+          <TabPanel id="end" value={current}>
+            <End key={k} p={p} post={post} />
+          </TabPanel>
+          <TabPanel id="history" value={current}>
+            <Timeline p={p} />
+          </TabPanel>
+        </>
+      )}
     </>
+  );
+}
+
+const visitSteps = [
+  { title: "Check in", sub: "Identity, place and safety", icon: ShieldCheck },
+  { title: "Finish the visit", sub: "How it went and what's next", icon: Flag },
+  { title: "Note and sign", sub: "AI writes it, you check and sign", icon: FileSignature },
+] as const;
+
+/** A visit in three steps; the AI writes the note from what the clinician says. */
+function SessionGuided({
+  k,
+  p,
+  post,
+  onFull,
+}: {
+  k: number;
+  p: SessionFull;
+  post: Post;
+  onFull: () => void;
+}) {
+  const notStarted = ["Scheduled", "Confirmed", "Arrived"].includes(p.attendance);
+  const todo = [
+    notStarted ? ["Confirm who is there, the place and safety, then check in."] : [],
+    p.attendance === "In Progress" || notStarted
+      ? ["Record how the visit went and any follow-ups, then end the visit."]
+      : [],
+    locked(p) ? [] : ["Let AI write the note, check it, then sign."],
+  ];
+  const first = todo.findIndex((t) => t.length > 0);
+  const [step, setStepRaw] = useState(first === -1 ? 2 : first);
+  const setStep = (i: number) => {
+    setStepRaw(i);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const left = todo[step] ?? [];
+  const last = step === visitSteps.length - 1;
+  return (
+    <div className="mt-2 flex flex-col gap-5">
+      <ol aria-label="Visit steps" className="grid gap-3 md:grid-cols-3">
+        {visitSteps.map((s, i) => {
+          const done = todo[i]?.length === 0;
+          const on = i === step;
+          const Icon = s.icon;
+          return (
+            <li key={s.title}>
+              <button
+                type="button"
+                aria-current={on ? "step" : undefined}
+                onClick={() => setStep(i)}
+                className={cn(
+                  "flex h-full w-full cursor-pointer items-center gap-3 rounded-card border p-4 text-left transition-colors duration-(--duration-fast)",
+                  on ? "border-accent bg-accent-tint" : "border-border bg-surface hover:bg-sunken",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-10 flex-none items-center justify-center rounded-full",
+                    done
+                      ? "bg-healthy-bg text-healthy"
+                      : on
+                        ? "bg-accent-fill text-on-accent"
+                        : "bg-sunken text-ink-500",
+                  )}
+                >
+                  {done ? <CheckCircle2 className="size-5" /> : <Icon className="size-5" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-caption text-ink-500">
+                    Step {i + 1} {done ? "· done" : ""}
+                  </span>
+                  <span className="block text-small font-semibold text-ink-900">{s.title}</span>
+                  <span className="block truncate text-caption text-ink-500">{s.sub}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {left.length > 0 ? (
+        <div className="rounded-card border border-watch bg-watch-bg px-5 py-4">
+          <p className="text-small font-semibold text-ink-900">To finish this step</p>
+          <ul className="mt-1 list-disc pl-5 text-small text-ink-700">
+            {left.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="flex items-center gap-2 rounded-card border border-border bg-healthy-bg px-5 py-3 text-small font-semibold text-healthy">
+          <CheckCircle2 className="size-4" aria-hidden="true" /> This step is done.
+        </p>
+      )}
+
+      {step === 0 && <CheckIn key={k} p={p} post={post} />}
+      {step === 1 && <End key={k} p={p} post={post} />}
+      {step === 2 && (
+        <>
+          {!locked(p) && happened(p) && <VisitNoteAi p={p} post={post} />}
+          <Notes key={k} p={p} post={post} />
+        </>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">
+        <Button disabled={step === 0} onClick={() => setStep(step - 1)}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back
+        </Button>
+        <span className="flex items-center gap-3 text-caption text-ink-500">
+          Step {step + 1} of {visitSteps.length}
+          <button
+            type="button"
+            onClick={onFull}
+            className="cursor-pointer font-semibold text-accent hover:underline"
+          >
+            Open all tabs
+          </button>
+        </span>
+        {last ? (
+          <span className="w-24" aria-hidden="true" />
+        ) : (
+          <Button variant="primary" onClick={() => setStep(step + 1)}>
+            Next: {visitSteps[step + 1]?.title} <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Say what happened, once: AI writes the SOAP note and the patient summary from it. */
+function VisitNoteAi({ p, post }: { p: SessionFull; post: Post }) {
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
+  const words = said.trim().split(/\s+/).filter(Boolean).length;
+  return (
+    <section data-ai-only className="overflow-hidden rounded-card surface-draft">
+      <header className="flex flex-wrap items-center gap-3 px-5 pt-5">
+        <span className="flex size-11 flex-none items-center justify-center rounded-card bg-accent-fill text-on-accent">
+          <AiIcon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="label-caps text-accent">AI draft · you check and sign</p>
+          <h3 className="text-section font-semibold text-ink-900">
+            Tell AI how the visit went. It writes the whole note.
+          </h3>
+        </div>
+      </header>
+      <div className="px-5 pt-4 pb-5">
+        <div className="rounded-card bg-surface p-4 ring-1 ring-border focus-within:ring-2 focus-within:ring-accent">
+          <textarea
+            aria-label="How the visit went"
+            rows={4}
+            value={said}
+            onChange={(e) => setSaid(e.target.value)}
+            placeholder={`Speak or type freely. For example: ${p.participant.split(" ")[0]} practised sit-to-stand, 5 reps with the frame, less effort than last week. We fitted the shower chair. Says the stairs still worry him. Next week: outdoor walking.`}
+            className="w-full resize-y border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400 focus-visible:shadow-none"
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-caption text-ink-500">
+            {words
+              ? `${words} words · AI adds the plan goals and anything you recorded`
+              : "AI puts each part in the right place: what they said, what you did, progress, next steps."}
+          </p>
+          <Button
+            variant="primary"
+            className="h-11 px-5"
+            loading={busy}
+            disabled={words > 0 && words < 6}
+            onClick={async () => {
+              setBusy(true);
+              if (
+                await post(
+                  { type: "ai-note", text: said },
+                  "AI wrote the note",
+                  "Read it below, change anything, then verify and sign",
+                )
+              )
+                setSaid("");
+              setBusy(false);
+            }}
+          >
+            <AiIcon className="size-4" /> Write the note with AI
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }
 

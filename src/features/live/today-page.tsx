@@ -47,7 +47,8 @@ const longDate = (iso: string) =>
     timeZone: "Australia/Brisbane",
   }).format(new Date(iso));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const visitHref = (id: string) => `/therapist/workspace?tab=visits&visit=${id}`;
+/** The visit itself, in guided steps: check in, finish, note. */
+const visitHref = (id: string) => `/therapist/sessions/${id}`;
 
 type Kind = "alert" | "note" | "task" | "assessment" | "request";
 type Filter = "all" | "note" | "task" | "alert";

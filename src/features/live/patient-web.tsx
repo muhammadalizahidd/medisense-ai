@@ -2723,6 +2723,9 @@ function ReferralModal({ onClose, onSent }: { onClose: () => void; onSent: () =>
 
 function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
   const [making, setMaking] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = d.referrals.find((r) => r.ref === open) ?? null;
+  const me = d.profile.legalName || d.profile.preferredName || "You";
   return (
     <div className="flex flex-col gap-6">
       {making && (
@@ -2744,48 +2747,224 @@ function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
           Referrals you make appear here with their progress.
         </EmptyNote>
       ) : (
-        d.referrals.map((r) => (
-          <Card
-            key={r.ref}
-            title={r.services.map((s) => s.name).join(", ") || "Referral"}
-            action={<Tag tone={statusTone(r.status)}>{r.status}</Tag>}
-          >
-            <p className="-mt-2 mb-4 font-mono text-caption text-ink-500">
-              {r.ref} · sent {shortDate(r.submitted)}
+        <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-sunken">
+                <tr className="label-caps text-ink-500">
+                  <th className="px-5 py-3 font-semibold">For</th>
+                  <th className="px-3 py-3 font-semibold">Services</th>
+                  <th className="px-3 py-3 font-semibold">Reference</th>
+                  <th className="px-3 py-3 font-semibold">Sent</th>
+                  <th className="px-3 py-3 font-semibold">Status</th>
+                  <th className="w-12 px-5 py-3" aria-label="Open" />
+                </tr>
+              </thead>
+              <tbody>
+                {d.referrals.map((r) => {
+                  const who = r.forOther ?? me;
+                  return (
+                    <tr
+                      key={r.ref}
+                      tabIndex={0}
+                      onClick={() => setOpen(r.ref)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") setOpen(r.ref);
+                      }}
+                      className="group cursor-pointer border-t border-border transition-colors hover:bg-accent-tint/40 focus-visible:bg-accent-tint/40 focus-visible:outline-none"
+                    >
+                      <td className="px-5 py-3.5">
+                        <span className="flex items-center gap-3">
+                          <Avatar name={who} kind="patient" size={40} />
+                          <span className="min-w-0">
+                            <span className="block font-semibold text-ink-900 group-hover:text-accent">
+                              {who}
+                            </span>
+                            <span className="block text-caption text-ink-500">
+                              {r.forOther ? "Referred by you" : "Your own referral"}
+                            </span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span className="flex flex-wrap gap-1.5">
+                          {r.services.map((x) => (
+                            <span
+                              key={x.name}
+                              className="rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent"
+                            >
+                              {x.name}
+                            </span>
+                          ))}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-caption text-ink-700">{r.ref}</td>
+                      <td className="px-3 py-3.5 text-small text-ink-700">
+                        {shortDate(r.submitted)}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span className="flex flex-col items-start gap-1">
+                          <Tag tone={statusTone(r.status)}>{r.status}</Tag>
+                          {r.actionNeeded && (
+                            <span className="text-caption font-semibold text-watch">
+                              Details needed
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <ChevronRight
+                          className="inline size-5 text-ink-500 transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <ul className="divide-y divide-border md:hidden">
+            {d.referrals.map((r) => {
+              const who = r.forOther ?? me;
+              return (
+                <li key={r.ref}>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(r.ref)}
+                    className="flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left hover:bg-accent-tint/40"
+                  >
+                    <Avatar name={who} kind="patient" size={40} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-ink-900">{who}</span>
+                      <span className="block truncate text-caption text-ink-500">
+                        {r.services.map((x) => x.name).join(", ")} · {shortDate(r.submitted)}
+                      </span>
+                    </span>
+                    <Tag tone={statusTone(r.status)}>{r.status}</Tag>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {shown && <ReferralProfile r={shown} me={me} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/**
+ * One referral as a profile: who it is for, what was asked, and its progress. Someone who referred
+ * another person sees progress only, never their care.
+ */
+function ReferralProfile({
+  r,
+  me,
+  onClose,
+}: {
+  r: PortalDto["referrals"][number];
+  me: string;
+  onClose: () => void;
+}) {
+  const who = r.forOther ?? me;
+  const stages = [
+    "Submitted",
+    "Under review",
+    "Being assessed by our team",
+    "Funding Review",
+    "Accepted",
+  ];
+  const reached = new Set(r.timeline.map((t) => t.status.toLowerCase()));
+  const done = stages.filter((s) => reached.has(s.toLowerCase())).length;
+  const pct = Math.round((Math.max(done, 1) / stages.length) * 100);
+  return (
+    <Sheet title="Referral" description={r.ref} onClose={onClose} size="md">
+      <div className="flex flex-col gap-5">
+        <section className="flex flex-wrap items-center gap-4 rounded-card bg-accent-tint p-5">
+          <Avatar name={who} kind="patient" size={64} />
+          <div className="min-w-0 flex-1">
+            <p className="type-display text-h2 text-ink-900">{who}</p>
+            <p className="text-small text-ink-700">
+              {r.forOther ? "You referred them" : "Your own referral"} · sent{" "}
+              {shortDate(r.submitted)}
             </p>
-            {r.forOther && (
-              <p className="mb-4 flex items-start gap-2 rounded-control bg-available-bg px-3 py-2 text-small text-available">
-                <UserPlus className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-                <span>
-                  <strong>For {r.forOther}.</strong> You referred {r.forOther}. They manage their
-                  own care and sign in themselves; you can follow the progress here.
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Tag tone={statusTone(r.status)}>{r.status}</Tag>
+              {r.services.map((x) => (
+                <span
+                  key={x.name}
+                  className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-accent"
+                >
+                  {x.name}
                 </span>
-              </p>
-            )}
-            {r.actionNeeded && (
-              <p className="mb-4 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
-                <strong>We need:</strong> {r.actionNeeded}
-              </p>
-            )}
-            <ol className="relative ml-2 flex flex-col gap-4 border-l-2 border-border pl-5">
-              {r.timeline.map((t, i) => (
-                <li key={i} className="relative">
-                  <span
-                    className="absolute top-1 -left-[27px] size-3 rounded-full border-2 border-surface bg-accent"
-                    aria-hidden="true"
-                  />
-                  <p className="text-small font-semibold text-ink-900">{t.status}</p>
-                  <p className="text-caption text-ink-500">
-                    {shortDate(t.at)}
-                    {t.note ? ` · ${t.note}` : ""}
-                  </p>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {r.forOther && (
+          <p className="flex items-start gap-2 rounded-control bg-available-bg px-3 py-2 text-small text-available">
+            <UserPlus className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+            <span>
+              {r.forOther} manages their own care and signs in themselves. You can follow the
+              referral&apos;s progress here; their visits and notes stay private to them.
+            </span>
+          </p>
+        )}
+        {r.actionNeeded && (
+          <p className="rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
+            <strong className="text-watch">We need: </strong>
+            {r.actionNeeded}
+          </p>
+        )}
+
+        <section className="rounded-card border border-border bg-surface p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-section text-ink-900">Progress</h3>
+            <span className="text-caption font-semibold text-ink-700">{pct}%</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+            <div className="h-full rounded-full bg-accent-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <ol className="relative mt-5 ml-2 flex flex-col gap-4 border-l-2 border-border pl-5">
+            {r.timeline.map((t, i) => (
+              <li key={i} className="relative">
+                <span
+                  className={cn(
+                    "absolute top-1 -left-[27px] size-3 rounded-full border-2 border-surface",
+                    i === r.timeline.length - 1 ? "bg-accent ring-4 ring-accent-tint" : "bg-accent",
+                  )}
+                  aria-hidden="true"
+                />
+                <p className="text-small font-semibold text-ink-900">{t.status}</p>
+                <p className="text-caption text-ink-500">
+                  {shortDate(t.at)}
+                  {t.note ? ` · ${t.note}` : ""}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {r.services.length > 0 && (
+          <section className="rounded-card border border-border bg-surface p-5">
+            <h3 className="text-section text-ink-900">Services asked for</h3>
+            <ul className="mt-3 flex flex-col gap-2">
+              {r.services.map((x) => (
+                <li
+                  key={x.name}
+                  className="flex items-center justify-between gap-3 rounded-control bg-sunken px-3 py-2 text-small"
+                >
+                  <span className="font-semibold text-ink-900">{x.name}</span>
+                  <Tag tone={statusTone(x.status)}>{x.status}</Tag>
                 </li>
               ))}
-            </ol>
-          </Card>
-        ))
-      )}
-    </div>
+            </ul>
+          </section>
+        )}
+      </div>
+    </Sheet>
   );
 }
 

@@ -55,10 +55,11 @@ import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
 import { api, useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
-import { brisbaneDay, greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
+import { brisbaneDay, greetingAt, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, SessionUser, TherapistHomeDto, DemoAccount } from "@/lib/live/types";
 import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
+import { noteParts, partIcon } from "./therapist-home";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { MyEarnings } from "./my-earnings";
 import { SignInForm } from "./sign-in-form";
@@ -1811,17 +1812,59 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
         )
       }
     >
-      <PersonBlock name={r.clientName} size={64}>
-        <p className="text-body text-ink-500">{r.suburb}</p>
-      </PersonBlock>
+      <div className="flex flex-col items-center rounded-card bg-accent-tint px-4 py-5 text-center">
+        <Avatar name={r.clientName} kind="patient" size={72} />
+        <p className="mt-3 text-app-title font-bold text-ink-900">{r.clientName}</p>
+        <p className="text-app-body text-ink-700">
+          {r.age ? `${r.age} · ` : ""}
+          {r.suburb}
+        </p>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <Tag tone="available">{r.support}</Tag>
+          <Tag tone="healthy">{r.funding}</Tag>
+          {r.precautions && <Tag tone="over">Precaution</Tag>}
+        </div>
+      </div>
       <AppFacts
         className="mt-4"
         rows={[
-          ["Service", r.support],
+          ["First visit", slotLabel(r.firstVisit)],
           ["How often", r.frequency],
-          ["Where", r.location],
+          ["Where", r.location === "Home" ? `Home visit · ${r.suburb}` : r.location],
+          ["Funding", r.funding],
         ]}
       />
+      {r.precautions && (
+        <p className="mt-4 rounded-card border border-over bg-over-bg px-4 py-3 text-app-body text-ink-900">
+          <strong className="font-bold text-over">Precaution: </strong>
+          {r.precautions}
+        </p>
+      )}
+      {(r.details || r.notes) && (
+        <div className="mt-4 flex flex-col gap-3">
+          {[
+            ...(r.details ? [{ label: "About the service", text: r.details }] : []),
+            ...noteParts(r.notes),
+          ].map((x, i) => {
+            const Icon = partIcon(x.label);
+            return (
+              <div
+                key={`${x.label}${i}`}
+                className={cn(
+                  "rounded-card p-4",
+                  /diagnos/i.test(x.label) ? "bg-accent-tint" : "bg-surface shadow-lift",
+                )}
+              >
+                <p className="flex items-center gap-1.5 label-caps text-ink-500">
+                  <Icon className="size-3.5 text-accent" aria-hidden="true" />
+                  {x.label || "Note"}
+                </p>
+                <p className="mt-1.5 text-app-body text-ink-900">{x.text}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {declining && (
         <div className="mt-4">
           <Choices

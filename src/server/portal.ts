@@ -10,7 +10,7 @@ import {
   type PortalPlan,
 } from "@/lib/live/portal";
 import { consentItems } from "@/lib/live/participant";
-import { shortDate, slotLabel } from "@/lib/live/time";
+import { shortDate } from "@/lib/live/time";
 import { patientInvoices } from "./billing";
 import { answerInfo, patientReferral, withdrawReferral } from "./referrals";
 import { blankFields, nextTaskRef, taskCol } from "./coord";
@@ -236,7 +236,8 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
             (c.profile?.address
               ? `${c.profile.address.suburb} ${c.profile.address.state}`
               : "Your home"),
-      confirmed: Boolean(a.confirmedByPatient),
+      // Booked visits count as confirmed: the patient only acts to change or cancel one.
+      confirmed: true,
       telehealthJoinOpen:
         mode === "Telehealth" &&
         status === "Upcoming" &&
@@ -503,13 +504,6 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         detail: `Version ${p.version}`,
         tab: "care",
       });
-  for (const a of appointments.filter((x) => x.status === "Upcoming" && !x.confirmed).slice(0, 2))
-    actions.push({
-      kind: "Visit",
-      title: "Confirm your next visit",
-      detail: `${a.service}, ${slotLabel(a.start)} AEST`,
-      tab: "visits",
-    });
   for (const i of invoices
     .filter((x) => x.due > 0 && x.status !== "Payment processing" && x.status !== "Query raised")
     .slice(0, 2))

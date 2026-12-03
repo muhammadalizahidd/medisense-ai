@@ -1,6 +1,15 @@
 "use client";
 
-import { ChevronRight, MessageCircle, Search, ShieldAlert, UserPlus, X } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronRight,
+  MessageCircle,
+  Search,
+  ShieldAlert,
+  UserPlus,
+  X,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
@@ -129,7 +138,7 @@ export function PatientList() {
               </h2>
               <span className="text-caption text-ink-700">Accept or decline</span>
             </header>
-            <div className="grid gap-4 p-5 lg:grid-cols-2">
+            <ul className="grid gap-4 p-5">
               {(home.data?.requests ?? []).map((r) => (
                 <RequestCard
                   key={r.id}
@@ -140,7 +149,7 @@ export function PatientList() {
                   }}
                 />
               ))}
-            </div>
+            </ul>
           </section>
         )}
 
@@ -220,21 +229,7 @@ export function PatientList() {
               </EmptyNote>
             </div>
           ) : (
-            sections(shown).map(([title, list]) => (
-              <section key={title} aria-label={title}>
-                <h2 className="flex items-baseline justify-between border-b border-border bg-sunken px-5 py-2 text-small font-semibold text-ink-700">
-                  {title}
-                  <span className="text-caption font-medium text-ink-500">
-                    {list.length} patient{list.length === 1 ? "" : "s"}
-                  </span>
-                </h2>
-                <ul className="divide-y divide-border">
-                  {list.map((r) => (
-                    <PatientRow key={r.id} r={r} now={now} />
-                  ))}
-                </ul>
-              </section>
-            ))
+            <PatientTable list={shown} now={now} />
           )}
         </section>
       </div>
@@ -291,55 +286,206 @@ function DateLeaf({ iso, now }: { iso: string | null; now: number }) {
   );
 }
 
-function PatientRow({ r, now }: { r: Row; now: number }) {
-  const router = useRouter();
+/** The caseload as a table: grouped by when each patient is next seen. */
+function PatientTable({ list, now }: { list: Row[]; now: number }) {
+  return (
+    <>
+      <div className="md:hidden">
+        {sections(list).map(([title, rows]) => (
+          <section key={title} aria-label={title}>
+            <h2 className="flex items-center justify-between border-y border-border bg-canvas px-4 py-2 text-small font-semibold text-ink-700">
+              {title}
+              <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-ink-500">
+                {rows.length}
+              </span>
+            </h2>
+            <ul className="divide-y divide-border">
+              {rows.map((r) => (
+                <PatientCard key={r.id} r={r} now={now} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[860px] border-collapse text-left">
+          <thead className="sticky top-0 z-10 bg-sunken">
+            <tr className="label-caps text-ink-500">
+              <th className="px-5 py-3 font-semibold">Patient</th>
+              <th className="px-3 py-3 font-semibold">Services</th>
+              <th className="px-3 py-3 font-semibold">Next visit</th>
+              <th className="px-3 py-3 font-semibold">Needs</th>
+              <th className="w-24 px-5 py-3" aria-label="Actions" />
+            </tr>
+          </thead>
+          {sections(list).map(([title, rows]) => (
+            <tbody key={title}>
+              <tr>
+                <th
+                  colSpan={5}
+                  scope="colgroup"
+                  className="border-y border-border bg-canvas px-5 py-2 text-left text-small font-semibold text-ink-700"
+                >
+                  <span className="flex items-center justify-between">
+                    {title}
+                    <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-ink-500">
+                      {rows.length} patient{rows.length === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                </th>
+              </tr>
+              {rows.map((r) => (
+                <PatientRow key={r.id} r={r} now={now} />
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** The phone layout: one card per patient instead of a wide table row. */
+function PatientCard({ r, now }: { r: Row; now: number }) {
   const href = `/therapist/patients/${r.id}`;
   return (
     <li>
-      <div
-        role="link"
-        tabIndex={0}
-        aria-label={`Open ${r.name}`}
-        onClick={() => router.push(href)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") router.push(href);
-        }}
-        className="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-3 px-5 py-4 transition-colors duration-(--duration-fast) hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-none md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.3fr)_auto]"
+      <Link
+        href={href}
+        className="flex gap-3 px-4 py-3.5 hover:bg-accent-tint/40 hover:no-underline"
       >
-        <DateLeaf iso={r.nextVisit} now={now} />
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={r.name} kind="patient" size={44} />
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 text-section font-semibold text-ink-900">
+        <Avatar name={r.name} kind="patient" size={44} />
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-ink-900">{r.name}</span>
+            {r.safetyFlag && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-over-bg px-2 py-0.5 text-caption font-semibold text-over">
+                <ShieldAlert className="size-3" aria-hidden="true" /> Precaution
+              </span>
+            )}
+          </span>
+          <span className="truncate text-caption text-ink-500">
+            <span className="font-mono">{r.mrn}</span>
+            {r.age ? ` · ${r.age}` : ""} · {r.suburb}
+          </span>
+          <span className="flex flex-wrap gap-1.5">
+            {r.episodes.map((e) => (
+              <Tag key={e.needId} tone="available">
+                {e.support}
+              </Tag>
+            ))}
+          </span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-caption font-semibold",
+                r.nextVisit
+                  ? "bg-accent-tint text-accent"
+                  : "border border-dashed border-border-strong text-ink-500",
+              )}
+            >
+              <CalendarDays className="size-3" aria-hidden="true" />
+              {r.nextVisit ? `${nextLabel(r.nextVisit, now)}` : "No visit booked"}
+            </span>
+            {r.todo === 0 ? (
+              <Tag tone="healthy">Up to date</Tag>
+            ) : (
+              <>
+                {r.notes > 0 && (
+                  <Tag tone="watch">
+                    {r.notes} note{r.notes === 1 ? "" : "s"}
+                  </Tag>
+                )}
+                {r.tasks > 0 && (
+                  <Tag tone="over">
+                    {r.tasks} overdue task{r.tasks === 1 ? "" : "s"}
+                  </Tag>
+                )}
+                {r.assessments > 0 && (
+                  <Tag tone="available">
+                    {r.assessments} assessment{r.assessments === 1 ? "" : "s"}
+                  </Tag>
+                )}
+              </>
+            )}
+          </span>
+        </span>
+        <ChevronRight className="mt-3 size-5 flex-none text-ink-500" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+}
+
+function PatientRow({ r, now }: { r: Row; now: number }) {
+  const router = useRouter();
+  const href = `/therapist/patients/${r.id}`;
+  const soon = r.nextVisit ? Date.parse(r.nextVisit) - now < DAY : false;
+  return (
+    <tr
+      tabIndex={0}
+      aria-label={`Open ${r.name}`}
+      onClick={() => router.push(href)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") router.push(href);
+      }}
+      className="group cursor-pointer border-b border-border transition-colors duration-(--duration-fast) last:border-0 hover:bg-accent-tint/40 focus-visible:bg-accent-tint/40 focus-visible:outline-none"
+    >
+      <td className="px-5 py-3.5">
+        <span className="flex items-center gap-3">
+          <Avatar name={r.name} kind="patient" size={42} />
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 font-semibold text-ink-900">
               <span className="truncate">{r.name}</span>
               {r.safetyFlag && (
-                <ShieldAlert className="size-4 flex-none text-over" aria-label="Has a precaution" />
-              )}
-            </p>
-            <p className="truncate text-small text-ink-500">
-              {r.nextVisit ? nextLabel(r.nextVisit, now) : "No visit booked"}
-              {r.age ? `, ${r.age}` : ""}, {r.suburb}
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {r.episodes.map((e) => (
-                <span
-                  key={e.needId}
-                  className="rounded-tag border border-border-strong px-2 py-0.5 text-caption text-ink-700"
-                >
-                  {e.support}
+                <span className="inline-flex items-center gap-1 rounded-full bg-over-bg px-2 py-0.5 text-caption font-semibold text-over">
+                  <ShieldAlert className="size-3" aria-hidden="true" /> Precaution
                 </span>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="col-span-3 flex flex-wrap gap-1.5 md:col-span-1">
+              )}
+            </span>
+            <span className="block truncate text-caption text-ink-500">
+              <span className="font-mono">{r.mrn}</span>
+              {r.age ? ` · ${r.age}` : ""} · {r.suburb}
+            </span>
+          </span>
+        </span>
+      </td>
+      <td className="px-3 py-3.5">
+        <span className="flex flex-wrap gap-1.5">
+          {r.episodes.map((e) => (
+            <Tag key={e.needId} tone="available">
+              {e.support}
+            </Tag>
+          ))}
+        </span>
+      </td>
+      <td className="px-3 py-3.5">
+        {r.nextVisit ? (
+          <span className="flex items-center gap-2.5">
+            <DateLeaf iso={r.nextVisit} now={now} />
+            <span className="flex flex-col">
+              <span
+                className={cn("text-small font-semibold", soon ? "text-accent" : "text-ink-900")}
+              >
+                {nextLabel(r.nextVisit, now)}
+              </span>
+              <span className="text-caption text-ink-500">{timeOfDay(r.nextVisit)}</span>
+            </span>
+          </span>
+        ) : (
+          <span className="inline-flex rounded-full border border-dashed border-border-strong px-2.5 py-0.5 text-caption text-ink-500">
+            No visit booked
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-3.5">
+        <span className="flex flex-wrap gap-1.5">
           {r.todo === 0 ? (
             <Tag tone="healthy">Up to date</Tag>
           ) : (
             <>
               {r.notes > 0 && (
                 <Tag tone="watch">
-                  {r.notes} note{r.notes === 1 ? "" : "s"} to finish
+                  {r.notes} note{r.notes === 1 ? "" : "s"}
                 </Tag>
               )}
               {r.tasks > 0 && (
@@ -349,17 +495,19 @@ function PatientRow({ r, now }: { r: Row; now: number }) {
               )}
               {r.assessments > 0 && (
                 <Tag tone="available">
-                  {r.assessments} assessment{r.assessments === 1 ? "" : "s"} open
+                  {r.assessments} assessment{r.assessments === 1 ? "" : "s"}
                 </Tag>
               )}
             </>
           )}
-        </div>
-        <div className="col-start-3 row-start-1 flex items-center gap-1 md:col-start-auto md:row-start-auto">
+        </span>
+      </td>
+      <td className="px-5 py-3.5">
+        <span className="flex items-center justify-end gap-1">
           {r.conversationId && (
             <ButtonLink
               href={`/messages?c=${r.conversationId}`}
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label={`Message ${r.name}`}
               onClick={(e) => e.stopPropagation()}
@@ -371,8 +519,8 @@ function PatientRow({ r, now }: { r: Row; now: number }) {
             className="size-5 text-ink-500 transition-transform duration-(--duration-fast) group-hover:translate-x-0.5"
             aria-hidden="true"
           />
-        </div>
-      </div>
-    </li>
+        </span>
+      </td>
+    </tr>
   );
 }

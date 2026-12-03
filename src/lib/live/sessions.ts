@@ -431,7 +431,7 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     keep: z.enum(["mobile", "web"]),
   }),
   z.object({ type: z.literal("ai-brief") }),
-  z.object({ type: z.literal("ai-note") }),
+  z.object({ type: z.literal("ai-note"), text: t(6000).default("") }),
 ]);
 export type SessionAction = z.infer<typeof sessionActionSchema>;
 
