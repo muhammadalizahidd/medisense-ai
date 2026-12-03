@@ -2,7 +2,7 @@
 
 import { ArrowLeft, FileText, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
@@ -32,6 +32,7 @@ import {
   useParticipant,
   type Act,
 } from "./participant-profile";
+import { PatientBrief } from "./patient-brief";
 import { PatientHistory } from "./patient-history";
 import { VisitList } from "./visit-list";
 import { statusTone, type AssessRow } from "@/lib/live/assess";
@@ -42,6 +43,11 @@ import { BookVisitPanel } from "./quick-book";
 export function ClientDetail({ clientId }: { clientId: string }) {
   const [discharging, setDischarging] = useState(false);
   const now = useNow() ?? 0;
+  const embedded = useSyncExternalStore(
+    () => () => undefined,
+    () => window.self !== window.top,
+    () => false,
+  );
   const { data, error, loading, reload } = useResource<{ client: ClientDetailDto }>(
     `/api/care/clients/${clientId}`,
     (event) =>
@@ -98,6 +104,9 @@ export function ClientDetail({ clientId }: { clientId: string }) {
   }
   const client = data.client;
   const age = now ? ageLabel(client.dateOfBirth, new Date(now)) : null;
+
+  // Inside a phone app the full record is too much: a short summary and ways into Work instead.
+  if (embedded) return <PatientBrief client={client} work={work} now={now} />;
 
   return (
     <>

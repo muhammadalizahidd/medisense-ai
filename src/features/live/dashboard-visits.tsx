@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
+import { cn } from "@/lib/cn";
 import { useResource, useSession } from "@/lib/live/client";
 import {
   defaultSystemFilters,
@@ -37,7 +38,16 @@ function rangeOf(period: Period) {
  * (home, telehealth, school…), for today, this week or this month. Counted by the same server
  * code as the system reports, so the two always agree.
  */
-export function DashboardVisits() {
+export function DashboardVisits({
+  inApp,
+  onAllReports,
+  className,
+}: {
+  /** Drawn inside a phone app: two cards across, and All reports opens within the app. */
+  inApp?: boolean;
+  onAllReports?: () => void;
+  className?: string;
+}) {
   const { user } = useSession();
   const [period, setPeriod] = useState<Period>("today");
   const allowed = Boolean(user?.permissions.includes("reports.detail.scheduling"));
@@ -50,11 +60,14 @@ export function DashboardVisits() {
   const fresh = Boolean(o && o.request.startsWith(`${range.from}|${range.to}|`));
 
   return (
-    <section aria-labelledby="visits-title" className="flex flex-col gap-3">
+    <section aria-labelledby="visits-title" className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="visits-title" className="text-section font-semibold text-ink-900">
-            Appointments and visits
+          <h2
+            id="visits-title"
+            className={cn("text-ink-900", inApp ? "type-app-title" : "text-section font-semibold")}
+          >
+            {inApp ? "Appointments and Visits" : "Appointments and visits"}
           </h2>
           <p className="text-caption text-ink-500">
             {periodLabel(range.from, range.to)} · compared with the period before
@@ -71,21 +84,32 @@ export function DashboardVisits() {
               { id: "month", label: "This month" },
             ]}
           />
-          <Link href="/care/reports" className="text-caption font-semibold whitespace-nowrap">
-            All reports
-          </Link>
+          {onAllReports ? (
+            <button
+              type="button"
+              onClick={onAllReports}
+              className="min-h-11 cursor-pointer text-caption font-semibold whitespace-nowrap text-accent"
+            >
+              All reports
+            </button>
+          ) : (
+            <Link href="/care/reports" className="text-caption font-semibold whitespace-nowrap">
+              All reports
+            </Link>
+          )}
         </div>
       </div>
       {error && !o ? (
         <ErrorNote message={error} onRetry={reload} />
       ) : !o || !fresh ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className={cn("grid grid-cols-2 gap-3", !inApp && "md:grid-cols-4")}>
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-[92px]" />
           ))}
         </div>
       ) : (
-        <Figures o={o} />
+        // The width that counts in the app is the phone's, not the browser's.
+        <Figures o={o} className={inApp ? "md:grid-cols-2!" : undefined} />
       )}
     </section>
   );

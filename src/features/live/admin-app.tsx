@@ -17,6 +17,7 @@ import {
   AppLargeTitle,
   AppList,
   AppPage,
+  AppQuickActions,
   AppRow,
   AppSection,
   AppSegmented,
@@ -27,7 +28,6 @@ import {
   Glyph,
   HeroPillButton,
   IconBadge,
-  kindTone,
   ProfileButton,
   SkeletonHero,
   SkeletonList,
@@ -40,7 +40,6 @@ import { cn } from "@/lib/cn";
 import type { Answer } from "@/lib/knowledge/state";
 import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
 import { signOut, useNow, useResource, useSession } from "@/lib/live/client";
-import type { TaskDto } from "@/lib/live/operations";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
 import { greetingAt, timeOfDay } from "@/lib/live/time";
 import type { ConversationDto, SessionUser, DemoAccount } from "@/lib/live/types";
@@ -52,7 +51,9 @@ import { ConversationList, useConversations, useUnreadMessages } from "./convers
 import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
 import { AdminWelcome } from "./admin-welcome";
-import { AdminKeyFigures, AdminTeamStatus, AdminVisitsChart } from "./admin-home-figures";
+import { TherapistPicker } from "./admin-therapist-picker";
+import { DashboardVisits } from "./dashboard-visits";
+import { AdminKeyFigures, AdminVisitsChart } from "./admin-home-figures";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs: AppTab[] = [
@@ -268,15 +269,14 @@ function stateWord(b: Figure) {
 
 function HomeTab({ ctx }: { ctx: Ctx }) {
   const agent = useResource<AdminAgentDto>("/api/agent", (e) => e.type === "care");
-  const tasks = useResource<{ tasks: TaskDto[] }>("/api/care/operations/mine");
   const first = ctx.user.name.split(" ")[0];
   const now = useNow() ?? 0;
   const greet = now ? greetingAt(now) : "Welcome";
-  const open = (tasks.data?.tasks ?? []).filter(
-    (t) => !["Completed", "Cancelled"].includes(t.status),
-  );
   const briefing = agent.data?.briefing.slice(0, 6) ?? [];
   const needs = briefing.filter((b) => b.tone !== "neutral" && b.value > 0).length;
+  // Whatever has something waiting, the urgent ones first.
+  const rank = (b: Figure) => (b.tone === "over" ? 0 : b.tone === "watch" ? 1 : 2);
+  const toDo = briefing.filter((b) => b.value > 0).sort((a, b) => rank(a) - rank(b));
   // The hero names the one figure to deal with first: anything urgent, then anything to watch.
   const focus =
     briefing.find((b) => b.tone === "over" && b.value > 0) ??
@@ -341,64 +341,66 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
             <p className="text-app-page leading-tight font-extrabold">{headline}</p>
           </AppHeroCard>
 
-          <AdminKeyFigures className="order-2" onOpen={ctx.web} />
-          <AdminVisitsChart className="order-4" onOpen={ctx.web} />
+          <DashboardVisits
+            className="order-2"
+            inApp
+            onAllReports={() => ctx.web("Reports", "/care/reports")}
+          />
+          <AppSection className="order-2" title="Take Action">
+            <AppQuickActions
+              actions={[
+                {
+                  label: "Book new",
+                  icon: "newPatient",
+                  tone: "accent",
+                  onClick: () => quickBook(ctx),
+                },
+                {
+                  label: "Schedule",
+                  icon: "visits",
+                  tone: "blue",
+                  onClick: () => ctx.onTab("schedule"),
+                },
+                {
+                  label: "Messages",
+                  icon: "messages",
+                  tone: "teal",
+                  onClick: () => ctx.onTab("messages"),
+                },
+                {
+                  label: "All work",
+                  icon: "task",
+                  tone: "orange",
+                  onClick: () => ctx.web("Work and approvals", "/care/operations"),
+                },
+              ]}
+            />
+            {!agent.data ? (
+              <SkeletonList rows={3} />
+            ) : (
+              toDo.length > 0 && (
+                <AppList label="Waiting for action">
+                  {toDo.map((b) => (
+                    <AppRow
+                      key={b.label}
+                      icon={b.tone === "over" ? "alert" : "task"}
+                      tone={b.tone === "over" ? "red" : b.tone === "watch" ? "amber" : "blue"}
+                      title={b.label}
+                      titleLines={2}
+                      subtitle={stateWord(b)}
+                      meta={<span className="text-app-title font-bold">{b.value}</span>}
+                      onClick={() => ctx.web(b.label, b.href)}
+                    />
+                  ))}
+                </AppList>
+              )
+            )}
+          </AppSection>
         </div>
 
         <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
-          <section aria-label="Quick actions" className="order-3">
-            <AppList>
-              <AppRow
-                icon="newPatient"
-                tone="accent"
-                title="Book someone new"
-                subtitle="A name and phone are enough"
-                onClick={() => quickBook(ctx)}
-              />
-            </AppList>
-          </section>
-
-          <AdminTeamStatus className="order-5" onOpen={ctx.web} />
-
-          <AppSection
-            className="order-6"
-            title={open.length ? `My tasks · ${open.length}` : "My tasks"}
-            action={
-              <CountPill onClick={() => ctx.web("Work and approvals", "/care/operations")}>
-                All tasks
-              </CountPill>
-            }
-          >
-            {!tasks.data ? (
-              <SkeletonList rows={2} />
-            ) : open.length === 0 ? (
-              <AppEmpty icon="task" title="No tasks waiting" compact>
-                New tasks from rules and colleagues appear here.
-              </AppEmpty>
-            ) : (
-              <AppList>
-                {open.slice(0, 3).map((t) => {
-                  const late = now > 0 && new Date(t.dueAt).getTime() < now;
-                  const tone: BadgeTone = late
-                    ? "red"
-                    : t.priority === "Urgent" || t.priority === "High"
-                      ? "amber"
-                      : kindTone.task;
-                  return (
-                    <AppRow
-                      key={t.id}
-                      leading={<IconBadge icon="task" tone={tone} size={40} />}
-                      title={t.title}
-                      titleLines={2}
-                      subtitle={`${t.participant ?? t.category} · due ${brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}`}
-                      trailing={late ? <Tag tone="over">Overdue</Tag> : undefined}
-                      onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
-                    />
-                  );
-                })}
-              </AppList>
-            )}
-          </AppSection>
+          <AdminKeyFigures className="order-3" onOpen={ctx.web} />
+          <AdminVisitsChart className="order-4" onOpen={ctx.web} />
         </div>
       </AppPage>
     </>
@@ -431,12 +433,12 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
   const events = (r.data?.board.events ?? []).filter(
     (e) => !["Cancelled", "Rescheduled"].includes(e.status),
   );
-  const clinicians = [...new Set(events.map((e) => e.therapist))].sort();
-  const shown = events
+  const theirs = events.filter((e) => !who || e.therapistId === who);
+  const shown = theirs
     .filter((e) => dayKey(e.start) === dayKey(day))
-    .filter((e) => !who || e.therapist === who)
     .sort((a, b) => a.start.localeCompare(b.start));
-  const countOn = (d: number) => events.filter((e) => dayKey(e.start) === dayKey(d)).length;
+  // The day strip counts the chosen therapist's visits, so it shows when they work.
+  const countOn = (d: number) => theirs.filter((e) => dayKey(e.start) === dayKey(d)).length;
   const video = shown.filter((e) => e.modality === "Telehealth").length;
   // A weekend or a quiet today opens on the next day that has visits, not an empty list.
   const firstBusy = r.data ? days.find((d) => countOn(d) > 0) : undefined;
@@ -492,30 +494,17 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
       </AppLargeTitle>
       <AppPage className="gap-4! pt-0! @3xl:grid @3xl:grid-cols-[16rem_1fr] @3xl:items-start @3xl:gap-6!">
         <div className="flex min-w-0 flex-col gap-4 @3xl:sticky @3xl:top-4">
-          <div
-            className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 @3xl:order-last @3xl:mx-0 @3xl:flex-wrap @3xl:overflow-visible @3xl:px-0"
-            role="group"
-            aria-label="Clinician"
-          >
-            {["", ...clinicians].map((c) => (
-              <button
-                key={c || "all"}
-                type="button"
-                aria-pressed={who === c}
-                onClick={() => setWho(c)}
-                className={cn(
-                  "flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border pr-4 text-small font-bold transition-colors duration-140",
-                  c ? "pl-1.5" : "pl-4",
-                  who === c
-                    ? "border-transparent bg-accent-fill text-on-accent"
-                    : "border-border-strong bg-surface text-ink-700",
-                )}
-              >
-                {c && <Avatar name={c} kind="staff" size={30} />}
-                {c || "Everyone"}
-              </button>
-            ))}
-          </div>
+          {r.data && (
+            <TherapistPicker
+              therapists={r.data.board.therapists}
+              value={who}
+              onChange={setWho}
+              countOf={(id) =>
+                events.filter((e) => e.therapistId === id && dayKey(e.start) === dayKey(day)).length
+              }
+              total={events.filter((e) => dayKey(e.start) === dayKey(day)).length}
+            />
+          )}
           {!r.data ? (
             <div className="@3xl:[&_.grid]:grid-cols-1">
               <SkeletonTiles />
