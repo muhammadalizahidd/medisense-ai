@@ -291,6 +291,60 @@ export async function withdrawLinkRequest(user: UserDoc, id: string) {
 }
 
 /** Choose which linked patient this session looks at; null goes back to the account's own record. */
+/**
+ * Someone who referred another person from their own portal is linked to that person once the
+ * referral is accepted: the patient joins their family list, and they can open the patient's
+ * portal from it. Nothing happens when a link already exists or when the record is their own.
+ */
+export async function linkReferredPatient(
+  userId: ObjectId,
+  clientId: ObjectId,
+  patientName: string,
+  by: { id: ObjectId; name: string },
+) {
+  const { patientAccess, users } = await collections();
+  const referrer = await users.findOne({ _id: userId }, { projection: { clientId: 1 } });
+  if (!referrer || referrer.clientId?.equals(clientId)) return false;
+  const existing = await patientAccess.findOne({
+    userId,
+    clientId,
+    status: { $in: ["Pending", "Approved"] },
+  });
+  if (existing?.status === "Approved") return false;
+  if (existing) {
+    await patientAccess.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          status: "Approved",
+          scope: [...accessScopes],
+          decidedBy: by,
+          decidedAt: new Date(),
+          reason: "Linked from the referral they made",
+        },
+      },
+    );
+  } else {
+    await patientAccess.insertOne({
+      _id: new ObjectId(),
+      userId,
+      clientId,
+      relationship: "Family member",
+      scope: [...accessScopes],
+      status: "Approved",
+      method: "Referral",
+      entered: { mrn: "", dob: "", patientName },
+      note: "",
+      requestedAt: new Date(),
+      decidedBy: by,
+      decidedAt: new Date(),
+      reason: "Linked from the referral they made",
+    });
+  }
+  clearCache();
+  return true;
+}
+
 export async function switchPatient(user: UserDoc, sessionId: string, clientId: string | null) {
   const { patientAccess, sessions } = await collections();
   const own = ownRecord(user);

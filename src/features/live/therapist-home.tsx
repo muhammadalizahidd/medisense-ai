@@ -1,6 +1,19 @@
 "use client";
 
-import { BellRing, CalendarDays, MapPin, MessageCircle, ShieldAlert } from "lucide-react";
+import {
+  BellRing,
+  CalendarDays,
+  Check,
+  ClipboardList,
+  MapPin,
+  MessageCircle,
+  MessageSquareQuote,
+  Repeat,
+  ShieldAlert,
+  Stethoscope,
+  Target,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,6 +23,7 @@ import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
+import { cn } from "@/lib/cn";
 import { declineReasons } from "@/lib/live/catalogue";
 import { api, useResource } from "@/lib/live/client";
 import { relativeTime, slotLabel } from "@/lib/live/time";
@@ -214,6 +228,21 @@ export function TherapistHome() {
   );
 }
 
+/** The referral notes come as "Label: text" lines; each becomes its own box. */
+export function noteParts(notes: string) {
+  return notes
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = /^([A-Za-z ()]{3,40}):\s*(.+)$/.exec(line);
+      return m ? { label: m[1]!.trim(), text: m[2]!.trim() } : { label: "", text: line };
+    });
+}
+
+export const partIcon = (label: string) =>
+  /diagnos/i.test(label) ? Stethoscope : /goal/i.test(label) ? Target : MessageSquareQuote;
+
 export function RequestCard({
   request: r,
   onDone,
@@ -248,81 +277,158 @@ export function RequestCard({
     }
   }
 
+  const parts = noteParts(r.notes);
+  const facts = [
+    {
+      icon: MapPin,
+      label: "Where",
+      value: r.location === "Home" ? `Home visit · ${r.suburb}` : `${r.location} · ${r.suburb}`,
+    },
+    { icon: CalendarDays, label: "First visit", value: slotLabel(r.firstVisit) },
+    { icon: Wallet, label: "Funding", value: r.funding },
+    { icon: Repeat, label: "How often", value: r.frequency },
+  ];
+
   return (
-    <li className="rounded-control border border-accent bg-accent-tint p-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <span className="flex size-9 flex-none items-center justify-center rounded-full bg-accent-fill text-on-accent">
-          <BellRing className="size-4.5" aria-hidden="true" />
-        </span>
+    <li className="list-none overflow-hidden rounded-card border border-border bg-surface">
+      <div className="flex flex-wrap items-center gap-4 border-b border-border bg-accent-tint px-5 py-4">
+        <Avatar name={r.clientName} kind="patient" size={56} />
         <div className="min-w-0 flex-1">
-          <p className="text-small font-semibold">
-            {r.clientName}
-            {r.age !== null && <span className="font-normal text-ink-700">, {r.age}</span>}
-          </p>
-          <p className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-caption text-ink-700">
-            <span>
-              {r.support}, {r.frequency.toLowerCase()}
-              {r.details ? ` · ${r.details}` : ""}
-            </span>
-            <span>{r.funding}</span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="size-3.5" aria-hidden="true" />
-              {r.location === "Home" ? r.suburb : `${r.location}, ${r.suburb}`}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays className="size-3.5" aria-hidden="true" />
-              First visit {slotLabel(r.firstVisit)}
-            </span>
-          </p>
-          {r.precautions && (
-            <p className="mt-2 flex gap-2 rounded-control border border-over bg-over-bg px-3 py-2 text-small text-ink-900">
-              <ShieldAlert className="mt-0.5 size-4 flex-none text-over" aria-hidden="true" />
-              <span>
-                <strong className="font-bold text-over">Precaution: </strong>
-                {r.precautions}
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="text-h2 leading-tight font-semibold text-ink-900">{r.clientName}</span>
+            {r.age !== null && (
+              <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-ink-700">
+                {r.age}
               </span>
-            </p>
-          )}
-          {r.notes && <p className="mt-2 text-small whitespace-pre-line text-ink-900">{r.notes}</p>}
-          <p className="mt-2 text-caption text-ink-500">Sent {relativeTime(r.createdAt)}</p>
+            )}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Tag tone="available">{r.support}</Tag>
+            <Tag tone="healthy">{r.funding}</Tag>
+            {r.precautions && <Tag tone="over">Precaution</Tag>}
+          </div>
         </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-caption font-semibold text-accent">
+          <BellRing className="size-3.5" aria-hidden="true" /> New request ·{" "}
+          {relativeTime(r.createdAt)}
+        </span>
       </div>
-      {error && (
-        <p role="alert" className="mt-3 text-small text-over">
-          {error}
-        </p>
-      )}
-      {declining ? (
-        <div className="mt-3 flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
-            Reason
-            <Select
-              value={reason}
-              onChange={(e) => setReason(e.target.value as (typeof declineReasons)[number])}
-              className="w-60"
+
+      <div className="flex flex-col gap-4 p-5">
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {facts.map((f) => (
+            <div
+              key={f.label}
+              className="flex items-center gap-3 rounded-control bg-sunken px-3 py-2.5"
             >
-              {declineReasons.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </Select>
-          </label>
-          <Button disabled={busy} onClick={() => answer({ decision: "decline", reason })}>
-            {busy ? "Sending…" : "Decline patient"}
-          </Button>
-          <Button variant="ghost" onClick={() => setDeclining(false)}>
-            Back
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="primary" disabled={busy} onClick={() => answer({ decision: "accept" })}>
-            {busy ? "Accepting…" : "Accept patient"}
-          </Button>
-          <Button disabled={busy} onClick={() => setDeclining(true)}>
-            Decline
-          </Button>
-        </div>
-      )}
+              <span className="flex size-8 flex-none items-center justify-center rounded-control bg-surface text-accent">
+                <f.icon className="size-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <dt className="label-caps text-ink-500">{f.label}</dt>
+                <dd className="truncate text-small font-semibold text-ink-900">{f.value}</dd>
+              </span>
+            </div>
+          ))}
+        </dl>
+
+        {r.precautions && (
+          <p className="flex gap-2 rounded-control border border-over bg-over-bg px-3 py-2 text-small text-ink-900">
+            <ShieldAlert className="mt-0.5 size-4 flex-none text-over" aria-hidden="true" />
+            <span>
+              <strong className="font-bold text-over">Precaution: </strong>
+              {r.precautions}
+            </span>
+          </p>
+        )}
+
+        {(r.details || parts.length > 0) && (
+          <div className="grid gap-3 md:grid-cols-3">
+            {r.details && (
+              <div className="rounded-control border border-border p-3">
+                <p className="flex items-center gap-1.5 label-caps text-ink-500">
+                  <ClipboardList className="size-3.5 text-accent" aria-hidden="true" /> About the
+                  service
+                </p>
+                <p className="mt-1.5 text-small text-ink-900">{r.details}</p>
+              </div>
+            )}
+            {parts.map((p, i) => {
+              const Icon = partIcon(p.label);
+              return (
+                <div
+                  key={`${p.label}${i}`}
+                  className={cn(
+                    "rounded-control border p-3",
+                    /diagnos/i.test(p.label)
+                      ? "border-accent/40 bg-accent-tint"
+                      : "border-border bg-surface",
+                  )}
+                >
+                  <p className="flex items-center gap-1.5 label-caps text-ink-500">
+                    <Icon className="size-3.5 text-accent" aria-hidden="true" />
+                    {p.label || "Note"}
+                  </p>
+                  <p className="mt-1.5 text-small text-ink-900">{p.text}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="text-small text-over">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2 border-t border-border bg-sunken px-5 py-3.5">
+        {declining ? (
+          <>
+            <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
+              Reason
+              <Select
+                value={reason}
+                onChange={(e) => setReason(e.target.value as (typeof declineReasons)[number])}
+                className="w-60"
+              >
+                {declineReasons.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </Select>
+            </label>
+            <Button
+              variant="danger-solid"
+              disabled={busy}
+              onClick={() => answer({ decision: "decline", reason })}
+            >
+              {busy ? "Sending…" : "Decline patient"}
+            </Button>
+            <Button variant="ghost" onClick={() => setDeclining(false)}>
+              Back
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="primary"
+              className="h-11 px-6"
+              disabled={busy}
+              onClick={() => answer({ decision: "accept" })}
+            >
+              <Check className="size-4" aria-hidden="true" />
+              {busy ? "Accepting…" : "Accept patient"}
+            </Button>
+            <Button className="h-11" disabled={busy} onClick={() => setDeclining(true)}>
+              Decline
+            </Button>
+            <span className="ml-auto self-center text-caption text-ink-500">
+              Accepting books the first visit and opens a chat with the family.
+            </span>
+          </>
+        )}
+      </div>
     </li>
   );
 }

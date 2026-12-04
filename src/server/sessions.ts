@@ -1014,7 +1014,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         if (!ended) throw new UserFacingError("End the session before drafting its note.", 409);
         if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
           throw new UserFacingError("The note is already signed.", 409);
-        const d = await aiNote(a, e, client);
+        const d = await aiNote(db, a, e, client, action.text);
         await writeSoapNote(u, a._id, { ...d, aiDrafted: true, sign: false, ready: false });
         set.aiNote = { verified: false, at: now };
         note = "AI drafted the note from recorded activities: unverified until reviewed";
@@ -1103,17 +1103,35 @@ async function aiBrief(
   }
 }
 
-async function aiNote(a: AppointmentDoc, e: SessionExtDoc, client: ClientDoc) {
-  const facts = e.interventions.map(
-    (i, n) =>
-      `[A${n + 1}] ${i.activity}: ${i.resultType} result ${i.result || "not recorded"} ${i.unit} (${i.method || "method not stated"}; ${i.source}); support ${i.support || "not recorded"}; response ${i.response}; ${i.narrative}`,
-  );
-  if (!facts.length)
-    throw new UserFacingError("Record at least one activity before drafting a note.", 409);
+async function aiNote(
+  db: Awaited<ReturnType<typeof collections>>,
+  a: AppointmentDoc,
+  e: SessionExtDoc,
+  client: ClientDoc,
+  /** What the clinician said about the visit: the main source when given. */
+  dictation = "",
+) {
+  const { goals } = await planGoals(db, a);
+  const facts = [
+    ...(dictation.trim() ? [`[D1] clinician's account of the visit: ${dictation.trim()}`] : []),
+    ...e.interventions.map(
+      (i, n) =>
+        `[A${n + 1}] ${i.activity}: ${i.resultType} result ${i.result || "not recorded"} ${i.unit} (${i.method || "method not stated"}; ${i.source}); support ${i.support || "not recorded"}; response ${i.response}; ${i.narrative}`,
+    ),
+    ...goals.map(
+      (g, n) => `[G${n + 1}] plan goal: ${g.title}; last recorded ${g.previous} ${g.unit}`,
+    ),
+    ...(a.checkIn?.notes ? [`[C1] check-in: ${a.checkIn.notes}`] : []),
+  ];
+  if (!dictation.trim() && !e.interventions.length)
+    throw new UserFacingError(
+      "Say what happened at the visit (or record an activity) before drafting the note.",
+      409,
+    );
   try {
     const out = await generateJson("session-note", {
       system:
-        "Draft a SOAP note for a therapy session using only the recorded activities given, citing the bracketed tags. Keep observed, patient-reported and third-party information distinct. Never invent findings, scores or diagnoses; leave a field brief rather than guessing. Write a plain one- or two-sentence summary for the participant with no clinical jargon. Call the person 'the participant', never 'client'. The clinician reviews, corrects and signs.",
+        "Draft a clear, complete SOAP note for a therapy session from the facts given, citing the bracketed tags. The clinician's account [D1] is what they observed and did: turn it into proper clinical wording and put each part in the right SOAP field (what the participant said in S, what was done and observed in O, progress against the plan goals [G] in A, next steps in P). Keep observed, patient-reported and third-party information distinct. Never invent findings, scores, measurements or diagnoses; leave a field brief rather than guessing. Write a plain one- or two-sentence summary for the participant with no clinical jargon. Call the person 'the participant', never 'client'. The clinician reviews, corrects and signs.",
       user: `Participant: ${client.name.split(" ")[0]}. Discipline: ${a.discipline}. Disposition: ${e.disposition || "not recorded"}.\n${facts.join("\n")}`,
       schema: {
         type: "object",

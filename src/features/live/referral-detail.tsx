@@ -9,9 +9,13 @@ import {
   CircleDashed,
   CalendarDays,
   ClipboardList,
+  Clock,
+  Home,
+  Video,
   HeartPulse,
   Hourglass,
   Mail,
+  MessageSquareQuote,
   MapPin,
   Phone,
   Send,
@@ -50,6 +54,7 @@ import { needsRiskReview, supportLine, type Gap } from "@/lib/live/referral";
 import { ageLabel, relativeTime, shortDate, birthDate } from "@/lib/live/time";
 import type { ReferralDetailDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { aiEnabledNow } from "@/state/ai-switch";
 import { ErrorNote, LiveBadge, Panel, Skeleton } from "./bits";
 import { Choice, TextArea, Tick } from "./form-bits";
 import { FirstVisitFlow } from "./first-visit-flow";
@@ -162,11 +167,21 @@ export function ReferralDetail({ id }: { id: string }) {
             )}
             {open && (
               <>
-                <Button size="sm" variant="soft-danger" onClick={() => setSheet("decline")}>
+                <Button
+                  size="sm"
+                  variant="danger-solid"
+                  title="Medisense can't take this referral on"
+                  onClick={() => setSheet("decline")}
+                >
                   <XCircle className="size-3.5" aria-hidden="true" />
                   Decline
                 </Button>
-                <Button size="sm" variant="soft-danger" onClick={() => setSheet("withdraw")}>
+                <Button
+                  size="sm"
+                  variant="danger-solid"
+                  title="The referrer or participant no longer wants the service"
+                  onClick={() => setSheet("withdraw")}
+                >
                   <Undo2 className="size-3.5" aria-hidden="true" />
                   Withdraw
                 </Button>
@@ -536,6 +551,16 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
 
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
+      <AiReview
+        r={r}
+        onUse={(items) => {
+          setChosen((list) => [
+            ...list,
+            ...items.filter((i) => !list.some((c) => c.field === i.field)),
+          ]);
+          setAsking(true);
+        }}
+      />
       <div className="flex min-w-0 flex-col gap-6 xl:col-span-8">
         <section
           aria-labelledby="intake-checks"
@@ -717,11 +742,11 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
               after triage.
             </p>
             {blockers.length > 0 && (
-              <ul className="mt-3 flex flex-col gap-1.5 rounded-control border border-over bg-over-bg px-3 py-2.5 text-small text-ink-900">
+              <ul className="mt-3 flex flex-col gap-2 rounded-control border border-over bg-over-bg px-4 py-3 text-body font-medium text-ink-900">
                 {blockers.map((b) => (
-                  <li key={b} className="flex gap-2">
+                  <li key={b} className="flex gap-2.5">
                     <AlertTriangle
-                      className="mt-0.5 size-3.5 flex-none text-over"
+                      className="mt-0.5 size-4 flex-none text-over"
                       aria-hidden="true"
                     />
                     {b}
@@ -749,19 +774,6 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
         </section>
         <ReferralFacts r={r} />
       </aside>
-
-      <div className="xl:col-span-12">
-        <AiReview
-          id={r.id}
-          onUse={(items) => {
-            setChosen((list) => [
-              ...list,
-              ...items.filter((i) => !list.some((c) => c.field === i.field)),
-            ]);
-            setAsking(true);
-          }}
-        />
-      </div>
 
       {asking && (
         <RequestInfoSheet
@@ -1001,7 +1013,10 @@ function ClinicalTriage({ r, busy, act }: { r: ReferralDetailDto; busy: boolean;
                 {actionLabel}
               </Button>
               {tried && problems.length > 0 ? (
-                <p role="alert" className="flex items-center gap-1.5 text-small text-over">
+                <p
+                  role="alert"
+                  className="flex items-center gap-2 rounded-control bg-over-bg px-3 py-2 text-body font-medium text-over"
+                >
                   <AlertTriangle className="size-4 flex-none" aria-hidden="true" />
                   {problems.length === 1
                     ? problems[0]
@@ -1146,9 +1161,11 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
             to information sharing with the care team.
           </Tick>
           <TextArea label="Notes" value={notes} onChange={setNotes} rows={2} />
-          <div>
+          <div className="flex flex-wrap items-center gap-3 rounded-control border border-border bg-sunken px-4 py-3">
             <Button
-              disabled={busy}
+              variant={saved ? "secondary" : "primary"}
+              className="h-11 px-5"
+              loading={busy}
               onClick={() =>
                 act({
                   type: "funding",
@@ -1160,11 +1177,17 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
                 })
               }
             >
+              <Check className="size-4" aria-hidden="true" />
               {saved ? "Update funding review" : "Save funding review"}
             </Button>
-            {saved && (
-              <span className="ml-3 text-caption text-ink-500">
-                Saved by {saved.byName}, {relativeTime(saved.at)}
+            {saved ? (
+              <span className="inline-flex items-center gap-1.5 text-small font-semibold text-healthy">
+                <CircleCheck className="size-4" aria-hidden="true" /> Saved by {saved.byName},{" "}
+                {relativeTime(saved.at)}
+              </span>
+            ) : (
+              <span className="text-small text-ink-700">
+                Save this before you accept the referral.
               </span>
             )}
           </div>
@@ -1269,11 +1292,24 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
           Waitlisted services stay on this referral and can start later.
         </p>
         {blockers.length > 0 && (
-          <ul className="mb-3 flex flex-col gap-1 text-small text-over">
-            {blockers.map((b) => (
-              <li key={b}>· {b}</li>
-            ))}
-          </ul>
+          <div className="mb-4 rounded-card border border-over/40 bg-over-bg px-5 py-4">
+            <p className="flex items-center gap-2 text-section font-semibold text-over">
+              <CircleAlert className="size-5 flex-none" aria-hidden="true" />
+              To accept, finish{" "}
+              {blockers.length === 1 ? "this step" : `these ${blockers.length} steps`}
+            </p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {blockers.map((b) => (
+                <li key={b} className="flex items-start gap-2.5 text-body text-ink-900">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 size-1.5 flex-none rounded-full bg-over-dot"
+                  />
+                  {b}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <Button
           variant="primary"
@@ -1294,11 +1330,13 @@ function InfoCard({
   icon: Icon,
   title,
   wide = false,
+  tone = "accent",
   children,
 }: {
   icon: LucideIcon;
   title: string;
   wide?: boolean;
+  tone?: keyof typeof tileTone;
   children: ReactNode;
 }) {
   return (
@@ -1311,7 +1349,10 @@ function InfoCard({
       <header className="mb-4 flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent"
+          className={cn(
+            "flex size-9 flex-none items-center justify-center rounded-control",
+            tileTone[tone],
+          )}
         >
           <Icon className="size-4" />
         </span>
@@ -1356,23 +1397,43 @@ function Info({
 /** A phone and email pair, each on its own line with an icon. */
 function ContactLines({ phone, email }: { phone?: string; email?: string }) {
   if (!phone && !email) return null;
+  const chip =
+    "inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-sunken px-3 py-1 text-caption font-semibold text-ink-900 hover:border-accent hover:text-accent";
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-wrap gap-2">
       {phone && (
-        <span className="flex items-center gap-2">
-          <Phone className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+        <a href={`tel:${phone.replace(/\s/g, "")}`} className={chip}>
+          <Phone className="size-3.5 flex-none text-accent" aria-hidden="true" />
           {phone}
-        </span>
+        </a>
       )}
       {email && (
-        <span className="flex min-w-0 items-center gap-2">
-          <Mail className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+        <a href={`mailto:${email}`} className={chip}>
+          <Mail className="size-3.5 flex-none text-accent" aria-hidden="true" />
           <span className="truncate">{email}</span>
-        </span>
+        </a>
       )}
     </span>
   );
 }
+
+/** A yes/no answer as a coloured tag: "Yes" is the one to notice. */
+function YesNo({ value, details }: { value: string; details?: string }) {
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Tag tone={value === "Yes" ? "over" : value === "No" ? "healthy" : "watch"}>{value}</Tag>
+      {details && <span className="text-small text-ink-700">{details}</span>}
+    </span>
+  );
+}
+
+const tileTone = {
+  accent: "bg-accent-tint text-accent",
+  available: "bg-available-bg text-available",
+  healthy: "bg-healthy-bg text-healthy",
+  watch: "bg-watch-bg text-watch",
+  over: "bg-over-bg text-over",
+} as const;
 
 const outlineChip =
   "rounded-tag border border-border-strong px-2 py-0.5 text-caption font-semibold text-ink-700";
@@ -1384,12 +1445,15 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
     [a.street, a.suburb, a.state, a.postcode].filter(Boolean).join(", ");
   const person = (c: { name: string; email: string; phone: string }, role?: string) =>
     c.name || c.phone || c.email ? (
-      <span className="flex flex-col gap-1">
-        <span className="font-semibold">
-          {c.name}
-          {role && <span className="font-normal text-ink-500"> · {role}</span>}
+      <span className="flex items-start gap-3 rounded-control border border-border bg-sunken/60 p-3">
+        <Avatar name={c.name || "?"} size={36} />
+        <span className="flex min-w-0 flex-col gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-ink-900">{c.name || "No name given"}</span>
+            {role && <Tag tone="available">{role}</Tag>}
+          </span>
+          <ContactLines phone={c.phone} email={c.email} />
         </span>
-        <ContactLines phone={c.phone} email={c.email} />
       </span>
     ) : (
       ""
@@ -1444,9 +1508,17 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <InfoCard icon={UserRound} title="Participant">
+        <InfoCard icon={UserRound} title="Participant" tone="available">
           <Info label="Full name" value={name} />
-          <Info label="Date of birth" value={birthDate(d.participant.dateOfBirth)} />
+          <Info
+            label="Date of birth"
+            value={
+              <span className="flex flex-wrap items-center gap-2">
+                {birthDate(d.participant.dateOfBirth)}
+                <span className={outlineChip}>{ageLabel(d.participant.dateOfBirth)}</span>
+              </span>
+            }
+          />
           <Info label="Address" value={addr(d.participant.address)} full />
           <Info
             label="Contact"
@@ -1457,12 +1529,15 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
 
         <InfoCard icon={Send} title="Submitted by">
           <Info label="Name" value={d.submitter.name} />
-          <Info label="Role" value={d.submitter.role} />
+          <Info label="Role" value={<Tag tone="available">{d.submitter.role}</Tag>} />
           <Info label="Organisation" value={d.submitter.organisation} />
           <Info
             label="Authority"
-            value={d.submitter.authorityConfirmed ? "Declared" : "Not declared"}
-            tone={d.submitter.authorityConfirmed ? "healthy" : "over"}
+            value={
+              <Tag tone={d.submitter.authorityConfirmed ? "healthy" : "over"}>
+                {d.submitter.authorityConfirmed ? "Declared" : "Not declared"}
+              </Tag>
+            }
           />
           <Info
             label="Contact"
@@ -1471,26 +1546,46 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
           />
         </InfoCard>
 
-        <InfoCard icon={Wallet} title="Funding">
-          <Info label="Source" value={d.funding.source} />
+        <InfoCard icon={Wallet} title="Funding" tone="healthy">
+          <Info label="Source" value={<Tag tone="healthy">{d.funding.source}</Tag>} />
           {d.funding.source === "NDIS" ? (
             <>
               <Info
                 label="NDIS number"
                 value={
                   d.funding.ndisNumber ? (
-                    <span className="font-mono">{d.funding.ndisNumber}</span>
+                    <span className="rounded-tag bg-sunken px-2 py-0.5 font-mono text-small">
+                      {d.funding.ndisNumber}
+                    </span>
                   ) : (
                     ""
                   )
                 }
               />
-              <Info label="Plan type" value={d.funding.planType} />
+              <Info
+                label="Plan type"
+                value={
+                  d.funding.planType ? (
+                    <span className={outlineChip}>{d.funding.planType}</span>
+                  ) : (
+                    ""
+                  )
+                }
+              />
               <Info
                 label="Plan end date"
                 value={d.funding.planEndDate ? shortDate(`${d.funding.planEndDate}T00:00:00Z`) : ""}
               />
-              <Info label="Funding periods" value={d.funding.fundingPeriods} />
+              <Info
+                label="Funding periods"
+                value={
+                  d.funding.fundingPeriods ? (
+                    <span className={outlineChip}>{d.funding.fundingPeriods}</span>
+                  ) : (
+                    ""
+                  )
+                }
+              />
               <Info label="Periods" value={periodsLine(d.funding.periods ?? [])} full />
               <Info
                 label="Plan manager"
@@ -1501,12 +1596,36 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
               />
             </>
           ) : (
-            <Info label="Details" value={d.funding.otherDetails} full />
+            <Info
+              label="Details"
+              value={
+                d.funding.otherDetails ? (
+                  <span className="block rounded-control bg-sunken px-3 py-2">
+                    {d.funding.otherDetails}
+                  </span>
+                ) : (
+                  ""
+                )
+              }
+              full
+            />
           )}
         </InfoCard>
 
-        <InfoCard icon={MapPin} title="Service location">
-          <Info label="Location" value={d.location.type} />
+        <InfoCard icon={MapPin} title="Service location" tone="watch">
+          <Info
+            label="Location"
+            value={
+              <Tag tone="available">
+                {d.location.type === "Telehealth" ? (
+                  <Video className="size-3" aria-hidden="true" />
+                ) : (
+                  <Home className="size-3" aria-hidden="true" />
+                )}
+                {d.location.type}
+              </Tag>
+            }
+          />
           <Info
             label="Address"
             value={
@@ -1529,18 +1648,23 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
           <Info label="Access notes" value={d.location.contactNotes} full />
         </InfoCard>
 
-        <InfoCard icon={UsersRound} title="Contacts" wide>
+        <InfoCard icon={UsersRound} title="Contacts" wide tone="available">
           <Info label="Support coordinator" value={person(d.supportCoordinator)} />
           <Info label="Agreement signatory" value={person(d.signatory, d.signatory.role)} />
           <Info
             label="Booking contact"
             value={
               hasBooking ? (
-                <span className="flex flex-col gap-1">
+                <span className="flex flex-col gap-2">
                   {person(d.booking, d.booking.role)}
-                  <span className="text-caption text-ink-500">
-                    Prefers {d.booking.method.toLowerCase()}
-                    {d.booking.preferredTime ? `, ${d.booking.preferredTime}` : ""}
+                  <span className="flex flex-wrap gap-2">
+                    <span className={outlineChip}>Prefers {d.booking.method.toLowerCase()}</span>
+                    {d.booking.preferredTime && (
+                      <span className={outlineChip}>
+                        <Clock className="mr-1 inline size-3" aria-hidden="true" />
+                        {d.booking.preferredTime}
+                      </span>
+                    )}
                   </span>
                 </span>
               ) : (
@@ -1555,37 +1679,85 @@ function ReferralContent({ r }: { r: ReferralDetailDto }) {
             {d.supports.map((x) => (
               <div key={x.support} className="rounded-control border border-border bg-sunken p-4">
                 <p className="font-semibold text-ink-900">{x.support}</p>
-                <p className="mt-0.5 text-caption text-ink-500">
-                  {supportLine(x).split(" · ").slice(1).join(" · ")}
-                </p>
+                <span className="mt-2 flex flex-wrap gap-2">
+                  {supportLine(x)
+                    .split(" · ")
+                    .slice(1)
+                    .map((bit) => (
+                      <Tag key={bit} tone="available">
+                        {bit}
+                      </Tag>
+                    ))}
+                </span>
                 {x.details && <p className="mt-2 text-small text-ink-700">{x.details}</p>}
               </div>
             ))}
           </div>
         </InfoCard>
 
-        <InfoCard icon={risky ? ShieldAlert : HeartPulse} title="Health and safety (as reported)">
-          <Info label="Diagnosis" value={d.clinical.diagnosis || "Not given"} full />
+        <InfoCard
+          icon={risky ? ShieldAlert : HeartPulse}
+          title="Health and safety (as reported)"
+          tone={risky ? "over" : "healthy"}
+        >
+          <Info
+            label="Diagnosis"
+            value={
+              <span className="block rounded-control border-l-4 border-accent bg-sunken px-3 py-2 font-semibold">
+                {d.clinical.diagnosis || "Not given"}
+              </span>
+            }
+            full
+          />
           <Info
             label="Behaviours of concern"
-            value={`${d.clinical.behaviours}${d.clinical.behavioursDetails ? `: ${d.clinical.behavioursDetails}` : ""}`}
-            tone={d.clinical.behaviours === "Yes" ? "over" : undefined}
+            value={<YesNo value={d.clinical.behaviours} details={d.clinical.behavioursDetails} />}
           />
           <Info
             label="Known risk"
-            value={`${d.clinical.knownRisk}${d.clinical.riskDetails ? `: ${d.clinical.riskDetails}` : ""}`}
-            tone={d.clinical.knownRisk === "Yes" ? "over" : undefined}
+            value={<YesNo value={d.clinical.knownRisk} details={d.clinical.riskDetails} />}
           />
           <Info
             label="Person present"
-            value={d.clinical.personPresent ? d.clinical.personPresentDetails : "Not required"}
+            value={
+              d.clinical.personPresent ? (
+                <YesNo value="Yes" details={d.clinical.personPresentDetails} />
+              ) : (
+                <Tag tone="healthy">Not required</Tag>
+              )
+            }
             full
           />
         </InfoCard>
 
-        <InfoCard icon={Target} title="Goals and comments">
-          <Info label="NDIS goals" value={d.goals || "Not given"} full />
-          <Info label="Comments" value={d.comments} full />
+        <InfoCard icon={Target} title="Goals and comments" tone="watch">
+          <Info
+            label="Goals"
+            value={
+              <span className="flex gap-3 rounded-control border border-watch/30 bg-watch-bg px-4 py-3">
+                <Target className="mt-0.5 size-4 flex-none text-watch" aria-hidden="true" />
+                <span>{d.goals || "Not given"}</span>
+              </span>
+            }
+            full
+          />
+          <Info
+            label="Comments"
+            value={
+              d.comments ? (
+                <span className="flex gap-3 rounded-control border border-border bg-sunken px-4 py-3 italic">
+                  <MessageSquareQuote
+                    className="mt-0.5 size-4 flex-none text-ink-500"
+                    aria-hidden="true"
+                  />
+                  <span>{d.comments}</span>
+                </span>
+              ) : (
+                ""
+              )
+            }
+            full
+          />
         </InfoCard>
       </div>
     </div>
@@ -1647,11 +1819,11 @@ function ReasonSheet({
 }
 
 /**
- * AI referral review (section 13): suggestions for what's missing or unclear. A prominent card at
- * the foot of the tab opens the review in a modal; each suggestion is chosen by a person before
- * anything is sent.
+ * The referral at a glance with AI on top: a button at the head of the intake tab opens a modal
+ * that ticks what's filled, crosses what's missing (rules), and adds the AI's suggestions for
+ * anything unclear. Nothing is sent until a person chooses.
  */
-function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) {
+function AiReview({ r, onUse }: { r: ReferralDetailDto; onUse: (items: Gap[]) => void }) {
   type Item = { field: string; label: string; why: string };
   const [items, setItems] = useState<Item[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -1664,10 +1836,10 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
     setFail(null);
     try {
       const found = (
-        await api<{ items: Item[] }>(`/api/care/referrals/${id}/ai-review`, { method: "POST" })
+        await api<{ items: Item[] }>(`/api/care/referrals/${r.id}/ai-review`, { method: "POST" })
       ).items;
       setItems(found);
-      setPicked(found.map((i) => i.field + i.label));
+      setPicked([]);
     } catch (e) {
       setFail(e instanceof Error ? e.message : "AI isn't available.");
     } finally {
@@ -1675,140 +1847,369 @@ function AiReview({ id, onUse }: { id: string; onUse: (items: Gap[]) => void }) 
     }
   }
 
-  function start() {
-    setOpen(true);
-    if (!items && !busy) void run();
-  }
-
+  const checks = referralChecklist(r);
+  const missing = checks.filter((c) => c.state === "missing").length;
+  const toCheck = checks.filter((c) => c.state === "check").length;
   const chosen = (items ?? []).filter((i) => picked.includes(i.field + i.label));
 
   return (
     <>
       <section
-        data-ai-only
         aria-labelledby="ai-review"
-        className="flex flex-wrap items-center gap-5 rounded-card p-6 surface-draft"
+        className="flex flex-wrap items-center gap-4 rounded-card px-5 py-4 surface-draft xl:col-span-12"
       >
         <span
           aria-hidden="true"
-          className="flex size-14 flex-none items-center justify-center rounded-card bg-accent-tint text-accent"
+          className="flex size-11 flex-none items-center justify-center rounded-card bg-accent-tint text-accent"
         >
-          <AiIcon className="size-7" />
+          <AiIcon className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="label-caps text-accent">AI · suggestions only</p>
-          <h2 id="ai-review" className="mt-1 type-display text-h2 text-ink-900">
-            AI completeness review
+          <h2 id="ai-review" className="text-section font-semibold text-ink-900">
+            Is this referral complete?
           </h2>
-          <p className="mt-1 max-w-160 text-small text-ink-700">
-            Reads the whole referral for anything a clinician would need that&apos;s missing or
-            unclear. You choose what, if anything, goes into a request.
+          <p className="text-small text-ink-700">
+            {checks.length - missing} of {checks.length} details filled
+            {missing ? ` · ${missing} missing` : " · nothing missing"} · AI checks for anything
+            unclear
           </p>
-          {items && (
-            <p className="mt-2 text-caption font-semibold text-ink-700">
-              {items.length === 0
-                ? "Last review: nothing missing found."
-                : `Last review: ${items.length} suggestion${items.length === 1 ? "" : "s"}.`}
-            </p>
-          )}
         </div>
-        <Button variant="primary" className="h-11 px-5" onClick={start}>
-          <AiIcon className="size-4" />
-          {items ? "Open AI review" : "Review with AI"}
+        <Button
+          variant="primary"
+          className="h-11 px-5"
+          onClick={() => {
+            setOpen(true);
+            if (!items && !busy && aiEnabledNow()) void run();
+          }}
+        >
+          <AiIcon className="size-4" /> Check with AI
         </Button>
       </section>
 
       {open && (
         <Sheet
-          title="AI completeness review"
-          description="Suggestions only. Nothing is sent until you choose."
+          title="Referral check"
+          description="Ticks are filled, crosses are missing. AI suggestions are for you to choose."
           onClose={() => setOpen(false)}
           size="lg"
+          fluid
           footer={
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-caption text-ink-500">
-                {items && items.length > 0
-                  ? `${chosen.length} of ${items.length} selected`
-                  : "You still verify the intake checks yourself."}
+                {missing + chosen.length
+                  ? `${missing} missing · ${chosen.length} AI suggestion${chosen.length === 1 ? "" : "s"} chosen`
+                  : "Nothing to ask for."}
               </p>
-              <div className="flex gap-2">
-                <Button loading={busy} onClick={() => void run()}>
-                  {busy ? "Reviewing…" : "Review again"}
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={!chosen.length || busy}
-                  onClick={() => {
-                    onUse(chosen.map((i) => ({ field: `ai:${i.field}`, label: i.label })));
-                    setOpen(false);
-                  }}
-                >
-                  Add to a request
-                </Button>
-              </div>
+              <Button
+                variant="primary"
+                disabled={!r.gapsList.length && !chosen.length}
+                onClick={() => {
+                  onUse([
+                    ...r.gapsList,
+                    ...chosen.map((i) => ({ field: `ai:${i.field}`, label: i.label })),
+                  ]);
+                  setOpen(false);
+                }}
+              >
+                Ask the referrer for these
+              </Button>
             </div>
           }
         >
-          {busy && (
-            <div
-              role="status"
-              aria-label="Reviewing"
-              className="flex flex-col gap-3 rounded-card p-5 surface-draft"
-            >
-              <span className="ai-shimmer h-3.5 w-11/12 rounded-tag" />
-              <span className="ai-shimmer h-3.5 w-8/12 rounded-tag" />
-              <span className="ai-shimmer h-3.5 w-10/12 rounded-tag" />
-              <span className="ai-shimmer h-3.5 w-7/12 rounded-tag" />
-            </div>
-          )}
-          {fail && !busy && <p className="text-small text-over">{fail}</p>}
-          {items && !busy && items.length === 0 && (
-            <div className="flex items-center gap-3 rounded-card border border-border bg-healthy-bg p-5 text-small text-healthy">
-              <CircleCheck className="size-5 flex-none" aria-hidden="true" />
-              Nothing missing found. You still verify the intake checks.
-            </div>
-          )}
-          {items && !busy && items.length > 0 && (
-            <ul className="flex flex-col gap-3">
-              {items.map((i) => {
-                const key = i.field + i.label;
-                const on = picked.includes(key);
-                return (
-                  <li key={key}>
-                    <label
-                      className={cn(
-                        "flex cursor-pointer gap-3 rounded-card border p-4 transition-colors duration-(--duration-fast)",
-                        on
-                          ? "border-accent bg-accent-tint"
-                          : "border-border bg-surface hover:bg-sunken",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={(e) =>
-                          setPicked((list) =>
-                            e.target.checked ? [...list, key] : list.filter((k) => k !== key),
-                          )
-                        }
-                        className="mt-0.5 size-4 flex-none accent-(--color-accent-fill)"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-small font-semibold text-ink-900">
-                          {i.label}
+          <div className="flex flex-col gap-5">
+            <section className="flex flex-wrap items-center gap-6 rounded-card border border-border bg-surface p-5">
+              <ScoreRing done={checks.length - missing} total={checks.length} />
+              <div className="min-w-0 flex-1">
+                <p className="label-caps text-ink-500">
+                  {r.name} · <span className="font-mono">{r.reference}</span>
+                </p>
+                <h3 className="mt-1 type-display text-h2 text-ink-900">
+                  {missing
+                    ? `${missing} detail${missing === 1 ? "" : "s"} missing`
+                    : "Everything required is filled"}
+                </h3>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <CountChip
+                    tone="healthy"
+                    icon={CircleCheck}
+                    n={checks.length - missing - toCheck}
+                    label="filled"
+                  />
+                  <CountChip tone="over" icon={XCircle} n={missing} label="missing" />
+                  <CountChip tone="watch" icon={AlertTriangle} n={toCheck} label="to check" />
+                  {items && (
+                    <CountChip
+                      tone="available"
+                      icon={AiIcon}
+                      n={items.length}
+                      label="AI suggestions"
+                    />
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <div className="grid items-start gap-5 lg:grid-cols-12">
+              <section className="overflow-hidden rounded-card border border-border bg-surface lg:col-span-7">
+                <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                  <h3 className="text-section text-ink-900">Referral details</h3>
+                  <RuleMark>Rules</RuleMark>
+                </header>
+                <ul className="grid sm:grid-cols-2">
+                  {checks.map((c) => {
+                    const Icon =
+                      c.state === "ok"
+                        ? CircleCheck
+                        : c.state === "missing"
+                          ? XCircle
+                          : AlertTriangle;
+                    return (
+                      <li
+                        key={c.label}
+                        className="flex items-center gap-3 border-b border-border px-5 py-3 sm:odd:border-r"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "flex size-8 flex-none items-center justify-center rounded-control",
+                            c.state === "ok"
+                              ? "bg-healthy-bg text-healthy"
+                              : c.state === "missing"
+                                ? "bg-over-bg text-over"
+                                : "bg-watch-bg text-watch",
+                          )}
+                        >
+                          <Icon className="size-4" />
                         </span>
-                        <span className="mt-0.5 block text-small text-ink-700">{i.why}</span>
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                        <span className="min-w-0">
+                          <span className="block text-small font-semibold text-ink-900">
+                            {c.label}
+                          </span>
+                          <span
+                            className={cn(
+                              "block truncate text-caption",
+                              c.state === "missing" ? "font-semibold text-over" : "text-ink-500",
+                            )}
+                          >
+                            {c.state === "missing" ? "Missing" : c.value}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              <section data-ai-only className="rounded-card p-5 surface-draft lg:col-span-5">
+                <header className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-10 flex-none items-center justify-center rounded-control bg-accent-tint text-accent"
+                  >
+                    <AiIcon className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-section text-ink-900">AI review</span>
+                    <span className="block text-caption text-ink-500">
+                      Suggestions only · tick what to ask for
+                    </span>
+                  </span>
+                  {items && !busy && (
+                    <Button size="sm" onClick={() => void run()}>
+                      Review again
+                    </Button>
+                  )}
+                </header>
+                <div className="mt-4">
+                  {busy && (
+                    <div role="status" aria-label="Reviewing" className="flex flex-col gap-3">
+                      <span className="ai-shimmer h-14 rounded-control" />
+                      <span className="ai-shimmer h-14 rounded-control" />
+                      <span className="ai-shimmer h-14 rounded-control" />
+                      <span className="text-caption text-ink-500">Reading the referral…</span>
+                    </div>
+                  )}
+                  {fail && !busy && <p className="text-small text-over">{fail}</p>}
+                  {!items && !busy && !fail && (
+                    <Button variant="primary" onClick={() => void run()}>
+                      <AiIcon className="size-4" /> Review with AI
+                    </Button>
+                  )}
+                  {items && !busy && items.length === 0 && (
+                    <p className="flex items-center gap-2 rounded-control bg-healthy-bg px-4 py-3 text-small font-semibold text-healthy">
+                      <CircleCheck className="size-4" aria-hidden="true" /> AI found nothing
+                      unclear.
+                    </p>
+                  )}
+                  {items && !busy && items.length > 0 && (
+                    <ul className="flex max-h-[52vh] flex-col gap-2 overflow-y-auto pr-1">
+                      {items.map((i) => {
+                        const key = i.field + i.label;
+                        const on = picked.includes(key);
+                        return (
+                          <li key={key}>
+                            <label
+                              className={cn(
+                                "flex cursor-pointer gap-3 rounded-control border bg-surface p-3 transition-colors duration-(--duration-fast)",
+                                on
+                                  ? "border-accent ring-1 ring-accent"
+                                  : "border-border hover:border-border-strong",
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                onChange={(e) =>
+                                  setPicked((list) =>
+                                    e.target.checked
+                                      ? [...list, key]
+                                      : list.filter((k) => k !== key),
+                                  )
+                                }
+                                className="mt-0.5 size-4 flex-none accent-(--color-accent-fill)"
+                              />
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-1.5 text-small font-semibold text-ink-900">
+                                  <AlertTriangle
+                                    className="size-3.5 flex-none text-watch"
+                                    aria-hidden="true"
+                                  />
+                                  {i.label}
+                                </span>
+                                <span className="mt-0.5 block text-caption text-ink-700">
+                                  {i.why}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
         </Sheet>
       )}
     </>
   );
+}
+
+/** Filled out of total, as a ring. */
+function ScoreRing({ done, total }: { done: number; total: number }) {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const part = total ? done / total : 0;
+  return (
+    <div className="relative size-24 flex-none">
+      <svg viewBox="0 0 80 80" className="size-24 -rotate-90" aria-hidden="true">
+        <circle cx="40" cy="40" r={r} fill="none" strokeWidth="8" className="stroke-sunken" />
+        <circle
+          cx="40"
+          cy="40"
+          r={r}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - part)}
+          className={part === 1 ? "stroke-healthy" : "stroke-watch"}
+        />
+      </svg>
+      <span className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-section leading-none font-semibold text-ink-900">
+          {done}/{total}
+        </span>
+        <span className="text-caption text-ink-500">filled</span>
+      </span>
+    </div>
+  );
+}
+
+function CountChip({
+  tone,
+  icon: Icon,
+  n,
+  label,
+}: {
+  tone: "healthy" | "over" | "watch" | "available";
+  icon: (props: { className?: string }) => ReactNode;
+  n: number;
+  label: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-caption font-semibold",
+        tone === "healthy" && "bg-healthy-bg text-healthy",
+        tone === "over" && "bg-over-bg text-over",
+        tone === "watch" && "bg-watch-bg text-watch",
+        tone === "available" && "bg-available-bg text-available",
+      )}
+    >
+      <Icon className="size-3.5" /> {n} {label}
+    </span>
+  );
+}
+
+type Check = { label: string; value: string; state: "ok" | "missing" | "check" };
+
+/** The referral's key details, each filled (tick), missing (cross) or worth a look (warning). */
+function referralChecklist(r: ReferralDetailDto): Check[] {
+  const d = r.data;
+  const has = (label: string, value: string | undefined | null): Check => ({
+    label,
+    value: value?.trim() ?? "",
+    state: value?.trim() ? "ok" : "missing",
+  });
+  const p = d.participant;
+  const ndis = d.funding.source === "NDIS";
+  const list: Check[] = [
+    has("Participant name", `${p.firstName} ${p.lastName}`.trim()),
+    has("Date of birth", p.dateOfBirth ? birthDate(p.dateOfBirth) : ""),
+    has(
+      "Home address",
+      [p.address.street, p.address.suburb, p.address.postcode].every(Boolean)
+        ? [p.address.street, p.address.suburb, p.address.postcode].join(", ")
+        : "",
+    ),
+    has("Phone or email", p.phone || p.email),
+    has("Funding source", d.funding.source),
+    ...(ndis
+      ? [
+          has("NDIS number", d.funding.ndisNumber),
+          has("Plan type", d.funding.planType),
+          has(
+            "Plan end date",
+            d.funding.planEndDate ? shortDate(`${d.funding.planEndDate}T00:00:00Z`) : "",
+          ),
+          ...(d.funding.planType === "Plan Managed"
+            ? [has("Plan manager", d.funding.planManagerCompany)]
+            : []),
+        ]
+      : [has("Funding details", d.funding.otherDetails)]),
+    has("Supports requested", d.supports.map((s) => s.support).join(", ")),
+    has("Agreement signatory", d.signatory.name),
+    has("Booking contact", d.booking.name || d.booking.phone),
+    has("Diagnosis", d.clinical.diagnosis),
+    d.goals?.trim()
+      ? { label: "Goals", value: d.goals, state: "ok" }
+      : { label: "Goals", value: "Not given · ask at the first visit", state: "check" },
+    d.clinical.knownRisk === "No" && d.clinical.behaviours === "No"
+      ? { label: "Risk", value: "None reported", state: "ok" }
+      : {
+          label: "Risk",
+          value: "Reported or unknown · clinical triage reviews it",
+          state: "check",
+        },
+    ...r.gapsList
+      .filter((g) => g.field.startsWith("document:"))
+      .map((g): Check => ({ label: g.label, value: "", state: "missing" })),
+  ];
+  if (r.duplicatesList.length && !r.duplicateDecision)
+    list.push({ label: "Duplicate check", value: "Possible match: decide first", state: "check" });
+  return list;
 }
 
 /** "1 Jul 2026 to 30 Sep 2026; 1 Oct 2026 to 31 Dec 2026". */

@@ -302,6 +302,8 @@ export type PlanFullDto = {
   timeline: PlanTimeline[];
   reviews: { decision: string; notes: string; by: string; at: string }[];
   aiGoals: { text: string; at: string } | null;
+  /** When AI last drafted the goals and interventions; the clinician checks them before signing. */
+  aiPlan: { at: string; goals: number; interventions: number } | null;
   aiProgress: { text: string; cautions: string[]; at: string } | null;
   contacts: string[];
   restricted: boolean;
@@ -464,6 +466,7 @@ export const planActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("revoke") }),
   z.object({ type: z.literal("ai-goals"), notes: t(3000).min(10, "Write your notes first") }),
+  z.object({ type: z.literal("ai-plan"), notes: t(3000).default("") }),
   z.object({ type: z.literal("ai-progress") }),
 ]);
 export type PlanAction = z.infer<typeof planActionSchema>;

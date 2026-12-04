@@ -10,7 +10,7 @@ import {
   type PortalPlan,
 } from "@/lib/live/portal";
 import { consentItems } from "@/lib/live/participant";
-import { shortDate, slotLabel } from "@/lib/live/time";
+import { shortDate } from "@/lib/live/time";
 import { patientInvoices } from "./billing";
 import { answerInfo, patientReferral, withdrawReferral } from "./referrals";
 import { blankFields, nextTaskRef, taskCol } from "./coord";
@@ -236,7 +236,8 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
             (c.profile?.address
               ? `${c.profile.address.suburb} ${c.profile.address.state}`
               : "Your home"),
-      confirmed: Boolean(a.confirmedByPatient),
+      // Booked visits count as confirmed: the patient only acts to change or cancel one.
+      confirmed: true,
       telehealthJoinOpen:
         mode === "Telehealth" &&
         status === "Upcoming" &&
@@ -503,13 +504,6 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         detail: `Version ${p.version}`,
         tab: "care",
       });
-  for (const a of appointments.filter((x) => x.status === "Upcoming" && !x.confirmed).slice(0, 2))
-    actions.push({
-      kind: "Visit",
-      title: "Confirm your next visit",
-      detail: `${a.service}, ${slotLabel(a.start)} AEST`,
-      tab: "visits",
-    });
   for (const i of invoices
     .filter((x) => x.due > 0 && x.status !== "Payment processing" && x.status !== "Query raised")
     .slice(0, 2))
@@ -600,6 +594,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       return {
         ref: r.reference,
         forOther: other,
+        clientId: other && r.clientId ? r.clientId.toHexString() : null,
         submitted: r.createdAt.toISOString(),
         status: friendly(String(r.status)),
         services: (r.data.supports ?? []).map((sp, i) => ({
@@ -608,14 +603,17 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
             String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
           ),
         })),
+        // Whoever made the referral answers what Medisense asks, for themselves or someone else.
         actionNeeded:
-          !other && String(r.status) === "Needs Information"
-            ? "Send the information we asked for"
-            : "",
+          String(r.status) === "Needs Information" ? "Send the information we asked for" : "",
         question:
-          !other && String(r.status) === "Needs Information"
+          String(r.status) === "Needs Information"
             ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
             : "",
+        asked:
+          String(r.status) === "Needs Information"
+            ? (r.infoRequests.find((q) => !q.answeredAt)?.items ?? []).map((i) => i.label)
+            : [],
         canWithdraw: !other && !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
         // Patients see the status path only; internal notes stay with staff.
         timeline: r.history.map((h) => ({
@@ -1004,10 +1002,14 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
       break;
     }
     case "referral-answer": {
-      if (!c.mrn) throw new UserFacingError("Referral not found.", 404);
       if (!a.text.trim() && !a.file)
         throw new UserFacingError("Write an answer or attach a document.");
-      const ref = await patientReferral(c.mrn, a.ref);
+      // Their own referral, or one they made for someone else.
+      const ref = await db.referrals.findOne({
+        reference: a.ref,
+        $or: [...(c.mrn ? [{ mrn: c.mrn }] : []), { "referredBy.userId": u._id }],
+      });
+      if (!ref) throw new UserFacingError("Referral not found.", 404);
       await answerInfo(
         ref,
         [a.text.trim(), a.file ? `Attached: ${a.file}` : ""].filter(Boolean).join(". "),

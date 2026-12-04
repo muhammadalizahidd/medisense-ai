@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ClipboardCheck,
   ArrowLeft,
   CalendarCheck,
   ClipboardList,
@@ -22,8 +23,9 @@ import { KpiLabel } from "@/components/ui/kpi-icon";
 import { Avatar } from "@/components/ui/premium";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag, type TagTone } from "@/components/ui/tag";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { useNow, useResource, useSession } from "@/lib/live/client";
+import { api, useNow, useResource, useSession } from "@/lib/live/client";
 import { episodeTone, reportTone, type EpisodeRow, type ReportRow } from "@/lib/live/progress";
 import { ageLabel, relativeTime, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, ClientDetailDto } from "@/lib/live/types";
@@ -40,7 +42,8 @@ const BNE = "Australia/Brisbane";
 const DAY = 86_400_000;
 const bne = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: BNE, ...o }).format(new Date(iso));
-const visitHref = (id: string) => `/therapist/workspace?tab=visits&visit=${id}`;
+/** The visit itself, in guided steps: check in, finish, note. */
+const visitHref = (id: string) => `/therapist/sessions/${id}`;
 const OPEN_ASSESSMENT = ["Requested", "Ready", "In Progress", "Paused", "Pending Signature"];
 
 /**
@@ -165,6 +168,16 @@ export function TherapistPatient({ clientId }: { clientId: string }) {
       })),
   ];
 
+  const openAssess = assessments.find((a) =>
+    ["Requested", "Ready", "In Progress", "Paused", "Pending Signature"].includes(a.status),
+  );
+  const startNeed = p.needs.find(
+    (n) =>
+      n.status === "assigned" &&
+      (!me || n.therapistName === me) &&
+      !assessments.some((x) => x.support === n.support),
+  );
+
   return (
     <>
       <Cover
@@ -174,6 +187,11 @@ export function TherapistPatient({ clientId }: { clientId: string }) {
         lastSeen={lastSeen}
         conversationId={conversationId}
         onDischarge={() => setDischarging(true)}
+        assess={
+          work.ready && (openAssess || startNeed) ? (
+            <AssessButton clientId={p.id} open={openAssess} need={startNeed} />
+          ) : null
+        }
       />
 
       {p.discharged && (
@@ -383,7 +401,21 @@ export function TherapistPatient({ clientId }: { clientId: string }) {
       </TabPanel>
 
       <TabPanel id="assessments" value={tab}>
-        <AssessmentsTab rows={work.ready ? assessments : null} base="/therapist/assessments" />
+        <div className="flex flex-col gap-4">
+          {work.ready && (
+            <StartAssessments
+              clientId={p.id}
+              name={p.name}
+              needs={p.needs.filter(
+                (n) =>
+                  n.status === "assigned" &&
+                  (!me || n.therapistName === me) &&
+                  !assessments.some((x) => x.support === n.support),
+              )}
+            />
+          )}
+          <AssessmentsTab rows={work.ready ? assessments : null} base="/therapist/assessments" />
+        </div>
       </TabPanel>
 
       <TabPanel id="plans" value={tab}>
@@ -496,6 +528,7 @@ function Cover({
   lastSeen,
   conversationId,
   onDischarge,
+  assess,
 }: {
   p: ClientDetailDto;
   now: number;
@@ -503,6 +536,8 @@ function Cover({
   lastSeen: AppointmentDto | null;
   conversationId: string | null;
   onDischarge: () => void;
+  /** Start or continue the assessment: the first thing to do for a new patient. */
+  assess: ReactNode;
 }) {
   const age = now ? ageLabel(p.dateOfBirth, new Date(now)) : null;
   const tele = next?.modality === "Telehealth";
@@ -550,8 +585,9 @@ function Cover({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {!p.discharged && assess}
             {next && (
-              <ButtonLink href={visitHref(next.id)} variant="primary">
+              <ButtonLink href={visitHref(next.id)} variant={assess ? "secondary" : "primary"}>
                 {tele ? (
                   <Video className="size-4" aria-hidden="true" />
                 ) : (
@@ -835,5 +871,114 @@ function UpcomingRow({ v }: { v: AppointmentDto }) {
         Open
       </ButtonLink>
     </li>
+  );
+}
+
+/** Services of mine with no assessment yet: the first visit starts here, one click away. */
+function StartAssessments({
+  clientId,
+  name,
+  needs,
+}: {
+  clientId: string;
+  name: string;
+  needs: ClientDetailDto["needs"];
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!needs.length) return null;
+  async function start(needId: string) {
+    setBusy(needId);
+    try {
+      const r = await api<{ id: string }>("/api/clinical/assessments", {
+        body: { clientId, needId, kind: "Initial" },
+      });
+      router.push(`/therapist/assessments/${r.id}`);
+    } catch (e) {
+      toast("Couldn't start the assessment", {
+        tone: "error",
+        detail: e instanceof Error ? e.message : "Try again.",
+      });
+      setBusy(null);
+    }
+  }
+  return (
+    <>
+      {needs.map((n) => (
+        <section
+          key={n.id}
+          className="flex flex-wrap items-center gap-4 rounded-card border-2 border-accent bg-accent-tint px-5 py-4"
+        >
+          <span className="flex size-12 flex-none items-center justify-center rounded-card bg-accent-fill text-on-accent">
+            <ClipboardCheck className="size-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="label-caps text-accent">Step 1 · first visit</p>
+            <h2 className="text-section font-semibold text-ink-900">
+              Start the initial assessment · {n.support}
+            </h2>
+            <p className="text-small text-ink-700">
+              Four guided steps: setup, findings, report, sign. The treatment plan for {name}{" "}
+              follows from it.
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            className="h-11 px-5"
+            loading={busy === n.id}
+            onClick={() => void start(n.id)}
+          >
+            Start assessment
+          </Button>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** The header's assessment action: continue one that's open, or start the first for my service. */
+function AssessButton({
+  clientId,
+  open,
+  need,
+}: {
+  clientId: string;
+  open: { id: string; status: string } | undefined;
+  need: ClientDetailDto["needs"][number] | undefined;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  if (open) {
+    return (
+      <ButtonLink href={`/therapist/assessments/${open.id}`} variant="primary">
+        <ClipboardCheck className="size-4" aria-hidden="true" />
+        Continue assessment
+      </ButtonLink>
+    );
+  }
+  if (!need) return null;
+  return (
+    <Button
+      variant="primary"
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const r = await api<{ id: string }>("/api/clinical/assessments", {
+            body: { clientId, needId: need.id, kind: "Initial" },
+          });
+          router.push(`/therapist/assessments/${r.id}`);
+        } catch (e) {
+          toast("Couldn't start the assessment", {
+            tone: "error",
+            detail: e instanceof Error ? e.message : "Try again.",
+          });
+          setBusy(false);
+        }
+      }}
+    >
+      <ClipboardCheck className="size-4" aria-hidden="true" />
+      Start initial assessment
+    </Button>
   );
 }

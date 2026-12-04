@@ -192,10 +192,11 @@ export interface PatientAccessDoc {
   userId: ObjectId;
   /** The record the request matched by MRN and date of birth; null when nothing matched. */
   clientId: ObjectId | null;
-  relationship: "Parent or guardian" | "Authorised representative" | "Self";
+  relationship: "Parent or guardian" | "Authorised representative" | "Family member" | "Self";
   scope: string[];
   status: "Pending" | "Approved" | "Rejected" | "Revoked";
-  method: "MRN";
+  /** MRN: asked for by the family. Referral: linked when a referral they made was accepted. */
+  method: "MRN" | "Referral";
   /** What the person typed, kept for staff to check; never shown back to them. */
   entered: { mrn: string; dob: string; patientName: string };
   note: string;

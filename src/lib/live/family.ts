@@ -44,7 +44,7 @@ export type FamilyPatientDto = {
   clientId: string;
   name: string;
   mrn: string;
-  relationship: "Self" | "Parent or guardian" | "Authorised representative";
+  relationship: "Self" | "Parent or guardian" | "Authorised representative" | "Family member";
   /** What this account may use for the patient; null means everything (their own record). */
   scope: AccessScope[] | null;
   active: boolean;

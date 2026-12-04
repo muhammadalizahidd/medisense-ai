@@ -1035,6 +1035,8 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     outstanding: z.array(t(120)).max(12),
   }),
   z.object({ type: z.literal("ai-report") }),
+  z.object({ type: z.literal("ai-notes"), text: t(8000).default("") }),
+  z.object({ type: z.literal("accept-ai-notes") }),
   z.object({ type: z.literal("review-report"), text: t(12000).min(20) }),
   z.object({ type: z.literal("accept-observation"), id: t(60) }),
   z.object({ type: z.literal("discard-observation"), id: t(60) }),

@@ -3,6 +3,7 @@
 import { useAiText } from "@/components/ai/ai-switch";
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
   CheckCircle2,
   ClipboardList,
@@ -16,10 +17,11 @@ import {
   Ruler,
   ShieldAlert,
   Users,
+  X,
 } from "lucide-react";
 import { useState } from "react";
-import { AiChip, AiDraft, RuleMark, Signature } from "@/components/ai/provenance";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { AiChip, AiDraft, AiIcon, RuleMark, Signature } from "@/components/ai/provenance";
+import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Stepper } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
@@ -88,6 +90,8 @@ export function AssessWorkspace({
     (e) => e.type === "care",
   );
   const [tab, setTab] = useTab(tabs);
+  // The guided four steps are the default for the clinician doing the assessment.
+  const [mode, setMode] = useState<"guided" | "full" | null>(null);
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data) return <Skeleton className="h-[720px]" />;
   const a = data.assessment;
@@ -97,6 +101,7 @@ export function AssessWorkspace({
     return Boolean(res);
   };
   const status = a.view === "status";
+  const view = mode ?? (a.canEdit && !status ? "guided" : "full");
   const visible = status
     ? tabs.filter((t) => ["overview", "visits", "history"].includes(t.id))
     : tabs;
@@ -200,40 +205,408 @@ export function AssessWorkspace({
           responses, scores and the report aren&apos;t shown to your role.
         </p>
       )}
-      <div className="mt-2">
-        <Tabs label="Assessment" tabs={tabList} value={current} onChange={(t: T) => setTab(t)} />
-      </div>
-      <TabPanel id="overview" value={current}>
-        <Overview a={a} go={setTab} />
-      </TabPanel>
-      <TabPanel id="plan" value={current}>
-        <Plan a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="capture" value={current}>
-        <Capture a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="measures" value={current}>
-        <Measures a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="evidence" value={current}>
-        <Evidence a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="visits" value={current}>
-        <Visits a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="review" value={current}>
-        <Review a={a} post={post} go={setTab} />
-      </TabPanel>
-      <TabPanel id="report" value={current}>
-        <Report a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="approval" value={current}>
-        <Approval a={a} post={post} />
-      </TabPanel>
-      <TabPanel id="history" value={current}>
-        <HistoryTab a={a} />
-      </TabPanel>
+      {a.canEdit && (
+        <div className="mt-2 flex justify-end">
+          <div
+            role="group"
+            aria-label="Layout"
+            className="inline-flex rounded-control border border-border bg-surface p-1"
+          >
+            {(
+              [
+                ["guided", "Guided steps"],
+                ["full", "All tabs"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => setMode(id)}
+                className={cn(
+                  "h-8 cursor-pointer rounded-control px-3 text-caption font-semibold transition-colors duration-(--duration-fast)",
+                  view === id ? "bg-accent-fill text-on-accent" : "text-ink-700 hover:bg-sunken",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {view === "guided" ? (
+        <Guided a={a} post={post} onFull={() => setMode("full")} />
+      ) : (
+        <>
+          <div className="mt-2">
+            <Tabs
+              label="Assessment"
+              tabs={tabList}
+              value={current}
+              onChange={(t: T) => setTab(t)}
+            />
+          </div>
+          <TabPanel id="overview" value={current}>
+            <Overview a={a} go={setTab} />
+          </TabPanel>
+          <TabPanel id="plan" value={current}>
+            <Plan a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="capture" value={current}>
+            <Capture a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="measures" value={current}>
+            <Measures a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="evidence" value={current}>
+            <Evidence a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="visits" value={current}>
+            <Visits a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="review" value={current}>
+            <Review a={a} post={post} go={setTab} />
+          </TabPanel>
+          <TabPanel id="report" value={current}>
+            <Report key={a.report?.at ?? "none"} a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="approval" value={current}>
+            <Approval a={a} post={post} />
+          </TabPanel>
+          <TabPanel id="history" value={current}>
+            <HistoryTab a={a} />
+          </TabPanel>
+        </>
+      )}
     </>
+  );
+}
+
+/** The quick note's ability choice: plain words, stored as the matching performance level. */
+const quickAbility = [
+  ["Independent", "Independent"],
+  ["Needs some help", "Partial physical assistance"],
+  ["Needs full help", "Full assistance / dependent"],
+] as const;
+
+/**
+ * AI writes the quick notes from what's already on record (referral, record, signed visit notes);
+ * the clinician reads them and accepts, one by one or all at once.
+ */
+function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
+  const [busy, setBusy] = useState<"draft" | "accept" | null>(null);
+  const [said, setSaid] = useState("");
+  const pending = a.observations.filter((o) => o.aiSuggested && !o.accepted);
+  const openDomains = a.domains.filter(
+    (d) =>
+      d.included &&
+      d.state === "Not started" &&
+      !["identity", "consent", "safety"].includes(d.key) &&
+      !a.observations.some((o) => o.domain === d.key),
+  );
+  const open = openDomains.length;
+  if (!pending.length && !open) return null;
+  const words = said.trim().split(/\s+/).filter(Boolean).length;
+  const tooShort = words > 0 && words < 6;
+
+  return (
+    <section data-ai-only className="overflow-hidden rounded-card surface-draft">
+      <header className="flex flex-wrap items-center gap-3 px-5 pt-5">
+        <span className="flex size-11 flex-none items-center justify-center rounded-card bg-accent-fill text-on-accent">
+          <AiIcon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="label-caps text-accent">AI draft · you review each note</p>
+          <h3 className="text-section font-semibold text-ink-900">
+            {pending.length
+              ? `${pending.length} AI note${pending.length === 1 ? "" : "s"} ready for your review`
+              : "Tell AI what you found. It writes every section for you."}
+          </h3>
+        </div>
+        {open > 0 && (
+          <span className="rounded-full bg-surface px-3 py-1 text-caption font-semibold text-ink-700 ring-1 ring-border">
+            {open} section{open === 1 ? "" : "s"} left
+          </span>
+        )}
+      </header>
+
+      {pending.length > 0 && (
+        <div className="mx-5 mt-4 flex flex-wrap items-center gap-3 rounded-control bg-surface px-4 py-3 ring-1 ring-border">
+          <CheckCircle2 className="size-5 flex-none text-accent" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-small text-ink-700">
+            Read them in each section below (dashed cards). Accept all here, or edit or discard one
+            at a time. Nothing counts until you accept.
+          </p>
+          <Button
+            variant="primary"
+            loading={busy === "accept"}
+            onClick={async () => {
+              setBusy("accept");
+              await post(
+                { type: "accept-ai-notes" },
+                "AI notes accepted",
+                "They are now part of the assessment, with your name",
+              );
+              setBusy(null);
+            }}
+          >
+            <CheckCircle2 className="size-4" aria-hidden="true" /> I&apos;ve read them · accept all
+          </Button>
+        </div>
+      )}
+
+      {open > 0 && (
+        <div className="px-5 pt-4 pb-5">
+          <div className="rounded-card bg-surface p-4 ring-1 ring-border focus-within:ring-2 focus-within:ring-accent">
+            <textarea
+              aria-label="What you found at the visit"
+              rows={4}
+              value={said}
+              onChange={(e) => setSaid(e.target.value)}
+              placeholder="Speak or type freely, in any order. For example: walks indoors with a frame, slow sit-to-stand, needs help washing feet. Two steps at the front door with no rail. Daughter visits three times a week."
+              className="w-full resize-y border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400 focus-visible:shadow-none"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+              <span className="mr-1 text-caption font-semibold text-ink-500">Try to cover</span>
+              {openDomains.slice(0, 8).map((d) => (
+                <span
+                  key={d.key}
+                  className="rounded-full bg-sunken px-2.5 py-0.5 text-caption text-ink-700"
+                >
+                  {d.title}
+                </span>
+              ))}
+              {open > 8 && <span className="text-caption text-ink-500">and {open - 8} more</span>}
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className={cn("text-caption", tooShort ? "text-watch" : "text-ink-500")}>
+              {tooShort
+                ? "Say a little more: a sentence or two per area gives the best notes."
+                : words
+                  ? `${words} words · AI adds what the referral and record already say`
+                  : "Empty is fine too: AI then uses only the referral and record, which fills fewer sections."}
+            </p>
+            <Button
+              variant={pending.length ? "secondary" : "primary"}
+              className="h-11 px-5"
+              loading={busy === "draft"}
+              disabled={tooShort}
+              onClick={async () => {
+                setBusy("draft");
+                if (
+                  await post(
+                    { type: "ai-notes", text: said },
+                    "AI notes drafted",
+                    "Review them in each section",
+                  )
+                )
+                  setSaid("");
+                setBusy(null);
+              }}
+            >
+              <AiIcon className="size-4" />
+              {pending.length ? "Draft the rest" : "Write notes with AI"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {open === 0 && <div className="h-5" />}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ guided (4 steps) */
+
+const guideSteps = [
+  { title: "Setup", sub: "Who was there, consent and safety", icon: Users },
+  { title: "Findings", sub: "Record each section", icon: ClipboardList },
+  { title: "Report", sub: "Check the report draft", icon: FileText },
+  { title: "Outcome and sign", sub: "Choose the outcome, sign, share", icon: FileSignature },
+] as const;
+
+/** What each step still needs, in plain words; an empty list means the step is done. */
+function guideTodo(a: AssessDto): string[][] {
+  const setup: string[] = [];
+  if (!a.respondents.length) setup.push("Add who was at the assessment.");
+  if (a.consent !== "Obtained" && a.consent !== "Not applicable")
+    setup.push("Record the assessment consent.");
+  if (a.risk === "Unknown") setup.push("Complete the risk and safety review.");
+  if (a.risk === "Concern") setup.push("Escalate or review the open safety concern.");
+
+  const findings = a.domains
+    .filter(
+      (d) =>
+        d.included &&
+        d.state === "Not started" &&
+        !["identity", "consent", "safety"].includes(d.key),
+    )
+    .map((d) => `${d.title}: record findings or mark "Unable to assess".`);
+  if (a.observations.some((o) => o.aiSuggested && !o.accepted))
+    findings.push("Accept or discard the AI-suggested observations.");
+
+  const report = a.report?.reviewedBy ? [] : ["Create the report draft and mark it reviewed."];
+
+  const sign: string[] = [];
+  if (!a.outcome) sign.push("Choose the assessment outcome.");
+  if (!a.signed) sign.push("Sign the assessment.");
+  return [setup, findings, report, sign];
+}
+
+function Guided({ a, post, onFull }: { a: AssessDto; post: Post; onFull: () => void }) {
+  const todo = guideTodo(a);
+  const firstOpen = todo.findIndex((t) => t.length > 0);
+  const [step, setStepRaw] = useState(firstOpen === -1 ? 3 : firstOpen);
+  const setStep = (i: number) => {
+    setStepRaw(i);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const left = todo[step] ?? [];
+  // An earlier step still open blocks signing; point straight at it.
+  const earlier = todo.findIndex((t, i) => i < step && t.length > 0);
+  const last = step === guideSteps.length - 1;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ol aria-label="Assessment steps" className="grid gap-3 md:grid-cols-4">
+        {guideSteps.map((s, i) => {
+          const done = todo[i]?.length === 0;
+          const on = i === step;
+          const Icon = s.icon;
+          return (
+            <li key={s.title}>
+              <button
+                type="button"
+                aria-current={on ? "step" : undefined}
+                onClick={() => setStep(i)}
+                className={cn(
+                  "flex h-full w-full cursor-pointer items-center gap-3 rounded-card border p-4 text-left transition-colors duration-(--duration-fast)",
+                  on ? "border-accent bg-accent-tint" : "border-border bg-surface hover:bg-sunken",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-10 flex-none items-center justify-center rounded-full",
+                    done
+                      ? "bg-healthy-bg text-healthy"
+                      : on
+                        ? "bg-accent-fill text-on-accent"
+                        : "bg-sunken text-ink-500",
+                  )}
+                >
+                  {done ? <CheckCircle2 className="size-5" /> : <Icon className="size-5" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-caption text-ink-500">
+                    Step {i + 1} {done ? "· done" : ""}
+                  </span>
+                  <span className="block text-small font-semibold text-ink-900">{s.title}</span>
+                  <span className="block truncate text-caption text-ink-500">{s.sub}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {earlier >= 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-over/40 bg-over-bg px-5 py-4">
+          <p className="min-w-0 flex-1 text-small text-ink-900">
+            <span className="font-semibold">
+              Step {earlier + 1} · {guideSteps[earlier]?.title} isn&apos;t finished.
+            </span>{" "}
+            {todo[earlier]?.[0]}
+          </p>
+          <Button variant="primary" onClick={() => setStep(earlier)}>
+            Go to step {earlier + 1}
+          </Button>
+        </div>
+      )}
+      {left.length > 0 ? (
+        <div className="rounded-card border border-watch bg-watch-bg px-5 py-4">
+          <p className="text-small font-semibold text-ink-900">To finish this step</p>
+          <ul className="mt-1 list-disc pl-5 text-small text-ink-700">
+            {left.slice(0, 5).map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+            {left.length > 5 && <li>and {left.length - 5} more</li>}
+          </ul>
+        </div>
+      ) : (
+        <p className="flex items-center gap-2 rounded-card border border-border bg-healthy-bg px-5 py-3 text-small font-semibold text-healthy">
+          <CheckCircle2 className="size-4" aria-hidden="true" />
+          {last && a.signed ? "Assessment signed." : "This step is done."}
+        </p>
+      )}
+
+      {step === 0 && <Plan a={a} post={post} />}
+      {step === 1 && a.canEdit && <AiNotesBar a={a} post={post} />}
+      {step === 1 && <Capture a={a} post={post} />}
+      {step === 2 && (
+        <Report key={a.report?.at ?? "none"} a={a} post={post} onSaved={() => setStep(3)} />
+      )}
+      {step === 3 && <Approval a={a} post={post} />}
+
+      {step >= 2 && a.report && (
+        <div className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface px-5 py-4">
+          <span className="flex size-10 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
+            <FileText className="size-5" aria-hidden="true" />
+          </span>
+          <p className="min-w-0 flex-1 text-small text-ink-700">
+            <span className="block font-semibold text-ink-900">PDF report</span>
+            {a.signed
+              ? "The signed report, ready to send or print."
+              : "A draft until you sign; it says so on the page."}
+          </p>
+          <a
+            href={`/api/care/assessments/${a.id}/pdf`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClasses({ variant: a.signed ? "primary" : "secondary" })}
+          >
+            <FileText className="size-4" aria-hidden="true" /> Open PDF
+          </a>
+        </div>
+      )}
+
+      {last && a.signed && a.outcome === "Treatment recommendation" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent bg-accent-tint px-5 py-4">
+          <p className="text-small text-ink-900">
+            <span className="font-semibold">Next: the treatment plan.</span> A draft plan was
+            started from this assessment. Add the goals and activate it.
+          </p>
+          <ButtonLink variant="primary" href={`/therapist/patients/${a.clientId}?tab=plans`}>
+            Open the treatment plan
+          </ButtonLink>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">
+        <Button disabled={step === 0} onClick={() => setStep(step - 1)}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back
+        </Button>
+        <span className="flex items-center gap-3 text-caption text-ink-500">
+          Step {step + 1} of {guideSteps.length}
+          <button
+            type="button"
+            onClick={onFull}
+            className="cursor-pointer font-semibold text-accent hover:underline"
+          >
+            Open all tabs
+          </button>
+        </span>
+        {last ? (
+          <span className="w-24" aria-hidden="true" />
+        ) : step === 2 && !a.report?.reviewedBy ? (
+          <span className="text-caption text-ink-500">Save the report above to go on</span>
+        ) : (
+          <Button variant="primary" onClick={() => setStep(step + 1)}>
+            Next: {guideSteps[step + 1]?.title} <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -706,7 +1079,40 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
     reason: "",
   });
   const [unable, setUnable] = useState({ reason: "Not applicable", note: "" });
+  const [quick, setQuick] = useState("");
+  const [ability, setAbility] = useState<(typeof quickAbility)[number][1] | null>(null);
+  const [detailed, setDetailed] = useState(false);
   if (!d) return null;
+  const nextOpen = (() => {
+    const at = included.findIndex((x) => x.key === d.key);
+    return [...included.slice(at + 1), ...included.slice(0, at)].find(
+      (x) => x.state !== "Complete" && x.state !== "Unable to assess",
+    );
+  })();
+  const saveQuick = async (andNext: boolean) => {
+    if (!ability) return;
+    const ok = await post(
+      {
+        type: "observe",
+        domain: d.key,
+        item: "Quick note",
+        source: "Other",
+        performance: ability,
+        context: (contexts as readonly string[]).includes(a.mode) ? a.mode : "Other",
+        frequency: "Unknown",
+        result: "Completed safely",
+        quality: "Observed",
+        notes: quick.trim(),
+        reason: "",
+      },
+      "Note saved",
+      `${d.title} is complete`,
+    );
+    if (!ok) return;
+    setQuick("");
+    setAbility(null);
+    if (andNext && nextOpen) setKey(nextOpen.key);
+  };
   const obs = a.observations.filter((o) => o.domain === d.key);
   const needsReason =
     v.performance === "Not assessed" ||
@@ -832,10 +1238,97 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
           )}
         </FCard>
         {a.canEdit && (
+          <section className="rounded-card border-2 border-accent bg-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-section text-ink-900">Quick note · {d.title}</h3>
+              <span className="text-caption text-ink-500">
+                One line is enough: the section is then complete
+              </span>
+            </div>
+            <textarea
+              aria-label={`Quick note for ${d.title}`}
+              rows={3}
+              value={quick}
+              onChange={(e) => setQuick(e.target.value)}
+              placeholder="What did you find? For example: walks indoors without an aid, needs a rail on the stairs."
+              className="mt-3 w-full rounded-(--radius-field) border border-border-strong bg-surface px-3 py-2 text-small text-ink-900 transition-colors duration-(--duration-fast) outline-none placeholder:text-ink-400 hover:border-ink-400 focus:border-accent focus:shadow-focus"
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="radiogroup"
+                aria-label="Ability"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span
+                  className={cn(
+                    "text-caption font-semibold",
+                    !ability && quick.trim().length >= 3 ? "text-watch" : "text-ink-700",
+                  )}
+                >
+                  {!ability && quick.trim().length >= 3 ? "Choose the ability" : "Ability"}
+                </span>
+                {quickAbility.map(([label, value]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={ability === value}
+                    onClick={() => setAbility(value)}
+                    className={cn(
+                      "h-8 cursor-pointer rounded-full border px-3 text-caption font-semibold transition-colors duration-(--duration-fast)",
+                      ability === value
+                        ? "border-accent bg-accent-tint text-accent"
+                        : "border-border-strong text-ink-700 hover:bg-sunken",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  disabled={quick.trim().length < 3 || !ability}
+                  onClick={() => void saveQuick(false)}
+                >
+                  Save note
+                </Button>
+                {nextOpen && (
+                  <Button
+                    variant="primary"
+                    disabled={quick.trim().length < 3 || !ability}
+                    onClick={() => void saveQuick(true)}
+                  >
+                    Save and next section
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+        {a.canEdit && !detailed && (
+          <button
+            type="button"
+            onClick={() => setDetailed(true)}
+            className="cursor-pointer self-start text-small font-semibold text-accent hover:underline"
+          >
+            + Add a detailed finding (optional)
+          </button>
+        )}
+        {a.canEdit && detailed && (
           <FCard
             icon={Plus}
             title="Record a finding"
             sub="Performance categories are descriptive, not a validated scale"
+            action={
+              <button
+                type="button"
+                aria-label="Close the detailed finding"
+                onClick={() => setDetailed(false)}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-over-bg text-over ring-1 ring-over/20 transition-colors duration-(--duration-fast) hover:bg-over hover:text-on-accent"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            }
             footer={
               <Button
                 variant="primary"
@@ -1514,7 +2007,16 @@ function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void 
 
 /* ------------------------------------------------------------------ report */
 
-function Report({ a, post }: { a: AssessDto; post: Post }) {
+function Report({
+  a,
+  post,
+  onSaved,
+}: {
+  a: AssessDto;
+  post: Post;
+  /** In the guided steps, saving moves on to the next step. */
+  onSaved?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState(a.report?.text ?? "");
   const label = useAiText();
@@ -1575,15 +2077,19 @@ function Report({ a, post }: { a: AssessDto; post: Post }) {
                 <Button
                   variant="primary"
                   disabled={text.length < 20}
-                  onClick={() =>
-                    post(
-                      { type: "review-report", text },
-                      "Report reviewed",
-                      "Your edit is the final narrative",
+                  onClick={async () => {
+                    if (
+                      (await post(
+                        { type: "review-report", text },
+                        "Report saved",
+                        "Your edit is the final narrative",
+                      )) &&
+                      onSaved
                     )
-                  }
+                      onSaved();
+                  }}
                 >
-                  Mark reviewed
+                  {onSaved ? "Save and next" : "Mark reviewed"}
                 </Button>
                 <Button
                   data-ai-only
@@ -1646,7 +2152,8 @@ function Report({ a, post }: { a: AssessDto; post: Post }) {
 /* ------------------------------------------------------------------ approval and sharing */
 
 function Approval({ a, post }: { a: AssessDto; post: Post }) {
-  const [outcome, setOutcome] = useState<string>(a.outcome || "Report only");
+  // No outcome is chosen for the clinician: closing a service by accident is too easy otherwise.
+  const [outcome, setOutcome] = useState<string>(a.outcome || "");
   const [note, setNote] = useState(a.outcomeNote);
   const [rel, setRel] = useState<{ state: string; recipients: string[] }>({
     state: a.release.state === "Not released" ? "Shared" : a.release.state,
@@ -1684,6 +2191,13 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
               </button>
             ))}
           </div>
+          {(outcome === "Report only" || outcome === "No further service") && (
+            <p className="mt-3 rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
+              <strong className="text-watch">This closes the service.</strong> No therapy follows
+              and {a.participant} leaves your caseload once their booked visits are done or
+              cancelled. Choose <strong>Treatment recommendation</strong> if therapy continues.
+            </p>
+          )}
           <textarea
             className={cn(textArea, "mt-3")}
             disabled={!a.canEdit}
@@ -1695,6 +2209,7 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
             <Button
               className="mt-3"
               size="sm"
+              disabled={!outcome}
               onClick={() => post({ type: "outcome", outcome, note }, "Outcome saved")}
             >
               Save outcome
