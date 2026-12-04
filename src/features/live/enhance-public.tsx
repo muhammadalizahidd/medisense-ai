@@ -1,5 +1,6 @@
 "use client";
 
+import { AskTraces } from "@/features/ask/ask-traces";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { AiSettings } from "./ai-settings";
 import { useState } from "react";
@@ -348,6 +349,7 @@ export function AiOversight() {
               </ul>
             )}
           </Card>
+          <AskTraces />
         </>
       )}
     </div>

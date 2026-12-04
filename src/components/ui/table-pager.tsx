@@ -76,7 +76,13 @@ export function TablePager({
   onSize,
   noun = "entries",
   className,
-}: ReturnType<typeof usePaged>["pager"] & { noun?: string; className?: string }) {
+  sizes = SIZES,
+}: ReturnType<typeof usePaged>["pager"] & {
+  noun?: string;
+  className?: string;
+  /** The rows-per-page choices; the current size should be one of them. */
+  sizes?: readonly number[];
+}) {
   if (total === 0) return null;
   const start = Math.max(0, Math.min(page - 2, pages - 5));
   const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
@@ -94,7 +100,7 @@ export function TablePager({
             onChange={(e) => onSize(Number(e.target.value))}
             className="w-20"
           >
-            {SIZES.map((n) => (
+            {sizes.map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>

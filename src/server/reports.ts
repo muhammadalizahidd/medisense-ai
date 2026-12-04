@@ -855,7 +855,7 @@ export async function loadFacts(user: UserDoc, opts: { therapistId?: ObjectId } 
           : a.therapistId
             ? "Staff record"
             : "—",
-      outcome: /(denied|refused)/i.test(a.action) ? "Denied" : "Recorded",
+      outcome: /\b(denied|refused)\b/i.test(a.action) ? "Denied" : "Recorded",
     }));
   }
 

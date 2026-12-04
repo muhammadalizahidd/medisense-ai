@@ -21,11 +21,32 @@ type Thread = { _id: ObjectId; memberIds: ObjectId[]; direct: boolean };
 const isMember = (memberIds: ObjectId[], userId: ObjectId) =>
   memberIds.some((m) => m.equals(userId));
 
+/**
+ * The patient records whose care chats a patient account can read, by record id: its own record
+ * and every approved family link that shares Messages. Each is named so the list can be filtered.
+ */
+async function familyChatRecords(user: UserDoc): Promise<Map<string, string>> {
+  if (user.role !== "client") return new Map();
+  const { patientAccess, clients } = await collections();
+  const own = user.homeClientId ?? user.clientId;
+  const links = await patientAccess
+    .find({ userId: user._id, status: "Approved", clientId: { $ne: null }, scope: "Messages" })
+    .project<{ clientId: ObjectId }>({ clientId: 1 })
+    .toArray();
+  const ids = [...(own ? [own] : []), ...links.map((l) => l.clientId)];
+  const records = await clients.find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray();
+  return new Map(records.map((r) => [r._id.toHexString(), r.name]));
+}
+
 async function myConversation(user: UserDoc, id: ObjectId): Promise<Thread> {
   const { conversations, directChats } = await collections();
   const care = await conversations.findOne({ _id: id });
   if (care && isMember(care.memberIds, user._id)) {
     return { _id: care._id, memberIds: care.memberIds, direct: false };
+  }
+  // A family member reads and writes in a linked patient's chat as themselves.
+  if (care && (await familyChatRecords(user)).has(care.clientId.toHexString())) {
+    return { _id: care._id, memberIds: [...care.memberIds, user._id], direct: false };
   }
   const direct = care ? null : await directChats.findOne({ _id: id });
   if (direct && isMember(direct.memberIds, user._id)) {
@@ -107,8 +128,16 @@ async function unreadCounts(user: UserDoc, ids: ObjectId[]) {
 
 export async function listConversations(user: UserDoc): Promise<ConversationDto[]> {
   const db = await collections();
+  const family = await familyChatRecords(user);
+  const familyIds = [...family.keys()].map((k) => new ObjectId(k));
   const [rows, directs] = await Promise.all([
-    db.conversations.find({ memberIds: user._id }).toArray(),
+    db.conversations
+      .find(
+        familyIds.length
+          ? { $or: [{ memberIds: user._id }, { clientId: { $in: familyIds } }] }
+          : { memberIds: user._id },
+      )
+      .toArray(),
     db.directChats.find({ memberIds: user._id }).toArray(),
   ]);
   const otherIds = directs.flatMap((d) => d.memberIds.filter((m) => !m.equals(user._id)));
@@ -137,6 +166,9 @@ export async function listConversations(user: UserDoc): Promise<ConversationDto[
       lastMessage: r.lastMessage?.body ?? null,
       lastAt: r.lastMessage?.at.toISOString() ?? null,
       unread: unreadBy.get(r._id.toHexString()) ?? 0,
+      ...(family.size > 1
+        ? { patientName: family.get(r.clientId.toHexString()) ?? client?.name ?? "" }
+        : {}),
     };
     return { at: (r.lastMessage?.at ?? r.createdAt).getTime(), dto };
   });
@@ -226,10 +258,10 @@ export async function startDirectChat(user: UserDoc, otherId: ObjectId) {
   return { id: chat._id.toHexString() };
 }
 
-async function memberNames(conversation: Thread) {
+async function memberNames(conversation: Thread, senders: ObjectId[] = []) {
   const { users } = await collections();
   const members = await users
-    .find({ _id: { $in: conversation.memberIds } }, { projection: { name: 1 } })
+    .find({ _id: { $in: [...conversation.memberIds, ...senders] } }, { projection: { name: 1 } })
     .toArray();
   return new Map(members.map((m) => [m._id.toHexString(), m.name]));
 }
@@ -242,7 +274,10 @@ export async function listMessages(user: UserDoc, id: ObjectId, before?: Date) {
     .sort({ createdAt: -1 })
     .limit(50)
     .toArray();
-  const names = await memberNames(conversation);
+  const names = await memberNames(
+    conversation,
+    rows.map((m) => m.senderId),
+  );
   const others = conversation.memberIds.filter((m) => !m.equals(user._id));
   return rows.reverse().map((m) => toDto(m, names, others));
 }
@@ -303,7 +338,19 @@ export async function searchMessages(user: UserDoc, query: string) {
   if (q.length < 2) return [];
   const { conversations, directChats, messages } = await collections();
   const [care, direct] = await Promise.all([
-    conversations.find({ memberIds: user._id }, { projection: { _id: 1 } }).toArray(),
+    familyChatRecords(user).then((family) =>
+      conversations
+        .find(
+          {
+            $or: [
+              { memberIds: user._id },
+              { clientId: { $in: [...family.keys()].map((k) => new ObjectId(k)) } },
+            ],
+          },
+          { projection: { _id: 1 } },
+        )
+        .toArray(),
+    ),
     directChats.find({ memberIds: user._id }, { projection: { _id: 1 } }).toArray(),
   ]);
   const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");

@@ -47,6 +47,9 @@ import {
   UserCheck,
   Users,
   Workflow,
+  BookMarked,
+  ClipboardCheck,
+  Shuffle,
   type LucideIcon,
   BotMessageSquare,
   Sun,
@@ -111,6 +114,14 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/hr/leave", label: "Leave and absence", icon: CalendarOff, roles: [L, A] },
       { href: "/care/hr/timesheets", label: "Timesheets", icon: Timer, roles: [L, A] },
       { href: "/care/operations", label: "Work and approvals", icon: Workflow, roles: [L, A] },
+      { href: "/care/audits", label: "Operations audit", icon: ClipboardCheck, roles: [L, A] },
+      {
+        href: "/care/referrals/automation",
+        label: "Referral automation",
+        icon: Shuffle,
+        roles: [L, A],
+      },
+      { href: "/care/policies", label: "Policy library", icon: BookMarked, roles: [L, A] },
       { href: "/care/records", label: "Clinical records", icon: FileText, roles: [L, A] },
       { href: "/care/assessments", label: "Assessments", icon: ClipboardList, roles: [L, A] },
       { href: "/care/plans", label: "Treatment plans", icon: Target, roles: [L, A] },
@@ -295,7 +306,11 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
   Admin: [
     // Four headings, so the menu reads as a short list of jobs. The organisation dashboard comes
     // first: only a Super Admin opens it (see pageAccess).
-    { group: "Home", live: true, hrefs: ["/admin/home", "/care/messages", "/care/operations"] },
+    {
+      group: "Home",
+      live: true,
+      hrefs: ["/admin/home", "/care/messages", "/care/operations", "/care/audits"],
+    },
     {
       group: "Care",
       live: true,
@@ -328,6 +343,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         "/care/schedule/resources",
         "/care/schedule/reminders",
         "/care/schedule/exceptions",
+        "/care/referrals/automation",
       ],
     },
     {
@@ -354,7 +370,11 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         "/care/reports/system/visits",
       ],
     },
-    { group: "Settings", live: true, hrefs: ["/care/ai-oversight", "/care/users"] },
+    {
+      group: "Settings",
+      live: true,
+      hrefs: ["/care/ai-oversight", "/care/policies", "/care/users"],
+    },
     // The mobile apps sit in the header (AppLinks in top-bar.tsx), not in this menu.
     { group: "Admin", hrefs: ["/intake", "/forms"] },
     { group: "Clinical", hrefs: ["/patients-requiring-attention", "/patients", "/schedule"] },
@@ -508,6 +528,18 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   {
     prefix: "/care/users",
     meta: { section: "Administration", page: "User control", role: "Admin" },
+  },
+  {
+    prefix: "/care/audits",
+    meta: { section: "Live care", page: "Operations audit", role: "Admin" },
+  },
+  {
+    prefix: "/care/policies",
+    meta: { section: "Settings", page: "Policy library", role: "Admin" },
+  },
+  {
+    prefix: "/care/referrals/automation",
+    meta: { section: "Scheduling", page: "Referral automation", role: "Admin" },
   },
   {
     prefix: "/care/ai-oversight",

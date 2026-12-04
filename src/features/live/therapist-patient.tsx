@@ -596,6 +596,12 @@ function Cover({
                 Open next visit
               </ButtonLink>
             )}
+            {p.needs.some((n) => n.discipline === "Occupational Therapy") && (
+              <ButtonLink href={`/therapist/patients/${p.id}/review`}>
+                <FileText className="size-4" aria-hidden="true" />
+                Progress review
+              </ButtonLink>
+            )}
             {conversationId && (
               <ButtonLink href={`/messages?c=${conversationId}`}>
                 <MessageCircle className="size-4" aria-hidden="true" />

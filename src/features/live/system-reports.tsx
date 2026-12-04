@@ -49,7 +49,9 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { SearchField } from "@/components/ui/search-field";
@@ -262,6 +264,24 @@ const STORE = "medisense-system-report-filters";
 export function useSystemFilters() {
   const [filters, setFilters] = useState<SystemReportFilters>(defaults);
   useEffect(() => {
+    // A link with filters in the address (from Ask Medisense, or a shared link) wins over the
+    // filters remembered in this tab, and becomes the remembered set.
+    const url = new URLSearchParams(window.location.search);
+    const keys = ["from", "to", "region", "discipline", "therapist", "status"] as const;
+    if (keys.some((k) => url.has(k))) {
+      const base = defaults();
+      const next = Object.fromEntries(
+        keys.map((k) => [k, url.get(k) ?? (k === "from" || k === "to" ? base[k] : "")]),
+      ) as SystemReportFilters;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
+      setFilters(next);
+      try {
+        sessionStorage.setItem(STORE, JSON.stringify(next));
+      } catch {
+        // Storage can be refused; the filters still apply on this page.
+      }
+      return;
+    }
     try {
       const saved = JSON.parse(sessionStorage.getItem(STORE) ?? "null") as Partial<
         Record<keyof SystemReportFilters, unknown>
@@ -274,7 +294,7 @@ export function useSystemFilters() {
           return [k, typeof s === "string" ? s : v];
         }),
       ) as SystemReportFilters;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved filters once after mount
+
       setFilters(next);
     } catch {
       // A damaged saved value just means starting from the defaults.
@@ -942,6 +962,7 @@ function ReportCard({
                         percent={table.columns[i]?.percent}
                         value={v}
                         first={i === 0}
+                        link={profileLink(table, r, table.columns[i]?.label ?? "", v)}
                       />
                     </td>
                   ))}
@@ -1135,17 +1156,103 @@ function Rate({ value }: { value: number }) {
   );
 }
 
+/** The profile a cell opens: the patient for MRN and patient name, the therapist for theirs. */
+function profileLink(
+  table: SystemReportTable,
+  row: (string | number)[],
+  label: string,
+  value: string | number,
+) {
+  const p = table.profiles;
+  if (!p || typeof value !== "string" || !value) return null;
+  if (label === "MRN" || label === "Patient") {
+    const mrnAt = table.columns.findIndex((c) => c.label === "MRN");
+    const id = mrnAt >= 0 ? p.patients[String(row[mrnAt] ?? "")] : undefined;
+    return id ? `/care/${id}` : null;
+  }
+  if (label === "Therapist") {
+    const id = p.therapists[value];
+    return id ? `/care/therapists/${id}` : null;
+  }
+  return null;
+}
+
+const PROFILE_LINK =
+  "rounded-tag text-ink-900 underline decoration-border-strong decoration-dotted underline-offset-4 transition-colors duration-(--duration-fast) hover:text-accent hover:decoration-accent hover:no-underline focus-visible:text-accent";
+
+/**
+ * A long address, cut to one line with an ellipsis. Hovering or focusing it shows the whole address
+ * in a card above it, drawn outside the table so the table's scrolling never clips it.
+ */
+function AddressCell({ value }: { value: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const open = () => {
+    const el = ref.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const r = el.getBoundingClientRect();
+    // Kept on screen: the card is up to 20rem wide, so it never runs off the right edge.
+    setAt({ x: Math.max(8, Math.min(r.left, window.innerWidth - 336)), y: r.top });
+  };
+  return (
+    <>
+      <span
+        ref={ref}
+        tabIndex={0}
+        onMouseEnter={open}
+        onMouseLeave={() => setAt(null)}
+        onFocus={open}
+        onBlur={() => setAt(null)}
+        className="block max-w-56 cursor-default truncate rounded-tag outline-none focus-visible:shadow-focus"
+      >
+        {value}
+      </span>
+      {at &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ left: at.x, top: at.y - 8 }}
+            className="pointer-events-none fixed z-50 flex max-w-80 -translate-y-full items-start gap-2.5 rounded-card border border-border bg-surface px-3.5 py-2.5 shadow-overlay"
+          >
+            <span className="grid size-7 flex-none place-items-center rounded-control bg-accent-tint text-accent">
+              <MapPin className="size-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block label-caps text-ink-500">Address</span>
+              <span className="block text-small whitespace-normal text-ink-900">{value}</span>
+            </span>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 function Cell({
   label,
   percent,
   value,
   first,
+  link,
 }: {
   label: string;
   percent?: boolean;
   value: string | number;
   first: boolean;
+  link?: string | null;
 }) {
+  if (link && (label === "MRN" || label === "Patient"))
+    return (
+      <Link
+        href={link}
+        className={PROFILE_LINK}
+        title={`Open ${label === "MRN" ? value : `${value}'s`} profile`}
+      >
+        {value}
+      </Link>
+    );
+  if (label === "Address" && typeof value === "string" && value)
+    return <AddressCell value={value} />;
   if (percent) return typeof value === "number" ? <Rate value={value} /> : "—";
   if (typeof value === "number") {
     // Counts that need attention stand out; visit-type counts fade when there were none.
@@ -1203,11 +1310,22 @@ function Cell({
     return <Tag tone={statusTone[value] ?? "neutral"}>{value}</Tag>;
   }
   if (label === "Therapist" && typeof value === "string" && value) {
-    return (
-      <span className="inline-flex items-center gap-2">
+    const body = (
+      <>
         <Avatar name={value} size={24} />
         {value}
-      </span>
+      </>
+    );
+    return link ? (
+      <Link
+        href={link}
+        title={`Open ${value}'s profile`}
+        className={cn("inline-flex items-center gap-2", PROFILE_LINK)}
+      >
+        {body}
+      </Link>
+    ) : (
+      <span className="inline-flex items-center gap-2">{body}</span>
     );
   }
   const RowIcon = first && typeof value === "string" ? typeRowIcon[value] : undefined;

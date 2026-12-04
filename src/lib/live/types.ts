@@ -336,6 +336,8 @@ export type ConversationDto = {
   lastMessage: string | null;
   lastAt: string | null;
   unread: number;
+  /** Which family member's care this chat is about; set only when the account can see several. */
+  patientName?: string;
 };
 
 /** Someone an admin can start a chat with. */

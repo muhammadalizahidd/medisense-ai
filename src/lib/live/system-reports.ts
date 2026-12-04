@@ -1,3 +1,4 @@
+import type { VisitMix } from "./visit-mix";
 import type { Discipline } from "./catalogue";
 
 /** Every visit of one therapy type, with the patient's details and where it happened. */
@@ -421,12 +422,16 @@ export type SystemReportTable = {
    */
   columns: { label: string; numeric: boolean; strong: boolean; percent: boolean }[];
   rows: (string | number)[][];
+  /** Record ids for the MRNs and therapist names in the rows, to open their profiles. */
+  profiles?: { patients: Record<string, string>; therapists: Record<string, string> };
   /** The Total row: sums where adding up makes sense, blanks elsewhere. Null when it wouldn't help. */
   footer: (string | number)[] | null;
   /** Headline figures: the row count, then the sum of each total column. */
   totals: { label: string; value: string }[];
   /** Visit figures for the chosen period and filters, with the period just before for comparison. */
   summary: { current: VisitSummary; previous: VisitSummary | null };
+  /** Settings, therapies and visit types in the period, for reports built from visits. */
+  mix?: VisitMix;
   /** What each filter can be set to, from the live records. */
   options: {
     regions: string[];

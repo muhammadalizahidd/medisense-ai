@@ -13,6 +13,7 @@ import type {
   ParsedRequest,
   ProposeResult,
 } from "@/lib/live/booking";
+import { cancelReasons } from "@/lib/live/catalogue";
 import { slotLabel } from "@/lib/live/time";
 import { propose, registerTool } from "./agent";
 import { matchesFor, requestTherapist } from "./care-admin";
@@ -23,6 +24,7 @@ import { isSlotFree, openSlots } from "./matching";
 import type { AppointmentDoc, ClientDoc, TherapistDoc, UserDoc } from "./models";
 import { scheduleAction } from "./scheduling";
 import { staffBlocks } from "./staff";
+import { cancelVisit } from "./visits";
 
 /*
  * The booking agent (spec v2.0 A09, therapist booking, patient self-booking): a guided assistant
@@ -43,6 +45,11 @@ const TASKS: Record<BookingAgentDto["role"], AgentTaskDto[]> = {
       title: "Reschedule a visit",
       detail: "Move an upcoming visit to a real free time",
     },
+    {
+      id: "cancel",
+      title: "Cancel a visit",
+      detail: "Frees the slot and tells the patient and therapist",
+    },
   ],
   therapist: [
     {
@@ -55,6 +62,11 @@ const TASKS: Record<BookingAgentDto["role"], AgentTaskDto[]> = {
       title: "Reschedule one of my visits",
       detail: "Move it to another free time",
     },
+    {
+      id: "cancel",
+      title: "Cancel one of my visits",
+      detail: "Frees your time and tells the patient",
+    },
   ],
   client: [
     { id: "book", title: "Book a visit", detail: "With your own therapist, at a time that's free" },
@@ -62,6 +74,17 @@ const TASKS: Record<BookingAgentDto["role"], AgentTaskDto[]> = {
     { id: "cancel", title: "Cancel my next visit", detail: "Sends a cancellation to the team" },
   ],
 };
+
+/** Maps what the person typed to one of the recorded cancellation reasons. */
+function cancelReasonFor(said: string): (typeof cancelReasons)[number] {
+  const t = said.toLowerCase();
+  if (/clash|double|conflict/.test(t)) return "Appointment clash";
+  if (/(therapist|clinician|staff).*(sick|unwell|away|leave|unavailable)/.test(t))
+    return "Clinician unwell or unavailable";
+  if (/sick|unwell|ill|hospital/.test(t)) return "Patient unwell";
+  if (/family|carer|parent|mum|dad/.test(t)) return "Family or carer unavailable";
+  return cancelReasons.includes(said as never) ? (said as (typeof cancelReasons)[number]) : "Other";
+}
 
 function roleOf(u: UserDoc): BookingAgentDto["role"] {
   if (u.role === "admin" || u.role === "therapist" || u.role === "client") return u.role;
@@ -161,12 +184,21 @@ function parseLocally(text: string, patients: AgentPatientDto[]): ParsedRequest 
         : /book|schedul|appointment|visit|follow.?up/.test(t)
           ? "book"
           : null;
-  const p = patients.find((x) =>
-    x.name
-      .toLowerCase()
-      .split(" ")
-      .some((w) => w.length > 2 && new RegExp(`\\b${w}\\b`).test(t)),
-  );
+  // The full name wins; otherwise the patient with the most name words in the request, and only
+  // when no one else matches as many (a shared surname alone isn't enough to pick someone).
+  const scored = patients
+    .map((x) => {
+      const name = x.name.toLowerCase();
+      const words = name.split(" ").filter((w) => w.length > 2);
+      const hits = words.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
+      return { x, score: t.includes(name) ? 100 : hits };
+    })
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const p =
+    scored[0] && (scored.length === 1 || scored[0].score > (scored[1]?.score ?? 0))
+      ? scored[0].x
+      : null;
   const day = WEEKDAYS.find((d) => t.includes(d)) ?? (t.includes("tomorrow") ? "tomorrow" : null);
   return {
     task,
@@ -344,6 +376,41 @@ async function proposeBooking(
   const c = await allowed(u, a.clientId);
   const who = u.role === "client" ? "You" : u.name;
   const feature = u.role === "admin" ? "A09" : u.role === "therapist" ? "T-BOOK" : "P-BOOK";
+  if (a.task === "cancel" && u.role !== "client") {
+    const v = await visitFor(u, c, a.appointmentId);
+    const t = await (await collections()).therapists.findOne({ _id: v.therapistId });
+    const late = v.start.getTime() - Date.now() < 86_400_000;
+    const proposal = await propose(u, feature, {
+      tool: "CancelVisit",
+      title: `Cancel ${v.ref ?? "visit"} on ${slotLabel(v.start)}`,
+      record: { label: `${c.name} · ${v.ref ?? ""}`, href: `/care/${c._id.toHexString()}` },
+      before: `Booked · ${slotLabel(v.start)} with ${t?.name ?? "therapist"}`,
+      after: "Cancelled · slot freed · patient and therapist notified",
+      preconditions: [
+        {
+          label:
+            v.status === "booked"
+              ? "Visit is booked and still upcoming"
+              : "Still waiting for the therapist: withdraw the request instead",
+          ok: v.status === "booked",
+        },
+        {
+          label: late
+            ? "Less than 24 hours' notice: staff decide any fee"
+            : "More than 24 hours' notice",
+          ok: true,
+        },
+      ],
+      approver: u.name,
+      args: {
+        appointmentId: v._id.toHexString(),
+        reason: cancelReasonFor(a.reason ?? ""),
+        label: v.ref ?? "",
+      },
+      idemKey: `BK-CAN:${v._id.toHexString()}`,
+    });
+    return { proposal, summary: `Ready to cancel ${slotLabel(v.start)}. Confirm to cancel it.` };
+  }
   if (a.task === "cancel") {
     const v = await visitFor(u, c, a.appointmentId);
     const proposal = await propose(u, "P-CHG", {
@@ -458,6 +525,17 @@ async function proposeBooking(
   };
 }
 
+/** What a booking request asks for, worked out without calling a model (Ask tab handoff). */
+export async function understandBooking(u: UserDoc, text: string) {
+  const view = await bookingAgentView(u);
+  const parsed = parseLocally(text, view.patients);
+  return {
+    parsed,
+    task: view.tasks.find((t) => t.id === parsed.task)?.title ?? null,
+    patient: view.patients.find((p) => p.id === parsed.patientId)?.name ?? null,
+  };
+}
+
 export async function bookingAgentAction(u: UserDoc, a: BookingAction) {
   roleOf(u);
   if (a.type === "parse") return { parsed: await parse(u, a.text) };
@@ -531,6 +609,15 @@ registerTool("BookVisit", async (u, a) => {
     clientId: c._id.toHexString(),
   });
   return `${ref} ${a.tentative ? "held for the clinic to confirm" : "booked"}: ${need.support} with ${t.name}, ${slotLabel(start)}`;
+});
+
+registerTool("CancelVisit", async (u, a) => {
+  if (u.role === "client") throw new Error("Patients send a cancellation request instead.");
+  await cancelVisit(u, new ObjectId(String(a.appointmentId)), {
+    by: "medisense",
+    reason: cancelReasonFor(String(a.reason ?? "")),
+  });
+  return `${String(a.label) || "Visit"} cancelled; the slot is free and both sides were notified`;
 });
 
 registerTool("MoveVisit", async (u, a) => {

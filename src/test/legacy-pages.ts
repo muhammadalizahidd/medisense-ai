@@ -45,6 +45,9 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/reports/system/visits": [LEAD, OPS, RVW],
   "/care/ai-agent": [INTAKE, SCHED, OPS],
   "/care/ai-oversight": CARE,
+  "/care/policies": CARE,
+  "/care/audits": [OPS],
+  "/care/referrals/automation": [SCHED, OPS],
   // Since pay rates (28 Nov 2026), Finance opens People and HR for its Pay rates tab.
   "/care/hr": [LEAD, OPS, FIN, FINM],
   "/care/hr/leave": [LEAD, OPS],

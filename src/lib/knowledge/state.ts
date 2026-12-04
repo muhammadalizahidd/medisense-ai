@@ -1,9 +1,12 @@
+import type { VisitMix } from "@/lib/live/visit-mix";
 import type { ReferralStatus } from "@/data/referrals";
 import type { ReportStatus } from "@/data/reports-library";
 import type { Task } from "@/data/tasks";
 import type { AuditEntry } from "@/data/types";
 import type { Role } from "@/lib/navigation";
 import type { CaseNoteMode, FormState } from "@/state/demo-store";
+import type { CustomQuery } from "@/lib/ask/contracts";
+import type { GuidanceCitation } from "@/lib/ask/policies";
 
 /**
  * What has changed during the demo, sent with each question so answers reflect it. The static
@@ -37,12 +40,25 @@ export type ReportCard = {
   generatedAt: string;
   viewHref: string;
   pdfHref: string;
+  /** For visit reports: settings, therapies and visit types in the result. */
+  mix?: VisitMix;
 };
 
 /** What a report answer was cut by; sent back with the next question so a follow-up can narrow it. */
 export type ReportContext = {
+  /** "custom" when the last result was a custom visits query; its query is kept for follow-ups. */
+  kind?: "builtin" | "custom";
+  custom?: CustomQuery;
+  resultId?: string;
   reportId: string;
-  filters: { from: string; to: string; region: string; discipline: string; therapist: string; status: string };
+  filters: {
+    from: string;
+    to: string;
+    region: string;
+    discipline: string;
+    therapist: string;
+    status: string;
+  };
   therapistName: string;
 };
 
@@ -53,4 +69,10 @@ export type Answer = {
   draft?: string;
   sources: string[];
   report?: ReportCard;
+  /** Policy sections a guidance answer used: document, version and section. */
+  citations?: GuidanceCitation[];
+  /** A guidance question no approved policy answers. */
+  noSource?: boolean;
+  /** A booking request handed to the Booking Agent with what was understood. */
+  handoff?: { href: string; summary: string };
 };

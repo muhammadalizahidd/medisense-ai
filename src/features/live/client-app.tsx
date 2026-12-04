@@ -5,6 +5,7 @@ import { confirmSignOut } from "@/components/shell/sign-out-confirm";
 import { PatientAiHome, PatientAskSheet, PatientCaregiverNotice } from "./enhance-patient";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/premium";
 import { BrandMark, PhoneFrame } from "@/features/mobile/phone-frame";
 import {
@@ -325,6 +326,7 @@ function ClientTabs({
     (e) => e.type === "care" || e.type === "notification",
   );
   const chats = useConversations();
+  const [who, setWho] = useState("all");
   const first = user.name.split(" ")[0];
 
   if (home.error && !home.data)
@@ -343,13 +345,43 @@ function ClientTabs({
     // Care team members whose conversation isn't in the list yet.
     const others = data?.team.filter((t) => !t.conversationId || !open.has(t.conversationId)) ?? [];
     const none = chats.data?.conversations.length === 0;
+    // A family account sees every linked patient's chats; the pills narrow to one person.
+    const all = chats.data?.conversations;
+    const people = [...new Set(all?.flatMap((c) => (c.patientName ? [c.patientName] : [])))];
+    const shown = who === "all" ? all : all?.filter((c) => c.patientName === who);
     return (
       <>
         <header className="px-4 pt-3 pb-4">
           <h2 className="type-app-large text-ink-900">Messages</h2>
-          <p className="mt-1 text-body text-ink-700">Your care team</p>
+          <p className="mt-1 text-body text-ink-700">
+            {people.length > 1 ? "Your family's care team" : "Your care team"}
+          </p>
         </header>
         <AppPage className="gap-3!">
+          {people.length > 1 && (
+            <div
+              role="group"
+              aria-label="Show chats for"
+              className="-mx-1 flex [scrollbar-width:none] gap-2 overflow-x-auto px-1 pb-1"
+            >
+              {["all", ...people].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={who === p}
+                  onClick={() => setWho(p)}
+                  className={cn(
+                    "h-11 flex-none cursor-pointer rounded-full border px-4 text-small font-semibold whitespace-nowrap active:scale-[0.98]",
+                    who === p
+                      ? "border-accent-fill bg-accent-fill text-on-accent"
+                      : "border-border-strong bg-surface text-ink-700",
+                  )}
+                >
+                  {p === "all" ? "All Family" : (p.split(" ")[0] ?? p)}
+                </button>
+              ))}
+            </div>
+          )}
           {none && others.length === 0 ? (
             <AppEmpty icon="messages" title="No messages yet">
               You can message your therapist here as soon as they accept. We&apos;ll let you know.
@@ -358,7 +390,7 @@ function ClientTabs({
             !none && (
               <AppCard className="overflow-hidden p-0!">
                 <ConversationList
-                  conversations={chats.data?.conversations}
+                  conversations={shown}
                   error={chats.error}
                   loading={chats.loading}
                   onRetry={chats.reload}
