@@ -2152,7 +2152,8 @@ function Report({
 /* ------------------------------------------------------------------ approval and sharing */
 
 function Approval({ a, post }: { a: AssessDto; post: Post }) {
-  const [outcome, setOutcome] = useState<string>(a.outcome || "Report only");
+  // No outcome is chosen for the clinician: closing a service by accident is too easy otherwise.
+  const [outcome, setOutcome] = useState<string>(a.outcome || "");
   const [note, setNote] = useState(a.outcomeNote);
   const [rel, setRel] = useState<{ state: string; recipients: string[] }>({
     state: a.release.state === "Not released" ? "Shared" : a.release.state,
@@ -2190,6 +2191,13 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
               </button>
             ))}
           </div>
+          {(outcome === "Report only" || outcome === "No further service") && (
+            <p className="mt-3 rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
+              <strong className="text-watch">This closes the service.</strong> No therapy follows
+              and {a.participant} leaves your caseload once their booked visits are done or
+              cancelled. Choose <strong>Treatment recommendation</strong> if therapy continues.
+            </p>
+          )}
           <textarea
             className={cn(textArea, "mt-3")}
             disabled={!a.canEdit}
@@ -2201,6 +2209,7 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
             <Button
               className="mt-3"
               size="sm"
+              disabled={!outcome}
               onClick={() => post({ type: "outcome", outcome, note }, "Outcome saved")}
             >
               Save outcome

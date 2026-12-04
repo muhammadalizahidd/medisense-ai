@@ -42,6 +42,7 @@ import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
 import { referralAcceptedEmail, referralInfoRequestEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
+import { linkReferredPatient } from "./family";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { UserFacingError } from "./http";
@@ -1374,6 +1375,17 @@ async function accept(
     at: new Date(),
   });
   await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
+  // Whoever referred them from their own portal gets them on their family list.
+  if (r.referredBy) {
+    await linkReferredPatient(
+      r.referredBy.userId,
+      clientId,
+      `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim(),
+      { id: admin._id, name: admin.name },
+    ).catch((e: unknown) =>
+      serverLog(`Referral family link failed: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  }
   result.clientId = clientId.toHexString();
   return result;
 }

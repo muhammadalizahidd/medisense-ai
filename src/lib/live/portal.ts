@@ -130,11 +130,15 @@ export type PortalDto = {
     ref: string;
     /** Made by this person for someone else: that person's name. Progress only, no actions. */
     forOther: string | null;
+    /** The referred person's record, once accepted: the referrer can open it from their family. */
+    clientId: string | null;
     submitted: string;
     status: string;
     services: { name: string; status: string }[];
     actionNeeded: string;
     question: string;
+    /** What Medisense asked for, item by item. */
+    asked: string[];
     canWithdraw: boolean;
     timeline: { status: string; at: string; note: string }[];
   }[];

@@ -742,11 +742,11 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
               after triage.
             </p>
             {blockers.length > 0 && (
-              <ul className="mt-3 flex flex-col gap-1.5 rounded-control border border-over bg-over-bg px-3 py-2.5 text-small text-ink-900">
+              <ul className="mt-3 flex flex-col gap-2 rounded-control border border-over bg-over-bg px-4 py-3 text-body font-medium text-ink-900">
                 {blockers.map((b) => (
-                  <li key={b} className="flex gap-2">
+                  <li key={b} className="flex gap-2.5">
                     <AlertTriangle
-                      className="mt-0.5 size-3.5 flex-none text-over"
+                      className="mt-0.5 size-4 flex-none text-over"
                       aria-hidden="true"
                     />
                     {b}
@@ -1013,7 +1013,10 @@ function ClinicalTriage({ r, busy, act }: { r: ReferralDetailDto; busy: boolean;
                 {actionLabel}
               </Button>
               {tried && problems.length > 0 ? (
-                <p role="alert" className="flex items-center gap-1.5 text-small text-over">
+                <p
+                  role="alert"
+                  className="flex items-center gap-2 rounded-control bg-over-bg px-3 py-2 text-body font-medium text-over"
+                >
                   <AlertTriangle className="size-4 flex-none" aria-hidden="true" />
                   {problems.length === 1
                     ? problems[0]
@@ -1158,9 +1161,11 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
             to information sharing with the care team.
           </Tick>
           <TextArea label="Notes" value={notes} onChange={setNotes} rows={2} />
-          <div>
+          <div className="flex flex-wrap items-center gap-3 rounded-control border border-border bg-sunken px-4 py-3">
             <Button
-              disabled={busy}
+              variant={saved ? "secondary" : "primary"}
+              className="h-11 px-5"
+              loading={busy}
               onClick={() =>
                 act({
                   type: "funding",
@@ -1172,11 +1177,17 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
                 })
               }
             >
+              <Check className="size-4" aria-hidden="true" />
               {saved ? "Update funding review" : "Save funding review"}
             </Button>
-            {saved && (
-              <span className="ml-3 text-caption text-ink-500">
-                Saved by {saved.byName}, {relativeTime(saved.at)}
+            {saved ? (
+              <span className="inline-flex items-center gap-1.5 text-small font-semibold text-healthy">
+                <CircleCheck className="size-4" aria-hidden="true" /> Saved by {saved.byName},{" "}
+                {relativeTime(saved.at)}
+              </span>
+            ) : (
+              <span className="text-small text-ink-700">
+                Save this before you accept the referral.
               </span>
             )}
           </div>
@@ -1281,11 +1292,24 @@ function FundingReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; 
           Waitlisted services stay on this referral and can start later.
         </p>
         {blockers.length > 0 && (
-          <ul className="mb-3 flex flex-col gap-1 text-small text-over">
-            {blockers.map((b) => (
-              <li key={b}>· {b}</li>
-            ))}
-          </ul>
+          <div className="mb-4 rounded-card border border-over/40 bg-over-bg px-5 py-4">
+            <p className="flex items-center gap-2 text-section font-semibold text-over">
+              <CircleAlert className="size-5 flex-none" aria-hidden="true" />
+              To accept, finish{" "}
+              {blockers.length === 1 ? "this step" : `these ${blockers.length} steps`}
+            </p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {blockers.map((b) => (
+                <li key={b} className="flex items-start gap-2.5 text-body text-ink-900">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 size-1.5 flex-none rounded-full bg-over-dot"
+                  />
+                  {b}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <Button
           variant="primary"

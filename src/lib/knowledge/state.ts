@@ -25,10 +25,32 @@ export type LiveState = {
 
 export type AnswerItem = { label: string; detail: string; href?: string };
 
+/** A built-in report run from chat: the summary card, with links to the page and the PDF. */
+export type ReportCard = {
+  reportId: string;
+  title: string;
+  period: string;
+  /** Each filter applied, in words, so the person sees what was understood. */
+  filters: string[];
+  totals: { label: string; value: string }[];
+  rows: number;
+  generatedAt: string;
+  viewHref: string;
+  pdfHref: string;
+};
+
+/** What a report answer was cut by; sent back with the next question so a follow-up can narrow it. */
+export type ReportContext = {
+  reportId: string;
+  filters: { from: string; to: string; region: string; discipline: string; therapist: string; status: string };
+  therapistName: string;
+};
+
 export type Answer = {
   title: string;
   intro: string;
   items: AnswerItem[];
   draft?: string;
   sources: string[];
+  report?: ReportCard;
 };

@@ -1095,10 +1095,19 @@ async function continuation(
 async function routeOutcome(u: UserDoc, client: ClientDoc, a: AssessmentDoc, outcome: Outcome) {
   const db = await collections();
   if (outcome === "Report only" || outcome === "No further service") {
-    await db.clients.updateOne(
-      { _id: client._id, "needs.id": a.needId },
-      { $set: { "needs.$.status": "completed" } },
-    );
+    // A service with visits still booked stays open: the patient stays on the clinician's caseload
+    // and in their own care team until those visits are done or cancelled.
+    const booked = await db.appointments.countDocuments({
+      clientId: client._id,
+      needId: a.needId,
+      status: "booked",
+      start: { $gte: new Date() },
+    });
+    if (!booked)
+      await db.clients.updateOne(
+        { _id: client._id, "needs.id": a.needId },
+        { $set: { "needs.$.status": "completed" } },
+      );
     await insertTask(u, {
       ...taskBase(client, a),
       title: `Release ${a.support} report and confirm billing: ${client.name}`,

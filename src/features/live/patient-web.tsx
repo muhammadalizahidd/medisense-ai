@@ -29,11 +29,14 @@ import {
   ShieldCheck,
   Smartphone,
   Target,
+  Flag,
+  ShieldAlert,
   UserPlus,
   UserRound,
   Users,
   Video,
   type LucideIcon,
+  CircleAlert,
   CircleCheck,
   Inbox,
   Landmark,
@@ -43,6 +46,7 @@ import {
   KeyRound,
   Bell,
   Hourglass,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -329,27 +333,6 @@ export function PatientWebPortal() {
           onAsk={() => setAsking(true)}
         />
         {asking && <PortalAssistant onClose={() => setAsking(false)} onView={setView} />}
-        {viewing && viewing.relationship !== "Self" && (
-          <div className="mb-5 flex flex-wrap items-center gap-3 rounded-card border border-accent/40 bg-accent-tint px-4 py-3 text-small text-ink-900">
-            <Users className="size-4 text-accent" aria-hidden="true" />
-            <span className="flex-1">
-              You&apos;re looking at <strong>{viewing.name}</strong>&apos;s record as their{" "}
-              {viewing.relationship.toLowerCase()}.
-              {viewing.scope && (
-                <span className="block text-caption text-ink-700">
-                  Shared with you: {viewing.scope.join(", ")}
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => void switchTo(null)}
-              className="cursor-pointer font-semibold text-accent hover:underline"
-            >
-              Back to my own record
-            </button>
-          </div>
-        )}
         {view !== "home" && (
           <PageBanner
             icon={NAV.find((n) => n.id === view)?.icon ?? House}
@@ -448,9 +431,16 @@ function PortalTopBar({
           {page}
         </span>
         {viewing && (
-          <span className="ml-1 hidden truncate rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent md:inline">
+          <button
+            type="button"
+            onClick={() => void switchTo(null)}
+            title="Back to your own record"
+            className="group ml-1 hidden cursor-pointer items-center gap-1.5 truncate rounded-full bg-accent-tint px-2.5 py-0.5 text-caption font-semibold text-accent transition-colors hover:bg-accent-fill hover:text-on-accent md:inline-flex"
+          >
             Viewing {viewing}
-          </span>
+            <X className="size-3" aria-hidden="true" />
+            <span className="sr-only">: back to your own record</span>
+          </button>
         )}
       </nav>
       <div className="flex flex-none items-center gap-1.5">
@@ -685,26 +675,59 @@ function VisitTypes({ visits, onOpen }: { visits: PortalAppointment[]; onOpen: (
           All appointments <ChevronRight className="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {mix.slice(0, 4).map(({ kind, upcoming, done }) => (
-          <li
-            key={kind.label}
-            className="flex h-full items-center gap-4 rounded-card border border-border bg-surface p-4 shadow-lift"
-          >
-            <span
-              className={cn("grid size-12 flex-none place-items-center rounded-card", kind.chip)}
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
+        {mix.slice(0, 4).map(({ kind, upcoming, done }) => {
+          const total = upcoming + done;
+          const pct = total ? Math.round((done / total) * 100) : 0;
+          return (
+            <li
+              key={kind.label}
+              className="flex h-full flex-col gap-4 rounded-card border border-border bg-surface p-5 shadow-lift"
             >
-              <kind.icon className="size-6" aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-small font-semibold text-ink-900">{kind.label}</span>
-              <span className="block text-caption text-ink-500">
-                <span className="font-semibold text-ink-900 tabular-nums">{upcoming}</span> upcoming
-                · <span className="tabular-nums">{done}</span> done
-              </span>
-            </span>
-          </li>
-        ))}
+              <div className="flex items-center gap-4">
+                <span
+                  className={cn(
+                    "grid size-12 flex-none place-items-center rounded-card",
+                    kind.chip,
+                  )}
+                >
+                  <kind.icon className="size-6" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-section font-semibold text-ink-900">
+                    {kind.label}
+                  </span>
+                  <span className="block text-caption text-ink-500">
+                    {total} visit{total === 1 ? "" : "s"} in all
+                  </span>
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <span className="rounded-control bg-sunken px-3 py-2">
+                  <span className="block text-h2 leading-none font-semibold text-ink-900 tabular-nums">
+                    {upcoming}
+                  </span>
+                  <span className="text-caption text-ink-500">upcoming</span>
+                </span>
+                <span className="rounded-control bg-sunken px-3 py-2">
+                  <span className="block text-h2 leading-none font-semibold text-ink-900 tabular-nums">
+                    {done}
+                  </span>
+                  <span className="text-caption text-ink-500">done</span>
+                </span>
+              </div>
+              <div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full bg-accent-fill"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-caption text-ink-500">{pct}% of these visits done</p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -1587,20 +1610,36 @@ function HomeView({
             You&apos;re all up to date.
           </p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
             {d.actions.slice(0, 6).map((a, i) => {
               const Icon = actionIcon(a.kind);
               return (
                 <li key={i}>
                   <button
                     type="button"
-                    onClick={() => go(tabFor(a.tab, a.kind))}
-                    className="group flex h-full w-full cursor-pointer items-start gap-4 rounded-card border border-border bg-surface p-4 text-left shadow-lift transition-all hover:-translate-y-0.5 hover:border-accent"
+                    onClick={() => {
+                      go(tabFor(a.tab, a.kind));
+                      // A referral that needs something opens straight on that referral.
+                      if (a.kind === "Referral")
+                        window.history.replaceState(
+                          null,
+                          "",
+                          `/patient/referrals?ref=${encodeURIComponent(a.detail)}`,
+                        );
+                    }}
+                    className="group relative flex h-full w-full cursor-pointer items-start gap-4 overflow-hidden rounded-card border border-border bg-surface p-5 pl-6 text-left shadow-lift transition-all hover:-translate-y-0.5 hover:border-accent"
                   >
-                    <span className="grid size-11 flex-none place-items-center rounded-control bg-accent-tint text-accent transition-colors group-hover:bg-accent-fill group-hover:text-on-accent">
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 w-1.5 bg-accent-fill"
+                    />
+                    <span className="grid size-12 flex-none place-items-center rounded-card bg-accent-tint text-accent transition-colors group-hover:bg-accent-fill group-hover:text-on-accent">
                       <Icon className="size-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
+                      <span className="mb-1 inline-flex rounded-full bg-sunken px-2 py-0.5 label-caps text-ink-500">
+                        {a.kind}
+                      </span>
                       <span className="block text-small leading-snug font-semibold text-ink-900">
                         {a.title}
                       </span>
@@ -1630,27 +1669,70 @@ function HomeView({
               Your goals appear here once your therapist shares your plan.
             </p>
           ) : (
-            <ul className="grid gap-3 md:grid-cols-3">
-              {goals.map((g) => (
-                <li key={g.id} className="rounded-control border border-border bg-canvas p-4">
-                  <p className="text-caption font-semibold text-accent">{g.service}</p>
-                  <p className="mt-1 line-clamp-2 text-small font-semibold text-ink-900">
-                    {g.title || g.description}
-                  </p>
-                  <dl className="mt-3 grid grid-cols-3 gap-2 text-caption">
-                    {[
-                      ["Start", g.baseline],
-                      ["Now", g.current],
-                      ["Goal", g.target],
-                    ].map(([k, v]) => (
-                      <div key={k}>
-                        <dt className="text-ink-500">{k}</dt>
-                        <dd className="font-semibold text-ink-900">{v || "—"}</dd>
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-4">
+              {goals.map((g, i) => {
+                const c = goalColours[i % goalColours.length]!;
+                const progressed = Boolean(g.current) && g.current !== g.baseline;
+                return (
+                  <li
+                    key={g.id}
+                    className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={cn(
+                          "flex size-10 flex-none items-center justify-center rounded-card text-small font-bold",
+                          c.badge,
+                        )}
+                      >
+                        {i + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className={cn("label-caps", c.ink)}>{g.service}</p>
+                        <p className="mt-0.5 line-clamp-2 text-section font-semibold text-ink-900">
+                          {g.title || g.description}
+                        </p>
                       </div>
-                    ))}
-                  </dl>
-                </li>
-              ))}
+                      <Tag tone={progressed ? "healthy" : "neutral"}>
+                        {progressed ? "Moving forward" : "Just started"}
+                      </Tag>
+                    </div>
+                    <ol className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          ["Start", g.baseline, Flag],
+                          ["Now", g.current, MapPin],
+                          ["Goal", g.target, Target],
+                        ] as const
+                      ).map(([k, v, I], n) => (
+                        <li
+                          key={k}
+                          className={cn(
+                            "rounded-control p-3",
+                            n === 1
+                              ? cn(c.soft, "ring-1 ring-border")
+                              : n === 2
+                                ? "border border-dashed border-border-strong"
+                                : "bg-sunken",
+                          )}
+                        >
+                          <p
+                            className={cn(
+                              "flex items-center gap-1 label-caps",
+                              n === 1 ? c.ink : "text-ink-500",
+                            )}
+                          >
+                            <I className="size-3" aria-hidden="true" /> {k}
+                          </p>
+                          <p className="mt-1 line-clamp-4 text-caption text-ink-900">
+                            {v || "Not recorded yet"}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
@@ -2057,97 +2139,211 @@ function CareView({ d, reload }: { d: PortalDto; reload: () => void }) {
   );
 }
 
+/** "1 times a week" reads as "Once a week", "0.5 times a week" as "Every 2 weeks". */
+function friendlyFrequency(f: string) {
+  const m = /^([\d.]+)\s*times? a week$/i.exec(f.trim());
+  if (!m) return f;
+  const n = Number(m[1]);
+  if (n === 1) return "Once a week";
+  if (n === 2) return "Twice a week";
+  if (n > 0 && n < 1) return `Every ${Math.round(1 / n)} weeks`;
+  return `${n} times a week`;
+}
+
+const goalColours = [
+  { badge: "bg-accent-fill text-on-accent", soft: "bg-accent-tint", ink: "text-accent" },
+  { badge: "bg-kind-violet text-on-accent", soft: "bg-kind-violet/10", ink: "text-kind-violet" },
+  { badge: "bg-kind-teal text-on-accent", soft: "bg-kind-teal/10", ink: "text-kind-teal" },
+  { badge: "bg-kind-blue text-on-accent", soft: "bg-kind-blue/10", ink: "text-kind-blue" },
+] as const;
+
 function PlanCard({ p, reload }: { p: PortalPlan; reload: () => void }) {
   const [busy, setBusy] = useState(false);
+  const now = useNow();
+  const days = now ? Math.max(0, Math.round((Date.parse(p.reviewDate) - now) / 86_400_000)) : null;
+  const moved = p.goals.filter((g) => g.current && g.current !== g.baseline).length;
   return (
-    <Card
-      title={`${p.service} plan`}
-      action={
-        <span className="flex items-center gap-2">
-          <Tag tone={statusTone(p.state)}>{p.state}</Tag>
-          {!p.acknowledged && (
-            <Button
-              size="sm"
-              variant="primary"
-              loading={busy}
-              onClick={async () => {
-                setBusy(true);
-                await act(
-                  { type: "acknowledge", planId: p.id, version: p.version },
-                  reload,
-                  "Thanks, we've noted you've read your plan.",
-                );
-                setBusy(false);
-              }}
-            >
-              I&apos;ve read my plan
-            </Button>
-          )}
+    <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+      <header className="flex flex-wrap items-center gap-4 border-b border-border px-6 py-5">
+        <span className="flex size-12 flex-none items-center justify-center rounded-card bg-accent-tint text-accent">
+          <Target className="size-6" aria-hidden="true" />
         </span>
-      }
-    >
-      <p className="-mt-2 mb-4 text-small text-ink-500">
-        With {p.clinician} · version {p.version} · next review {shortDate(p.reviewDate)}
-        {p.acknowledged && ` · read ${relativeTime(p.acknowledged)}`}
-      </p>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="text-h2 leading-tight font-semibold text-ink-900">
+              {p.service} plan
+            </span>
+            <Tag tone={statusTone(p.state)}>{p.state}</Tag>
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-ink-700">
+            <span className="inline-flex items-center gap-2">
+              <Avatar name={p.clinician} size={22} />
+              With {p.clinician}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="size-3.5 text-ink-500" aria-hidden="true" />
+              Next review {shortDate(p.reviewDate)}
+            </span>
+            <span className="text-ink-500">Version {p.version}</span>
+          </p>
+        </div>
+        {p.acknowledged ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-healthy-bg px-3 py-1 text-caption font-semibold text-healthy">
+            <CircleCheck className="size-3.5" aria-hidden="true" /> You read this{" "}
+            {relativeTime(p.acknowledged)}
+          </span>
+        ) : (
+          <Button
+            variant="primary"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              await act(
+                { type: "acknowledge", planId: p.id, version: p.version },
+                reload,
+                "Thanks, we've noted you've read your plan.",
+              );
+              setBusy(false);
+            }}
+          >
+            <CircleCheck className="size-4" aria-hidden="true" /> I&apos;ve read my plan
+          </Button>
+        )}
+      </header>
+
+      <dl className="grid grid-cols-3 divide-x divide-border border-b border-border bg-sunken/50">
+        {[
+          ["Goals", String(p.goals.length), `${moved} moving forward`],
+          ["Home practice", String(p.activities.length), "activities to do"],
+          [
+            "Next review",
+            days === null ? "—" : days === 0 ? "Today" : `${days} days`,
+            shortDate(p.reviewDate),
+          ],
+        ].map(([k, v, sub]) => (
+          <div key={k} className="px-6 py-4">
+            <dt className="label-caps text-ink-500">{k}</dt>
+            <dd className="mt-1 text-h2 leading-none font-semibold text-ink-900">{v}</dd>
+            <dd className="mt-1 text-caption text-ink-500">{sub}</dd>
+          </div>
+        ))}
+      </dl>
+
       {p.precautions && (
-        <p className="mb-4 rounded-control border border-over bg-over-bg px-3 py-2 text-small text-over">
-          <strong>Please note:</strong> {p.precautions}
+        <p className="mx-6 mt-5 flex gap-2 rounded-control border border-over bg-over-bg px-4 py-3 text-small text-ink-900">
+          <ShieldAlert className="mt-0.5 size-4 flex-none text-over" aria-hidden="true" />
+          <span>
+            <strong className="text-over">Please note: </strong>
+            {p.precautions}
+          </span>
         </p>
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="mb-2 label-caps text-ink-500">Goals</h3>
-          <ul className="flex flex-col gap-3">
-            {p.goals.map((g) => (
-              <li key={g.id} className="rounded-control border border-border bg-canvas p-4">
-                <p className="text-small font-semibold text-ink-900">{g.title || g.description}</p>
-                {g.title && g.description && (
-                  <p className="mt-1 text-caption text-ink-500">{g.description}</p>
-                )}
-                <dl className="mt-3 grid grid-cols-3 gap-2 text-caption">
-                  {[
-                    ["Start", g.baseline],
-                    ["Now", g.current],
-                    ["Goal", g.target],
-                  ].map(([k, v]) => (
-                    <div key={k}>
-                      <dt className="text-ink-500">{k}</dt>
-                      <dd className="font-semibold text-ink-900">
-                        {v ? `${v}${g.unit ? ` ${g.unit}` : ""}` : "—"}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-2 label-caps text-ink-500">Practice at home</h3>
-          {p.activities.length === 0 ? (
-            <p className="text-small text-ink-500">No home activities yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {p.activities.map((x) => (
-                <li key={x.id} className="rounded-control border border-border p-4">
-                  <p className="flex items-center justify-between gap-2 text-small font-semibold text-ink-900">
-                    {x.name}
-                    <span className="text-caption font-normal text-ink-500">{x.frequency}</span>
-                  </p>
-                  <p className="mt-1 text-caption text-ink-700">{x.instructions}</p>
-                  {x.logs[0] && (
-                    <p className="mt-2 text-caption text-ink-500">
-                      Last: {x.logs[0].status} · {relativeTime(x.logs[0].at)}
+
+      <div className="grid gap-6 p-6 xl:grid-cols-3">
+        <div className="flex flex-col gap-4 xl:col-span-2">
+          <h3 className="label-caps text-ink-500">Your goals</h3>
+          {p.goals.map((g, i) => {
+            const c = goalColours[i % goalColours.length]!;
+            const progressed = Boolean(g.current) && g.current !== g.baseline;
+            const steps: [string, string, boolean][] = [
+              ["Where you started", g.baseline, false],
+              ["Where you are now", g.current, true],
+              ["Your goal", g.target, false],
+            ];
+            return (
+              <article key={g.id} className="rounded-card border border-border bg-surface p-5">
+                <div className="flex items-start gap-4">
+                  <span
+                    className={cn(
+                      "flex size-10 flex-none items-center justify-center rounded-card text-small font-bold",
+                      c.badge,
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-section font-semibold text-ink-900">
+                      {g.title || g.description}
                     </p>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    {g.title && g.description && (
+                      <p className="mt-0.5 text-small text-ink-700">{g.description}</p>
+                    )}
+                  </div>
+                  <Tag tone={progressed ? "healthy" : "neutral"}>
+                    {progressed ? "Moving forward" : "Just started"}
+                  </Tag>
+                </div>
+                <ol className="mt-5 grid gap-3 md:grid-cols-3">
+                  {steps.map(([label, value, isNow], n) => (
+                    <li
+                      key={label}
+                      className={cn(
+                        "relative rounded-control p-3.5",
+                        isNow ? cn(c.soft, "ring-1 ring-border") : "bg-sunken",
+                        n === 2 && "border border-dashed border-border-strong bg-surface",
+                      )}
+                    >
+                      <p
+                        className={cn(
+                          "flex items-center gap-1.5 label-caps",
+                          isNow ? c.ink : "text-ink-500",
+                        )}
+                      >
+                        {n === 0 ? (
+                          <Flag className="size-3" aria-hidden="true" />
+                        ) : n === 1 ? (
+                          <MapPin className="size-3" aria-hidden="true" />
+                        ) : (
+                          <Target className="size-3" aria-hidden="true" />
+                        )}
+                        {label}
+                      </p>
+                      <p className="mt-1 text-small text-ink-900">
+                        {value ? `${value}${g.unit ? ` ${g.unit}` : ""}` : "Not recorded yet"}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <h3 className="label-caps text-ink-500">Practice at home</h3>
+          {p.activities.length === 0 ? (
+            <p className="rounded-card border border-dashed border-border-strong px-4 py-6 text-center text-small text-ink-500">
+              No home activities yet.
+            </p>
+          ) : (
+            p.activities.map((x) => (
+              <article
+                key={x.id}
+                className="flex flex-col gap-2 rounded-card border border-healthy/25 bg-healthy-bg/60 p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 flex-none items-center justify-center rounded-control bg-surface text-healthy">
+                    <House className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-small font-semibold text-ink-900">{x.name}</p>
+                    <span className="mt-1 inline-flex rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-healthy">
+                      {friendlyFrequency(x.frequency)}
+                    </span>
+                  </div>
+                </div>
+                {x.instructions && <p className="text-small text-ink-700">{x.instructions}</p>}
+                {x.logs[0] && (
+                  <p className="text-caption text-ink-500">
+                    Last: {x.logs[0].status} · {relativeTime(x.logs[0].at)}
+                  </p>
+                )}
+              </article>
+            ))
           )}
         </div>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -2723,7 +2919,11 @@ function ReferralModal({ onClose, onSent }: { onClose: () => void; onSent: () =>
 
 function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
   const [making, setMaking] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // Opened from a notification (?ref=…): that referral shows at once. The view renders only
+  // after the portal data loads in the browser, so reading the address here is safe.
+  const [open, setOpen] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("ref"),
+  );
   const shown = d.referrals.find((r) => r.ref === open) ?? null;
   const me = d.profile.legalName || d.profile.preferredName || "You";
   return (
@@ -2849,7 +3049,7 @@ function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
           </ul>
         </section>
       )}
-      {shown && <ReferralProfile r={shown} me={me} onClose={() => setOpen(null)} />}
+      {shown && <ReferralProfile r={shown} me={me} reload={reload} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -2861,12 +3061,16 @@ function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
 function ReferralProfile({
   r,
   me,
+  reload,
   onClose,
 }: {
   r: PortalDto["referrals"][number];
   me: string;
+  reload: () => void;
   onClose: () => void;
 }) {
+  const [answer, setAnswer] = useState("");
+  const [sending, setSending] = useState(false);
   const who = r.forOther ?? me;
   const stages = [
     "Submitted",
@@ -2903,20 +3107,81 @@ function ReferralProfile({
           </div>
         </section>
 
-        {r.forOther && (
+        {r.forOther && r.clientId ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-card border border-accent/30 bg-surface p-4">
+            <UserPlus className="size-5 flex-none text-accent" aria-hidden="true" />
+            <p className="min-w-0 flex-1 text-small text-ink-700">
+              <strong className="text-ink-900">{r.forOther} is on your family list.</strong> Open
+              their portal to see their visits, plan and messages.
+            </p>
+            <Button variant="primary" onClick={() => void switchTo(r.clientId)}>
+              Open {r.forOther.split(" ")[0]}&apos;s portal
+            </Button>
+          </div>
+        ) : r.forOther ? (
           <p className="flex items-start gap-2 rounded-control bg-available-bg px-3 py-2 text-small text-available">
             <UserPlus className="mt-0.5 size-4 flex-none" aria-hidden="true" />
             <span>
-              {r.forOther} manages their own care and signs in themselves. You can follow the
-              referral&apos;s progress here; their visits and notes stay private to them.
+              Once Medisense accepts this referral, {r.forOther} joins your family list and you can
+              open their portal from here.
             </span>
           </p>
-        )}
+        ) : null}
         {r.actionNeeded && (
-          <p className="rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
-            <strong className="text-watch">We need: </strong>
-            {r.actionNeeded}
-          </p>
+          <section className="rounded-card border-2 border-watch bg-watch-bg p-5">
+            <p className="flex items-center gap-2 text-section font-semibold text-ink-900">
+              <CircleAlert className="size-5 flex-none text-watch" aria-hidden="true" />
+              Medisense needs a few details
+            </p>
+            {r.asked.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-1.5">
+                {r.asked.map((x) => (
+                  <li key={x} className="flex items-start gap-2 text-body text-ink-900">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 size-1.5 flex-none rounded-full bg-watch"
+                    />
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {r.question && (
+              <p className="mt-3 rounded-control bg-surface px-3 py-2 text-small text-ink-700 italic">
+                &ldquo;{r.question}&rdquo;
+              </p>
+            )}
+            <textarea
+              aria-label="Your answer"
+              rows={4}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="Write the details here. You can also send documents from Documents and reports."
+              className="mt-3 w-full rounded-(--radius-field) border border-border-strong bg-surface px-3 py-2 text-small text-ink-900 outline-none placeholder:text-ink-400 focus:border-accent focus:shadow-focus"
+            />
+            <div className="mt-3 flex justify-end">
+              <Button
+                variant="primary"
+                loading={sending}
+                disabled={answer.trim().length < 2}
+                onClick={async () => {
+                  setSending(true);
+                  const ok = await act(
+                    { type: "referral-answer", ref: r.ref, text: answer, file: "" },
+                    reload,
+                    "Sent. It's back with our team.",
+                  );
+                  setSending(false);
+                  if (ok) {
+                    setAnswer("");
+                    onClose();
+                  }
+                }}
+              >
+                Send the details
+              </Button>
+            </div>
+          </section>
         )}
 
         <section className="rounded-card border border-border bg-surface p-5">
