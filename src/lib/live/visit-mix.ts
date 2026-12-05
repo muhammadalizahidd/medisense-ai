@@ -42,6 +42,6 @@ export const mixSentence = (mix: VisitMix) =>
     .filter((g) => g.label !== "Visit type")
     .map(
       (g) =>
-        `By ${g.label.toLowerCase()}: ${g.items.map((i) => `${i.label} ${i.count}`).join(", ")}.`,
+        `${g.label === "Setting" ? "Where" : g.label}: ${g.items.map((i) => `${i.label} ${i.count}`).join(", ")}.`,
     )
     .join(" ");

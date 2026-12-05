@@ -11,6 +11,9 @@ import type { ClientDoc, TherapistDoc, UserDoc } from "./models";
 import { statusOf } from "./participants";
 import { forViewer, scheduleBoard } from "./scheduling";
 import { staffBlocks } from "./staff";
+import { AREAS, changeLabel, severityLabel } from "@/lib/ops-audit/daily";
+import { canReadAudits } from "./ask/audit-job";
+import { getDailyReport, listDailyReports } from "./ops-audit/daily-report";
 
 /**
  * Ask Medisense's tools for the live product. Each reads the database as the signed-in person
@@ -768,6 +771,43 @@ export function referencesIn(text: string) {
  * Finds records by their reference number, as the person may see them. Every number asked about
  * gets a line, including "not found", so the answer never guesses.
  */
+/** One daily operations report (a day, or the latest): totals, areas and its open findings. */
+async function dailyReportFor(user: UserDoc, input: Record<string, unknown>): Promise<Result> {
+  if (!canReadAudits(user))
+    return { summary: "The daily operations report is for operations staff only.", items: [] };
+  const day = str(input, "day").match(/\d{4}-\d{2}-\d{2}/)?.[0];
+  const id = day ? (await listDailyReports(user)).find((r) => r.day === day)?.id : undefined;
+  if (day && !id) return { summary: `There is no daily report for ${day}.`, items: [] };
+  const r = await getDailyReport(user, id);
+  if (!r) return { summary: "No daily operations report has been made yet.", items: [] };
+  const v = r.activity.visits;
+  const link = `/care/daily-audit?report=${r.id}`;
+  const area = (id: string) => AREAS.find((a) => a.id === id)?.name ?? id;
+  return {
+    summary: `Daily operations report for ${r.dayLabel} (revision ${r.revision}, made ${slotLabel(r.generatedAt)}, compared with ${r.comparison?.dayLabel ?? "no earlier report"}). Visits: ${v.planned} planned, ${v.completed} completed, ${v.cancelled + v.lateCancelled} cancelled, ${v.missed} did not attend. Where: ${(r.activity.places ?? []).map((p) => `${p.place} ${p.planned} (${p.therapies.map((t) => `${t.therapy} ${t.count}`).join(", ")})`).join("; ") || `${v.telehealth} telehealth, ${v.inPerson} in person`}. Referrals: ${r.activity.referrals.received} received. Notes signed: ${r.activity.notesSigned}. Open findings: ${r.counts.open} (${r.counts.urgent} urgent, ${r.counts.fresh} new, ${r.counts.worse} got worse), ${r.counts.fixed} fixed since the last report. Coverage: ${r.areas.map((a) => `${area(a.id)} ${a.coverage}`).join("; ")}. Therapies: ${r.activity.therapies
+      .map(
+        (t) =>
+          `${t.therapy} ${t.completed}/${t.planned} done, ${t.cancelled} cancelled, ${t.missed} did not attend${
+            t.places
+              ? ` (${Object.entries(t.places)
+                  .map(([k, n]) => `${k} ${n}`)
+                  .join(", ")})`
+              : ""
+          }`,
+      )
+      .join("; ")}.`,
+    items: [
+      { label: "Open the daily report", detail: r.dayLabel, href: link },
+      ...r.findings.slice(0, 40).map((f) => ({
+        label: `${f.subject} · ${f.checkName}`,
+        detail: `${severityLabel[f.severity]} · ${changeLabel[f.change]} · ${area(f.area)} · owner ${f.owner} · ${f.detail}${f.action?.task ? ` · task ${f.action.task.ref}` : ""}`,
+        href: f.href,
+      })),
+    ],
+    note: "Findings come from rules over the records as at the report time; a later change shows in the next report.",
+  };
+}
+
 async function lookupRefs(user: UserDoc, input: Record<string, unknown>): Promise<Result> {
   const refs = referencesIn(str(input, "refs"));
   if (!refs.length) return { summary: "No APT-, MRN-, REF- or INV- number was given.", items: [] };
@@ -963,6 +1003,13 @@ export function liveTools(user: UserDoc | null): LiveTool[] {
           "Finds records by reference number: APT- appointments (patient, therapist, time AEST, service, status, when booked), MRN- or REF- patients (status, services, next visit) and INV- invoices. Use whenever a question contains such a number; it says plainly when a number doesn't exist.",
         properties: { refs: prop("The reference numbers, e.g. APT-1002027 MRN-05122026-0002") },
         run: (i) => lookupRefs(user, i),
+      },
+      {
+        name: "live_daily_report",
+        description:
+          "The daily operations report (the morning review of yesterday): visits by outcome and by therapy, referrals, notes signed, open findings by area with priority, change since the last report (new, still open, got worse, better, fixed, couldn't recheck), owner and linked task, and which areas were checked. Use for questions about the daily report, operations audit, findings or yesterday's operations.",
+        properties: { day: prop("Optional report day as YYYY-MM-DD; latest by default") },
+        run: (i) => dailyReportFor(user, i),
       },
       {
         name: "live_funding",
@@ -1224,6 +1271,11 @@ export async function liveRecords(user: UserDoc | null, question: string) {
               : "";
       calls.push({ name: "live_schedule", input: { when, focus } });
     }
+    if (/daily (operations )?report|operations (audit|report)|\baudit\b|finding|yesterday/.test(q))
+      calls.push({
+        name: "live_daily_report",
+        input: { day: question.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "" },
+      });
     const refs = referencesIn(question);
     if (refs.length) calls.unshift({ name: "live_lookup", input: { refs: refs.join(" ") } });
     const named = (await visiblePatients(user)).find((p) =>

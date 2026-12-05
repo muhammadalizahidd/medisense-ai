@@ -215,9 +215,9 @@ export function ResultViewer({ id }: { id: string }) {
                       "Start",
                       "Patient",
                       "Therapist",
-                      "Discipline",
-                      "Setting",
-                      "Purpose",
+                      "Therapy",
+                      "Where",
+                      "What it was for",
                       "Status",
                       "Minutes",
                     ].map((h) => (
