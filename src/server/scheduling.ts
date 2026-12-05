@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
 import { supportInfo, type Frequency } from "@/lib/live/catalogue";
+import { visitBookingOf } from "@/lib/live/intake";
 import { needsRiskReview } from "@/lib/live/referral";
 import {
   assignmentModes,
@@ -13,7 +14,7 @@ import {
   type ScheduleBoardDto,
   type ScheduleEventDto,
 } from "@/lib/live/scheduling";
-import { brisbaneDay, slotLabel, todayInput } from "@/lib/live/time";
+import { brisbaneDay, slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
@@ -136,38 +137,50 @@ async function withReadiness(list: ScheduleBoardDto["unscheduled"]) {
   });
 }
 
-export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoardDto> {
+/** `only` limits the board to one clinician's visits; the work grows quickly with the window. */
+export async function scheduleBoard(
+  from: Date,
+  to: Date,
+  only?: ObjectId,
+): Promise<ScheduleBoardDto> {
   const db = await collections();
   // Every read starts at once: each round trip to the database costs time, most of all from a
   // serverless host. A visit without a reference yet gets one for next time.
+  const visitQuery = { start: { $gte: from, $lt: to }, ...(only ? { therapistId: only } : {}) };
+  // Note text, the session record, links, feedback and travel plans aren't on the board.
+  const visitProjection = { note: 0, session: 0, publicLink: 0, feedback: 0, travelPlan: 0 };
+  const findVisits = () =>
+    db.appointments.find(visitQuery, { projection: visitProjection }).sort({ start: 1 }).toArray();
+  // One clinician's agenda needs only the people in their own visits, not every record.
+  const mine = only ? await findVisits() : null;
+  const involved = mine ? [...new Set(mine.map((v) => v.clientId.toHexString()))] : null;
+  const involvedIds = involved?.map((id) => new ObjectId(id));
   const [, visits, clients, rawTeam, refs, assigns, { assignmentMode }, fundingPlans] =
     await Promise.all([
       ensureRefs(db.db),
-      db.appointments
-        // Note text, the session record, links, feedback and travel plans aren't on the board.
-        .find(
-          { start: { $gte: from, $lt: to } },
-          {
-            projection: { note: 0, session: 0, publicLink: 0, feedback: 0, travelPlan: 0 },
-          },
-        )
-        .sort({ start: 1 })
-        .toArray(),
+      mine ?? findVisits(),
       // Consent history is the largest part of each record and the board never reads it.
-      db.clients.find({}, { projection: { consents: 0, fundingDetails: 0 } }).toArray(),
-      db.therapists.find().toArray(),
+      db.clients
+        .find(involvedIds ? { _id: { $in: involvedIds } } : {}, {
+          projection: { consents: 0, fundingDetails: 0 },
+        })
+        .toArray(),
+      db.therapists.find(only ? { _id: only } : {}).toArray(),
       db.referrals
         .find(
-          { clientId: { $ne: null } },
+          { clientId: involvedIds ? { $in: involvedIds } : { $ne: null } },
           { projection: { clientId: 1, data: 1, fundingReview: 1 } },
         )
         .toArray(),
-      db.assignments.find().toArray(),
+      db.assignments.find(only ? { therapistId: only } : {}).toArray(),
       orgSettings(),
       // Module 06: plan end dates and funding periods, for "beyond the plan" warnings (AT-34).
       db.fundingPlans
         .find(
-          { status: { $ne: "Superseded" } },
+          {
+            status: { $ne: "Superseded" },
+            ...(involvedIds ? { clientId: { $in: involvedIds } } : {}),
+          },
           { projection: { clientId: 1, end: 1, periods: 1, ref: 1 } },
         )
         .toArray(),
@@ -198,6 +211,34 @@ export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoard
     ])
     .toArray();
   const firstOf = new Map(firsts.map((f) => [f._id, f.first.getTime()]));
+  // Referrals recorded with a booking stay unlinked until accepted, so they're found by the visit.
+  const linkedIds = [
+    ...new Set(shown.flatMap((v) => (v.referralId ? [v.referralId.toHexString()] : []))),
+  ];
+  const linked = new Map(
+    (
+      await db.referrals
+        .find(
+          { _id: { $in: linkedIds.map((id) => new ObjectId(id)) } },
+          { projection: { reference: 1, status: 1 } },
+        )
+        .toArray()
+    ).map((r) => [r._id.toHexString(), r]),
+  );
+  // A follow-up shows the next action recorded on the visit that asked for it.
+  const previousIds = [
+    ...new Set(shown.flatMap((v) => (v.followUpOf ? [v.followUpOf.toHexString()] : []))),
+  ];
+  const previousOf = new Map(
+    (
+      await db.appointments
+        .find(
+          { _id: { $in: previousIds.map((id) => new ObjectId(id)) } },
+          { projection: { ref: 1, closure: 1 } },
+        )
+        .toArray()
+    ).map((p) => [p._id.toHexString(), p]),
+  );
   const seriesOf = new Map<string, AppointmentDoc[]>();
   for (const v of shown) {
     if (!v.seriesId || ["cancelled", "late-cancelled", "rescheduled"].includes(v.status)) continue;
@@ -222,7 +263,25 @@ export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoard
             : "Initial Assessment"
           : "Treatment Session");
     const flags: ScheduleEventDto["flags"] = [];
+    const booking = visitBookingOf(
+      v,
+      c,
+      v.referralId ? (linked.get(v.referralId.toHexString()) ?? null) : null,
+      v.followUpOf ? (previousOf.get(v.followUpOf.toHexString()) ?? null) : null,
+    );
     if (live(v)) {
+      if (booking.intakePending.length) {
+        flags.push({
+          kind: "intake",
+          label: `Intake to complete: ${booking.intakePending.join(", ").toLowerCase()}`,
+        });
+      }
+      if (booking.referral && !booking.referral.ready) {
+        flags.push({
+          kind: "referral",
+          label: `Referral ${booking.referral.reference} still in review (${booking.referral.status.toLowerCase()})`,
+        });
+      }
       const clash = shown.find(
         (o) =>
           o !== v &&
@@ -394,6 +453,7 @@ export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoard
         return ordered.length > 1 && index > 0 ? { index, total: ordered.length } : null;
       })(),
       flags,
+      booking,
       site: v.site ?? null,
       history,
       reminders: reminders(v, c, now),
@@ -444,7 +504,8 @@ export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoard
     from: from.toISOString(),
     to: to.toISOString(),
     events,
-    unscheduled: await withReadiness(unscheduled),
+    // The per-patient funding checks are slow and an agenda never shows them.
+    unscheduled: only ? [] : await withReadiness(unscheduled),
     pending,
     therapists: team
       .filter((t) => t.active !== false)
@@ -464,7 +525,13 @@ export async function scheduleBoard(from: Date, to: Date): Promise<ScheduleBoard
       unscheduled: unscheduled.length,
       pending: pending.length,
       exceptions: events.filter((e) =>
-        e.flags.some((f) => f.kind !== "risk" && f.kind !== "funding"),
+        e.flags.some(
+          (f) =>
+            f.kind !== "risk" &&
+            f.kind !== "funding" &&
+            f.kind !== "intake" &&
+            f.kind !== "referral",
+        ),
       ).length,
       cancelledWeek: events.filter((e) => inDays(e, 7) && e.status === "Cancelled").length,
       remindersFailed: events.reduce(
@@ -640,10 +707,14 @@ export async function scheduleAction(
         },
         createdAt: new Date(),
       });
-      await notify([c.userId, t.userId], {
+      const moved = {
         title: `Visit moved: ${slotLabel(start)}`,
         body: `${visit.discipline} moved from ${slotLabel(visit.start)} to ${slotLabel(start)}. ${action.reason}`,
-        href: "/mobile/patient",
+      };
+      await notify([c.userId], { ...moved, href: "/mobile/patient" });
+      await notify([t.userId], {
+        ...moved,
+        href: therapistVisitLink(visit._id.toHexString(), start),
       });
       await audit(
         admin,
@@ -935,13 +1006,14 @@ export function forViewer(board: ScheduleBoardDto, viewer: UserDoc): ScheduleBoa
 }
 
 /** S05-06: the clinician's own agenda: only their visits, no reminder or other staff detail. */
-export async function mySchedule(user: UserDoc) {
+export async function mySchedule(user: UserDoc, ahead = 15, back = 7) {
   if (!user.therapistId) throw new UserFacingError("Only clinicians have a schedule here.", 409);
   const { assignments } = await collections();
   const today = brisbaneDay(new Date()).getTime() - 10 * HOUR;
   const board = await scheduleBoard(
-    new Date(today - 7 * 86_400_000),
-    new Date(today + 15 * 86_400_000),
+    new Date(today - Math.min(Math.max(back, 7), 365) * 86_400_000),
+    new Date(today + Math.min(Math.max(ahead, 15), 180) * 86_400_000),
+    user.therapistId,
   );
   const mine = user.therapistId.toHexString();
   const pending = await assignments.countDocuments({

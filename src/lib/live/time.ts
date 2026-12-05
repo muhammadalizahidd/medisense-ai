@@ -25,6 +25,17 @@ export function brisbaneMinutes(at: Date) {
   return (Math.floor(at.getTime() / MINUTE) + BRISBANE_OFFSET_MINUTES + 1440 * 2) % 1440;
 }
 
+/** A patient's page in the therapist portal. */
+export const therapistPatientLink = (clientId: string) => `/therapist/patients/${clientId}`;
+
+/** The web schedule opened on one visit: its day, with the card highlighted. */
+export function therapistVisitLink(id: string, start: Date | string) {
+  const day = new Date(new Date(start).getTime() + BRISBANE_OFFSET_MINUTES * MINUTE)
+    .toISOString()
+    .slice(0, 10);
+  return `/therapist/schedule?visit=${id}&date=${day}`;
+}
+
 export function addDays(day: Date, days: number) {
   return new Date(day.getTime() + days * DAY);
 }

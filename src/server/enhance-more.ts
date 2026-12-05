@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
+import { therapistPatientLink } from "@/lib/live/time";
 import { generateJson } from "@/lib/ai/engine";
 import {
   templateQuestions,
@@ -195,7 +196,7 @@ async function tell(c: ClientDoc, title: string) {
   const need = c.needs.find((n) => n.therapistId);
   const t = need?.therapistId ? await users.findOne({ therapistId: need.therapistId }) : null;
   if (t) {
-    await notify([t._id], { title, body: c.name, href: "/mobile/therapist" });
+    await notify([t._id], { title, body: c.name, href: therapistPatientLink(c._id.toHexString()) });
     await publish([t._id], "care");
   }
 }
@@ -582,7 +583,7 @@ export async function moreAction(u: UserDoc, a: MoreAction) {
         await notify([author._id], {
           title: "Clarification requested on a shared update",
           body: c.name,
-          href: "/mobile/therapist",
+          href: therapistPatientLink(c._id.toHexString()),
         });
       return { ok: true };
     }
@@ -697,7 +698,7 @@ export async function checkinLinkSubmit(
     await notify([t._id], {
       title: "Pre-visit check-in submitted by link",
       body: c.name,
-      href: "/mobile/therapist",
+      href: therapistPatientLink(c._id.toHexString()),
     });
     await publish([t._id], "care");
   }
