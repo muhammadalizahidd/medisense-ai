@@ -58,6 +58,8 @@ export function SignInForm({
   pendingUser = null,
   onChoosePassword,
   variant = "plain",
+  initialWho = "staff",
+  onWhoChange,
 }: {
   onSignedIn: (user: SessionUser) => void;
   /** A referral code whose referral isn't accepted yet: show its progress instead. */
@@ -73,10 +75,14 @@ export function SignInForm({
   onChoosePassword?: (user: SessionUser) => void;
   /** "welcome" is the website's sign-in card; the apps use the plain form. */
   variant?: "plain" | "welcome";
+  /** Which tab opens first, so a remount (after a quick sign-in pick) keeps the tab. */
+  initialWho?: "staff" | "patient";
+  /** Told when the Staff/Patient tab changes, so quick sign-in can list matching accounts. */
+  onWhoChange?: (who: "staff" | "patient") => void;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   // On the website, the person first says who they are; it sets the options and the wording.
-  const [who, setWho] = useState<"staff" | "patient">("staff");
+  const [who, setWho] = useState<"staff" | "patient">(initialWho);
   const patient = !staffOnly && who === "patient";
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
@@ -189,6 +195,7 @@ export function SignInForm({
                 aria-selected={who === id}
                 onClick={() => {
                   setWho(id);
+                  onWhoChange?.(id);
                   setError(null);
                 }}
               >
