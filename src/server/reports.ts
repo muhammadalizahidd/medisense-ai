@@ -13,6 +13,7 @@ import {
   type ReportScope,
   type ServiceSetting,
 } from "@/lib/live/reports";
+import { openClosures } from "@/lib/live/intake";
 import { collections } from "./db";
 import { invoiceTotals } from "./finance";
 import type { ObjectId } from "mongodb";
@@ -425,6 +426,24 @@ export async function loadFacts(user: UserDoc, opts: { therapistId?: ObjectId } 
         .filter((b) => b.travel && b.appointmentId)
         .map((b) => [b.appointmentId?.toHexString(), b]),
     );
+    // A next action is done when its follow-up is booked or its task is finished.
+    const closureTaskIds = appointments.flatMap((a) =>
+      a.closure?.taskId && !a.closure.nextAppointmentId ? [a.closure.taskId] : [],
+    );
+    const finishedTasks = new Set(
+      closureTaskIds.length
+        ? (
+            await (
+              await collections()
+            ).opsTasks
+              .find(
+                { _id: { $in: closureTaskIds }, status: { $in: ["Completed", "Cancelled"] } },
+                { projection: { _id: 1 } },
+              )
+              .toArray()
+          ).map((t) => t._id.toHexString())
+        : [],
+    );
     facts.appointments = appointments.map((a): AppointmentFact => {
       const c = clientById.get(a.clientId.toHexString());
       const need = needOf(c, a.needId);
@@ -474,6 +493,14 @@ export async function loadFacts(user: UserDoc, opts: { therapistId?: ObjectId } 
             : null,
         noteSignedAt: iso(a.note?.signedAt ?? (st === "Final" ? a.note?.at : null)),
         restricted: confidential(a.discipline),
+        serviceDelivered: a.serviceDelivered ?? null,
+        nextAction: a.closure?.choice ?? null,
+        nextActionOpen: Boolean(
+          a.closure &&
+          openClosures.includes(a.closure.choice) &&
+          !a.closure.nextAppointmentId &&
+          !finishedTasks.has(a.closure.taskId?.toHexString() ?? ""),
+        ),
       };
     });
   }

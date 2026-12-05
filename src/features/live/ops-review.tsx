@@ -13,6 +13,7 @@ import { api } from "@/lib/live/client";
 import type { FindingCategory, FindingDto, OpsHubDto, ReviewDto } from "@/lib/live/operations";
 import type { MatchDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { AllTimes } from "./all-times";
 import { EmptyNote, Skeleton } from "./bits";
 import { FCard } from "./funding-bits";
 import { ops, textArea, when } from "./ops-bits";
@@ -772,9 +773,18 @@ function MatchDetail({
                           {when(s)}
                         </option>
                       ))}
+                      {pick?.id === m.therapistId && !m.slots.slice(0, 12).includes(pick.slot) && (
+                        <option value={pick.slot}>{when(pick.slot)}</option>
+                      )}
                     </Select>
                   </div>
                 </div>
+                <AllTimes
+                  therapistId={m.therapistId}
+                  therapistName={m.name}
+                  selected={pick?.id === m.therapistId ? pick.slot : null}
+                  onPick={(slot) => setPick({ id: m.therapistId, slot })}
+                />
               </li>
             ))}
           </ol>

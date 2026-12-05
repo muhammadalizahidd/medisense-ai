@@ -1,0 +1,25 @@
+import "server-only";
+import type { ObjectId } from "mongodb";
+import { identityMatchReasons, type IdentityProbe } from "@/lib/live/duplicates";
+import { collections } from "./db";
+
+export type PatientDuplicate = { kind: "patient"; id: string; name: string; why: string };
+
+/** Patients who might be the person typed in. A person always decides. */
+export async function findPatientDuplicates(
+  probe: IdentityProbe,
+  except?: ObjectId,
+): Promise<PatientDuplicate[]> {
+  const { clients } = await collections();
+  const out: PatientDuplicate[] = [];
+  for (const c of await clients
+    .find({}, { projection: { name: 1, email: 1, phone: 1, dateOfBirth: 1 } })
+    .toArray()) {
+    if (except?.equals(c._id)) continue;
+    const why = identityMatchReasons(probe, c);
+    if (why.length) {
+      out.push({ kind: "patient", id: c._id.toHexString(), name: c.name, why: why.join(", ") });
+    }
+  }
+  return out;
+}

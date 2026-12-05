@@ -76,6 +76,25 @@ export function isSlotFree(t: TherapistDoc, start: Date, appointments: Appointme
   );
 }
 
+/**
+ * Free times on one day from a given moment, on the half-hour grid: what a click on the Calendar
+ * offers, so the clinician's own afternoon is bookable, not only the next few days.
+ */
+export function slotsFrom(t: TherapistDoc, appointments: AppointmentDoc[], at: Date, limit = 4) {
+  const day = brisbaneDay(at);
+  const fromMinutes = Math.ceil(brisbaneMinutes(at) / STEP) * STEP;
+  const slots: Date[] = [];
+  for (
+    let m = Math.max(OPEN_MINUTES, fromMinutes);
+    m + t.sessionMinutes <= CLOSE_MINUTES && slots.length < limit;
+    m += STEP
+  ) {
+    const start = atBrisbane(day, m);
+    if (isSlotFree(t, start, appointments)) slots.push(start);
+  }
+  return slots;
+}
+
 /** Open first-visit times from tomorrow, at most `perDay` a day so the choice spans the week. */
 export function openSlots(
   t: TherapistDoc,
@@ -95,6 +114,28 @@ export function openSlots(
         m += t.sessionMinutes;
         if (today >= perDay || slots.length >= limit) break;
       }
+    }
+  }
+  return slots;
+}
+
+/**
+ * Every open first-visit start from tomorrow for `days` days, for the "show all dates" calendar.
+ * Unlike `openSlots` it has no per-day limit, so each free half hour is offered.
+ */
+export function allOpenSlots(
+  t: TherapistDoc,
+  appointments: AppointmentDoc[],
+  { days = 90, from = new Date() } = {},
+) {
+  const slots: Date[] = [];
+  const first = addDays(brisbaneDay(from), 1);
+  for (let d = 0; d < days; d += 1) {
+    const day = addDays(first, d);
+    if (isAway(t, day)) continue;
+    for (let m = OPEN_MINUTES; m + t.sessionMinutes <= CLOSE_MINUTES; m += STEP) {
+      const start = atBrisbane(day, m);
+      if (isSlotFree(t, start, appointments)) slots.push(start);
     }
   }
   return slots;

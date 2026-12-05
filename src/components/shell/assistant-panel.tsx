@@ -37,7 +37,8 @@ import { PenNib } from "@/components/ai/provenance";
 import { Caption } from "@/components/ui/card";
 import type { KeyStatus } from "@/lib/ai/engine";
 import { BookingAgent } from "@/features/live/booking-agent";
-import { BookForTabs, QuickBookForm, type BookFor } from "@/features/live/quick-book";
+import { AddPatientForm } from "@/features/live/intake/add-patient-form";
+import { BookForTabs, type BookFor } from "@/features/live/quick-book";
 import { api, useSession } from "@/lib/live/client";
 import { relativeTime } from "@/lib/live/time";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -476,7 +477,7 @@ export function AssistantPanel({
                 {admin && bookFor === "new" ? (
                   <div className="min-h-0 flex-1 overflow-y-auto px-8 py-5">
                     <div className="mx-auto w-full max-w-6xl">
-                      <QuickBookForm mode="new" />
+                      <AddPatientForm initialMode="new" modeTabs={false} />
                     </div>
                   </div>
                 ) : (
@@ -492,7 +493,7 @@ export function AssistantPanel({
                   </div>
                 )}
                 {admin && bookFor === "new" ? (
-                  <QuickBookForm mode="new" />
+                  <AddPatientForm initialMode="new" modeTabs={false} />
                 ) : (
                   <BookingAgent key={handoff?.n ?? 0} initialText={handoff?.text ?? ""} />
                 )}

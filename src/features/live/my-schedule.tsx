@@ -4,7 +4,8 @@ import {
   BellRing,
   Car,
   CircleAlert,
-  ClipboardCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   FileSignature,
   MapPin,
@@ -14,8 +15,9 @@ import {
 } from "lucide-react";
 import { KpiLabel } from "@/components/ui/kpi-icon";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
@@ -38,18 +40,65 @@ const dayKey = (v: string | number) =>
   new Date(new Date(v).getTime() + 36e6).toISOString().slice(0, 10);
 const BUFFER = 15;
 
+type Range = "today" | "week" | "month" | "all";
+/** Days forward from today that each range shows. */
+const DAYS_SHOWN: Record<Range, number> = { today: 0, week: 6, month: 29, all: 180 };
+const DAY_MS = 86_400_000;
+/** The server returns a fortnight ahead by default; asking for more costs more. */
+const DEFAULT_AHEAD = 15;
+const DEFAULT_BACK = 7;
+const MAX_BACK = 365;
+const MAX_AHEAD = 180;
+const STORE = "medisense.schedule";
+
+type View = "list" | "calendar";
+
+const addDay = (key: string, n: number) =>
+  new Date(Date.parse(`${key}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+/** The Monday of the week that holds a day. */
+const weekStart = (key: string) =>
+  addDay(key, -((new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7));
+const isDay = (v: string | null): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
+const dayText = (key: string, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", ...o }).format(new Date(`${key}T00:00:00Z`));
+const EMPTY_TEXT: Record<Range, string> = {
+  today: "today",
+  week: "in the next 7 days",
+  month: "in the next 30 days",
+  all: "coming up",
+};
+
 /**
  * S05-06: the clinician's own agenda, travel between visits, and what each visit needs. `after`
  * shows below it once the agenda has loaded, so nothing else appears first on an empty page.
  */
 export function MySchedule({ after }: { after?: ReactNode }) {
+  const [range, setRange] = useState<Range>("week");
+  const [view, setView] = useState<View>("list");
+  // The day being looked at; null means today. It lives in the address and the tab, so a link, a
+  // refresh or a trip to another page and back all land on the same day.
+  const [date, setDate] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const todayKey = dayKey(Date.now());
+  const focus = date ?? todayKey;
+  const spanEnd =
+    view === "calendar" ? addDay(weekStart(focus), 6) : addDay(focus, DAYS_SHOWN[range]);
+  const ahead = Math.min(MAX_AHEAD, Math.max(0, daysBetween(todayKey, spanEnd) + 1));
+  const spanStart = view === "calendar" ? weekStart(focus) : focus;
+  const back = Math.min(MAX_BACK, Math.max(0, daysBetween(spanStart, todayKey)));
+  const params = [
+    ahead > DEFAULT_AHEAD ? `ahead=${ahead}` : "",
+    back > DEFAULT_BACK ? `back=${back}` : "",
+  ].filter(Boolean);
   const schedule = useResource<{ events: ScheduleEventDto[]; pending: number }>(
-    "/api/care/schedule/mine",
+    params.length ? `/api/care/schedule/mine?${params.join("&")}` : "/api/care/schedule/mine",
     (e) => e.type === "care",
   );
   const visits = useResource<{ visits: AppointmentDto[] }>("/api/visits", (e) => e.type === "care");
   const now = useNow() ?? 0;
-  const [range, setRange] = useState<"today" | "week">("week");
   const [visiting, setVisiting] = useState<AppointmentDto | null>(null);
   const [noting, setNoting] = useState<AppointmentDto | null>(null);
   const [asking, setAsking] = useState<ScheduleEventDto | null>(null);
@@ -58,17 +107,54 @@ export function MySchedule({ after }: { after?: ReactNode }) {
     visits.reload();
   };
 
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const saved = sessionStorage.getItem(STORE);
+    const fromTab = saved ? (JSON.parse(saved) as { date?: string; view?: View }) : {};
+    const d = q.get("date") ?? fromTab.date ?? null;
+    /* eslint-disable react-hooks/set-state-in-effect -- read the address once, after hydration */
+    if (isDay(d)) setDate(d);
+    if ((q.get("view") ?? fromTab.view) === "calendar") setView("calendar");
+    if (q.get("visit")) setHighlight(q.get("visit"));
+    setRestored(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    sessionStorage.setItem(STORE, JSON.stringify({ date, view }));
+    const url = new URL(window.location.href);
+    for (const [k, v] of [
+      ["date", date],
+      ["view", view === "calendar" ? view : null],
+      ["visit", highlight],
+    ] as const) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    }
+    window.history.replaceState(window.history.state, "", url);
+  }, [restored, date, view, highlight]);
+
+  const loaded = Boolean(schedule.data);
+  useEffect(() => {
+    if (!highlight || !loaded) return undefined;
+    const card = document.getElementById(`visit-${highlight}`);
+    card?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const t = window.setTimeout(() => setHighlight(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [highlight, loaded, view]);
+
   if (schedule.error && !schedule.data)
     return <ErrorNote message={schedule.error} onRetry={schedule.reload} />;
   if (!schedule.data) return <ScheduleSkeleton />;
 
   const today = dayKey(now);
-  const horizon = dayKey(now + (range === "today" ? 0 : 6) * 86_400_000);
+  const horizon = addDay(focus, DAYS_SHOWN[range]);
   const live = schedule.data.events.filter(
     (e) => e.status !== "Cancelled" && e.status !== "Rescheduled",
   );
   const upcoming = live
-    .filter((e) => dayKey(e.start) >= today && dayKey(e.start) <= horizon)
+    .filter((e) => dayKey(e.start) >= focus && dayKey(e.start) <= horizon)
     .sort((a, b) => a.start.localeCompare(b.start));
   const byDay = new Map<string, ScheduleEventDto[]>();
   for (const e of upcoming) byDay.set(dayKey(e.start), [...(byDay.get(dayKey(e.start)) ?? []), e]);
@@ -82,7 +168,6 @@ export function MySchedule({ after }: { after?: ReactNode }) {
   const next = live
     .filter((e) => new Date(e.start).getTime() > now)
     .sort((a, b) => a.start.localeCompare(b.start))[0];
-  const travel = todays.filter((e) => e.modality === "In person").length * BUFFER * 2;
   const tiles = [
     {
       label: "Visits today",
@@ -98,7 +183,6 @@ export function MySchedule({ after }: { after?: ReactNode }) {
         ? `${fmt(next.start, { weekday: "short", day: "numeric", month: "short" })} · ${next.patient}`
         : "No upcoming visits",
     },
-    { label: "Travel today", value: `${travel} min`, sub: "Planned buffers, not route data" },
     {
       label: "Notes to finish",
       value: String(toWrite.length),
@@ -115,19 +199,10 @@ export function MySchedule({ after }: { after?: ReactNode }) {
           <div className="flex items-center gap-3">
             <LiveBadge />
             <span className="text-caption text-ink-500">{TIMEZONE_LABEL}</span>
-            <Segmented
-              label="Show"
-              value={range}
-              onChange={setRange}
-              options={[
-                { id: "today", label: "Today" },
-                { id: "week", label: "Next 7 days" },
-              ]}
-            />
           </div>
         }
       />
-      <section className="mb-4 grid gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mb-4 grid gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift sm:grid-cols-3">
         {tiles.map((t) => (
           <div key={t.label} className="bg-surface px-5 py-4 transition-colors hover:bg-canvas">
             <KpiLabel label={t.label} />
@@ -137,15 +212,91 @@ export function MySchedule({ after }: { after?: ReactNode }) {
         ))}
       </section>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { id: "list", label: "List" },
+            { id: "calendar", label: "Calendar" },
+          ]}
+        />
+        {view === "list" ? (
+          <Segmented
+            label="Show"
+            value={range}
+            onChange={setRange}
+            options={[
+              { id: "today", label: "Today" },
+              { id: "week", label: "Next 7 days" },
+              { id: "month", label: "Next 30 days" },
+              { id: "all", label: "All" },
+            ]}
+          />
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Previous week"
+              onClick={() => setDate(addDay(weekStart(focus), -7))}
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </Button>
+            <span className="min-w-44 text-center text-small font-semibold" aria-live="polite">
+              {dayText(weekStart(focus), { day: "numeric", month: "short" })} to{" "}
+              {dayText(addDay(weekStart(focus), 6), {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Next week"
+              onClick={() => setDate(addDay(weekStart(focus), 7))}
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-caption text-ink-500">Jump to date</span>
+          <DateInput
+            aria-label="Jump to date"
+            value={focus}
+            onChange={(e) => setDate(isDay(e.target.value) ? e.target.value : null)}
+            className="h-9 w-44"
+          />
+          {date && date !== todayKey && (
+            <Button size="sm" variant="ghost" onClick={() => setDate(null)}>
+              Back to today
+            </Button>
+          )}
+        </div>
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <section className="rounded-card border border-border bg-surface shadow-lift">
-          {byDay.size === 0 ? (
+          {view === "calendar" ? (
+            <WeekGrid
+              days={Array.from({ length: 7 }, (_, i) => addDay(weekStart(focus), i))}
+              events={live}
+              today={today}
+              highlight={highlight}
+            />
+          ) : byDay.size === 0 ? (
             <div className="flex flex-col items-center px-6 py-16 text-center">
               <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-accent-tint text-accent ring-8 ring-accent-tint/40">
                 <Clock className="size-5" aria-hidden="true" />
               </span>
               <p className="text-body font-semibold">
-                No visits {range === "today" ? "today" : "in the next 7 days"}
+                No visits{" "}
+                {date && date !== todayKey
+                  ? `from ${dayText(date, { weekday: "short", day: "numeric", month: "short" })}`
+                  : EMPTY_TEXT[range]}
               </p>
               <p className="mt-1 text-small text-ink-500">
                 New patients appear here once you accept their request.
@@ -168,41 +319,68 @@ export function MySchedule({ after }: { after?: ReactNode }) {
                     {list.length} visit{list.length === 1 ? "" : "s"}
                   </span>
                 </p>
-                <ol className="px-5 py-3">
+                <ol className="flex flex-col gap-2.5 px-5 py-4">
                   {list.map((e, i) => {
                     const v = all.find((x) => x.id === e.id);
                     const startable = e.rawStatus === "booked" && dayKey(e.start) === today;
                     const risk = e.flags.find((f) => f.kind === "risk");
+                    // Only what still needs doing: a checklist of ticks is noise on every card.
+                    const todo = [
+                      ...(e.confirmation !== "Confirmed by participant" ? [e.confirmation] : []),
+                      ...(e.modality === "Telehealth"
+                        ? e.site?.consentPlan
+                          ? []
+                          : ["Consent to confirm"]
+                        : e.site?.accessNotes
+                          ? []
+                          : ["No access notes"]),
+                      ...((e.location === "School" || e.location === "Daycare") &&
+                      !e.site?.permission
+                        ? ["Site permission needed"]
+                        : []),
+                    ];
                     return (
                       <li key={e.id}>
                         {i > 0 &&
                           e.modality === "In person" &&
                           list[i - 1]!.modality === "In person" && (
-                            <p className="flex items-center gap-2 py-1.5 pl-[92px] text-caption text-ink-500">
+                            <p className="mb-2.5 flex items-center gap-2 pl-[104px] text-caption text-ink-500">
                               <Car className="size-3.5" aria-hidden="true" /> {BUFFER} min travel
-                              buffer before
                             </p>
                           )}
-                        <article className="group flex gap-4 rounded-card border border-border p-4 transition-all duration-(--duration-fast) hover:-translate-y-px hover:border-accent/40 hover:shadow-lift">
-                          <div className="w-[72px] flex-none border-r border-border pr-4 text-right">
-                            <p className="text-small font-semibold text-ink-900">{time(e.start)}</p>
-                            <p className="text-caption text-ink-500">{time(e.end)}</p>
+                        <article
+                          id={`visit-${e.id}`}
+                          className={cn(
+                            "group grid gap-x-4 gap-y-3 rounded-card border border-border bg-surface px-4 py-3.5 transition-colors duration-(--duration-fast) hover:border-border-strong sm:grid-cols-[88px_minmax(0,1fr)_auto]",
+                            highlight === e.id &&
+                              "border-accent-fill bg-accent-tint ring-2 ring-accent-fill",
+                          )}
+                        >
+                          <div className="sm:border-r sm:border-border sm:pr-4">
+                            <p className="text-body font-semibold text-ink-900">{time(e.start)}</p>
+                            <p className="text-caption text-ink-500">
+                              {Math.round(
+                                (new Date(e.end).getTime() - new Date(e.start).getTime()) / 60_000,
+                              )}{" "}
+                              min
+                            </p>
                           </div>
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-body font-semibold text-ink-900">{e.patient}</p>
-                              <Tag
-                                tone={
-                                  e.status === "Held"
-                                    ? "watch"
-                                    : e.status === "Completed"
-                                      ? "healthy"
-                                      : "monitor"
-                                }
-                              >
-                                {e.status === "Held" ? "Awaiting your acceptance" : e.status}
-                              </Tag>
-                              <span className="font-mono text-label text-ink-500">{e.ref}</span>
+                              {e.status !== "Confirmed" && (
+                                <Tag
+                                  tone={
+                                    e.status === "Held"
+                                      ? "watch"
+                                      : e.status === "Completed"
+                                        ? "healthy"
+                                        : "monitor"
+                                  }
+                                >
+                                  {e.status === "Held" ? "Awaiting your acceptance" : e.status}
+                                </Tag>
+                              )}
                             </div>
                             <p className="mt-0.5 text-small text-ink-700">
                               {e.purpose} · {e.support}
@@ -210,15 +388,17 @@ export function MySchedule({ after }: { after?: ReactNode }) {
                             </p>
                             <p className="mt-1 flex items-center gap-1.5 text-caption text-ink-500">
                               {e.modality === "Telehealth" ? (
-                                <MonitorPlay className="size-3.5" aria-hidden="true" />
+                                <MonitorPlay className="size-3.5 flex-none" aria-hidden="true" />
                               ) : (
-                                <MapPin className="size-3.5" aria-hidden="true" />
+                                <MapPin className="size-3.5 flex-none" aria-hidden="true" />
                               )}
-                              {e.modality === "Telehealth"
-                                ? "Telehealth: send the joining link from the video room"
-                                : [e.site?.address || e.location, e.site?.siteName]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                              <span className="truncate">
+                                {e.modality === "Telehealth"
+                                  ? "Video visit"
+                                  : [e.site?.address || e.location, e.site?.siteName]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                              </span>
                             </p>
                             {risk && (
                               <p className="mt-2 flex items-start gap-2 rounded-control bg-over-bg px-3 py-2 text-small text-ink-900">
@@ -229,46 +409,21 @@ export function MySchedule({ after }: { after?: ReactNode }) {
                                 {risk.label}
                               </p>
                             )}
-                            <ul className="mt-2 flex flex-wrap gap-1.5">
-                              {[
-                                { label: "Review the pre-visit summary", ok: true },
-                                e.modality === "Telehealth"
-                                  ? {
-                                      label: "Suitability and consent; recording off",
-                                      ok: Boolean(e.site?.consentPlan),
-                                    }
-                                  : {
-                                      label: e.site?.accessNotes
-                                        ? "Access notes on file"
-                                        : "No access notes yet",
-                                      ok: Boolean(e.site?.accessNotes),
-                                    },
-                                ...(e.location === "School" || e.location === "Daycare"
-                                  ? [{ label: "Site permission", ok: Boolean(e.site?.permission) }]
-                                  : []),
-                                {
-                                  label: e.confirmation,
-                                  ok: e.confirmation === "Confirmed by participant",
-                                },
-                              ].map((c) => (
-                                <li
-                                  key={c.label}
-                                  className={cn(
-                                    "inline-flex items-center gap-1 rounded-tag px-2 py-0.5 text-label font-semibold",
-                                    c.ok ? "bg-healthy-bg text-healthy" : "bg-watch-bg text-watch",
-                                  )}
-                                >
-                                  {c.ok ? (
-                                    <ClipboardCheck className="size-3" aria-hidden="true" />
-                                  ) : (
+                            {todo.length > 0 && (
+                              <ul className="mt-2 flex flex-wrap gap-1.5">
+                                {todo.map((label) => (
+                                  <li
+                                    key={label}
+                                    className="inline-flex items-center gap-1 rounded-tag bg-watch-bg px-2 py-0.5 text-label font-semibold text-watch"
+                                  >
                                     <CircleAlert className="size-3" aria-hidden="true" />
-                                  )}
-                                  {c.label}
-                                </li>
-                              ))}
-                            </ul>
+                                    {label}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </div>
-                          <div className="flex flex-none flex-col items-end gap-2">
+                          <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:justify-between">
                             {e.status === "Held" ? (
                               <Link
                                 href="/therapist"
@@ -285,18 +440,30 @@ export function MySchedule({ after }: { after?: ReactNode }) {
                                 </Button>
                               )
                             )}
-                            {(e.rawStatus === "booked" || e.rawStatus === "tentative") &&
-                              new Date(e.start).getTime() > now && (
-                                <Button size="sm" variant="soft" onClick={() => setAsking(e)}>
-                                  Request a change
-                                </Button>
-                              )}
-                            <Link
-                              href={`/therapist/patients/${e.clientId}`}
-                              className="text-caption font-semibold text-accent"
-                            >
-                              Open patient →
-                            </Link>
+                            <span className="flex items-center gap-3">
+                              {(e.rawStatus === "booked" || e.rawStatus === "tentative") &&
+                                new Date(e.start).getTime() > now && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAsking(e)}
+                                    className="cursor-pointer text-caption font-semibold text-ink-700 hover:text-ink-900"
+                                  >
+                                    Request change
+                                  </button>
+                                )}
+                              <Link
+                                href={`/therapist/sessions/${e.id}`}
+                                className="text-caption font-semibold text-accent"
+                              >
+                                Open visit
+                              </Link>
+                              <Link
+                                href={`/therapist/patients/${e.clientId}`}
+                                className="text-caption font-semibold text-ink-700 hover:text-ink-900"
+                              >
+                                Open patient
+                              </Link>
+                            </span>
                           </div>
                         </article>
                       </li>
@@ -407,6 +574,89 @@ export function MySchedule({ after }: { after?: ReactNode }) {
   );
 }
 
+/** One week, Monday to Sunday: a column a day on a wide screen, a stack on a narrow one. */
+function WeekGrid({
+  days,
+  events,
+  today,
+  highlight,
+}: {
+  days: string[];
+  events: ScheduleEventDto[];
+  today: string;
+  highlight: string | null;
+}) {
+  return (
+    <div className="grid divide-y divide-border sm:grid-cols-7 sm:divide-x sm:divide-y-0">
+      {days.map((day) => {
+        const list = events
+          .filter((e) => dayKey(e.start) === day)
+          .sort((a, b) => a.start.localeCompare(b.start));
+        return (
+          <section
+            key={day}
+            aria-label={dayText(day, { weekday: "long", day: "numeric", month: "long" })}
+            className="min-h-40 min-w-0"
+          >
+            <p
+              className={cn(
+                "flex items-baseline justify-between border-b border-border px-3 py-2",
+                day === today && "bg-accent-tint",
+              )}
+            >
+              <span className="text-caption font-semibold text-ink-700">
+                {dayText(day, { weekday: "short" })}
+              </span>
+              <span
+                className={cn(
+                  "text-small font-semibold",
+                  day === today ? "text-accent" : "text-ink-900",
+                )}
+              >
+                {dayText(day, { day: "numeric", month: "short" })}
+              </span>
+            </p>
+            {list.length === 0 ? (
+              <p className="px-3 py-3 text-caption text-ink-500">No visits</p>
+            ) : (
+              <ol className="flex flex-col gap-1.5 p-2">
+                {list.map((e) => (
+                  <li key={e.id}>
+                    <Link
+                      id={`visit-${e.id}`}
+                      href={`/therapist/sessions/${e.id}`}
+                      className={cn(
+                        "block rounded-control border border-border bg-surface px-2.5 py-2 text-left hover:border-accent hover:no-underline",
+                        highlight === e.id &&
+                          "border-accent-fill bg-accent-tint ring-2 ring-accent-fill",
+                      )}
+                    >
+                      <span className="block text-caption font-semibold text-ink-900">
+                        {time(e.start)}
+                      </span>
+                      <span className="block truncate text-small font-semibold text-ink-900">
+                        {e.patient}
+                      </span>
+                      <span className="block truncate text-caption text-ink-500">
+                        {e.modality === "Telehealth" ? "Video" : "In person"} · {e.support}
+                      </span>
+                      {e.status === "Held" && (
+                        <span className="mt-1 inline-block rounded-tag bg-watch-bg px-1.5 py-0.5 text-label font-semibold text-watch">
+                          Awaiting you
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The schedule's own shape while it loads: title, four figures, the day's visits and the side panels. */
 function ScheduleSkeleton() {
   return (
@@ -416,8 +666,8 @@ function ScheduleSkeleton() {
         <Skeleton className="h-9 w-56" />
         <Skeleton className="h-10 w-52" />
       </div>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
+      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-card border border-border bg-border">
+        {[0, 1, 2].map((i) => (
           <div key={i} className="flex flex-col gap-3 bg-surface px-5 py-4">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-7 w-16" />

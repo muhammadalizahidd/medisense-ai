@@ -72,7 +72,7 @@ const tabs: AppTab[] = [
   { id: "schedule", label: "Schedule", icon: "visits" },
   { id: "patients", label: "Patients", icon: "patients" },
   { id: "clinical", label: "Clinical", icon: "clinical" },
-  { id: "messages", label: "Messages", icon: "messages" },
+  { id: "messages", label: "Messages", icon: "messages", top: true },
 ];
 
 const frame = {

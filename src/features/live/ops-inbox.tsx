@@ -38,6 +38,16 @@ const kindLabel: Record<Exclude<InboxKind, "all">, string> = {
   tasks: "Task",
 };
 
+/** The filter names that fit a third of a phone's width. */
+const shortLabel: Record<InboxKind, string> = {
+  all: "All",
+  approvals: "Approvals",
+  review: "Reviews",
+  matching: "Matching",
+  messages: "Messages",
+  tasks: "Late tasks",
+};
+
 /** Every decision waiting on this person, from all queues, in one list ordered by urgency. */
 export function inboxItems(hub: OpsHubDto, now: number): Item[] {
   const items: Item[] = [];
@@ -176,6 +186,8 @@ export function NeedsYou({
     if (openKey && !opened) setOpenKey(null);
   }, [openKey, opened]);
 
+  const kinds = inboxKinds.filter((k) => k !== "matching" || hub.can.scheduler || hub.can.manager);
+
   const figures = [
     {
       label: "Needs a decision",
@@ -190,15 +202,20 @@ export function NeedsYou({
     <div className="flex flex-col gap-4">
       <section
         aria-label="Today"
-        className="flex flex-wrap items-stretch gap-px overflow-hidden rounded-card border border-border bg-border"
+        className="grid grid-cols-3 items-stretch gap-px overflow-hidden rounded-card border border-border bg-border sm:flex sm:flex-wrap"
       >
         {figures.map((f) => (
-          <div key={f.label} className="flex min-w-40 flex-1 flex-col bg-surface px-5 py-4">
-            <span className="label-caps text-ink-500">{f.label}</span>
+          <div
+            key={f.label}
+            className="flex min-w-0 flex-col justify-between gap-1 bg-surface px-3 py-3 sm:min-w-40 sm:flex-1 sm:justify-start sm:gap-0 sm:px-5 sm:py-4"
+          >
+            <span className="text-caption text-ink-500 sm:text-label sm:font-semibold sm:tracking-wider sm:uppercase">
+              {f.label}
+            </span>
             <span className={cn("type-display text-h2 leading-tight", f.tone)}>{f.value}</span>
           </div>
         ))}
-        <div className="flex min-w-60 flex-[2] flex-col justify-center bg-surface px-5 py-4 text-caption text-ink-500">
+        <div className="col-span-3 flex flex-col justify-center bg-surface px-3 py-3 text-caption text-ink-500 sm:min-w-60 sm:flex-[2] sm:px-5 sm:py-4">
           <span>
             {onTrack} open task{onTrack === 1 ? "" : "s"} on track ·{" "}
             <button
@@ -216,17 +233,38 @@ export function NeedsYou({
         </div>
       </section>
 
-      <Segmented
-        label="Show"
-        value={kind}
-        onChange={setKind}
-        options={inboxKinds
-          .filter((k) => k !== "matching" || hub.can.scheduler || hub.can.manager)
-          .map((k) => ({
+      <div role="group" aria-label="Show" className="grid grid-cols-3 gap-2 sm:hidden">
+        {kinds.map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+            className={cn(
+              "flex min-h-16 cursor-pointer flex-col items-center justify-center rounded-card border px-1 py-2 text-center",
+              kind === k
+                ? "border-transparent bg-accent-fill text-on-accent"
+                : "border-border bg-surface text-ink-900",
+            )}
+          >
+            <span className="text-section font-bold tabular-nums">{count(k)}</span>
+            <span className={cn("text-caption", kind !== k && "text-ink-500")}>
+              {shortLabel[k]}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="hidden sm:block">
+        <Segmented
+          label="Show"
+          value={kind}
+          onChange={setKind}
+          options={kinds.map((k) => ({
             id: k,
             label: `${k === "all" ? "All" : k === "tasks" ? "Late tasks" : `${kindLabel[k]}s`} · ${count(k)}`,
           }))}
-      />
+        />
+      </div>
 
       {shown.length === 0 ? (
         <EmptyNote title="Nothing needs you right now.">
@@ -243,31 +281,65 @@ export function NeedsYou({
               <button
                 type="button"
                 onClick={() => setOpenKey(i.key)}
-                className="group flex w-full cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-canvas"
+                className="group flex w-full cursor-pointer flex-col gap-2 px-4 py-4 text-left transition-colors hover:bg-canvas md:flex-row md:flex-wrap md:items-center md:gap-x-4 md:gap-y-1 md:px-5 md:py-3"
               >
-                <span className="w-36 flex-none">
-                  <Tag tone="outline">{kindLabel[i.kind]}</Tag>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-small font-semibold text-ink-900">
-                    {i.restricted && (
-                      <Lock className="mr-1 inline size-3.5 text-ink-500" aria-label="Restricted" />
-                    )}
-                    {i.title}
+                <span className="flex flex-col gap-2 md:hidden">
+                  <span className="flex items-center justify-between gap-2">
+                    <Tag tone="outline">{kindLabel[i.kind]}</Tag>
+                    <Tag tone={i.status.tone}>{i.status.label}</Tag>
                   </span>
-                  <span className="block truncate text-caption text-ink-500">
-                    <span className="font-mono">{i.ref}</span> · {i.meta}
+                  <span className="block">
+                    <span className="line-clamp-2 text-body font-semibold text-ink-900">
+                      {i.restricted && (
+                        <Lock
+                          className="mr-1 inline size-3.5 text-ink-500"
+                          aria-label="Restricted"
+                        />
+                      )}
+                      {i.title}
+                    </span>
+                    <span className="line-clamp-2 text-caption text-ink-500">
+                      <span className="font-mono">{i.ref}</span> · {i.meta}
+                    </span>
+                  </span>
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="text-caption text-ink-500">
+                      {i.due ? `Due ${when(i.due)}` : ""}
+                    </span>
+                    <span className="inline-flex flex-none items-center gap-1 text-small font-semibold text-accent">
+                      {i.action}
+                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                    </span>
                   </span>
                 </span>
-                <span className="w-32 flex-none text-right text-caption text-ink-500">
-                  {i.due ? `due ${when(i.due)}` : ""}
-                </span>
-                <span className="flex w-36 flex-none justify-end">
-                  <Tag tone={i.status.tone}>{i.status.label}</Tag>
-                </span>
-                <span className="inline-flex h-8 w-24 flex-none items-center justify-end gap-1 text-small font-semibold text-accent">
-                  {i.action}
-                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                <span className="hidden md:contents">
+                  <span className="w-36 flex-none">
+                    <Tag tone="outline">{kindLabel[i.kind]}</Tag>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-small font-semibold text-ink-900">
+                      {i.restricted && (
+                        <Lock
+                          className="mr-1 inline size-3.5 text-ink-500"
+                          aria-label="Restricted"
+                        />
+                      )}
+                      {i.title}
+                    </span>
+                    <span className="block truncate text-caption text-ink-500">
+                      <span className="font-mono">{i.ref}</span> · {i.meta}
+                    </span>
+                  </span>
+                  <span className="w-32 flex-none text-right text-caption text-ink-500">
+                    {i.due ? `due ${when(i.due)}` : ""}
+                  </span>
+                  <span className="flex w-36 flex-none justify-end">
+                    <Tag tone={i.status.tone}>{i.status.label}</Tag>
+                  </span>
+                  <span className="inline-flex h-8 w-24 flex-none items-center justify-end gap-1 text-small font-semibold text-accent">
+                    {i.action}
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </span>
                 </span>
               </button>
             </li>

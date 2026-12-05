@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -23,22 +22,17 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PhotoPicker } from "@/components/ui/photo-picker";
-import { Field } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
 import { useNow, useToday } from "@/lib/live/client";
 import {
-  australianStates,
   contactMethods,
   contactRoles,
   DOCUMENT_MAX_BYTES,
   DOCUMENT_TYPES,
   documentKinds,
-  fundingStreams,
   isInPerson,
-  planTypes,
   serviceLocations,
   submitterRoles,
-  yesNoUnknown,
   yesNoUnsure,
   type DocumentKind,
   type YesNoUnsure,
@@ -58,6 +52,7 @@ import { cn } from "@/lib/cn";
 import { Skeleton } from "./bits";
 import { Choice, DateField, FormGroup, TextArea, TextField, Tick } from "./form-bits";
 import { SupportPicker } from "./support-picker";
+import { AddressFields, ClinicalFields, FundingFields, longDate } from "./intake-fields";
 import {
   markPresetUsed,
   presetReferral,
@@ -111,16 +106,6 @@ const steps: Step[] = [
 
 /** Where each step of the earlier nine-step form now lives, so an old draft reopens in place. */
 const stepFromNineStepForm = [0, 0, 1, 2, 2, 3, 3, 4, 4];
-
-/** "Tue, 10 Nov 2026": the year matters, because a lapsed plan may be years old. */
-const longDate = (iso: string) =>
-  new Intl.DateTimeFormat("en-AU", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T00:00:00Z`));
 
 type Attached = { id: string; file: File; kind: DocumentKind };
 type Sent = {
@@ -622,218 +607,24 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
             />
           </FormGroup>
           <FormGroup title="Current address">
-            <div className="md:col-span-2">
-              <TextField
-                label="Street address"
-                required
-                value={form.participant.address.street}
-                onChange={(v) => set("participant.address.street", v)}
-                error={err("participant.address.street")}
-                autoComplete="street-address"
-              />
-            </div>
-            <TextField
-              label="Suburb"
-              required
-              value={form.participant.address.suburb}
-              onChange={(v) => set("participant.address.suburb", v)}
-              error={err("participant.address.suburb")}
+            <AddressFields
+              value={form.participant.address}
+              set={(k, v) => set(`participant.address.${k}`, v)}
+              err={(k) => err(`participant.address.${k}`)}
             />
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="State">
-                <Select
-                  value={form.participant.address.state}
-                  onChange={(e) => set("participant.address.state", e.target.value)}
-                >
-                  {australianStates.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </Select>
-              </Field>
-              <TextField
-                label="Postcode"
-                required
-                value={form.participant.address.postcode}
-                onChange={(v) => set("participant.address.postcode", v)}
-                error={err("participant.address.postcode")}
-              />
-            </div>
           </FormGroup>
         </>
       )}
 
       {shows("funding") && (
         <FormGroup title="How will services be funded?">
-          <div className="md:col-span-2">
-            <Choice
-              label="Funding source"
-              options={fundingStreams}
-              value={form.funding.source}
-              onChange={(v) => set("funding.source", v)}
-            />
-          </div>
-          {ndis ? (
-            <>
-              <TextField
-                label="NDIS number"
-                required
-                value={form.funding.ndisNumber}
-                onChange={(v) => set("funding.ndisNumber", v)}
-                error={err("funding.ndisNumber")}
-              />
-              <DateField
-                label="Plan end date"
-                required
-                value={form.funding.planEndDate}
-                onChange={(v) => {
-                  set("funding.planEndDate", v);
-                  if (form.funding.planRenewing) set("funding.planRenewing", false);
-                }}
-                error={err("funding.planEndDate")}
-              />
-              {planEnded && (
-                <div className="flex flex-col gap-2 md:col-span-2">
-                  <p className="flex items-start gap-2 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
-                    <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-                    This plan ended on {longDate(form.funding.planEndDate)}. Visits are booked
-                    against a current plan.
-                  </p>
-                  <Tick
-                    checked={form.funding.planRenewing ?? false}
-                    onChange={(v) => {
-                      set("funding.planRenewing", v);
-                      if (v) clearError("funding.planEndDate");
-                    }}
-                  >
-                    The plan is being renewed. Medisense will ask for the new plan before booking.
-                  </Tick>
-                </div>
-              )}
-              <div className="md:col-span-2">
-                <Choice
-                  label="Plan type"
-                  options={planTypes}
-                  value={form.funding.planType}
-                  onChange={(v) => set("funding.planType", v)}
-                  error={err("funding.planType")}
-                />
-              </div>
-              <div className="md:col-span-2">
-                <Choice
-                  label="Does the plan have funding periods?"
-                  options={yesNoUnsure}
-                  value={form.funding.fundingPeriods}
-                  onChange={(v) => {
-                    set("funding.fundingPeriods", v);
-                    if (v === "Yes" && !form.funding.periods.length) {
-                      set("funding.periods", [{ start: "", end: "" }]);
-                    }
-                  }}
-                />
-              </div>
-              {form.funding.fundingPeriods === "Yes" && (
-                <div className="flex flex-col gap-3 md:col-span-2">
-                  <p className="text-small font-semibold">
-                    Funding periods{" "}
-                    <span className="font-normal text-ink-500">(from the plan)</span>
-                  </p>
-                  {form.funding.periods.map((period, i) => (
-                    <div
-                      key={i}
-                      className="grid items-end gap-3 rounded-control border border-border p-3 md:grid-cols-[1fr_1fr_auto]"
-                    >
-                      <DateField
-                        label={`Period ${i + 1} starts`}
-                        required
-                        value={period.start}
-                        onChange={(v) =>
-                          set(
-                            "funding.periods",
-                            form.funding.periods.map((x, j) => (j === i ? { ...x, start: v } : x)),
-                          )
-                        }
-                        error={err(`funding.periods.${i}.start`)}
-                      />
-                      <DateField
-                        label="Ends"
-                        required
-                        value={period.end}
-                        onChange={(v) =>
-                          set(
-                            "funding.periods",
-                            form.funding.periods.map((x, j) => (j === i ? { ...x, end: v } : x)),
-                          )
-                        }
-                        error={err(`funding.periods.${i}.end`)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={form.funding.periods.length === 1}
-                        onClick={() =>
-                          set(
-                            "funding.periods",
-                            form.funding.periods.filter((_, j) => j !== i),
-                          )
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ))}
-                  {err("funding.periods") && (
-                    <p role="alert" className="text-small text-over">
-                      {err("funding.periods")}
-                    </p>
-                  )}
-                  <div>
-                    <Button
-                      size="sm"
-                      disabled={form.funding.periods.length >= 12}
-                      onClick={() =>
-                        set("funding.periods", [...form.funding.periods, { start: "", end: "" }])
-                      }
-                    >
-                      Add another period
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {form.funding.planType === "Plan Managed" && (
-                <>
-                  <TextField
-                    label="Plan manager company"
-                    value={form.funding.planManagerCompany}
-                    onChange={(v) => set("funding.planManagerCompany", v)}
-                  />
-                  <TextField
-                    label="Plan manager email"
-                    type="email"
-                    value={form.funding.planManagerEmail}
-                    onChange={(v) => set("funding.planManagerEmail", v)}
-                    error={err("funding.planManagerEmail")}
-                    hint="Where invoices go"
-                  />
-                </>
-              )}
-            </>
-          ) : (
-            <div className="md:col-span-2">
-              <TextArea
-                label={`${form.funding.source} details`}
-                value={form.funding.otherDetails}
-                onChange={(v) => set("funding.otherDetails", v)}
-                rows={3}
-                placeholder={
-                  form.funding.source === "Workers Compensation"
-                    ? "Insurer, claim number and case manager"
-                    : form.funding.source === "Aged Care"
-                      ? "Home Care Package level and provider, or other program"
-                      : "Who pays, and any reference number"
-                }
-              />
-            </div>
-          )}
+          <FundingFields
+            value={form.funding}
+            planEnded={planEnded}
+            set={(k, v) => set(`funding.${k}`, v)}
+            err={(k) => err(`funding.${k}`)}
+            clearError={(k) => clearError(`funding.${k}`)}
+          />
         </FormGroup>
       )}
 
@@ -1022,86 +813,11 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
       )}
 
       {shows("clinical") && (
-        <>
-          <FormGroup
-            title="Health"
-            description="As reported in the referral. A clinician confirms everything at the first visit."
-          >
-            <div className="md:col-span-2">
-              <TextArea
-                label="Accepted or primary diagnosis"
-                value={form.clinical.diagnosis}
-                onChange={(v) => set("clinical.diagnosis", v)}
-                rows={3}
-              />
-            </div>
-          </FormGroup>
-          <FormGroup
-            title="Safety"
-            description="This helps us send the right clinician and keep everyone safe. If you're not sure, choose Unknown."
-          >
-            <div className="md:col-span-2">
-              <Choice
-                label="Are there behaviours of concern?"
-                options={yesNoUnknown}
-                value={form.clinical.behaviours}
-                onChange={(v) => set("clinical.behaviours", v)}
-              />
-            </div>
-            {form.clinical.behaviours === "Yes" && (
-              <div className="md:col-span-2">
-                <TextArea
-                  label="Describe the behaviours of concern"
-                  required
-                  value={form.clinical.behavioursDetails}
-                  onChange={(v) => set("clinical.behavioursDetails", v)}
-                  error={err("clinical.behavioursDetails")}
-                  rows={3}
-                />
-              </div>
-            )}
-            <div className="md:col-span-2">
-              <Choice
-                label="Is there any known risk to a visiting therapist?"
-                options={yesNoUnknown}
-                value={form.clinical.knownRisk}
-                onChange={(v) => set("clinical.knownRisk", v)}
-                hint="For example, animals, people at the address, or the environment."
-              />
-            </div>
-            {form.clinical.knownRisk !== "No" && (
-              <div className="md:col-span-2">
-                <TextArea
-                  label="Describe the risk"
-                  required={form.clinical.knownRisk === "Yes"}
-                  value={form.clinical.riskDetails}
-                  onChange={(v) => set("clinical.riskDetails", v)}
-                  error={err("clinical.riskDetails")}
-                  rows={3}
-                />
-              </div>
-            )}
-            <div className="md:col-span-2">
-              <Tick
-                checked={form.clinical.personPresent}
-                onChange={(v) => set("clinical.personPresent", v)}
-              >
-                A specific person must be present at visits
-              </Tick>
-            </div>
-            {form.clinical.personPresent && (
-              <div className="md:col-span-2">
-                <TextField
-                  label="Who, their relationship and phone"
-                  required
-                  value={form.clinical.personPresentDetails}
-                  onChange={(v) => set("clinical.personPresentDetails", v)}
-                  error={err("clinical.personPresentDetails")}
-                />
-              </div>
-            )}
-          </FormGroup>
-        </>
+        <ClinicalFields
+          value={form.clinical}
+          set={(k, v) => set(`clinical.${k}`, v)}
+          err={(k) => err(`clinical.${k}`)}
+        />
       )}
 
       {shows("goals") && (

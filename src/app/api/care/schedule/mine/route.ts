@@ -3,10 +3,19 @@ import { cached, cacheKey } from "@/server/cache";
 import { handle, readJson } from "@/server/http";
 import { clinicianChange, clinicianChangeSchema, mySchedule } from "@/server/scheduling";
 
-/** The signed-in clinician's agenda. */
+/** The signed-in clinician's agenda; `ahead` and `back` are how many days forward (up to 180) and back (up to 365) to include. */
 export async function GET(request: Request) {
   return handle(() =>
-    cached(cacheKey(request), 60_000, async () => mySchedule(await requireUser("therapist"))),
+    cached(cacheKey(request), 60_000, async () => {
+      const q = new URL(request.url).searchParams;
+      const ahead = Number(q.get("ahead") ?? 15);
+      const back = Number(q.get("back") ?? 7);
+      return mySchedule(
+        await requireUser("therapist"),
+        Number.isFinite(ahead) ? ahead : 15,
+        Number.isFinite(back) ? back : 7,
+      );
+    }),
   );
 }
 

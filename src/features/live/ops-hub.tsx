@@ -165,8 +165,10 @@ export function OperationsHub() {
           <span>{hub.can.roleLabel} · rules route the work, AI only suggests, people decide</span>
         }
         actions={
-          <div className="flex items-center gap-3">
-            <DemoNote>Messages and deliveries simulated</DemoNote>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="w-full sm:w-auto">
+              <DemoNote>Messages and deliveries simulated</DemoNote>
+            </span>
             <Button
               size="sm"
               loading={running}

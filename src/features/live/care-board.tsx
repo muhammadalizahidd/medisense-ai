@@ -469,7 +469,7 @@ export function CareBoard({
       {booking && (
         <Sheet
           title={`Book a visit for ${booking.name}`}
-          description="With their own clinician, at a real free time."
+          description="At a real free time. Add anything new about them while you book."
           onClose={() => setBooking(null)}
         >
           <BookVisitPanel
@@ -477,8 +477,6 @@ export function CareBoard({
               id: booking.id,
               name: booking.name,
               mrn: booking.mrn,
-              suburb: booking.suburb,
-              phone: null,
             }}
             onDone={reload}
           />

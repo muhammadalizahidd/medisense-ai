@@ -25,7 +25,8 @@ import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
 import { Tag } from "@/components/ui/tag";
 import { api, useNow, useResource } from "@/lib/live/client";
-import type { TelehealthDto } from "@/lib/live/telehealth";
+import { joinOpensAt, type TelehealthDto } from "@/lib/live/telehealth";
+import { useDeviceTest } from "../telehealth/use-device-test";
 import { relativeTime, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
@@ -119,6 +120,7 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
   const [noting, setNoting] = useState<AppointmentDto | null>(null);
 
   const now = useNow();
+  const device = useDeviceTest();
   // A guest in the waiting room has no live connection of their own: check every few seconds too.
   useEffect(() => {
     const t = setInterval(reload, 4000);
@@ -379,6 +381,52 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-4">
+          {c.state !== "Ended" && !closed && (
+            <Panel title="Before you join">
+              <div className="flex flex-col gap-3 text-small">
+                <p className="text-ink-700">
+                  {now !== null && now < joinOpensAt(c.start)
+                    ? `Joining opens at ${timeOfDay(new Date(joinOpensAt(c.start)))}. You can prepare now.`
+                    : "Joining is open."}
+                </p>
+                <ul className="flex flex-col gap-1.5">
+                  <li className="flex items-center gap-2">
+                    {device.camera ? (
+                      <Video className="size-4 text-healthy" aria-hidden="true" />
+                    ) : (
+                      <VideoOff className="size-4 text-ink-500" aria-hidden="true" />
+                    )}
+                    Camera{" "}
+                    {device.tested ? (device.camera ? "working" : "not available") : "not tested"}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    {device.microphone ? (
+                      <Mic className="size-4 text-healthy" aria-hidden="true" />
+                    ) : (
+                      <MicOff className="size-4 text-ink-500" aria-hidden="true" />
+                    )}
+                    Microphone{" "}
+                    {device.tested
+                      ? device.microphone
+                        ? device.level > 0.03
+                          ? "working, sound heard"
+                          : "connected, no sound heard (speak or check it isn't muted)"
+                        : "not available"
+                      : "not tested"}
+                  </li>
+                </ul>
+                <div>
+                  <Button size="sm" disabled={device.testing} onClick={() => void device.test()}>
+                    {device.testing
+                      ? "Listening…"
+                      : device.tested
+                        ? "Test again"
+                        : "Test camera and microphone"}
+                  </Button>
+                </div>
+              </div>
+            </Panel>
+          )}
           <Panel title="1. Clinical suitability">
             {c.suitability ? (
               <p className="flex items-center gap-2 text-small">

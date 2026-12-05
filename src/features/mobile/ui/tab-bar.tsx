@@ -5,7 +5,14 @@ import { CountBadge } from "./count-badge";
 import { Glyph, type IconRef } from "./icon";
 import { AiGlyph } from "../ai-glyph";
 
-export type AppTab = { id: string; label: string; icon: IconRef; badge?: number };
+export type AppTab = {
+  id: string;
+  label: string;
+  icon: IconRef;
+  badge?: number;
+  /** Reached from the top bar instead of the tab bar. */
+  top?: boolean;
+};
 
 /**
  * A round button cradled in a curve at the middle of the tab bar: the way into AI. `text` is the

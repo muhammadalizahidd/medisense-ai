@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarPlus,
+  FileInput,
   ClipboardCheck,
   FileCheck2,
   Layers,
@@ -33,6 +34,8 @@ import {
 } from "@/data/schedule";
 import { weeks } from "@/data/weeks";
 import { BookVisitSheet } from "@/features/schedule/book-visit";
+import { BookVisitPanel } from "@/features/live/quick-book";
+import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 import { WelcomeHero } from "@/components/shell/welcome-hero";
 import { useSession } from "@/lib/live/client";
@@ -243,12 +246,13 @@ export function KpiCards() {
 /* --------------------------------------------------------- quick actions */
 
 type Action = { label: string; icon: LucideIcon } & (
-  { href: string; sheet?: never } | { sheet: "visit"; href?: never }
+  { href: string; sheet?: never } | { sheet: "visit" | "patient"; href?: never }
 );
 
 const actions: Action[] = [
-  { label: "New patient", icon: UserPlus, href: "/care/new" },
+  { label: "New patient", icon: UserPlus, sheet: "patient" },
   { label: "Book appointment", icon: CalendarPlus, sheet: "visit" },
+  { label: "Add referral", icon: FileInput, href: "/care/new" },
   { label: "Add clinical note", icon: FileCheck2, href: "/case-notes/mia-robinson" },
   { label: "Create care plan", icon: Layers, href: "/patients" },
   { label: "Log session", icon: CirclePlay, href: "/sessions/oliver-grant" },
@@ -260,12 +264,15 @@ const actionTile =
 
 export function QuickActions() {
   const router = useRouter();
-  const [sheet, setSheet] = useState<"visit" | null>(null);
+  const [sheet, setSheet] = useState<"visit" | "patient" | null>(null);
+  const { user } = useSession();
+  // Signed-in staff book against live records; the sample roles keep the sample sheet.
+  const live = user?.role === "admin";
 
   return (
     <nav
       aria-label="Quick actions"
-      className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6"
+      className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-7"
     >
       {actions.map((a) => {
         const body = (
@@ -282,14 +289,29 @@ export function QuickActions() {
           <button
             key={a.label}
             type="button"
-            onClick={() => setSheet(a.sheet ?? null)}
+            onClick={() =>
+              a.sheet === "patient" && !live ? router.push("/care/new") : setSheet(a.sheet ?? null)
+            }
             className={actionTile}
           >
             {body}
           </button>
         );
       })}
-      {sheet === "visit" && (
+      {sheet && live && (
+        <Sheet
+          title={sheet === "patient" ? "Add a patient" : "Book a visit"}
+          description={
+            sheet === "patient"
+              ? "The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+              : "Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
+          }
+          onClose={() => setSheet(null)}
+        >
+          <BookVisitPanel initial={sheet === "patient" ? "new" : "existing"} />
+        </Sheet>
+      )}
+      {sheet === "visit" && !live && (
         <BookVisitSheet onClose={() => setSheet(null)} onBooked={() => router.push("/schedule")} />
       )}
     </nav>
@@ -411,14 +433,19 @@ export function ClientStatus({ className }: { className?: string }) {
 
 /* ------------------------------------------------------- caseload overview */
 
-export function CaseloadOverview({ className }: { className?: string }) {
+/** Visits booked per day this week across the team, as the caseload chart draws them. */
+export function useVisitsByDay() {
   const visits = useVisits().filter((v) => v.status !== "cancelled");
-  const data = scheduleDays.map((d) => ({
+  return scheduleDays.map((d) => ({
     day: d.short,
     label: d.label,
     visits: visits.filter((v) => v.day === d.id).length,
     today: d.id === TODAY_COLUMN,
   }));
+}
+
+export function CaseloadOverview({ className }: { className?: string }) {
+  const data = useVisitsByDay();
 
   return (
     <Panel

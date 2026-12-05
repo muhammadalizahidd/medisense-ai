@@ -1,3 +1,4 @@
+import type { VisitBookingDto } from "./intake";
 import { z } from "zod";
 import { serviceLocations } from "./catalogue";
 
@@ -116,9 +117,11 @@ export type ScheduleEventDto = {
   modality: "In person" | "Telehealth";
   series: { index: number; total: number } | null;
   flags: {
-    kind: "conflict" | "leave" | "blocked" | "risk" | "funding" | "change";
+    kind: "conflict" | "leave" | "blocked" | "risk" | "funding" | "change" | "intake" | "referral";
     label: string;
   }[];
+  /** What reception recorded: the reason, purpose, setting, pending intake and referral. */
+  booking: VisitBookingDto;
   site: SiteInput | null;
   history: { at: string; label: string; by: string }[];
   reminders: {

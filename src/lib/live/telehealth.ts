@@ -21,6 +21,13 @@ export type RecordingStatus = (typeof recordingStatuses)[number];
  */
 export const RECORDING_RETENTION_DAYS = 90;
 
+/** How long before the start a video visit's room is ready to be opened. Guidance, not a lock. */
+export const JOIN_OPENS_MINUTES = 10;
+
+/** When joining opens, as epoch milliseconds. */
+export const joinOpensAt = (start: string | Date) =>
+  new Date(start).getTime() - JOIN_OPENS_MINUTES * 60_000;
+
 export type CallState = "Not started" | "Waiting" | "In call" | "Ended";
 
 export type Consent = { given: boolean; by: string; at: string } | null;
@@ -67,6 +74,8 @@ export type RecordingDto = {
   transcript: { speaker: string; text: string }[];
   hasVideo: boolean;
   hasAudio: boolean;
+  /** What the participant agreed to for this visit, so the recording can be traced to it. */
+  consent: { recording: boolean; transcription: boolean };
 };
 
 export type RecordingPlayback = {

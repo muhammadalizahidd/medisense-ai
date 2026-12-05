@@ -21,6 +21,7 @@ import {
 } from "@/lib/live/scheduling";
 import type { MatchDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { AllTimes } from "./all-times";
 import { Skeleton } from "./bits";
 import { TextArea, TextField, Tick } from "./form-bits";
 
@@ -493,6 +494,18 @@ export function BookingWizard({
                       })
                     )}
                   </div>
+                  {m.eligible && (
+                    <AllTimes
+                      therapistId={m.therapistId}
+                      therapistName={m.name}
+                      selected={picked ? start : null}
+                      onPick={(s) => {
+                        setTherapistId(m.therapistId);
+                        setStart(s);
+                        setSeries(null);
+                      }}
+                    />
+                  )}
                 </div>
               );
             })

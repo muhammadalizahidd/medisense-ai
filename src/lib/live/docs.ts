@@ -216,6 +216,9 @@ export type DocRow = {
   warnings: number;
   aiUsed: boolean;
   supervised: boolean;
+  /** The visit this note is about; null for a note written without one. */
+  appointmentId: string | null;
+  appointmentRef: string | null;
 };
 
 export type DocOption = {

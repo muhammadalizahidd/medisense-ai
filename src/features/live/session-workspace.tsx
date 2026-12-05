@@ -55,6 +55,9 @@ import {
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard } from "./funding-bits";
+import { AssessmentChoiceCard } from "./intake/assessment-choice";
+import { VisitBooking } from "./intake/visit-booking";
+import { VisitClosure } from "./intake/visit-closure";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
 import { nowInput } from "@/lib/live/time";
 import { DateTimeInput } from "@/components/ui/date-picker";
@@ -164,6 +167,7 @@ export function SessionWorkspace({
             {when(p.start)} · {p.mode}
             {p.siteDetail ? ` · ${p.siteDetail}` : ""}
           </p>
+          {clinical && <VisitBooking booking={p.booking} details className="mt-3" />}
         </div>
         <div className="flex flex-col justify-center gap-4 p-6 xl:col-span-8">
           <Stepper steps={flow} current={step} />
@@ -302,7 +306,11 @@ function SessionGuided({
     p.attendance === "In Progress" || notStarted
       ? ["Record how the visit went and any follow-ups, then end the visit."]
       : [],
-    locked(p) ? [] : ["Let AI write the note, check it, then sign."],
+    locked(p)
+      ? p.closure || !p.canEdit
+        ? []
+        : ["Choose what the visit was and what happens next."]
+      : ["Let AI write the note, check it, then sign."],
   ];
   const first = todo.findIndex((t) => t.length > 0);
   const [step, setStepRaw] = useState(first === -1 ? 2 : first);
@@ -514,7 +522,12 @@ function Overview({ p, post }: { p: SessionFull; post: Post }) {
               ["Attendance", p.attendance],
               ["Note", p.record],
               ["Outcome reason", p.outcomeReason || "None"],
-              ["Follow-ups", p.followUps.map((f) => f.type).join(", ") || "None"],
+              [
+                "Follow-ups",
+                p.followUps
+                  .map((f) => (f.type === "None" ? "No follow-up planned" : f.type))
+                  .join(", ") || "Not recorded",
+              ],
             ]}
           />
         </FCard>
@@ -1331,74 +1344,81 @@ function Assessment({ p, post }: { p: SessionFull; post: Post }) {
   const [picked, setPicked] = useState<Record<string, string[]>>(
     Object.fromEntries(p.assessments.map((a) => [a.id, a.performed])),
   );
+  const choice = <AssessmentChoiceCard p={p} post={post} />;
   if (!p.assessments.length)
     return (
-      <p className="rounded-card border border-dashed border-border-strong px-6 py-12 text-center text-small text-ink-700">
-        No assessment is open for this service. Sessions and assessments stay independent.
-      </p>
+      <div className="flex flex-col gap-6">
+        {choice}
+        <p className="rounded-card border border-dashed border-border-strong px-6 py-12 text-center text-small text-ink-700">
+          No assessment is open for this service. Sessions and assessments stay independent.
+        </p>
+      </div>
     );
   return (
-    <div className="grid items-stretch gap-6 xl:grid-cols-2">
-      {p.assessments.map((a) => (
-        <FCard
-          key={a.id}
-          icon={ClipboardList}
-          title={a.title}
-          sub={`${a.ref} · ${a.status} · ${a.sections.filter((s) => s.done).length} of ${a.sections.length} sections have findings`}
-          footer={
-            p.canEdit && (
-              <>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() =>
-                    post(
-                      {
-                        type: "assessment-sections",
-                        assessmentId: a.id,
-                        sections: picked[a.id] ?? [],
-                      },
-                      "Sections saved",
-                      "Completed sections persist across visits",
-                    )
-                  }
-                >
-                  Save sections for this visit
-                </Button>
-                <ButtonLink size="sm" variant="ghost" href={`/therapist/assessments/${a.id}`}>
-                  Open assessment
-                </ButtonLink>
-              </>
-            )
-          }
-          flush
-        >
-          <ul className="divide-y divide-border">
-            {a.sections.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 px-5 py-2.5 text-small">
-                <input
-                  type="checkbox"
-                  aria-label={`Perform ${s.title} in this visit`}
-                  disabled={!p.canEdit}
-                  checked={(picked[a.id] ?? []).includes(s.id)}
-                  onChange={(e) =>
-                    setPicked({
-                      ...picked,
-                      [a.id]: e.target.checked
-                        ? [...(picked[a.id] ?? []), s.id]
-                        : (picked[a.id] ?? []).filter((x) => x !== s.id),
-                    })
-                  }
-                />
-                <span className="min-w-0 flex-1 text-ink-900">{s.title}</span>
-                <Tag tone={s.done ? "healthy" : "outline"}>
-                  {s.done ? "Has findings" : "Not started"}
-                </Tag>
-              </li>
-            ))}
-          </ul>
-        </FCard>
-      ))}
+    <div className="flex flex-col gap-6">
+      {choice}
+      <div className="grid items-stretch gap-6 xl:grid-cols-2">
+        {p.assessments.map((a) => (
+          <FCard
+            key={a.id}
+            icon={ClipboardList}
+            title={a.title}
+            sub={`${a.ref} · ${a.status} · ${a.sections.filter((s) => s.done).length} of ${a.sections.length} sections have findings`}
+            footer={
+              p.canEdit && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      post(
+                        {
+                          type: "assessment-sections",
+                          assessmentId: a.id,
+                          sections: picked[a.id] ?? [],
+                        },
+                        "Sections saved",
+                        "Completed sections persist across visits",
+                      )
+                    }
+                  >
+                    Save sections for this visit
+                  </Button>
+                  <ButtonLink size="sm" variant="ghost" href={`/therapist/assessments/${a.id}`}>
+                    Open assessment
+                  </ButtonLink>
+                </>
+              )
+            }
+            flush
+          >
+            <ul className="divide-y divide-border">
+              {a.sections.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 px-5 py-2.5 text-small">
+                  <input
+                    type="checkbox"
+                    aria-label={`Perform ${s.title} in this visit`}
+                    disabled={!p.canEdit}
+                    checked={(picked[a.id] ?? []).includes(s.id)}
+                    onChange={(e) =>
+                      setPicked({
+                        ...picked,
+                        [a.id]: e.target.checked
+                          ? [...(picked[a.id] ?? []), s.id]
+                          : (picked[a.id] ?? []).filter((x) => x !== s.id),
+                      })
+                    }
+                  />
+                  <span className="min-w-0 flex-1 text-ink-900">{s.title}</span>
+                  <Tag tone={s.done ? "healthy" : "outline"}>
+                    {s.done ? "Has findings" : "Not started"}
+                  </Tag>
+                </li>
+              ))}
+            </ul>
+          </FCard>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1514,10 +1534,10 @@ function Notes({ p, post }: { p: SessionFull; post: Post }) {
           }
         >
           <div className="grid gap-4 md:grid-cols-2">
-            {area("subjective", "Subjective")}
-            {area("objective", "Objective")}
-            {area("assessment", "Assessment")}
-            {area("plan", "Plan")}
+            {area("subjective", "What changed? (Subjective)")}
+            {area("objective", "What did you do? (Objective)")}
+            {area("assessment", "How did the patient respond? (Assessment)")}
+            {area("plan", "What happens next? (Plan)")}
             <div className="md:col-span-2">
               {area("forPatient", "Summary the participant sees", "min-h-16")}
             </div>
@@ -1624,6 +1644,7 @@ function Notes({ p, post }: { p: SessionFull; post: Post }) {
           )}
         </div>
       </div>
+      {locked(p) && <VisitClosure p={p} post={post} />}
     </div>
   );
 }
@@ -1752,6 +1773,14 @@ function End({ p, post }: { p: SessionFull; post: Post }) {
     actualEnd: (p.actualEnd ?? "").slice(0, 16),
     reason: "",
   });
+  // "needed" shows the follow-up choices; "none" is the recorded answer that nothing is planned.
+  const [plan, setPlan] = useState<"" | "needed" | "none">("");
+  const blocker =
+    plan === ""
+      ? "Choose a follow-up or No follow-up planned to end the session."
+      : plan === "needed" && e.followUps.length === 0
+        ? "Tick at least one follow-up, or choose No follow-up planned."
+        : "";
   const live = p.attendance === "In Progress";
   const toggle = (type: string, on: boolean) =>
     setE({
@@ -1770,18 +1799,26 @@ function End({ p, post }: { p: SessionFull; post: Post }) {
         footer={
           p.canEdit &&
           live && (
-            <Button
-              variant="primary"
-              onClick={() =>
-                post(
-                  { type: "end", ...e },
-                  "Session ended",
-                  "Follow-up tasks created; the note is due next",
-                )
-              }
-            >
-              End session
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="primary"
+                disabled={Boolean(blocker)}
+                onClick={() =>
+                  post(
+                    {
+                      type: "end",
+                      ...e,
+                      followUps: plan === "none" ? [{ type: "None", note: "" }] : e.followUps,
+                    },
+                    "Session ended",
+                    "Follow-up tasks created; the note is due next",
+                  )
+                }
+              >
+                End session
+              </Button>
+              {blocker && <p className="text-caption text-ink-500">{blocker}</p>}
+            </div>
           )
         }
       >
@@ -1834,18 +1871,46 @@ function End({ p, post }: { p: SessionFull; post: Post }) {
             )}
             <fieldset className="flex flex-col gap-1.5 md:col-span-2">
               <legend className="mb-1 text-caption font-semibold text-ink-700">Follow-up</legend>
-              {followUps
-                .filter((f) => f !== "None")
-                .map((f) => (
-                  <label key={f} className="flex items-center gap-2 text-small">
-                    <input
-                      type="checkbox"
-                      checked={e.followUps.some((x) => x.type === f)}
-                      onChange={(x) => toggle(f, x.target.checked)}
-                    />
-                    {f}
-                  </label>
+              <div role="radiogroup" aria-label="Follow-up" className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["needed", "Follow-up needed"],
+                    ["none", "No follow-up planned"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={plan === id}
+                    onClick={() => {
+                      setPlan(id);
+                      if (id === "none") setE({ ...e, followUps: [] });
+                    }}
+                    className={cn(
+                      "cursor-pointer rounded-control border px-3 py-1.5 text-small font-semibold",
+                      plan === id
+                        ? "border-accent-fill bg-accent-tint text-accent"
+                        : "border-border-strong bg-surface text-ink-700 hover:border-accent",
+                    )}
+                  >
+                    {label}
+                  </button>
                 ))}
+              </div>
+              {plan === "needed" &&
+                followUps
+                  .filter((f) => f !== "None")
+                  .map((f) => (
+                    <label key={f} className="flex items-center gap-2 text-small">
+                      <input
+                        type="checkbox"
+                        checked={e.followUps.some((x) => x.type === f)}
+                        onChange={(x) => toggle(f, x.target.checked)}
+                      />
+                      {f}
+                    </label>
+                  ))}
             </fieldset>
           </div>
         ) : (
@@ -1860,7 +1925,9 @@ function End({ p, post }: { p: SessionFull; post: Post }) {
                   key={i}
                   className="flex items-center gap-2 rounded-control border border-border px-3 py-2"
                 >
-                  <span className="flex-1 text-ink-900">{f.type}</span>
+                  <span className="flex-1 text-ink-900">
+                    {f.type === "None" ? "No follow-up planned" : f.type}
+                  </span>
                   <Tag tone={f.taskId ? "healthy" : "outline"}>
                     {f.taskId ? "Task created" : "Recorded"}
                   </Tag>

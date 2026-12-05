@@ -738,6 +738,10 @@ export async function listRecordings(user: UserDoc) {
       transcript: d.transcript.map((t) => ({ speaker: t.speaker, text: t.text })),
       hasVideo: Boolean(d.recording.media?.video),
       hasAudio: Boolean(d.recording.media?.audio),
+      consent: {
+        recording: Boolean(d.consents.recording?.given),
+        transcription: Boolean(d.consents.transcription?.given),
+      },
     };
   });
 }

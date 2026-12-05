@@ -1,4 +1,5 @@
 import "server-only";
+import { nextAptRef } from "./apt-ref";
 import { can } from "./permissions";
 import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
@@ -14,7 +15,7 @@ import type {
   ProposeResult,
 } from "@/lib/live/booking";
 import { cancelReasons } from "@/lib/live/catalogue";
-import { slotLabel } from "@/lib/live/time";
+import { slotLabel, therapistVisitLink } from "@/lib/live/time";
 import { propose, registerTool } from "./agent";
 import { matchesFor, requestTherapist } from "./care-admin";
 import { collections } from "./db";
@@ -545,18 +546,6 @@ export async function bookingAgentAction(u: UserDoc, a: BookingAction) {
 
 /* ------------------------------------------------------------------ tools */
 
-async function nextAptRef() {
-  const { db } = await collections();
-  const r = await db
-    .collection<{ _id: string; seq: number }>("counters")
-    .findOneAndUpdate(
-      { _id: "appointment" },
-      { $inc: { seq: 1 } },
-      { upsert: true, returnDocument: "after" },
-    );
-  return `APT-${String(r?.seq ?? 1).padStart(6, "0")}`;
-}
-
 registerTool("BookVisit", async (u, a) => {
   const { clients, therapists, appointments, users } = await collections();
   const c = await clients.findOne({ _id: new ObjectId(String(a.clientId)) });
@@ -589,14 +578,17 @@ registerTool("BookVisit", async (u, a) => {
   }
   const cu = await users.findOne({ clientId: c._id }, { projection: { _id: 1 } });
   const tu = await users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
-  await notify(
-    [cu?._id ?? null, tu?._id ?? null].filter((x): x is ObjectId => x !== null),
-    {
-      title: `Visit ${a.tentative ? "requested" : "booked"}: ${slotLabel(start)}`,
-      body: `${need.support} with ${t.name}${a.telehealth ? " (telehealth)" : ""}. Booked through the booking agent by ${u.name}.`,
-      href: "/mobile/patient",
-    },
-  );
+  const bookedNote = {
+    title: `Visit ${a.tentative ? "requested" : "booked"}: ${slotLabel(start)}`,
+    body: `${need.support} with ${t.name}${a.telehealth ? " (telehealth)" : ""}. Booked through the booking agent by ${u.name}.`,
+  };
+  if (cu) await notify([cu._id], { ...bookedNote, href: "/mobile/patient" });
+  if (tu) {
+    await notify([tu._id], {
+      ...bookedNote,
+      href: therapistVisitLink(doc._id.toHexString(), start),
+    });
+  }
   await audit(
     u,
     `Booking agent: ${ref} ${a.tentative ? "held" : "booked"} for ${c.name} with ${t.name}, ${slotLabel(start)}`,

@@ -31,6 +31,15 @@ import type {
 } from "@/lib/live/participant";
 import type { RecordingStatus } from "@/lib/live/telehealth";
 import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
+import type {
+  AssessmentChoice,
+  ClosureChoice,
+  IntakeStatus,
+  SectionValues,
+  ServiceDelivered,
+  VisitPurpose,
+  VisitSetting,
+} from "@/lib/live/intake";
 import type { WorkspacePrefs } from "@/lib/live/workspace";
 import type {
   CompetencyStatus,
@@ -354,6 +363,11 @@ export interface ClientNeed {
   status: NeedStatus;
   therapistId: ObjectId | null;
   referralId?: ObjectId | null;
+  /** The reason that opened this course of care, in the patient's words. */
+  concern?: string;
+  /** Booked directly, or opened from a referral. */
+  source?: "direct" | "referral";
+  openedAt?: Date;
 }
 
 export interface ClientDoc {
@@ -400,6 +414,10 @@ export interface ClientDoc {
   } | null;
   /** Booked from the schedule with only a name and phone; intake completes the rest. */
   provisional?: { byName: string; at: Date; note: string } | null;
+  /** How far intake has got, section by section (docs/patient-intake-plan.md). */
+  intake?: IntakeStatus;
+  /** Who referred the patient, when the booking recorded it without a full referral. */
+  referralSource?: (SectionValues["referral"] & { byName: string; at: Date }) | null;
   userId: ObjectId;
   createdBy: ObjectId;
   createdAt: Date;
@@ -505,6 +523,37 @@ export interface AppointmentDoc {
   /** Where the visit happens and what the site needs (home access, school permission…). */
   site?: SiteInput | null;
   purpose?: AppointmentPurpose | null;
+  /** First visit, assessment or follow-up, kept apart from where it happens. */
+  visitPurpose?: VisitPurpose | null;
+  setting?: VisitSetting | null;
+  /** Why the patient is coming, in their own words, as reception recorded it. */
+  reason?: string | null;
+  /** Made by the booking form, so a retried request finds this visit instead of booking twice. */
+  idempotencyKey?: string;
+  referralId?: ObjectId | null;
+  planId?: ObjectId | null;
+  /** The visit whose sign-off asked for this one. */
+  followUpOf?: ObjectId | null;
+  /** What the visit actually was, recorded at sign-off, so it's counted by what happened. */
+  serviceDelivered?: ServiceDelivered | null;
+  /** How this visit covers assessment, and the assessment it uses or continues. */
+  assessmentChoice?: {
+    choice: AssessmentChoice;
+    assessmentId: ObjectId | null;
+    byName: string;
+    at: Date;
+  } | null;
+  /** The next action chosen at sign-off, and the task or visit it led to. */
+  closure?: {
+    choice: ClosureChoice;
+    nextFocus: string;
+    owner: string;
+    dueDate: string;
+    taskId: ObjectId | null;
+    nextAppointmentId: ObjectId | null;
+    byName: string;
+    at: Date;
+  } | null;
   /** Why a lower-ranked clinician was chosen over the suggestion (AC-15). */
   overrideReason?: string | null;
   /** Recorded with a no-show: attempts to reach the participant and any safety concern. */

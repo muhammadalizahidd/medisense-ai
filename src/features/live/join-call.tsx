@@ -22,6 +22,7 @@ import { useNow, useResource } from "@/lib/live/client";
 import type { TelehealthDto } from "@/lib/live/telehealth";
 import { slotLabel, todayInput } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
+import { useDeviceTest } from "../telehealth/use-device-test";
 import { Skeleton } from "./bits";
 import { TextField, Tick } from "./form-bits";
 import { RecordingBadge, SelfView } from "./telehealth-room";
@@ -294,24 +295,7 @@ function Consents({ busy, act }: { busy: boolean; act: Act }) {
 }
 
 function DeviceCheck({ busy, act }: { busy: boolean; act: Act }) {
-  const [camera, setCamera] = useState<boolean | null>(null);
-  const [microphone, setMicrophone] = useState<boolean | null>(null);
-  const [testing, setTesting] = useState(false);
-  async function test() {
-    setTesting(true);
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      setCamera(s.getVideoTracks().length > 0);
-      setMicrophone(s.getAudioTracks().length > 0);
-      s.getTracks().forEach((t) => t.stop());
-    } catch {
-      setCamera(false);
-      setMicrophone(false);
-    } finally {
-      setTesting(false);
-    }
-  }
-  const tested = camera !== null;
+  const { camera, microphone, testing, tested, test } = useDeviceTest();
   const network =
     typeof navigator !== "undefined" &&
     (

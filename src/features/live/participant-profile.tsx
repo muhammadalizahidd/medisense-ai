@@ -551,7 +551,7 @@ export function ProfileTab({
                   <BadgeCheck className="size-3.5 text-healthy" aria-hidden="true" /> Verified
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <FileText className="size-3.5" aria-hidden="true" /> From referral
+                  <FileText className="size-3.5" aria-hidden="true" /> Not yet verified
                 </span>
               </span>
             </header>

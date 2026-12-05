@@ -1,10 +1,9 @@
 import { z } from "zod";
 import {
-  australianStates,
+  type australianStates,
   contactMethods,
-  contactRoles,
   frequencies,
-  fundingStreams,
+  type fundingStreams,
   isInPerson,
   nursingTypes,
   planTypes,
@@ -12,9 +11,26 @@ import {
   submitterRoles,
   supportInfo,
   supports,
-  yesNoUnknown,
-  yesNoUnsure,
+  type yesNoUnknown,
 } from "./catalogue";
+import {
+  addressSchema,
+  clinicalRules,
+  clinicalSchema,
+  contactSchema,
+  emptyClinical,
+  emptyFunding,
+  fundingRules,
+  fundingSchema,
+  homeAddressSchema,
+  optionalEmail,
+  phone,
+  required,
+  text,
+  type RuleIssue,
+} from "./form-schemas";
+
+export type { RuleIssue } from "./form-schemas";
 
 /**
  * The participant referral (functional requirements, section 5) and its status machine
@@ -81,35 +97,6 @@ export const statusForSubmitter: Record<ReferralStatus, string> = {
   Closed: "This referral is closed.",
 };
 
-const text = (max = 200) => z.string().trim().max(max);
-const required = (label: string, max = 200) => z.string().trim().min(1, `Enter ${label}`).max(max);
-const optionalEmail = z
-  .union([z.literal(""), z.email("Check the email address")])
-  .transform((v) => v.toLowerCase());
-const phone = z
-  .string()
-  .trim()
-  .max(30)
-  .refine((v) => v === "" || /^[+()\d\s-]{8,}$/.test(v), "Check the phone number");
-const day = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Check the date")]);
-
-const address = z.object({
-  street: text(160),
-  suburb: text(80),
-  state: z.enum(australianStates),
-  postcode: z
-    .string()
-    .trim()
-    .regex(/^(\d{4})?$/, "A postcode has 4 digits"),
-});
-
-const contact = z.object({
-  role: z.enum(contactRoles),
-  name: text(120),
-  email: optionalEmail,
-  phone,
-});
-
 export const referralSupportSchema = z.object({
   support: z.enum(supports),
   frequency: z.enum(frequencies),
@@ -134,56 +121,25 @@ export const referralSchema = z
       dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date of birth"),
       email: optionalEmail,
       phone,
-      address: address.extend({
-        street: required("the street address", 160),
-        suburb: required("the suburb", 80),
-        postcode: z
-          .string()
-          .trim()
-          .regex(/^\d{4}$/, "A postcode has 4 digits"),
-      }),
+      address: homeAddressSchema,
     }),
-    funding: z.object({
-      source: z.enum(fundingStreams),
-      ndisNumber: text(20),
-      planEndDate: day,
-      /** The plan end date has passed and the referrer says a new plan is on the way. */
-      planRenewing: z.boolean().optional(),
-      planType: z.union([z.literal(""), z.enum(planTypes)]),
-      fundingPeriods: z.union([z.literal(""), z.enum(yesNoUnsure)]),
-      /** F05: only when the plan has funding periods. Dates only; no balance is inferred. */
-      periods: z
-        .array(z.object({ start: day, end: day }))
-        .max(12)
-        .default([]),
-      planManagerCompany: text(120),
-      planManagerEmail: optionalEmail,
-      otherDetails: text(300),
-    }),
+    funding: fundingSchema,
     supportCoordinator: z.object({ name: text(120), email: optionalEmail, phone }),
-    signatory: contact,
-    booking: contact.extend({
+    signatory: contactSchema,
+    booking: contactSchema.extend({
       method: z.enum(contactMethods),
       preferredTime: text(120),
     }),
     location: z.object({
       type: z.enum(serviceLocations),
       sameAsHome: z.boolean(),
-      address: address,
+      address: addressSchema,
       contactName: text(120),
       contactEmail: optionalEmail,
       contactPhone: phone,
       contactNotes: text(300),
     }),
-    clinical: z.object({
-      diagnosis: text(500),
-      behaviours: z.enum(yesNoUnknown),
-      behavioursDetails: text(1000),
-      knownRisk: z.enum(yesNoUnknown),
-      riskDetails: text(1000),
-      personPresent: z.boolean(),
-      personPresentDetails: text(300),
-    }),
+    clinical: clinicalSchema,
     supports: z
       .array(referralSupportSchema)
       .min(1, "Choose at least one support")
@@ -253,8 +209,6 @@ export function resolveContacts(r: ReferralInput, bookingSameAsSignatory: boolea
 export const sameContact = (a: ReferralInput["signatory"], b: ReferralInput["signatory"]) =>
   a.role === b.role && a.name === b.name && a.email === b.email && a.phone === b.phone;
 
-export type RuleIssue = { path: (string | number)[]; message: string };
-
 /**
  * The answers that depend on other answers, such as an NDIS number once NDIS is chosen. Zod skips
  * a refinement while any field in the object fails, and consent fails until the last step, so the
@@ -268,23 +222,7 @@ export function referralRules(r: ReferralInput): RuleIssue[] {
   if (r.participant.dateOfBirth && r.participant.dateOfBirth < "1900-01-01") {
     issue(["participant", "dateOfBirth"], "Check the year of birth");
   }
-  if (r.funding.source === "NDIS") {
-    if (blank(r.funding.ndisNumber)) issue(["funding", "ndisNumber"], "Enter the NDIS number");
-    if (!r.funding.planEndDate) issue(["funding", "planEndDate"], "Enter the plan end date");
-    if (!r.funding.planType) issue(["funding", "planType"], "Choose the plan type");
-    if (r.funding.fundingPeriods === "Yes") {
-      if (!r.funding.periods.length) {
-        issue(["funding", "periods"], "Add at least one funding period");
-      }
-      r.funding.periods.forEach((p, i) => {
-        if (!p.start) issue(["funding", "periods", i, "start"], "Enter the start date");
-        if (!p.end) issue(["funding", "periods", i, "end"], "Enter the end date");
-        if (p.start && p.end && p.start > p.end) {
-          issue(["funding", "periods", i, "end"], "The end date must be after the start date");
-        }
-      });
-    }
-  }
+  out.push(...fundingRules(r.funding, ["funding"]));
   if (
     r.location.type !== "Telehealth" &&
     !r.location.sameAsHome &&
@@ -292,15 +230,7 @@ export function referralRules(r: ReferralInput): RuleIssue[] {
   ) {
     issue(["location", "address", "street"], "Enter the address of the service location");
   }
-  if (r.clinical.behaviours === "Yes" && blank(r.clinical.behavioursDetails)) {
-    issue(["clinical", "behavioursDetails"], "Describe the behaviours of concern");
-  }
-  if (r.clinical.knownRisk === "Yes" && blank(r.clinical.riskDetails)) {
-    issue(["clinical", "riskDetails"], "Describe the known risk");
-  }
-  if (r.clinical.personPresent && blank(r.clinical.personPresentDetails)) {
-    issue(["clinical", "personPresentDetails"], "Say who needs to be present");
-  }
+  out.push(...clinicalRules(r.clinical, ["clinical"]));
   r.supports.forEach((s, i) => {
     if (s.support === "Nursing" && !s.nursingType) {
       issue(["supports", i, "nursingType"], "Choose the type of nursing support");
@@ -423,17 +353,7 @@ export function emptyReferral(): ReferralInput {
       phone: "",
       address: blankAddress,
     },
-    funding: {
-      source: "NDIS",
-      ndisNumber: "",
-      planEndDate: "",
-      planType: "",
-      fundingPeriods: "",
-      periods: [],
-      planManagerCompany: "",
-      planManagerEmail: "",
-      otherDetails: "",
-    },
+    funding: emptyFunding(),
     supportCoordinator: { name: "", email: "", phone: "" },
     signatory: contactBlank,
     booking: { ...contactBlank, method: "Phone", preferredTime: "" },
@@ -446,15 +366,7 @@ export function emptyReferral(): ReferralInput {
       contactPhone: "",
       contactNotes: "",
     },
-    clinical: {
-      diagnosis: "",
-      behaviours: "No",
-      behavioursDetails: "",
-      knownRisk: "No",
-      riskDetails: "",
-      personPresent: false,
-      personPresentDetails: "",
-    },
+    clinical: emptyClinical(),
     supports: [],
     goals: "",
     comments: "",

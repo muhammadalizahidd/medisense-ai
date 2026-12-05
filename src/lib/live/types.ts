@@ -14,6 +14,7 @@ import type {
 } from "./catalogue";
 import type { ParticipantStatus } from "./participant";
 import type { Gap, ReferralInput, ReferralStatus } from "./referral";
+import type { IntakeSection } from "./intake";
 
 /** JSON shapes the API returns. Dates are ISO strings. */
 
@@ -197,6 +198,8 @@ export type ClientDetailDto = ClientSummaryDto & {
   phone: string | null;
   notes: string;
   account: "Invited" | "Active" | "Invite expired";
+  /** Intake items still to complete, when intake is tracked for this patient. */
+  intakePending: IntakeSection[];
   assignments: AssignmentDto[];
   appointments: AppointmentDto[];
   activity: { id: string; action: string; actor: string; at: string }[];

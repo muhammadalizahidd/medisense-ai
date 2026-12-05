@@ -28,6 +28,14 @@ import { UserFacingError } from "./http";
 import { audit, publish } from "./live";
 import type { AppointmentDoc, ClientDoc, UserDoc } from "./models";
 import { insertTask } from "./operations";
+import {
+  assessmentChoiceLabel,
+  closureLabel,
+  closureRules,
+  openClosures,
+  serviceDeliveredLabel,
+  visitBookingOf,
+} from "@/lib/live/intake";
 import { cancelVisit, recordOutcome } from "./visits";
 
 /* ------------------------------------------------------------------ storage */
@@ -218,6 +226,19 @@ function verificationOf(a: AppointmentDoc, e: SessionExtDoc): Verification {
   return "Unverified";
 }
 
+/** Once signed, the next step is choosing what happens next, then that action until it is done. */
+function afterSigning(a: AppointmentDoc, step: string): string {
+  if (step !== "Done") return step;
+  if (!["completed", "aborted"].includes(a.status)) return step;
+  if (!a.closure) return "Choose the next action";
+  if (a.closure.choice === "book-follow-up" && !a.closure.nextAppointmentId) {
+    return `Book the follow-up (${a.closure.owner} team)`;
+  }
+  return openClosures.includes(a.closure.choice) && !a.closure.nextAppointmentId
+    ? `${closureLabel[a.closure.choice]} (${a.closure.owner} team)`
+    : "Done";
+}
+
 function nextStep(att: Attendance, rec: RecordState, e: SessionExtDoc, mode: SessionMode): string {
   if (e.sync.state === "Conflict") return "Resolve the edit conflict";
   if (att === "Scheduled" || att === "Confirmed") {
@@ -310,7 +331,7 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
       verification: verificationOf(a, e),
       safety: e.safety.status,
       restricted: restrictedDisciplines.includes(a.discipline),
-      next: v === "edit" ? nextStep(att, rec, e, mode) : att,
+      next: v === "edit" ? afterSigning(a, nextStep(att, rec, e, mode)) : att,
       sync: e.sync.state,
     });
   }
@@ -573,6 +594,54 @@ export async function sessionDetail(u: UserDoc, id: ObjectId): Promise<SessionFu
       .reverse(),
     canEdit: v === "edit",
     canVerify: isFinance(u),
+    therapistId: a.therapistId.toHexString(),
+    booking: visitBookingOf(
+      a,
+      client,
+      a.referralId
+        ? await db.referrals.findOne(
+            { _id: a.referralId },
+            { projection: { reference: 1, status: 1 } },
+          )
+        : null,
+      a.followUpOf
+        ? await db.appointments.findOne(
+            { _id: a.followUpOf },
+            { projection: { ref: 1, closure: 1 } },
+          )
+        : null,
+    ),
+    serviceDelivered: a.serviceDelivered ?? null,
+    assessmentChoice: a.assessmentChoice
+      ? {
+          choice: a.assessmentChoice.choice,
+          assessmentId: a.assessmentChoice.assessmentId?.toHexString() ?? null,
+          byName: a.assessmentChoice.byName,
+          at: a.assessmentChoice.at.toISOString(),
+        }
+      : null,
+    closure: a.closure
+      ? {
+          serviceDelivered: a.serviceDelivered ?? "other",
+          choice: a.closure.choice,
+          nextFocus: a.closure.nextFocus,
+          owner: a.closure.owner,
+          dueDate: a.closure.dueDate,
+          taskId: a.closure.taskId?.toHexString() ?? null,
+          nextAppointment: await (async () => {
+            if (!a.closure?.nextAppointmentId) return null;
+            const next = await db.appointments.findOne(
+              { _id: a.closure.nextAppointmentId },
+              { projection: { ref: 1, start: 1 } },
+            );
+            return next
+              ? { id: next._id.toHexString(), ref: next.ref ?? "", start: next.start.toISOString() }
+              : null;
+          })(),
+          byName: a.closure.byName,
+          at: a.closure.at.toISOString(),
+        }
+      : null,
   };
 }
 
@@ -901,6 +970,13 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         break;
       case "end": {
         if (!live) throw new UserFacingError("Only a session in progress can end.", 409);
+        // Closing is a decision, not a skipped box: a follow-up, or "No follow-up planned".
+        const none = action.followUps.some((x) => x.type === "None");
+        const planned = action.followUps.filter((x) => x.type !== "None");
+        if (none && planned.length)
+          throw new UserFacingError("Choose a follow-up or No follow-up planned, not both.", 400);
+        if (!none && !planned.length)
+          throw new UserFacingError("Record a follow-up, or choose No follow-up planned.", 400);
         await checkOut(u, a._id, {});
         set.disposition = action.disposition;
         set.dispositionNote = action.note;
@@ -944,6 +1020,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
           });
           ups.push({ type: f.type, note: f.note, taskId: tk.task?._id.toHexString() ?? null });
         }
+        if (none) ups.push({ type: "None", note: "", taskId: null });
         set.followUps = [...e.followUps, ...ups];
         note = `Session ended${action.partial ? " partially completed" : ""} · ${action.disposition}${ups.length ? ` · ${ups.length} follow-up task(s)` : ""}`;
         reason = action.partial ? action.remaining : "";
@@ -1008,6 +1085,102 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
       case "ai-brief": {
         set.brief = { ...(await aiBrief(db, a, client)), at: now };
         note = "AI summarised earlier notes, goals and risks";
+        break;
+      }
+      case "assessment-choice": {
+        if (a.closure)
+          throw new UserFacingError("The visit is closed. Change it by amending the note.", 409);
+        let assessmentId: ObjectId | null = null;
+        if (action.assessmentId) {
+          if (!ObjectId.isValid(action.assessmentId))
+            throw new UserFacingError("Choose one of this patient's assessments.");
+          const found = await db.assessments.findOne(
+            { _id: new ObjectId(action.assessmentId), clientId: a.clientId },
+            { projection: { _id: 1 } },
+          );
+          if (!found) throw new UserFacingError("Choose one of this patient's assessments.");
+          assessmentId = found._id;
+        }
+        if (action.choice === "prior" && !assessmentId)
+          throw new UserFacingError("Choose the prior assessment this visit relies on.");
+        await db.appointments.updateOne(
+          { _id: a._id },
+          {
+            $set: {
+              assessmentChoice: {
+                choice: action.choice,
+                assessmentId: action.choice === "brief" ? null : assessmentId,
+                byName: u.name,
+                at: now,
+              },
+            },
+          },
+        );
+        note = `Assessment at this visit: ${assessmentChoiceLabel[action.choice].toLowerCase()}`;
+        break;
+      }
+      case "closure": {
+        if (!["completed", "aborted"].includes(a.status))
+          throw new UserFacingError("Close the visit once it has happened.", 409);
+        if (!a.note || !["Final", "Amended"].includes(noteStatusOf(a)))
+          throw new UserFacingError("Sign the note first, then choose what happens next.", 409);
+        if (a.closure) throw new UserFacingError("The next action is already recorded.", 409);
+        const problems = closureRules(action);
+        if (problems.length) throw new UserFacingError(problems.map((x) => x.message).join(". "));
+        const open = openClosures.includes(action.choice);
+        const days = open
+          ? Math.max(
+              0,
+              Math.round(
+                (new Date(`${action.dueDate}T00:00:00+10:00`).getTime() - now.getTime()) /
+                  86_400_000,
+              ),
+            )
+          : 0;
+        const work = {
+          "book-follow-up": {
+            title: `Book follow-up: ${client.name}`,
+            category: "Scheduling",
+          },
+          "assessment-needed": {
+            title: `Arrange a fuller assessment: ${client.name}`,
+            category: "Scheduling",
+          },
+          "start-plan": { title: `Start a care plan: ${client.name}`, category: "Clinical Review" },
+          "close-episode": {
+            title: `Close the course of care with a signed discharge: ${client.name}`,
+            category: "Clinical Review",
+          },
+        } as const;
+        const job = open ? work[action.choice as keyof typeof work] : null;
+        const made = job
+          ? await task(u, a, client, e.ref, {
+              title: action.nextFocus ? `${job.title} (${action.nextFocus})` : job.title,
+              category: job.category,
+              team: action.owner,
+              days,
+            })
+          : null;
+        await db.appointments.updateOne(
+          { _id: a._id },
+          {
+            $set: {
+              serviceDelivered: action.serviceDelivered,
+              closure: {
+                choice: action.choice,
+                nextFocus: action.nextFocus,
+                owner: open ? action.owner : "",
+                dueDate: open ? action.dueDate : "",
+                taskId: made?.task?._id ?? null,
+                nextAppointmentId: null,
+                byName: u.name,
+                at: now,
+              },
+            },
+          },
+        );
+        note = `Closed as ${serviceDeliveredLabel[action.serviceDelivered].toLowerCase()} · next: ${closureLabel[action.choice].toLowerCase()}${made?.task ? ` · task ${made.task.ref} for ${action.owner}` : ""}`;
+        reason = action.nextFocus;
         break;
       }
       case "ai-note": {

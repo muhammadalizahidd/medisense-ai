@@ -262,6 +262,11 @@ export type AppointmentFact = {
   noteDue: string | null;
   noteSignedAt: string | null;
   restricted: boolean;
+  /** What the visit actually was, recorded at sign-off (therapy, assessment, screening, other). */
+  serviceDelivered?: string | null;
+  /** The next action chosen at sign-off, and whether it still waits on someone. */
+  nextAction?: string | null;
+  nextActionOpen?: boolean;
 };
 
 export type AssessmentFact = {
@@ -1225,6 +1230,40 @@ export const metrics: MetricDef[] = [
         ).length,
       );
     },
+  },
+  {
+    id: "assessment-visits",
+    label: "Assessment visits",
+    unit: "sessions",
+    domain: "Clinical Operations",
+    basis: "Visit date",
+    definition:
+      "Completed visits in the period that the clinician recorded at sign-off as an assessment. Visits are counted by what happened, not by how they were booked.",
+    limit: "Visits closed before service delivered was recorded aren't counted.",
+    drill: { module: "Sessions", href: "/care/sessions" },
+    compute: (f, from, to) =>
+      count(
+        f.appointments.filter(
+          (a) =>
+            ["completed", "aborted"].includes(a.status) &&
+            a.serviceDelivered === "assessment" &&
+            inRange(a.start, from, to),
+        ).length,
+      ),
+  },
+  {
+    id: "open-next-actions",
+    label: "Next actions still open",
+    unit: "sessions",
+    domain: "Clinical Operations",
+    basis: "Snapshot now",
+    snapshot: true,
+    better: "down",
+    definition:
+      "Signed visits whose next action (book a follow-up, arrange an assessment, start a care plan or close the episode) is still waiting on its owner team.",
+    limit: "Counts the visit once whatever the action; the linked task shows who owns it.",
+    drill: { module: "Work and approvals", href: "/care/operations" },
+    compute: (f) => count(f.appointments.filter((a) => a.nextActionOpen === true).length),
   },
   {
     id: "overdue-notes",

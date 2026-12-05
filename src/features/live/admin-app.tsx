@@ -6,7 +6,7 @@ import { useAiEnabled } from "@/components/ai/ai-switch";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { resolveQuestion } from "@/components/shell/assistant-panel";
-import { Avatar, Ring } from "@/components/ui/premium";
+import { Avatar } from "@/components/ui/premium";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { PhoneFrame } from "@/features/mobile/phone-frame";
 import {
@@ -19,6 +19,7 @@ import {
   AppLargeTitle,
   AppList,
   AppPage,
+  AppQuickActions,
   AppRow,
   AppSection,
   AppSegmented,
@@ -29,7 +30,6 @@ import {
   Glyph,
   HeroPillButton,
   IconBadge,
-  kindTone,
   ProfileButton,
   SkeletonHero,
   SkeletonList,
@@ -42,10 +42,9 @@ import { cn } from "@/lib/cn";
 import type { Answer } from "@/lib/knowledge/state";
 import type { AdminAgentDto, AgentReply } from "@/lib/live/agent";
 import { useNow, useResource, useSession } from "@/lib/live/client";
-import type { TaskDto } from "@/lib/live/operations";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
 import { greetingAt, timeOfDay } from "@/lib/live/time";
-import type { ConversationDto, LiveOverviewDto, SessionUser, DemoAccount } from "@/lib/live/types";
+import type { ConversationDto, SessionUser, DemoAccount } from "@/lib/live/types";
 import { navigationFor } from "@/lib/navigation";
 import { AgentAnswer, agentCall } from "./agent-ui";
 import { BookingAgent } from "./booking-agent";
@@ -54,6 +53,9 @@ import { ConversationList, useConversations, useUnreadMessages } from "./convers
 import { PeoplePicker } from "./new-chat";
 import { BookVisitPanel } from "./quick-book";
 import { AdminWelcome } from "./admin-welcome";
+import { TherapistPicker } from "./admin-therapist-picker";
+import { DashboardVisits } from "./dashboard-visits";
+import { AdminKeyFigures, AdminVisitsChart } from "./admin-home-figures";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs: AppTab[] = [
@@ -62,7 +64,7 @@ const tabs: AppTab[] = [
   { id: "ask", label: "Ask AI", icon: "ask" },
   { id: "messages", label: "Chat", icon: "messages" },
   { id: "work", label: "Work", icon: "work" },
-  { id: "me", label: "Me", icon: "me" },
+  { id: "me", label: "Me", icon: "me", top: true },
 ];
 
 const frame = {
@@ -234,16 +236,8 @@ function SquarePhoto({
   );
 }
 
-/** The floating pill in the phone's corner, above the tab bar, for a screen's main action. */
-function CornerAction({
-  label,
-  icon,
-  onClick,
-}: {
-  label: string;
-  icon: IconRef;
-  onClick: () => void;
-}) {
+/** The floating + button in the phone's corner, above the tab bar, for a screen's main action. */
+function CornerAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <div
       data-admin-fab
@@ -254,10 +248,10 @@ function CornerAction({
         type="button"
         aria-label={label}
         onClick={onClick}
-        className="pointer-events-auto flex h-12.5 cursor-pointer items-center gap-2 rounded-full bg-accent-fill px-5.5 text-small font-bold text-on-accent shadow-overlay active:scale-[0.98]"
+        title={label}
+        className="pointer-events-auto flex size-14 cursor-pointer items-center justify-center rounded-full bg-accent-fill text-on-accent shadow-overlay active:scale-[0.98]"
       >
-        <Glyph icon={icon} size={20} weight="bold" />
-        {label}
+        <Glyph icon="add" size={26} weight="bold" />
       </button>
     </div>
   );
@@ -269,16 +263,6 @@ const bone = "animate-pulse motion-reduce:animate-none";
 
 type Figure = AdminAgentDto["briefing"][number];
 
-/** One icon per briefing figure, keyed by the server's labels in src/server/agent.ts. */
-const briefIcon: Record<string, IconRef> = {
-  "Safety escalations open": "alert",
-  "Patients waiting for a therapist": "newPatient",
-  "Open referrals": "referral",
-  "Unsigned agreements": "document",
-  "Overdue tasks": "task",
-  "Services ready to invoice": "invoice",
-};
-
 /** The figure's state in words, so its colour only repeats what the text already says. */
 function stateWord(b: Figure) {
   if (b.value > 0 && b.tone === "over") return "Urgent";
@@ -288,22 +272,14 @@ function stateWord(b: Figure) {
 
 function HomeTab({ ctx }: { ctx: Ctx }) {
   const agent = useResource<AdminAgentDto>("/api/agent", (e) => e.type === "care");
-  const overview = useResource<LiveOverviewDto>("/api/care/overview", (e) => e.type === "care");
-  const tasks = useResource<{ tasks: TaskDto[] }>("/api/care/operations/mine");
   const first = ctx.user.name.split(" ")[0];
   const now = useNow() ?? 0;
   const greet = now ? greetingAt(now) : "Welcome";
-  const o = overview.data;
-  const open = (tasks.data?.tasks ?? []).filter(
-    (t) => !["Completed", "Cancelled"].includes(t.status),
-  );
-  const week = o?.visits.week ?? [];
-  const peak = Math.max(1, ...week.map((d) => d.booked));
-  const todayKey = now ? dayKey(now) : "";
   const briefing = agent.data?.briefing.slice(0, 6) ?? [];
   const needs = briefing.filter((b) => b.tone !== "neutral" && b.value > 0).length;
-  const capacity = o ? Math.round((o.team.activeClients / Math.max(1, o.team.capacity)) * 100) : 0;
-  const ai = useAiEnabled();
+  // Whatever has something waiting, the urgent ones first.
+  const rank = (b: Figure) => (b.tone === "over" ? 0 : b.tone === "watch" ? 1 : 2);
+  const toDo = briefing.filter((b) => b.value > 0).sort((a, b) => rank(a) - rank(b));
   // The hero names the one figure to deal with first: anything urgent, then anything to watch.
   const focus =
     briefing.find((b) => b.tone === "over" && b.value > 0) ??
@@ -323,7 +299,7 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
         onBell={() => ctx.onTab("messages")}
         aside={<ProfileButton name={ctx.user.name} kind="staff" onClick={() => ctx.onTab("me")} />}
       >
-        <p className="mt-2 text-body text-ink-500">
+        <p className="mt-2 text-app-body text-ink-500">
           {(ctx.user.staffRoles.length ? ctx.user.staffRoles : ["Administration"]).join(" · ")}
         </p>
       </AppLandingHeader>
@@ -368,215 +344,66 @@ function HomeTab({ ctx }: { ctx: Ctx }) {
             <p className="text-app-page leading-tight font-extrabold">{headline}</p>
           </AppHeroCard>
 
-          <AppSection
+          <DashboardVisits
             className="order-2"
-            title="Today's Figures"
-            subtitle="Counted from live records. Tap a figure to act."
-          >
+            inApp
+            onAllReports={() => ctx.web("Reports", "/care/reports")}
+          />
+          <AppSection className="order-2" title="Take Action">
+            <AppQuickActions
+              actions={[
+                {
+                  label: "Book new",
+                  icon: "newPatient",
+                  tone: "accent",
+                  onClick: () => quickBook(ctx),
+                },
+                {
+                  label: "Schedule",
+                  icon: "visits",
+                  tone: "blue",
+                  onClick: () => ctx.onTab("schedule"),
+                },
+                {
+                  label: "Messages",
+                  icon: "messages",
+                  tone: "teal",
+                  onClick: () => ctx.onTab("messages"),
+                },
+                {
+                  label: "All work",
+                  icon: "task",
+                  tone: "orange",
+                  onClick: () => ctx.web("Work and approvals", "/care/operations"),
+                },
+              ]}
+            />
             {!agent.data ? (
-              <SkeletonList rows={6} />
+              <SkeletonList rows={3} />
             ) : (
-              <AppList>
-                {briefing.map((b) => {
-                  const hot = b.value > 0 && b.tone !== "neutral";
-                  return (
+              toDo.length > 0 && (
+                <AppList label="Waiting for action">
+                  {toDo.map((b) => (
                     <AppRow
                       key={b.label}
-                      icon={briefIcon[b.label] ?? "briefing"}
-                      tone={!hot ? "ink" : b.tone === "over" ? "red" : "amber"}
+                      icon={b.tone === "over" ? "alert" : "task"}
+                      tone={b.tone === "over" ? "red" : b.tone === "watch" ? "amber" : "blue"}
                       title={b.label}
                       titleLines={2}
                       subtitle={stateWord(b)}
-                      meta={
-                        <span
-                          className={cn(
-                            "text-app-title font-extrabold tabular-nums",
-                            !hot ? "text-ink-900" : b.tone === "over" ? "text-over" : "text-watch",
-                          )}
-                        >
-                          {b.value}
-                        </span>
-                      }
+                      meta={<span className="text-app-title font-bold">{b.value}</span>}
                       onClick={() => ctx.web(b.label, b.href)}
                     />
-                  );
-                })}
-              </AppList>
-            )}
-          </AppSection>
-
-          <AppSection
-            className="order-6"
-            title={open.length ? `My tasks · ${open.length}` : "My tasks"}
-            action={
-              <CountPill onClick={() => ctx.web("Work and approvals", "/care/operations")}>
-                All tasks
-              </CountPill>
-            }
-          >
-            {!tasks.data ? (
-              <SkeletonList rows={2} />
-            ) : open.length === 0 ? (
-              <AppEmpty icon="task" title="No tasks waiting" compact>
-                New tasks from rules and colleagues appear here.
-              </AppEmpty>
-            ) : (
-              <AppList>
-                {open.slice(0, 4).map((t) => {
-                  const late = now > 0 && new Date(t.dueAt).getTime() < now;
-                  const tone: BadgeTone = late
-                    ? "red"
-                    : t.priority === "Urgent" || t.priority === "High"
-                      ? "amber"
-                      : kindTone.task;
-                  return (
-                    <AppRow
-                      key={t.id}
-                      leading={<IconBadge icon="task" tone={tone} size={40} />}
-                      title={t.title}
-                      titleLines={2}
-                      subtitle={`${t.participant ?? t.category} · due ${brisbane(t.dueAt, { weekday: "short", day: "numeric", month: "short" })}`}
-                      trailing={late ? <Tag tone="over">Overdue</Tag> : undefined}
-                      onClick={() => ctx.web(t.ref, `/care/operations/tasks/${t.id}`)}
-                    />
-                  );
-                })}
-              </AppList>
+                  ))}
+                </AppList>
+              )
             )}
           </AppSection>
         </div>
 
         <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-6">
-          <section aria-label="Quick actions" className="order-3">
-            <AppList>
-              <AppRow
-                icon="newPatient"
-                tone="accent"
-                title="Book someone new"
-                subtitle="A name and phone are enough"
-                onClick={() => quickBook(ctx)}
-              />
-              <AppRow
-                icon="book"
-                tone={kindTone.visit}
-                title="Booking agent"
-                subtitle="Assign and book"
-                onClick={() => ctx.setAskMode("booking")}
-              />
-            </AppList>
-          </section>
-
-          {ai && (
-            <section data-ai-only aria-label="Medisense AI" className="order-4 flex flex-col gap-2">
-              <h3 className="flex items-center gap-1.5 label-caps text-ink-500">
-                <Glyph icon="ask" size={16} className="text-accent" />
-                Medisense AI
-              </h3>
-              <AppList>
-                <AppRow
-                  icon="question"
-                  tone="accent"
-                  title="Ask Medisense"
-                  subtitle="Plain English"
-                  onClick={() => ctx.setAskMode("ask")}
-                />
-                <AppRow
-                  icon="flow"
-                  tone="orange"
-                  title="Work agent"
-                  subtitle="Proposals"
-                  onClick={() => ctx.setAskMode("ops")}
-                />
-              </AppList>
-            </section>
-          )}
-
-          <AppSection className="order-5" title="The Practice Today">
-            {!o ? (
-              <div aria-hidden="true" className={cn("h-56 rounded-card bg-sunken", bone)} />
-            ) : (
-              <AppCard>
-                <div className="flex items-center gap-4">
-                  <Ring
-                    percent={capacity}
-                    size={96}
-                    stroke={9}
-                    label={`Team capacity ${capacity}%`}
-                  >
-                    <span className="text-app-title font-extrabold text-ink-900">{capacity}%</span>
-                    <span className="text-caption text-ink-500">capacity</span>
-                  </Ring>
-                  <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-3">
-                    {(
-                      [
-                        ["Visits today", o.visits.today, "visit"],
-                        ["Active", o.onboarding.active, "patients"],
-                        ["To assign", o.onboarding.needsTherapist, "newPatient"],
-                        ["Waiting", o.onboarding.waiting, "time"],
-                      ] as const
-                    ).map(([label, value, icon]) => (
-                      <div key={label} className="min-w-0">
-                        <p className="flex items-center gap-1 text-caption text-ink-500">
-                          <Glyph icon={icon} size={14} /> {label}
-                        </p>
-                        <p className="text-app-title leading-tight font-extrabold text-ink-900 tabular-nums">
-                          {value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="mt-4 border-t border-border pt-4">
-                  <p className="text-small font-bold text-ink-900">Visits booked this week</p>
-                  <div
-                    className="mt-2 grid grid-cols-5 items-end gap-2.5"
-                    aria-label="Visits booked this week"
-                  >
-                    {week.map((d) => {
-                      const today = d.day.slice(0, 10) === todayKey;
-                      return (
-                        <div key={d.day} className="flex flex-col items-center gap-1">
-                          <span
-                            className={cn(
-                              "text-caption tabular-nums",
-                              today ? "font-bold text-accent" : "font-semibold text-ink-700",
-                            )}
-                          >
-                            {d.booked}
-                          </span>
-                          <div className="flex h-18 w-full items-end overflow-hidden rounded-control bg-sunken">
-                            <div
-                              className={cn(
-                                "w-full rounded-control",
-                                today ? "bg-accent-fill" : "bg-app-2/55",
-                              )}
-                              style={{ height: `${Math.max(8, (d.booked / peak) * 100)}%` }}
-                            />
-                          </div>
-                          <span
-                            className={cn(
-                              "text-caption",
-                              today ? "font-bold text-accent" : "text-ink-500",
-                            )}
-                          >
-                            {brisbane(d.day, { weekday: "short", timeZone: "UTC" })}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-2 rounded-control bg-sunken px-3 py-2.5 text-caption text-ink-700">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Glyph icon="clinical" size={14} className="text-ink-500" />
-                    {o.team.therapists} clinicians · {o.team.activeClients} of {o.team.capacity}{" "}
-                    places
-                  </span>
-                  {o.team.atRisk > 0 && <Tag tone="over">{o.team.atRisk} At Risk</Tag>}
-                </div>
-              </AppCard>
-            )}
-          </AppSection>
+          <AdminKeyFigures className="order-3" onOpen={ctx.web} />
+          <AdminVisitsChart className="order-4" onOpen={ctx.web} />
         </div>
       </AppPage>
     </>
@@ -594,14 +421,6 @@ const statusTone: Partial<Record<ScheduleEventDto["status"], TagTone>> = {
   "No-show": "over",
 };
 
-/** The timeline dot takes the visit's state, so the day reads at a glance. */
-const statusDot: Partial<Record<ScheduleEventDto["status"], string>> = {
-  Held: "bg-watch-dot",
-  Confirmed: "bg-healthy-dot",
-  "In Progress": "bg-available-dot",
-  Completed: "bg-ink-400",
-};
-
 function ScheduleTab({ ctx }: { ctx: Ctx }) {
   const [from] = useState(() => {
     const today = dayKey(Date.now());
@@ -617,12 +436,12 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
   const events = (r.data?.board.events ?? []).filter(
     (e) => !["Cancelled", "Rescheduled"].includes(e.status),
   );
-  const clinicians = [...new Set(events.map((e) => e.therapist))].sort();
-  const shown = events
+  const theirs = events.filter((e) => !who || e.therapistId === who);
+  const shown = theirs
     .filter((e) => dayKey(e.start) === dayKey(day))
-    .filter((e) => !who || e.therapist === who)
     .sort((a, b) => a.start.localeCompare(b.start));
-  const countOn = (d: number) => events.filter((e) => dayKey(e.start) === dayKey(d)).length;
+  // The day strip counts the chosen therapist's visits, so it shows when they work.
+  const countOn = (d: number) => theirs.filter((e) => dayKey(e.start) === dayKey(d)).length;
   const video = shown.filter((e) => e.modality === "Telehealth").length;
   // A weekend or a quiet today opens on the next day that has visits, not an empty list.
   const firstBusy = r.data ? days.find((d) => countOn(d) > 0) : undefined;
@@ -660,9 +479,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                 <span className="text-app-title leading-none font-extrabold">
                   {brisbane(d, { day: "numeric" })}
                 </span>
-                <span
-                  className={cn("text-caption font-semibold", on ? "opacity-85" : "text-ink-500")}
-                >
+                <span className={cn("text-caption font-bold", on ? "opacity-85" : "text-ink-500")}>
                   {brisbane(d, { weekday: "short" })}
                 </span>
                 <span
@@ -680,30 +497,17 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
       </AppLargeTitle>
       <AppPage className="gap-4! pt-0! @3xl:grid @3xl:grid-cols-[16rem_1fr] @3xl:items-start @3xl:gap-6!">
         <div className="flex min-w-0 flex-col gap-4 @3xl:sticky @3xl:top-4">
-          <div
-            className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 @3xl:order-last @3xl:mx-0 @3xl:flex-wrap @3xl:overflow-visible @3xl:px-0"
-            role="group"
-            aria-label="Clinician"
-          >
-            {["", ...clinicians].map((c) => (
-              <button
-                key={c || "all"}
-                type="button"
-                aria-pressed={who === c}
-                onClick={() => setWho(c)}
-                className={cn(
-                  "flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border pr-4 text-small font-semibold transition-colors duration-140",
-                  c ? "pl-1.5" : "pl-4",
-                  who === c
-                    ? "border-transparent bg-accent-fill text-on-accent"
-                    : "border-border-strong bg-surface text-ink-700",
-                )}
-              >
-                {c && <Avatar name={c} kind="staff" size={30} />}
-                {c || "Everyone"}
-              </button>
-            ))}
-          </div>
+          {r.data && (
+            <TherapistPicker
+              therapists={r.data.board.therapists}
+              value={who}
+              onChange={setWho}
+              countOf={(id) =>
+                events.filter((e) => e.therapistId === id && dayKey(e.start) === dayKey(day)).length
+              }
+              total={events.filter((e) => dayKey(e.start) === dayKey(day)).length}
+            />
+          )}
           {!r.data ? (
             <div className="@3xl:[&_.grid]:grid-cols-1">
               <SkeletonTiles />
@@ -741,24 +545,9 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
               Pick another day, or book a caller in.
             </AppEmpty>
           ) : (
-            <ol className="relative flex flex-col gap-3 before:absolute before:top-4 before:bottom-4 before:left-16 before:w-0.5 before:rounded-full before:bg-border">
+            <ol className="flex flex-col gap-3">
               {shown.map((e) => (
-                <li key={e.id} className="relative flex items-stretch gap-3">
-                  <span className="flex w-12 flex-none flex-col items-end pt-3.5">
-                    <span className="text-small font-bold text-ink-900">
-                      {timeOfDay(e.start).replace(/ (am|pm)$/, "")}
-                    </span>
-                    <span className="text-caption text-ink-500 uppercase">
-                      {timeOfDay(e.start).slice(-2)}
-                    </span>
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "relative z-10 mt-5 size-3 flex-none rounded-full ring-4 ring-page",
-                      statusDot[e.status] ?? "bg-ink-400",
-                    )}
-                  />
+                <li key={e.id} className="flex">
                   <button
                     type="button"
                     onClick={() =>
@@ -777,22 +566,30 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
                     <SquarePhoto name={e.patient} kind="patient" size={48} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate type-app-row text-ink-900">{e.patient}</span>
-                      <span className="block truncate text-body text-ink-500">
+                      <span className="block truncate text-app-body text-ink-500">
                         {e.therapist} · {e.support}
                       </span>
                       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <Tag tone={statusTone[e.status] ?? "neutral"}>{e.status}</Tag>
-                        <span className="inline-flex items-center gap-1 text-caption font-semibold text-ink-500">
+                        <span className="inline-flex items-center gap-1 text-caption font-bold text-ink-500">
                           <Glyph icon={e.modality === "Telehealth" ? "video" : "home"} size={14} />
                           {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
                         </span>
                       </span>
                       {e.flags.length > 0 && (
-                        <span className="mt-1.5 flex min-w-0 items-center gap-1 text-caption font-semibold text-over">
+                        <span className="mt-1.5 flex min-w-0 items-center gap-1 text-caption font-bold text-over">
                           <Glyph icon="alert" size={14} />
                           <span className="truncate">{e.flags[0]?.label}</span>
                         </span>
                       )}
+                    </span>
+                    <span className="flex flex-none flex-col items-center justify-center rounded-control bg-accent-tint px-2.5 py-1.5 text-accent">
+                      <span className="text-app-title leading-none font-extrabold tabular-nums">
+                        {timeOfDay(e.start).replace(/ (am|pm)$/, "")}
+                      </span>
+                      <span className="text-caption leading-tight font-bold uppercase">
+                        {timeOfDay(e.start).slice(-2)}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -803,7 +600,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
           <div aria-hidden="true" className="h-16" />
         </div>
       </AppPage>
-      <CornerAction label="Book someone new" icon="newPatient" onClick={() => quickBook(ctx)} />
+      <CornerAction label="Book someone new" onClick={() => quickBook(ctx)} />
     </>
   );
 }
@@ -833,7 +630,7 @@ function DayStrip({ iso, marks }: { iso: string; marks: string[] }) {
             <b className="text-app-title leading-none font-extrabold">
               {brisbane(d.getTime(), { day: "numeric" })}
             </b>
-            <span className={cn("text-caption font-semibold", on ? "opacity-85" : "text-ink-500")}>
+            <span className={cn("text-caption font-bold", on ? "opacity-85" : "text-ink-500")}>
               {brisbane(d.getTime(), { weekday: "short" })}
             </span>
             {has && <i className="mt-0.5 size-1.5 rounded-full bg-app-2" />}
@@ -877,7 +674,7 @@ function VisitSheet({ e, marks, ctx }: { e: ScheduleEventDto; marks: string[]; c
           <SquarePhoto name={e.patient} kind="patient" size={80} />
           <div className="min-w-0">
             <p className="truncate type-app-title text-ink-900">{e.patient}</p>
-            <p className="text-body text-ink-500">
+            <p className="text-app-body text-ink-500">
               {timeOfDay(e.start)} · {e.modality === "Telehealth" ? "Video visit" : "Home visit"}
             </p>
             <div className="mt-2">
@@ -890,7 +687,7 @@ function VisitSheet({ e, marks, ctx }: { e: ScheduleEventDto; marks: string[]; c
         {e.flags.map((f) => (
           <p
             key={f.label}
-            className="flex items-start gap-2 rounded-card border border-over bg-over-bg px-4 py-3 text-body text-over"
+            className="flex items-start gap-2 rounded-card border border-over bg-over-bg px-4 py-3 text-app-body text-over"
           >
             <Glyph icon="alert" size={20} className="mt-px" />
             <span className="min-w-0">{f.label}</span>
@@ -973,7 +770,7 @@ function AskTab({
                 aria-selected={mode === id}
                 onClick={() => onMode(id)}
                 className={cn(
-                  "flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1 text-small font-semibold whitespace-nowrap transition-colors duration-140",
+                  "flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1 text-small font-bold whitespace-nowrap transition-colors duration-140",
                   mode === id && "bg-accent-fill text-on-accent",
                 )}
               >
@@ -1031,7 +828,7 @@ function Composer({
               type="button"
               disabled={busy}
               onClick={() => onSend(q)}
-              className="flex-none cursor-pointer rounded-full border border-border-strong bg-surface px-3 py-1.5 text-caption font-semibold whitespace-nowrap text-ink-700 hover:border-accent-fill hover:text-accent disabled:opacity-60"
+              className="flex-none cursor-pointer rounded-full border border-border-strong bg-surface px-3 py-1.5 text-caption font-bold whitespace-nowrap text-ink-700 hover:border-accent-fill hover:text-accent disabled:opacity-60"
             >
               {q}
             </button>
@@ -1093,7 +890,7 @@ function AskIntro({
           <IconBadge icon={icon} tone={tone} size={44} />
           <div className="min-w-0 flex-1">
             <p className="type-app-row text-ink-900">{title}</p>
-            <p className="mt-1 text-body text-ink-700">{text}</p>
+            <p className="mt-1 text-app-body text-ink-700">{text}</p>
           </div>
         </div>
       </AppCard>
@@ -1136,7 +933,7 @@ function Thinking({ label }: { label: string }) {
 }
 
 const myBubble =
-  "ml-10 self-end rounded-card rounded-br-sm bg-accent-fill px-4 py-2.5 text-body font-semibold text-on-accent";
+  "ml-10 self-end rounded-card rounded-br-sm bg-accent-fill px-4 py-2.5 text-app-body font-bold text-on-accent";
 
 function AskChat({ ctx }: { ctx: Ctx }) {
   const [turns, setTurns] = useState<{ q: string; a: Answer | null }[]>([]);
@@ -1172,7 +969,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
                   Medisense AI
                 </p>
                 <h3 className="mt-1 type-app-row text-ink-900">{t.a.title}</h3>
-                <p className="mt-1 text-body text-ink-700">{t.a.intro}</p>
+                <p className="mt-1 text-app-body text-ink-700">{t.a.intro}</p>
                 {t.a.items.length > 0 && (
                   <ol className="mt-2 flex flex-col gap-1">
                     {t.a.items.slice(0, 6).map((it, n) => (
@@ -1187,7 +984,7 @@ function AskChat({ ctx }: { ctx: Ctx }) {
                             {n + 1}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-body font-semibold text-ink-900">
+                            <span className="block text-app-body font-bold text-ink-900">
                               {it.label}
                             </span>
                             {it.detail && (
@@ -1251,7 +1048,7 @@ function OpsChat() {
             {t.reply ? (
               <AgentAnswer reply={t.reply} endpoint="/api/agent" />
             ) : t.failed ? (
-              <p className="rounded-card bg-over-bg px-4 py-3 text-body text-over">
+              <p className="rounded-card bg-over-bg px-4 py-3 text-app-body text-over">
                 The agent couldn&apos;t answer that. Try again.
               </p>
             ) : (
@@ -1334,9 +1131,9 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <AppLargeTitle eyebrow="Messages" title="Your Team and Patients">
-        <p className="mt-2 text-body text-ink-500">
+        <p className="mt-2 text-app-body text-ink-500">
           {all ? `${all.length} conversation${all.length === 1 ? "" : "s"}` : "Loading…"}
-          {unread > 0 && <span className="font-semibold text-over"> · {unread} unread</span>}
+          {unread > 0 && <span className="font-bold text-over"> · {unread} unread</span>}
         </p>
       </AppLargeTitle>
       <AppPage className="gap-4! pt-0! @3xl:mx-auto @3xl:w-full @3xl:max-w-2xl">
@@ -1371,7 +1168,7 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
         {/* Room for the list to scroll clear of the corner action. */}
         <div aria-hidden="true" className="h-16" />
       </AppPage>
-      <CornerAction label="New message" icon="add" onClick={newMessage} />
+      <CornerAction label="New message" onClick={newMessage} />
     </>
   );
 }
@@ -1473,14 +1270,14 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
             />
             <div className="min-w-0">
               <p className="truncate type-app-title text-ink-900">{ctx.user.name}</p>
-              <p className="truncate text-body text-ink-500">{ctx.user.email}</p>
+              <p className="truncate text-app-body text-ink-500">{ctx.user.email}</p>
             </div>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {ctx.user.staffRoles.map((r) => (
               <span
                 key={r}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-tint px-3 text-small font-semibold text-accent"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-tint px-3 text-small font-bold text-accent"
               >
                 {r === "Super Admin" && <Glyph icon="shield" size={14} />}
                 {r}

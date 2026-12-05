@@ -1,5 +1,6 @@
 import "server-only";
 import { ObjectId } from "mongodb";
+import { therapistPatientLink } from "@/lib/live/time";
 import { generateJson } from "@/lib/ai/engine";
 import { AiDisabled } from "@/lib/ai/types";
 import { aiSwitchOn } from "./ai-switch";
@@ -667,7 +668,11 @@ export async function enhanceAction(u: UserDoc, a: EnhanceAction) {
     return c;
   };
   const ownTherapist = async (d: Doc) => forTherapist(u, d.clientId.toHexString());
-  const tell = async (c: ClientDoc, title: string, href = "/mobile/therapist") => {
+  const tell = async (
+    c: ClientDoc,
+    title: string,
+    href = therapistPatientLink(c._id.toHexString()),
+  ) => {
     const t = await therapistUserFor(c);
     if (t) {
       await notify([t._id], { title, body: c.name, href });

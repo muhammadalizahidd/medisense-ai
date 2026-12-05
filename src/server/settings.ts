@@ -1,6 +1,7 @@
 import "server-only";
 import type { AssignmentMode } from "@/lib/live/scheduling";
 import type { AiFeaturesDto } from "@/lib/ai/features";
+import { defaultIntakeSettings, type IntakeSettings } from "@/lib/live/intake";
 import { forgetAiSwitch } from "./ai-switch";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -16,6 +17,10 @@ type SettingsDoc = {
   aiEnabled?: boolean;
   aiUpdatedBy?: string;
   aiUpdatedAt?: Date;
+  /** What a booking needs before it can be confirmed (docs/patient-intake-plan.md, FR-9). */
+  intake?: IntakeSettings;
+  intakeUpdatedBy?: string;
+  intakeUpdatedAt?: Date;
 };
 
 async function settings() {
@@ -86,4 +91,31 @@ export async function setAiEnabled(admin: UserDoc, enabled: boolean) {
     await publish(await adminIds(), "care", {});
   }
   return aiFeatures(admin);
+}
+
+/** The clinic's intake rules, with who last changed them; the plan's defaults until then. */
+export async function intakeSettingsWithMeta() {
+  const doc = await orgDoc();
+  return {
+    settings: doc?.intake ?? defaultIntakeSettings,
+    updatedBy: doc?.intakeUpdatedBy ?? null,
+    updatedAt: doc?.intakeUpdatedAt?.toISOString() ?? null,
+  };
+}
+
+export async function storedIntakeSettings(): Promise<IntakeSettings> {
+  return (await orgDoc())?.intake ?? defaultIntakeSettings;
+}
+
+export async function setIntakeSettings(admin: UserDoc, next: IntakeSettings) {
+  await (
+    await settings()
+  ).updateOne(
+    { _id: "org" },
+    { $set: { intake: next, intakeUpdatedBy: admin.name, intakeUpdatedAt: new Date() } },
+    { upsert: true },
+  );
+  await audit(admin, "Changed the intake rules for booking", null);
+  await publish(await adminIds(), "care", {});
+  return intakeSettingsWithMeta();
 }

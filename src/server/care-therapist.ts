@@ -272,12 +272,21 @@ export async function therapistHome(user: UserDoc): Promise<TherapistHomeDto> {
 /** A therapist may open the record of any patient they've been asked to see. */
 export async function assertMyPatient(user: UserDoc, clientId: ObjectId) {
   const db = await collections();
-  const mine = user.therapistId
-    ? await db.assignments.findOne({
-        clientId,
-        therapistId: user.therapistId,
-        status: { $in: ["pending", "accepted"] },
-      })
-    : null;
-  if (!mine) throw new UserFacingError("Patient not found.", 404);
+  const therapistId = user.therapistId;
+  if (!therapistId) throw new UserFacingError("Patient not found.", 404);
+  // Match the caseload the workspace lists: an assignment, a service on the record, or their own
+  // visits or assessments. Checking assignments alone hid patients that the list showed.
+  const checks = await Promise.all([
+    db.assignments.findOne(
+      { clientId, therapistId, status: { $in: ["pending", "accepted"] } },
+      { projection: { _id: 1 } },
+    ),
+    db.clients.findOne(
+      { _id: clientId, "needs.therapistId": therapistId },
+      { projection: { _id: 1 } },
+    ),
+    db.appointments.findOne({ clientId, therapistId }, { projection: { _id: 1 } }),
+    db.assessments.findOne({ clientId, therapistId }, { projection: { _id: 1 } }),
+  ]);
+  if (!checks.some(Boolean)) throw new UserFacingError("Patient not found.", 404);
 }

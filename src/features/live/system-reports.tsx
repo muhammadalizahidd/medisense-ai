@@ -602,7 +602,7 @@ function ReportTabs({
   return (
     <nav
       aria-label="Reports"
-      className="flex flex-wrap gap-1 rounded-card border border-border bg-surface p-1.5"
+      className="grid grid-cols-2 gap-1 rounded-card border border-border bg-surface p-1.5 sm:flex sm:flex-wrap"
     >
       {reports.map((r) => {
         const Icon = reportIcon[r.id];
@@ -614,14 +614,14 @@ function ReportTabs({
             aria-current={on ? "page" : undefined}
             onClick={() => onPick(r.id)}
             className={cn(
-              "relative flex h-11 flex-none cursor-pointer items-center gap-2 rounded-control px-4 text-small whitespace-nowrap transition-colors duration-(--duration-fast)",
+              "relative flex h-11 min-w-0 flex-none cursor-pointer items-center gap-2 rounded-control px-3 text-small whitespace-nowrap transition-colors duration-(--duration-fast) sm:px-4",
               on
                 ? "bg-accent-tint font-semibold text-accent"
                 : "font-medium text-ink-700 hover:bg-sunken hover:text-ink-900",
             )}
           >
             <Icon className="size-4.5 flex-none" aria-hidden="true" />
-            {tabLabel[r.id]}
+            <span className="truncate">{tabLabel[r.id]}</span>
             {on && (
               <span
                 aria-hidden="true"
@@ -701,12 +701,12 @@ function Kpis({
         return (
           <div
             key={k.key}
-            className="flex items-center gap-4 rounded-card border border-border bg-surface p-4"
+            className="flex flex-col items-start gap-3 rounded-card border border-border bg-surface p-4 sm:flex-row sm:items-center sm:gap-4"
           >
             <span className={cn("grid size-12 flex-none place-items-center rounded-card", k.chip)}>
               <k.icon className="size-5.5" aria-hidden="true" />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-1">
               <span className="text-small font-medium text-ink-700">{k.label}</span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="type-display text-h2 leading-none text-ink-900">
@@ -833,7 +833,7 @@ function ReportCard({
   return (
     <section className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-4">
       {/* One compact bar: what the report is, search, and the two downloads. */}
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <header className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5" title={report.description}>
           <span className="grid size-8 flex-none place-items-center rounded-control bg-accent-tint text-accent">
             <Icon className="size-4" aria-hidden="true" />
@@ -861,9 +861,9 @@ function ReportCard({
             setQuery(e.target.value);
             setPage(0);
           }}
-          className="w-72 max-w-full"
+          className="w-full sm:w-72 sm:max-w-full"
         />
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>button]:w-full sm:[&>button]:w-auto">
           <Button
             variant="primary"
             onClick={() => void download("pdf")}
@@ -949,6 +949,7 @@ function ReportCard({
                   {r.map((v, i) => (
                     <td
                       key={i}
+                      data-label={i === 0 ? undefined : table.columns[i]?.label}
                       className={cn(
                         "px-4 py-2.5 whitespace-nowrap text-ink-900",
                         table.columns[i]?.numeric && "text-right tabular-nums",
@@ -985,6 +986,7 @@ function ReportCard({
                   {table.footer.map((v, i) => (
                     <td
                       key={i}
+                      data-label={i === 0 || v === "" ? undefined : table.columns[i]?.label}
                       className={cn(
                         "px-4 py-3 font-semibold whitespace-nowrap text-ink-900",
                         table.columns[i]?.numeric && "text-right tabular-nums",

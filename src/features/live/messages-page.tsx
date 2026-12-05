@@ -3,7 +3,7 @@
 import { ArrowLeft, MessageSquarePlus, MessageSquareText, Search, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Segmented } from "@/components/ui/segmented";
 import { api, useNow, useResource } from "@/lib/live/client";
@@ -424,10 +424,23 @@ export function MessagesPage({
                   size={36}
                   kind={current.group === "Patients" ? "patient" : "staff"}
                 />
-                <div>
+                <div className="min-w-0 flex-1">
                   <h2 className="text-small font-semibold">{current.title}</h2>
                   <p className="text-caption text-ink-500">{current.subtitle}</p>
                 </div>
+                {current.kind === "care" && current.clientId && (
+                  <ButtonLink
+                    size="sm"
+                    variant="secondary"
+                    href={
+                      base === "/messages"
+                        ? `/therapist/patients/${current.clientId}`
+                        : `/care/${current.clientId}`
+                    }
+                  >
+                    Open patient
+                  </ButtonLink>
+                )}
               </header>
               <div className="min-h-0 flex-1">
                 <ChatThread key={current.id} conversationId={current.id} myId={myId} />
