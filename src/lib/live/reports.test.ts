@@ -355,3 +355,26 @@ describe("Module 09 roles, builder and exports", () => {
     expect(csv).toContain("'=SUM(1)");
   });
 });
+
+describe("Visit closure in reports", () => {
+  it("counts visits by what happened at sign-off, not by how they were booked", () => {
+    const x = facts({
+      appointments: [
+        appt({ serviceDelivered: "assessment" }),
+        appt({ id: "a2", serviceDelivered: "therapy" }),
+        appt({ id: "a3", status: "booked", serviceDelivered: null }),
+      ],
+    });
+    expect(m("assessment-visits", x).value).toBe(1);
+  });
+  it("counts next actions that still wait on their owner team", () => {
+    const x = facts({
+      appointments: [
+        appt({ nextAction: "book-follow-up", nextActionOpen: true }),
+        appt({ id: "a2", nextAction: "none", nextActionOpen: false }),
+        appt({ id: "a3" }),
+      ],
+    });
+    expect(m("open-next-actions", x).value).toBe(1);
+  });
+});

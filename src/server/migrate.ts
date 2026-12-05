@@ -7,6 +7,7 @@ import {
   supportCatalogue,
   type Support,
 } from "@/lib/live/catalogue";
+import type { IntakeItemState, IntakeStatus } from "@/lib/live/intake";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import type {
@@ -154,6 +155,39 @@ export async function migrate(db: Db) {
   }
 
   await upgradeToMrn(db);
+  await trackProvisionalIntake(db);
+}
+
+/**
+ * Patients booked from a name and phone before intake was tracked by section: everything beyond
+ * the name and phone is pending, so they show in the pending intake list.
+ */
+async function trackProvisionalIntake(db: Db) {
+  const clients = db.collection<ClientDoc>("clients");
+  const waiting = await clients
+    .find({ provisional: { $type: "object" }, intake: { $exists: false } })
+    .toArray();
+  for (const c of waiting) {
+    const at = c.provisional?.at ?? c.createdAt;
+    const byName = c.provisional?.byName ?? "Migration";
+    const item = (state: IntakeItemState, reason = "") => ({ state, reason, byName, at });
+    const sections: IntakeStatus["sections"] = {
+      address: item("pending"),
+      representative: item("pending"),
+      funding: item("pending"),
+      referral: item("not-applicable", "Direct booking"),
+      clinical: item("pending"),
+      communication: item("pending"),
+      consents: item("pending"),
+      emergency: item("pending"),
+      dateOfBirth: c.dateOfBirth ? item("complete") : item("pending", "Booked by phone"),
+    };
+    await clients.updateOne(
+      { _id: c._id },
+      { $set: { intake: { state: "pending", sections, source: "migrated" } } },
+    );
+  }
+  if (waiting.length) serverLog(`Tracked intake for ${waiting.length} phone bookings.`);
 }
 
 /**

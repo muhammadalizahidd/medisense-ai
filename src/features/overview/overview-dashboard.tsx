@@ -1,16 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { BarList } from "@/components/charts/bar-list";
-import { colour } from "@/components/charts/chart-kit";
-import { DonutChart } from "@/components/charts/donut-chart";
-import { StackedColumns } from "@/components/charts/stacked-columns";
-import { TrendChart } from "@/components/charts/trend-chart";
-import { Caption, Card, CardTitle } from "@/components/ui/card";
 import { FilterBar, FilterField, Segmented, SelectField } from "@/components/ui/segmented";
-import { disciplines, scoreThresholds, type ClinicianScope } from "@/data/clinicians";
+import { disciplines, type ClinicianScope } from "@/data/clinicians";
 import { summarise } from "@/data/organisation";
-import type { CaseloadStatus, Discipline, Site } from "@/data/types";
+import type { Discipline, Site } from "@/data/types";
 import { weeks } from "@/data/weeks";
 import { useDemoStore } from "@/state/demo-store";
 import { adjustClinician, unownedFollowUps } from "@/state/story-selectors";
@@ -18,12 +12,6 @@ import { AttentionPanel } from "./attention-panel";
 import { CaseloadHealth } from "./caseload-health";
 import { KpiGrid } from "./kpi-grid";
 import { TrendCards, type TrendCardData } from "./trend-cards";
-
-const statusColour: Record<CaseloadStatus, string> = {
-  "at-risk": colour.over,
-  monitor: colour.monitor,
-  healthy: colour.accent,
-};
 
 const percent = (v: number) => `${v}%`;
 
@@ -111,31 +99,6 @@ export function OverviewDashboard() {
       caption: `${s.supervision.held} of ${s.supervision.total} sessions in the last 3 cycles`,
     },
   ];
-
-  const caseloadTrend = labels.map((week, i) => ({
-    week,
-    active: s.series.active.slice(-n)[i] ?? 0,
-    capacity: s.capacity,
-  }));
-
-  const pressure = [...s.list]
-    .sort((a, b) => b.score - a.score)
-    .map((c) => ({
-      id: c.id,
-      label: c.name,
-      value: c.score,
-      colour: statusColour[c.status],
-      detail: `${c.active} / ${c.capacity} patients · ${c.highComplexity} high-complexity`,
-    }));
-
-  const backlog = [...s.list]
-    .sort((a, b) => b.notesDue + b.followUpsOverdue - (a.notesDue + a.followUpsOverdue))
-    .map((c) => ({
-      name: c.name,
-      overdue: c.notesOverdue,
-      drafts: c.draftsAwaiting,
-      followUps: c.followUpsOverdue,
-    }));
 
   return (
     <>
@@ -290,45 +253,5 @@ export function OverviewDashboard() {
         </Card> */}
       </div>
     </>
-  );
-}
-
-function ComplexityBar({ high, medium, low }: { high: number; medium: number; low: number }) {
-  const total = high + medium + low || 1;
-  const parts = [
-    { label: "High", value: high, colour: colour.over },
-    { label: "Medium", value: medium, colour: colour.sand },
-    { label: "Low", value: low, colour: colour.sage },
-  ];
-  return (
-    <div>
-      <div
-        className="flex h-3 gap-0.5 overflow-hidden rounded-full"
-        role="img"
-        aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
-      >
-        {parts.map((p) => (
-          <span
-            key={p.label}
-            title={`${p.label}: ${p.value} clients`}
-            style={{ flex: p.value, backgroundColor: p.colour }}
-          />
-        ))}
-      </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-small">
-        {parts.map((p) => (
-          <div key={p.label} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2.5 rounded-xs"
-              style={{ backgroundColor: p.colour }}
-            />
-            <span className="text-ink-700">{p.label}</span>
-            <span className="font-semibold">{p.value}</span>
-            <span className="text-ink-500">{Math.round((p.value / total) * 100)}%</span>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

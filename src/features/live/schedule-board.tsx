@@ -49,6 +49,7 @@ import { relativeTime } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
 import { BookingWizard } from "./booking-wizard";
 import { BookVisitPanel } from "./quick-book";
+import { VisitBooking } from "./intake/visit-booking";
 import { ExceptionsPanel, RemindersPanel, ResourcesPanel } from "./schedule-panels";
 import { therapyIcon } from "./therapy-cards";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
@@ -126,7 +127,9 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
   const [open, setOpen] = useState<ScheduleEventDto | null>(null);
   const [booking, setBooking] = useState<ScheduleBoardDto["unscheduled"][number] | null>(null);
   const [moving, setMoving] = useState<{ e: ScheduleEventDto; start: string } | null>(null);
-  const [quick, setQuick] = useState(false);
+  const [quick, setQuick] = useState<
+    false | true | { therapistId: string; discipline: string; after: string }
+  >(false);
   // Old links named a tab (?tab=reminders); each tab is its own page now.
   useEffect(() => {
     if (section !== "calendar") return;
@@ -283,13 +286,17 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
       {quick && (
         <Sheet
           title="Book a visit"
-          description="For an existing patient with their own clinician, or someone new from a name and phone."
+          description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
           onClose={() => {
             setQuick(false);
             reload();
           }}
         >
-          <BookVisitPanel onDone={() => reload()} />
+          <BookVisitPanel
+            initial={quick === true ? "existing" : "new"}
+            prefill={quick === true ? undefined : quick}
+            onDone={() => reload()}
+          />
         </Sheet>
       )}
 
@@ -475,6 +482,12 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
                   )}
                   onOpen={setOpen}
                   onMove={(e, start) => setMoving({ e, start })}
+                  onBook={
+                    view === "day"
+                      ? (t, after) =>
+                          setQuick({ therapistId: t.id, discipline: t.discipline, after })
+                      : undefined
+                  }
                 />
               )}
             </section>
@@ -791,6 +804,8 @@ const flagTone = {
   change: "watch",
   risk: "over",
   funding: "watch",
+  intake: "watch",
+  referral: "watch",
 } as const;
 
 function AppointmentSheet({
@@ -990,6 +1005,7 @@ function AppointmentSheet({
               </div>
             )}
 
+          <VisitBooking booking={e.booking} />
           {e.flags.length > 0 && (
             <ul className="flex flex-col gap-1.5">
               {e.flags.map((f, i) => (
@@ -1596,12 +1612,15 @@ function TeamTimeline({
   therapists,
   onOpen,
   onMove,
+  onBook,
 }: {
   days: number[];
   events: ScheduleEventDto[];
   therapists: TeamMember[];
   onOpen: (e: ScheduleEventDto) => void;
   onMove: (e: ScheduleEventDto, start: string) => void;
+  /** Day view: a click on free rostered time books with that clinician from that moment. */
+  onBook?: (t: TeamMember, after: string) => void;
 }) {
   const now = useNow() ?? 0;
   // Everyone is listed by default, ten to a page: on duty first, then those off roster.
@@ -1863,8 +1882,24 @@ function TeamTimeline({
                             }}
                             onDragLeave={() => setOver(null)}
                             onDrop={(ev) => drop(ev, r.t.id, c.d)}
+                            onClick={(ev) => {
+                              if (!onBook || !c.roster || c.leave) return;
+                              if ((ev.target as HTMLElement).closest("button")) return;
+                              const rect = ev.currentTarget.getBoundingClientRect();
+                              const raw =
+                                first + ((ev.clientX - rect.left) / rect.width) * (last - first);
+                              const minutes = Math.max(first, Math.floor(raw / 15) * 15);
+                              if (minutes < c.roster.start || minutes >= c.roster.end) return;
+                              onBook(r.t, new Date(c.d + minutes * 60_000).toISOString());
+                            }}
+                            title={
+                              onBook && c.roster && !c.leave
+                                ? `Click free time to book with ${r.t.name}`
+                                : undefined
+                            }
                             className={cn(
                               "relative h-[68px] bg-sunken/60",
+                              onBook && c.roster && !c.leave && "cursor-copy",
                               over === r.t.id && "bg-accent-tint",
                             )}
                           >

@@ -1,6 +1,7 @@
 import "server-only";
 import { MongoServerError, ObjectId } from "mongodb";
 import { z } from "zod";
+import { intakeSections } from "@/lib/live/intake";
 import type { ClientDetailDto, MatchDto } from "@/lib/live/types";
 import { slotLabel } from "@/lib/live/time";
 import { collections } from "./db";
@@ -98,6 +99,7 @@ export async function clientDetail(
     email: client.email,
     phone: client.phone,
     notes: client.notes,
+    intakePending: intakeSections.filter((s) => client.intake?.sections[s]?.state === "pending"),
     account: account?.passwordHash
       ? "Active"
       : account?.invite && account.invite.expiresAt > new Date()

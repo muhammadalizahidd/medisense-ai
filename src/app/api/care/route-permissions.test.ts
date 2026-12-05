@@ -64,7 +64,7 @@ const run = (handler: Handler, method: string) =>
 type Case = {
   name: string;
   load: () => Promise<Record<string, unknown>>;
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   /** One permission, or any of several. */
   needs: string | string[];
 };
@@ -117,6 +117,54 @@ const cases: Case[] = [
     load: () => import("./therapists/[id]/staff/route"),
     method: "POST",
     needs: "therapists.view",
+  },
+  {
+    name: "GET /patients/book",
+    load: () => import("./patients/book/route"),
+    method: "GET",
+    needs: "schedule.manage",
+  },
+  {
+    name: "POST /patients/book",
+    load: () => import("./patients/book/route"),
+    method: "POST",
+    needs: "schedule.manage",
+  },
+  {
+    name: "GET /patients/search",
+    load: () => import("./patients/search/route"),
+    method: "GET",
+    needs: ["schedule.manage", "referrals.process"],
+  },
+  {
+    name: "POST /patients/duplicates",
+    load: () => import("./patients/duplicates/route"),
+    method: "POST",
+    needs: ["schedule.manage", "referrals.process"],
+  },
+  {
+    name: "GET /patients/intake",
+    load: () => import("./patients/intake/route"),
+    method: "GET",
+    needs: ["referrals.process", "schedule.manage"],
+  },
+  {
+    name: "POST /patients/[id]/intake",
+    load: () => import("./patients/[id]/intake/route"),
+    method: "POST",
+    needs: ["referrals.process", "schedule.manage"],
+  },
+  {
+    name: "GET /intake/settings",
+    load: () => import("./intake/settings/route"),
+    method: "GET",
+    needs: ["referrals.process", "schedule.manage"],
+  },
+  {
+    name: "PUT /intake/settings",
+    load: () => import("./intake/settings/route"),
+    method: "PUT",
+    needs: "referrals.triage",
   },
   {
     name: "POST /schedule",

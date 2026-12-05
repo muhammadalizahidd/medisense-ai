@@ -1,0 +1,1254 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { MongoServerError, ObjectId } from "mongodb";
+import { supportCatalogue, type Discipline, type Region, type Support } from "@/lib/live/catalogue";
+import { clinicalRules, emptyClinical, emptyFunding, fundingRules } from "@/lib/live/form-schemas";
+import {
+  intakeRules,
+  intakeSections,
+  type CompleteIntakeInput,
+  type IntakeSection,
+  type PendingIntakeDto,
+  intakeStatusFrom,
+  pendingSummary,
+  toggleSections,
+  visitPurposeLabel,
+  visitSettingLabel,
+  type AddPatientInput,
+  type AddPatientResult,
+  type BookingOptionsDto,
+  type IntakeOutcome,
+  type IntakeSettings,
+  type IntakeStatus,
+  type PatientMatchDto,
+  type SectionValues,
+  type ToggleSection,
+} from "@/lib/live/intake";
+import { consentItems, type ContactRole03 } from "@/lib/live/participant";
+import { completenessGaps, type ReferralInput } from "@/lib/live/referral";
+import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
+import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
+import { collections } from "./db";
+import { findPatientDuplicates } from "./duplicates";
+import { UserFacingError } from "./http";
+import { adminIds, audit, notify, publish } from "./live";
+import { isSlotFree, openSlots, slotsFrom } from "./matching";
+import type {
+  AppointmentDoc,
+  ClientDoc,
+  ClientNeed,
+  ConsentDoc,
+  ContactDoc,
+  ParticipantProfileDoc,
+  ReferralDoc,
+  TherapistDoc,
+  UserDoc,
+} from "./models";
+import { mrnAccess, mrnHash, nextMrn } from "./mrn";
+import { ensureProfile } from "./participants";
+import { patientReference, regionForPostcode } from "./referrals";
+import { storedIntakeSettings } from "./settings";
+import { nextAptRef } from "./apt-ref";
+
+/*
+ * Adding a patient and booking their first visit as one operation (docs/patient-intake-plan.md).
+ * The record-building functions are pure so they can be tested without a database; the
+ * functions at the bottom do the reads, the transaction and the notifications.
+ */
+
+/** The clinic's intake rules; the plan's defaults until an admin changes them. */
+export async function intakeSettings(): Promise<IntakeSettings> {
+  return storedIntakeSettings();
+}
+
+/* ------------------------------------------------------------------ pure builders */
+
+/** The service a booking asks for: the discipline's own treatment service. */
+export function supportForDiscipline(discipline: Discipline): Support {
+  return (
+    supportCatalogue.find((s) => s.discipline === discipline && s.kind === "treatment")?.name ??
+    "Other"
+  );
+}
+
+/** The older five-value purpose other screens still read. */
+export function legacyPurpose(input: AddPatientInput["core"]): AppointmentPurpose {
+  return input.visitPurpose === "follow-up" ? "Treatment Session" : "Initial Assessment";
+}
+
+export const formatAddress = (a: {
+  street: string;
+  suburb: string;
+  state: string;
+  postcode: string;
+}) =>
+  [a.street, a.suburb, [a.state, a.postcode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+/** Where the visit happens, in the shape the schedule already uses. */
+export function siteFor(input: AddPatientInput): SiteInput {
+  const blank: SiteInput = {
+    location: "Home",
+    locationChangeReason: "",
+    address: "",
+    accessNotes: "",
+    parking: "",
+    pets: "",
+    supportPerson: "",
+    siteName: "",
+    siteContact: "",
+    sitePhone: "",
+    room: "",
+    permission: false,
+    deviceCheck: false,
+    consentPlan: false,
+    attendees: "",
+  };
+  const { setting, place } = input.core;
+  if (setting === "telehealth") return { ...blank, location: "Telehealth" };
+  if (setting === "community") {
+    return {
+      ...blank,
+      location: "Other community location",
+      siteName: place.name,
+      address: place.address,
+    };
+  }
+  const a = input.sections.address;
+  return a
+    ? { ...blank, address: formatAddress(a), accessNotes: a.accessNotes, parking: a.parking }
+    : blank;
+}
+
+function representativeRole(relationship: string): ContactRole03 {
+  if (/guardian/i.test(relationship)) return "Guardian";
+  if (/mother|father|parent|mum|dad/i.test(relationship)) return "Parent";
+  if (/nominee/i.test(relationship)) return "Nominee";
+  if (/carer/i.test(relationship)) return "Carer";
+  return "Other";
+}
+
+/** Contacts for the representative and emergency sections. People verify authority later. */
+export function contactsFrom(
+  sections: AddPatientInput["sections"],
+  byName: string,
+  at: Date,
+): ContactDoc[] {
+  const base = {
+    organisation: "",
+    authorityExpires: "",
+    restrictions: "",
+    contactAllowed: true,
+    portal: null,
+    verifiedBy: null,
+    verifiedAt: null,
+    revoked: null,
+    source: `Booking by ${byName}`,
+    createdAt: at,
+  };
+  const out: ContactDoc[] = [];
+  const r = sections.representative;
+  if (r) {
+    const role = representativeRole(r.relationship);
+    const duties = r.mayBook ? (["Booking"] as const) : ([] as const);
+    out.push({
+      ...base,
+      id: randomBytes(6).toString("hex"),
+      role,
+      name: r.name,
+      relationship: r.relationship,
+      phone: r.phone,
+      email: r.email,
+      responsibilities: [...duties, "General Communication"],
+      primaryFor: [...duties],
+      authorityType:
+        role === "Parent" || role === "Guardian"
+          ? "Parent/Guardian"
+          : role === "Nominee"
+            ? "Legal Nominee"
+            : "Consent-Based Delegate",
+      authorityScope: [
+        "View",
+        "Communicate",
+        ...(r.mayBook ? (["Schedule"] as const) : []),
+        ...(r.mayReceiveReports ? (["Receive documents", "Approved reports"] as const) : []),
+      ],
+      state: "Unverified",
+    });
+  }
+  const e = sections.emergency;
+  if (e) {
+    out.push({
+      ...base,
+      id: randomBytes(6).toString("hex"),
+      role: "Emergency Contact",
+      name: e.name,
+      relationship: e.relationship,
+      phone: e.phone,
+      email: "",
+      responsibilities: ["Emergency"],
+      primaryFor: ["Emergency"],
+      authorityType: "None",
+      authorityScope: [],
+      state: "Unverified",
+    });
+  }
+  return out;
+}
+
+/** Every consent starts as Not asked; the consents section records the two asked at booking. */
+export function consentsFrom(
+  c: SectionValues["consents"] | undefined,
+  byName: string,
+  at: Date,
+): ConsentDoc[] {
+  return consentItems.map((item) => {
+    const state =
+      item.key === "general-care"
+        ? c?.generalCare
+        : item.key === "privacy-notice"
+          ? c?.privacyNotice
+          : undefined;
+    if (!c || !state || state === "Not asked") {
+      return {
+        key: item.key,
+        state: "Not asked",
+        version: "",
+        respondent: "",
+        recordedBy: "",
+        at: null,
+        scope: [],
+        note: "",
+        history: [],
+      };
+    }
+    const note = "Recorded at booking";
+    return {
+      key: item.key,
+      state,
+      version: "2026.1",
+      respondent: c.respondent,
+      recordedBy: byName,
+      at,
+      scope: [],
+      note,
+      history: [{ state, respondent: c.respondent, recordedBy: byName, at, note }],
+    };
+  });
+}
+
+/** What every visiting clinician must know, from the clinical section. */
+export function precautionsFrom(c: SectionValues["clinical"] | undefined): string | null {
+  if (!c) return null;
+  const parts = [
+    c.precautions,
+    c.knownRisk === "Yes" ? `Known risk: ${c.riskDetails}` : "",
+    c.behaviours === "Yes" ? `Behaviours of concern: ${c.behavioursDetails}` : "",
+    c.personPresent ? `Must be present: ${c.personPresentDetails}` : "",
+    c.allergies ? `Allergies or medicines: ${c.allergies}` : "",
+  ].filter((p) => p.trim());
+  return parts.length ? parts.join(". ") : null;
+}
+
+export function profileFrom(
+  input: AddPatientInput,
+  byName: string,
+  at: Date,
+  fallbackSuburb: string,
+): ParticipantProfileDoc {
+  const { address, communication, clinical } = input.sections;
+  const source = `Booking by ${byName}`;
+  const from = { source, verifiedBy: null, at };
+  return {
+    manualStatus: null,
+    statusNote: null,
+    preferredName: "",
+    pronouns: "",
+    address: address
+      ? {
+          street: address.street,
+          suburb: address.suburb,
+          state: address.state,
+          postcode: address.postcode,
+        }
+      : { street: "", suburb: fallbackSuburb, state: "QLD", postcode: "" },
+    addressHistory: [],
+    language: communication?.language ?? "",
+    interpreter: communication?.interpreter ?? false,
+    accessibility: communication?.accessibility ?? [],
+    accessibilityNotes: communication?.notes ?? "",
+    contactMode: input.core.contactMethod,
+    contactTime: communication?.contactTime ?? "",
+    provenance: Object.fromEntries(
+      ["name", "dateOfBirth", "email", "phone", "contactMode", ...(address ? ["address"] : [])].map(
+        (f) => [f, from],
+      ),
+    ),
+    reportedDiagnosis: clinical?.diagnosis ? { text: clinical.diagnosis, source } : null,
+  };
+}
+
+type NewPatientContext = {
+  clientId: ObjectId;
+  userId: ObjectId;
+  createdBy: ObjectId;
+  mrn: string;
+  byName: string;
+  at: Date;
+  therapist: Pick<TherapistDoc, "_id" | "region">;
+  needId: string;
+  outcome: IntakeOutcome;
+  /** The referral recorded with this booking, when the referral section was on. */
+  referralId?: ObjectId | null;
+};
+
+/** A new patient record from the form: the core, every section that was on, and intake status. */
+export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext): ClientDoc {
+  const { core, sections } = input;
+  const { funding, emergency, referral } = sections;
+  const suburb = sections.address?.suburb || "To confirm";
+  return {
+    _id: ctx.clientId,
+    mrn: ctx.mrn,
+    profile: profileFrom(input, ctx.byName, ctx.at, suburb),
+    contacts: contactsFrom(sections, ctx.byName, ctx.at),
+    consents: consentsFrom(sections.consents, ctx.byName, ctx.at),
+    name: `${core.firstName} ${core.lastName}`.trim(),
+    dateOfBirth: core.dateOfBirth || null,
+    email: core.email,
+    phone: core.phone || null,
+    suburb,
+    // Where they live decides the region; the clinician's region only when there's no address yet.
+    region:
+      (sections.address && regionForPostcode(sections.address.postcode)) || ctx.therapist.region,
+    funding: funding?.source ?? "Private",
+    fundingDetails:
+      funding && funding.source === "NDIS"
+        ? {
+            payer: funding.planManagerCompany || funding.planType,
+            payerEmail: funding.planManagerEmail,
+            ndisNumber: funding.ndisNumber,
+            planEndDate: funding.planEndDate,
+            planType: funding.planType,
+          }
+        : null,
+    needs: [newNeed(input, ctx.needId, ctx.therapist._id, ctx.at, ctx.referralId ?? null)],
+    notes: core.reason,
+    emergencyContact: emergency
+      ? { name: emergency.name, relationship: emergency.relationship, phone: emergency.phone }
+      : null,
+    precautions: precautionsFrom(sections.clinical),
+    referralSource: referral ? { ...referral, byName: ctx.byName, at: ctx.at } : null,
+    intake: intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+    userId: ctx.userId,
+    createdBy: ctx.createdBy,
+    createdAt: ctx.at,
+  };
+}
+
+export function newNeed(
+  input: AddPatientInput,
+  needId: string,
+  therapistId: ObjectId,
+  at: Date,
+  referralId: ObjectId | null = null,
+): ClientNeed {
+  const { core, sections } = input;
+  return {
+    id: needId,
+    support: supportForDiscipline(core.discipline),
+    discipline: core.discipline,
+    frequency: "Assessment",
+    location:
+      core.setting === "telehealth"
+        ? "Telehealth"
+        : core.setting === "community"
+          ? "Other community location"
+          : "Home",
+    status: "assigned",
+    therapistId,
+    concern: core.reason,
+    source: sections.referral ? "referral" : "direct",
+    openedAt: at,
+    ...(referralId ? { referralId } : {}),
+  };
+}
+
+type VisitContext = {
+  appointmentId: ObjectId;
+  clientId: ObjectId;
+  therapistId: ObjectId;
+  needId: string;
+  ref: string;
+  at: Date;
+  /** The referral recorded with this booking, which wins over one picked from the record. */
+  referralId?: ObjectId | null;
+};
+
+export function visitRecord(input: AddPatientInput, ctx: VisitContext): AppointmentDoc {
+  const { core } = input;
+  const start = new Date(core.start);
+  return {
+    _id: ctx.appointmentId,
+    therapistId: ctx.therapistId,
+    clientId: ctx.clientId,
+    discipline: core.discipline,
+    start,
+    end: new Date(start.getTime() + core.minutes * 60_000),
+    status: "booked",
+    holdsSlot: true,
+    needId: ctx.needId,
+    modality: core.setting === "telehealth" ? "Telehealth" : "In person",
+    ref: ctx.ref,
+    site: siteFor(input),
+    purpose: legacyPurpose(core),
+    visitPurpose: core.visitPurpose,
+    setting: core.setting,
+    reason: core.reason,
+    idempotencyKey: input.idempotencyKey,
+    referralId: ctx.referralId ?? (core.referralId ? new ObjectId(core.referralId) : null),
+    planId: core.planId ? new ObjectId(core.planId) : null,
+    followUpOf: core.followUpOf ? new ObjectId(core.followUpOf) : null,
+    createdAt: ctx.at,
+  };
+}
+
+/**
+ * A referral recorded with the booking that is still missing something holds the slot as
+ * tentative ("Awaiting referral review"); accepting the referral confirms the visit.
+ */
+export function holdsForReferral(
+  visit: AppointmentDoc,
+  referral: Pick<ReferralDoc, "gaps"> | null,
+): boolean {
+  if (!referral?.gaps.length) return false;
+  visit.status = "tentative";
+  return true;
+}
+
+/**
+ * The fields to change on an existing patient: only sections that were switched on. Intake
+ * status is updated only where the record already tracks it.
+ */
+export function existingPatientUpdate(
+  client: ClientDoc,
+  input: Pick<AddPatientInput, "sections">,
+  byName: string,
+  at: Date,
+): Partial<ClientDoc> {
+  const { sections } = input;
+  const set: Partial<ClientDoc> = {};
+  const profile = client.profile;
+  if (profile) {
+    const p = { ...profile };
+    if (sections.address) {
+      const { street, suburb, state, postcode } = sections.address;
+      p.address = { street, suburb, state, postcode };
+      set.suburb = suburb;
+    }
+    if (sections.communication) {
+      const c = sections.communication;
+      Object.assign(p, {
+        language: c.language,
+        interpreter: c.interpreter,
+        accessibility: c.accessibility,
+        accessibilityNotes: c.notes,
+        contactTime: c.contactTime,
+      });
+    }
+    if (sections.clinical?.diagnosis) {
+      p.reportedDiagnosis = { text: sections.clinical.diagnosis, source: `Booking by ${byName}` };
+    }
+    if (sections.address || sections.communication || sections.clinical) set.profile = p;
+  }
+  const added = contactsFrom(sections, byName, at);
+  if (added.length) set.contacts = [...(client.contacts ?? []), ...added];
+  if (sections.consents && client.consents) {
+    const fresh = consentsFrom(sections.consents, byName, at);
+    set.consents = client.consents.map((c) => {
+      const f = fresh.find((x) => x.key === c.key);
+      return f && f.state !== "Not asked" ? { ...f, history: [...c.history, ...f.history] } : c;
+    });
+  }
+  if (sections.funding) set.funding = sections.funding.source;
+  if (sections.emergency) {
+    const e = sections.emergency;
+    set.emergencyContact = { name: e.name, relationship: e.relationship, phone: e.phone };
+  }
+  const precautions = precautionsFrom(sections.clinical);
+  if (precautions) {
+    set.precautions = client.precautions ? `${client.precautions}. ${precautions}` : precautions;
+  }
+  if (sections.referral) set.referralSource = { ...sections.referral, byName, at };
+  if (client.intake) {
+    const next: IntakeStatus = { ...client.intake, sections: { ...client.intake.sections } };
+    for (const s of toggleSections) {
+      if (sections[s]) next.sections[s] = { state: "complete", reason: "", byName, at };
+    }
+    const pending = Object.values(next.sections).some((x) => x.state === "pending");
+    next.state = pending ? "pending" : "complete";
+    set.intake = next;
+  }
+  return set;
+}
+
+/** Which sections the person sent that they aren't allowed to record. */
+export function forbiddenSections(input: AddPatientInput, canClinical: boolean): ToggleSection[] {
+  return !canClinical && input.sections.clinical ? ["clinical"] : [];
+}
+
+/* ------------------------------------------------------------------ database */
+
+const isDuplicateKey = (e: unknown, field: string) =>
+  e instanceof MongoServerError &&
+  e.code === 11000 &&
+  Object.keys((e.keyPattern as Record<string, unknown> | undefined) ?? {}).includes(field);
+
+/** Clinicians with free times that fit the chosen visit length. */
+export async function bookingOptions(
+  user: UserDoc,
+  minutes: number,
+  canClinical: boolean,
+  /** From a Calendar click: that clinician's free times that day from then are added first. */
+  around?: { therapistId: string; at: Date } | null,
+): Promise<BookingOptionsDto> {
+  void user;
+  const { therapists, appointments } = await collections();
+  const team = (await therapists.find({ active: { $ne: false } }).toArray()).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const held = await appointments.find({ holdsSlot: true, start: { $gte: new Date() } }).toArray();
+  return {
+    settings: await intakeSettings(),
+    canClinical,
+    clinicians: team.map((t) => {
+      const sized = { ...t, sessionMinutes: minutes || t.sessionMinutes };
+      const own = held.filter((a) => a.therapistId.equals(t._id));
+      const soon = openSlots(sized, own, { limit: 8, perDay: 2 });
+      const near =
+        around && t._id.toHexString() === around.therapistId
+          ? slotsFrom(sized, own, around.at)
+          : [];
+      return {
+        id: t._id.toHexString(),
+        name: t.name,
+        discipline: t.discipline,
+        region: t.region,
+        sessionMinutes: t.sessionMinutes,
+        slots: [...new Set([...near, ...soon].map((d) => d.toISOString()))].sort(),
+      };
+    }),
+  };
+}
+
+const digits = (v: string) => v.replace(/\D/g, "");
+const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Patients matching a name, MRN, phone or date of birth (YYYY-MM-DD or DD/MM/YYYY). */
+export async function searchPatients(q: string): Promise<PatientMatchDto[]> {
+  const text = q.trim();
+  if (text.length < 2) return [];
+  const { clients } = await collections();
+  const or: Record<string, unknown>[] = [
+    { name: { $regex: escape(text), $options: "i" } },
+    { mrn: { $regex: escape(text), $options: "i" } },
+  ];
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (dmy) {
+    or.push({ dateOfBirth: `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}` });
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) or.push({ dateOfBirth: text });
+  const found = await clients
+    .find({ $or: or })
+    .project<ClientDoc>({
+      name: 1,
+      mrn: 1,
+      dateOfBirth: 1,
+      suburb: 1,
+      phone: 1,
+      email: 1,
+      needs: 1,
+      intake: 1,
+      discharged: 1,
+    })
+    .limit(8)
+    .toArray();
+  // Phone numbers are stored with spaces, so they're matched on digits after the query.
+  const byPhone =
+    digits(text).length >= 6 && found.length < 8
+      ? (
+          await clients
+            .find({ phone: { $ne: null } })
+            .project<ClientDoc>({
+              name: 1,
+              mrn: 1,
+              dateOfBirth: 1,
+              suburb: 1,
+              phone: 1,
+              email: 1,
+              needs: 1,
+              intake: 1,
+            })
+            .toArray()
+        ).filter((c) => digits(c.phone ?? "").includes(digits(text)))
+      : [];
+  const seen = new Set<string>();
+  return [...found, ...byPhone]
+    .filter((c) => !seen.has(c._id.toHexString()) && Boolean(seen.add(c._id.toHexString())))
+    .slice(0, 8)
+    .map((c) => {
+      const [firstName = "", ...rest] = c.name.split(" ");
+      return {
+        id: c._id.toHexString(),
+        name: c.name,
+        firstName,
+        lastName: rest.join(" "),
+        mrn: c.mrn ?? null,
+        dateOfBirth: c.dateOfBirth,
+        suburb: c.suburb,
+        phone: c.phone ?? "",
+        email: c.email,
+        services: c.needs.filter((n) => n.status !== "completed").map((n) => n.support),
+        pendingIntake: Object.values(c.intake?.sections ?? {}).filter((s) => s.state === "pending")
+          .length,
+        onRecord: onRecordOf(c),
+      };
+    });
+}
+
+export const checkDuplicates = findPatientDuplicates;
+
+const REPRESENTATIVES: readonly string[] = ["Parent", "Guardian", "Nominee", "Carer", "Other"];
+
+/** Sections an existing record already holds, so a rule doesn't ask for them again. */
+export function onRecordOf(
+  c: Pick<
+    ClientDoc,
+    "intake" | "profile" | "contacts" | "needs" | "referralSource" | "precautions" | "consents"
+  > &
+    Partial<Pick<ClientDoc, "emergencyContact">>,
+): ToggleSection[] {
+  const held: Record<ToggleSection, boolean> = {
+    address: Boolean(c.profile?.address.street),
+    representative: Boolean(
+      c.contacts?.some((x) => REPRESENTATIVES.includes(x.role) && !x.revoked),
+    ),
+    funding: true,
+    referral: c.needs.some((n) => n.referralId) || Boolean(c.referralSource),
+    clinical: Boolean(c.precautions) || Boolean(c.profile?.reportedDiagnosis),
+    communication: Boolean(c.profile?.language),
+    consents: Boolean(c.consents?.some((x) => x.key === "general-care" && x.state === "Given")),
+    emergency: Boolean(c.emergencyContact),
+  };
+  // Where intake tracks a section, its recorded state wins over what the fields suggest.
+  return toggleSections.filter((s) => {
+    const tracked = c.intake?.sections[s]?.state;
+    return tracked ? tracked !== "pending" : held[s];
+  });
+}
+
+/** The rules see the patient as recorded, not as the browser sent them. */
+export function draftForExisting(input: AddPatientInput, c: ClientDoc) {
+  const dateOfBirth = c.dateOfBirth ?? "";
+  return {
+    ...input,
+    core: {
+      ...input.core,
+      dateOfBirth,
+      dobSkipReason: dateOfBirth ? "" : "Not on the patient record yet",
+      phone: c.phone || input.core.phone,
+      email: c.email || input.core.email,
+    },
+    onRecord: onRecordOf(c),
+  };
+}
+
+async function replay(key: string): Promise<AddPatientResult | null> {
+  const { appointments, clients } = await collections();
+  const visit = await appointments.findOne({ idempotencyKey: key });
+  if (!visit) return null;
+  const client = await clients.findOne(
+    { _id: visit.clientId },
+    { projection: { mrn: 1, name: 1, intake: 1 } },
+  );
+  const pending = Object.entries(client?.intake?.sections ?? {})
+    .filter(([, s]) => s.state === "pending")
+    .map(([k]) => k as IntakeSection);
+  return {
+    ref: visit.ref ?? "",
+    mrn: client?.mrn ?? "",
+    clientId: visit.clientId.toHexString(),
+    appointmentId: visit._id.toHexString(),
+    summary: `${visit.ref ?? "The visit"} is already booked for ${client?.name ?? "this patient"}, ${slotLabel(visit.start)}.`,
+    pending,
+    replayed: true,
+  };
+}
+
+/**
+ * Adds a new patient (or reuses an existing one) and books the visit in one transaction. A retry
+ * with the same key returns the booking already made; two bookings for one slot can't both win.
+ */
+export async function addPatientAndBook(
+  admin: UserDoc,
+  input: AddPatientInput,
+  canClinical: boolean,
+): Promise<AddPatientResult> {
+  const earlier = await replay(input.idempotencyKey);
+  if (earlier) return earlier;
+
+  if (forbiddenSections(input, canClinical).length) {
+    throw new UserFacingError("Only intake staff can record clinical and safety details.", 400);
+  }
+  if (input.core.setting === "clinic") {
+    throw new UserFacingError(
+      "No clinic site is set up yet. Choose home, telehealth or another place.",
+      400,
+    );
+  }
+  const db = await collections();
+  let existing: ClientDoc | null = null;
+  if (input.mode === "existing") {
+    const found = await db.clients.findOne({ _id: new ObjectId(input.clientId) });
+    if (!found) throw new UserFacingError("Patient not found.", 404);
+    existing = await ensureProfile(db.db, found);
+    if (existing.discharged) {
+      throw new UserFacingError(
+        `${existing.name} is discharged. Reopen their record before booking.`,
+        409,
+      );
+    }
+  }
+  const draft = existing ? draftForExisting(input, existing) : input;
+  const outcome = intakeRules(draft, await intakeSettings(), todayInput());
+  if (outcome.blockers.length) {
+    throw new UserFacingError(outcome.blockers.map((b) => b.message).join(". "), 400);
+  }
+
+  const t = await db.therapists.findOne({ _id: new ObjectId(input.core.therapistId) });
+  if (!t || t.active === false) throw new UserFacingError("Choose a clinician who's working.", 409);
+  if (t.discipline !== input.core.discipline) {
+    throw new UserFacingError(`${t.name} doesn't provide ${input.core.discipline}.`, 400);
+  }
+  const start = new Date(input.core.start);
+  const held = await db.appointments
+    .find({ therapistId: t._id, holdsSlot: true, start: { $gte: new Date() } })
+    .toArray();
+  if (!isSlotFree({ ...t, sessionMinutes: input.core.minutes }, start, held)) {
+    throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
+  }
+
+  const now = new Date();
+  const appointmentId = new ObjectId();
+  let onHold = false;
+  const ref = await nextAptRef();
+  // A referral recorded while booking goes through the usual intake review as its own record.
+  const referralId = input.sections.referral ? new ObjectId() : null;
+  const referralFor = async (clientId: ObjectId, mrn: string) =>
+    referralId
+      ? referralFromBooking(input, {
+          referralId,
+          clientId,
+          mrn,
+          reference: await patientReference(mrn),
+          trackingHash: randomBytes(24).toString("hex"),
+          apt: ref,
+          admin,
+          at: now,
+          region: t.region,
+        })
+      : null;
+  let clientId: ObjectId;
+  let mrn: string;
+  let name: string;
+  let pending = outcome.pending;
+  let patientUserId: ObjectId | null = null;
+  const session = db.db.client.startSession();
+  try {
+    if (input.mode === "new") {
+      clientId = new ObjectId();
+      const userId = new ObjectId();
+      mrn = await nextMrn(db.db, now);
+      const needId = randomBytes(6).toString("hex");
+      const client = newPatientRecord(input, {
+        clientId,
+        userId,
+        createdBy: admin._id,
+        mrn,
+        byName: admin.name,
+        at: now,
+        therapist: t,
+        needId,
+        outcome,
+        referralId,
+      });
+      name = client.name;
+      const visit: AppointmentDoc = visitRecord(input, {
+        appointmentId,
+        clientId,
+        therapistId: t._id,
+        needId,
+        ref,
+        at: now,
+        referralId,
+      });
+      const referral = await referralFor(clientId, mrn);
+      onHold = holdsForReferral(visit, referral);
+      await session.withTransaction(async () => {
+        await db.users.insertOne(
+          {
+            _id: userId,
+            // Placeholder until intake records their email; it can't receive mail.
+            email: `pending-${clientId.toHexString()}@intake.medisense.invalid`,
+            name,
+            role: "client",
+            passwordHash: null,
+            invite: { codeHash: mrnHash(mrn), ...mrnAccess(now) },
+            therapistId: null,
+            clientId,
+            phone: input.core.phone || null,
+            createdAt: now,
+          },
+          { session },
+        );
+        await db.clients.insertOne(client, { session });
+        if (referral) await db.referrals.insertOne(referral, { session });
+        await db.appointments.insertOne(visit, { session });
+      });
+    } else {
+      if (!existing) throw new UserFacingError("Patient not found.", 404);
+      const c = existing;
+      clientId = c._id;
+      mrn = c.mrn ?? "";
+      name = c.name;
+      patientUserId = c.userId;
+      // A new concern in a discipline with no open service opens a new course of care.
+      const open = c.needs.find(
+        (n) => n.discipline === input.core.discipline && n.status !== "completed",
+      );
+      const needId = open?.id ?? randomBytes(6).toString("hex");
+      const set = existingPatientUpdate(c, input, admin.name, now);
+      pending = c.intake
+        ? (Object.entries(set.intake?.sections ?? {})
+            .filter(([, s]) => s.state === "pending")
+            .map(([k]) => k) as typeof pending)
+        : [];
+      const needs = open
+        ? c.needs.map((n) =>
+            n.id === open.id && !n.therapistId
+              ? { ...n, therapistId: t._id, status: "assigned" as const }
+              : n,
+          )
+        : [...c.needs, newNeed(input, needId, t._id, now, referralId)];
+      const visit: AppointmentDoc = visitRecord(input, {
+        appointmentId,
+        clientId,
+        therapistId: t._id,
+        needId,
+        ref,
+        at: now,
+        referralId,
+      });
+      const referral = await referralFor(clientId, mrn);
+      onHold = holdsForReferral(visit, referral);
+      await session.withTransaction(async () => {
+        await db.clients.updateOne({ _id: clientId }, { $set: { ...set, needs } }, { session });
+        if (referral) await db.referrals.insertOne(referral, { session });
+        await db.appointments.insertOne(visit, { session });
+      });
+    }
+  } catch (e) {
+    if (isDuplicateKey(e, "idempotencyKey")) {
+      const again = await replay(input.idempotencyKey);
+      if (again) return again;
+    }
+    if (isDuplicateKey(e, "therapistId")) {
+      throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
+    }
+    throw e;
+  } finally {
+    await session.endSession();
+  }
+
+  if (input.core.followUpOf)
+    await linkFollowUp(admin, new ObjectId(input.core.followUpOf), appointmentId);
+  const how = `${visitPurposeLabel[input.core.visitPurpose]} · ${visitSettingLabel[input.core.setting]}`;
+  const waiting =
+    (pending.length ? ` Intake still needs: ${pendingSummary(pending).toLowerCase()}.` : "") +
+    (onHold ? " Held until the referral is reviewed." : "");
+  const tu = await db.users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
+  if (tu) {
+    await notify([tu._id], {
+      title: `New visit: ${slotLabel(start)}`,
+      body: `${name} (${how}). "${input.core.reason}"${waiting}`,
+      href: therapistVisitLink(appointmentId.toHexString(), start),
+    });
+  }
+  if (patientUserId) {
+    await notify([patientUserId], {
+      title: `Visit booked: ${slotLabel(start)}`,
+      body: `${input.core.discipline} with ${t.name}. Booked by ${admin.name}.`,
+      href: "/mobile/patient",
+    });
+  }
+  await audit(
+    admin,
+    `${input.mode === "new" ? `Added patient ${mrn} and booked` : "Booked"} ${ref} for ${name} with ${t.name}, ${slotLabel(start)} (${how}).${waiting}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
+    clientId,
+  );
+  await publish(
+    [...(await adminIds()), ...(tu ? [tu._id] : []), ...(patientUserId ? [patientUserId] : [])],
+    "care",
+    { clientId: clientId.toHexString() },
+  );
+  return {
+    ref,
+    mrn,
+    clientId: clientId.toHexString(),
+    appointmentId: appointmentId.toHexString(),
+    summary: onHold
+      ? `${ref} held for ${name} with ${t.name}, ${slotLabel(start)}. It is confirmed when the referral is accepted.`
+      : `${ref} booked for ${name} with ${t.name}, ${slotLabel(start)}.`,
+    pending,
+    replayed: false,
+  };
+}
+
+/* ------------------------------------------------------------------ referral from a booking */
+
+type ReferralContext = {
+  referralId: ObjectId;
+  clientId: ObjectId;
+  mrn: string;
+  reference: string;
+  trackingHash: string;
+  apt: string;
+  admin: Pick<UserDoc, "_id" | "name">;
+  at: Date;
+  region: Region;
+};
+
+/**
+ * The referral section as a referral record, already linked to the patient, so it goes through
+ * admin review, triage and funding like any other. The visit stays booked meanwhile, and the
+ * clinician sees that the referral is still being reviewed.
+ */
+export function referralFromBooking(input: AddPatientInput, ctx: ReferralContext): ReferralDoc {
+  const { core, sections } = input;
+  const ref = sections.referral;
+  if (!ref) throw new Error("No referral section to record.");
+  const name = `${core.firstName} ${core.lastName}`.trim();
+  const address = sections.address
+    ? {
+        street: sections.address.street,
+        suburb: sections.address.suburb,
+        state: sections.address.state,
+        postcode: sections.address.postcode,
+      }
+    : { street: "", suburb: "", state: "QLD" as const, postcode: "" };
+  const rep = sections.representative;
+  const contact = rep
+    ? {
+        role: (/parent|mother|father|guardian|mum|dad/i.test(rep.relationship)
+          ? "Parent or guardian"
+          : "Other") as ReferralInput["signatory"]["role"],
+        name: rep.name,
+        email: rep.email,
+        phone: rep.phone,
+      }
+    : { role: "Participant" as const, name, email: core.email, phone: core.phone };
+  const privacy = sections.consents?.privacyNotice === "Given";
+  const data: ReferralInput = {
+    submitter: {
+      role: ref.role,
+      name: ref.name,
+      organisation: ref.organisation,
+      email: ref.email,
+      phone: ref.phone,
+      authorityConfirmed: true,
+    },
+    participant: {
+      firstName: core.firstName,
+      lastName: core.lastName,
+      dateOfBirth: core.dateOfBirth,
+      email: core.email,
+      phone: core.phone,
+      address,
+    },
+    funding: sections.funding ?? { ...emptyFunding(), source: "Private" },
+    supportCoordinator: { name: "", email: "", phone: "" },
+    signatory: contact,
+    booking: {
+      ...contact,
+      method: core.contactMethod,
+      preferredTime: sections.communication?.contactTime ?? "",
+    },
+    location: {
+      type:
+        core.setting === "telehealth"
+          ? "Telehealth"
+          : core.setting === "community"
+            ? "Other community location"
+            : "Home",
+      sameAsHome: core.setting === "home",
+      address:
+        core.setting === "community"
+          ? { street: core.place.address, suburb: "", state: "QLD", postcode: "" }
+          : { street: "", suburb: "", state: "QLD", postcode: "" },
+      contactName: core.setting === "community" ? core.place.name : "",
+      contactEmail: "",
+      contactPhone: "",
+      contactNotes: "",
+    },
+    clinical: sections.clinical
+      ? {
+          diagnosis: sections.clinical.diagnosis,
+          behaviours: sections.clinical.behaviours,
+          behavioursDetails: sections.clinical.behavioursDetails,
+          knownRisk: sections.clinical.knownRisk,
+          riskDetails: sections.clinical.riskDetails,
+          personPresent: sections.clinical.personPresent,
+          personPresentDetails: sections.clinical.personPresentDetails,
+        }
+      : emptyClinical(),
+    supports: [
+      {
+        support: supportForDiscipline(core.discipline),
+        frequency: "Assessment",
+        frequencyOther: "",
+        nursingType: "",
+        details: core.reason,
+      },
+    ],
+    goals: "",
+    comments: `Recorded by ${ctx.admin.name} while booking ${ctx.apt}.`,
+    // Consent recorded at booking carries over; otherwise intake asks for it in review.
+    consent: {
+      privacy: privacy as true,
+      shareWithClinicians: privacy as true,
+    },
+  };
+  const gaps = completenessGaps(data, []);
+  if (ref.outstanding.trim()) gaps.push({ field: "outstanding", label: ref.outstanding.trim() });
+  return {
+    _id: ctx.referralId,
+    reference: ctx.reference,
+    mrn: ctx.mrn,
+    trackingHash: ctx.trackingHash,
+    access: null,
+    status: "Under Admin Review",
+    data,
+    region: (sections.address && regionForPostcode(sections.address.postcode)) || ctx.region,
+    gaps,
+    infoRequests: [],
+    duplicates: [],
+    duplicateDecision: { clientId: ctx.clientId, byName: ctx.admin.name, at: ctx.at },
+    owner: { id: ctx.admin._id, name: ctx.admin.name },
+    triage: null,
+    fundingReview: null,
+    outcome: null,
+    // Stays unlinked until accepted, like every referral; the decision above names the patient.
+    clientId: null,
+    submittedBy: "staff",
+    createdBy: ctx.admin._id,
+    history: [
+      {
+        status: "Submitted",
+        byName: ctx.admin.name,
+        note: `Recorded while booking ${ctx.apt}`,
+        at: ctx.at,
+      },
+      {
+        status: "Under Admin Review",
+        byName: "Completeness check",
+        note: gaps.length
+          ? `${gaps.length} item${gaps.length === 1 ? "" : "s"} to confirm`
+          : "Nothing missing",
+        at: ctx.at,
+      },
+    ],
+    createdAt: ctx.at,
+    updatedAt: ctx.at,
+  };
+}
+
+/* ------------------------------------------------------------------ follow-up link */
+
+/** A follow-up booked from a sign-off: the closure points at it and its task is done. */
+async function linkFollowUp(admin: UserDoc, originalId: ObjectId, nextId: ObjectId) {
+  const { appointments, opsTasks } = await collections();
+  const original = await appointments.findOne({ _id: originalId }, { projection: { closure: 1 } });
+  if (!original?.closure) return;
+  const now = new Date();
+  await appointments.updateOne(
+    { _id: originalId },
+    { $set: { "closure.nextAppointmentId": nextId } },
+  );
+  if (original.closure.taskId) {
+    await opsTasks.updateOne(
+      { _id: original.closure.taskId, status: { $nin: ["Completed", "Cancelled"] } },
+      {
+        $set: {
+          status: "Completed",
+          resolution: {
+            code: "Completed",
+            note: "Follow-up visit booked",
+            by: admin.name,
+            at: now,
+          },
+          updatedAt: now,
+        },
+        $push: {
+          history: { at: now, by: admin.name, action: "Completed: the follow-up visit is booked" },
+        },
+      },
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ completing intake later */
+
+/**
+ * Intake finishes what the booking left: sections switched on are saved and marked complete,
+ * sections marked not applicable keep the reason, and a missing date of birth can be added.
+ */
+export async function completeIntake(
+  admin: UserDoc,
+  clientId: ObjectId,
+  input: CompleteIntakeInput,
+  canClinical: boolean,
+) {
+  if (!canClinical && input.sections.clinical) {
+    throw new UserFacingError("Only intake staff can record clinical and safety details.", 400);
+  }
+  const db = await collections();
+  const found = await db.clients.findOne({ _id: clientId });
+  if (!found) throw new UserFacingError("Patient not found.", 404);
+  const c = await ensureProfile(db.db, found);
+  const issues = [
+    ...(input.sections.funding
+      ? fundingRules(input.sections.funding, ["sections", "funding"])
+      : []),
+    ...(input.sections.clinical
+      ? clinicalRules(input.sections.clinical, ["sections", "clinical"])
+      : []),
+  ];
+  for (const [s, reason] of Object.entries(input.notApplicable)) {
+    if (!reason?.trim())
+      issues.push({ path: ["notApplicable", s], message: "Say why it doesn't apply" });
+  }
+  if (input.dateOfBirth && input.dateOfBirth > todayInput()) {
+    issues.push({ path: ["dateOfBirth"], message: "The date of birth can't be in the future" });
+  }
+  if (issues.length) throw new UserFacingError(issues.map((i) => i.message).join(". "), 400);
+
+  const now = new Date();
+  const set = existingPatientUpdate(c, input, admin.name, now);
+  const base: IntakeStatus = set.intake ??
+    c.intake ?? { state: "pending", sections: {}, source: "migrated" };
+  const next: IntakeStatus = { ...base, sections: { ...base.sections } };
+  for (const s of toggleSections) {
+    if (input.sections[s])
+      next.sections[s] = { state: "complete", reason: "", byName: admin.name, at: now };
+    const na = input.notApplicable[s];
+    if (na !== undefined && !input.sections[s]) {
+      next.sections[s] = {
+        state: "not-applicable",
+        reason: na.trim(),
+        byName: admin.name,
+        at: now,
+      };
+    }
+  }
+  if (input.dateOfBirth) {
+    set.dateOfBirth = input.dateOfBirth;
+    next.sections.dateOfBirth = { state: "complete", reason: "", byName: admin.name, at: now };
+  }
+  next.state = Object.values(next.sections).some((x) => x.state === "pending")
+    ? "pending"
+    : "complete";
+  set.intake = next;
+  if (input.sections.address) {
+    const region = regionForPostcode(input.sections.address.postcode);
+    if (region) set.region = region;
+  }
+  await db.clients.updateOne({ _id: clientId }, { $set: set });
+  const done = [
+    ...toggleSections.filter((s) => input.sections[s]),
+    ...(input.dateOfBirth ? (["dateOfBirth"] as const) : []),
+  ];
+  const na = toggleSections.filter(
+    (s) => input.notApplicable[s] !== undefined && !input.sections[s],
+  );
+  const left = intakeSections.filter((s) => next.sections[s]?.state === "pending");
+  await audit(
+    admin,
+    `Intake for ${c.name}: ${[
+      done.length && `completed ${pendingSummary(done).toLowerCase()}`,
+      na.length && `not applicable: ${pendingSummary(na).toLowerCase()}`,
+    ]
+      .filter(Boolean)
+      .join(
+        "; ",
+      )}. ${left.length ? `Still to complete: ${pendingSummary(left).toLowerCase()}.` : "Intake complete."}`,
+    clientId,
+  );
+  await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
+  return { state: next.state, pending: left };
+}
+
+/** Patients with intake still to finish, the soonest visit first. */
+export async function pendingIntakeList(): Promise<PendingIntakeDto[]> {
+  const { clients, appointments, therapists } = await collections();
+  const waiting = await clients
+    .find({ "intake.state": "pending", discharged: { $in: [null] } })
+    .project<ClientDoc>({
+      name: 1,
+      mrn: 1,
+      intake: 1,
+      profile: 1,
+      contacts: 1,
+      needs: 1,
+      referralSource: 1,
+      precautions: 1,
+      consents: 1,
+      emergencyContact: 1,
+      createdAt: 1,
+    })
+    .toArray();
+  const active = waiting.filter((c) => c.profile?.manualStatus !== "Archived");
+  const ids = active.map((c) => c._id);
+  const visits = await appointments
+    .find({ clientId: { $in: ids }, status: "booked", start: { $gte: new Date() } })
+    .sort({ start: 1 })
+    .toArray();
+  const names = new Map(
+    (await therapists.find({}, { projection: { name: 1 } }).toArray()).map((t) => [
+      t._id.toHexString(),
+      t.name,
+    ]),
+  );
+  const rows = active.map((c) => {
+    const next = visits.find((v) => v.clientId.equals(c._id));
+    const sections = c.intake?.sections ?? {};
+    const first = Object.values(sections).sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+    return {
+      clientId: c._id.toHexString(),
+      name: c.name,
+      mrn: c.mrn ?? null,
+      pending: intakeSections.filter((s) => sections[s]?.state === "pending"),
+      onRecord: onRecordOf(c),
+      bookedBy: first?.byName ?? "",
+      bookedAt: (first?.at ?? c.createdAt).toISOString(),
+      nextVisit: next
+        ? {
+            start: next.start.toISOString(),
+            therapist: names.get(next.therapistId.toHexString()) ?? "",
+            ref: next.ref ?? "",
+          }
+        : null,
+    };
+  });
+  return rows.sort((a, b) =>
+    (a.nextVisit?.start ?? "9999").localeCompare(b.nextVisit?.start ?? "9999"),
+  );
+}

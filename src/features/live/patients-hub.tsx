@@ -1,8 +1,10 @@
 "use client";
 
-import { Copy, ExternalLink, Plus } from "lucide-react";
+import { Copy, ExternalLink, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import type { PendingIntakeDto } from "@/lib/live/intake";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { useResource, useSession } from "@/lib/live/client";
@@ -12,10 +14,13 @@ import { LiveBadge } from "./bits";
 import { CareBoard } from "./care-board";
 import { PatientRequests } from "./patient-requests";
 import { ReferralQueue } from "./referral-queue";
+import { PendingIntake } from "./intake/pending-intake";
+import { BookVisitPanel } from "./quick-book";
 
 const allTabs = [
   { id: "patients", label: "All Patients" },
   { id: "referrals", label: "Referrals" },
+  { id: "intake", label: "Pending intake" },
   { id: "requests", label: "Patient requests" },
 ] as const;
 
@@ -31,6 +36,14 @@ export function PatientsHub() {
   const access = user?.role === "admin" ? pageAccessFor(user) : null;
   const canReferrals = canOpenPage("/care/referrals", access);
   const canRequests = canOpenPage("/care/patient-requests", access);
+  const canBook = canOpenPage("/care/schedule", access);
+  const canIntake = canReferrals || canBook;
+  const [adding, setAdding] = useState(false);
+  const intake = useResource<{ patients: PendingIntakeDto[] }>(
+    canIntake ? "/api/care/patients/intake" : null,
+    (e) => e.type === "care",
+  );
+  const pendingIntake = intake.data?.patients.length ?? 0;
 
   const referrals = useResource<{ referrals: ReferralSummaryDto[] }>(
     canReferrals ? "/api/care/referrals" : null,
@@ -48,13 +61,23 @@ export function PatientsHub() {
   ).length;
 
   const tabs = allTabs
-    .filter((t) => (t.id === "referrals" ? canReferrals : t.id === "requests" ? canRequests : true))
+    .filter((t) =>
+      t.id === "referrals"
+        ? canReferrals
+        : t.id === "requests"
+          ? canRequests
+          : t.id === "intake"
+            ? canIntake
+            : true,
+    )
     .map((t) =>
       t.id === "referrals"
         ? { ...t, count: newReferrals, alert: newReferrals > 0 }
-        : t.id === "requests"
-          ? { ...t, count: waitingRequests, alert: waitingRequests > 0 }
-          : t,
+        : t.id === "intake"
+          ? { ...t, count: pendingIntake }
+          : t.id === "requests"
+            ? { ...t, count: waitingRequests, alert: waitingRequests > 0 }
+            : t,
     );
   const [chosen, setTab] = useTab<TabId>(allTabs);
   // A tab named in the address but closed to this person falls back to Patients.
@@ -90,10 +113,16 @@ export function PatientsHub() {
               </>
             )}
             {canReferrals && (
-              <ButtonLink href="/care/new" variant="primary">
+              <ButtonLink href="/care/new" variant={canBook ? "secondary" : "primary"}>
                 <Plus className="size-4" aria-hidden="true" />
                 Enter a referral
               </ButtonLink>
+            )}
+            {canBook && (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                <UserPlus className="size-4" aria-hidden="true" />
+                Add patient
+              </Button>
             )}
           </div>
         }
@@ -111,6 +140,23 @@ export function PatientsHub() {
         <TabPanel id="requests" value={tab}>
           <PatientRequests embedded />
         </TabPanel>
+      )}
+      {canIntake && (
+        <TabPanel id="intake" value={tab}>
+          <PendingIntake />
+        </TabPanel>
+      )}
+      {adding && (
+        <Sheet
+          title="Add a patient"
+          description="The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+          onClose={() => {
+            setAdding(false);
+            intake.reload();
+          }}
+        >
+          <BookVisitPanel initial="new" />
+        </Sheet>
       )}
     </>
   );

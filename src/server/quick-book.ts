@@ -1,16 +1,15 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { supportCatalogue, type Support } from "@/lib/live/catalogue";
+import { addPatientSchema, type AddPatientInput } from "@/lib/live/intake";
 import type { QuickBookOptionsDto } from "@/lib/live/quick-book";
-import { slotLabel } from "@/lib/live/time";
 import { collections } from "./db";
+import { addPatientAndBook } from "./intake";
 import { UserFacingError } from "./http";
-import { adminIds, audit, notify, publish } from "./live";
-import { isSlotFree, openSlots } from "./matching";
-import type { AppointmentDoc, ClientDoc, TherapistDoc, UserDoc } from "./models";
-import { mrnAccess, mrnHash, nextMrn } from "./mrn";
+import { openSlots } from "./matching";
+import type { ClientDoc, TherapistDoc, UserDoc } from "./models";
 
 /** The service a quick booking asks for: the clinician's own treatment service. */
 function supportFor(t: TherapistDoc): Support {
@@ -103,177 +102,65 @@ export const quickBookSchema = z
     }
   });
 
-async function nextAptRef() {
-  const { db } = await collections();
-  const r = await db
-    .collection<{ _id: string; seq: number }>("counters")
-    .findOneAndUpdate(
-      { _id: "appointment" },
-      { $inc: { seq: 1 } },
-      { upsert: true, returnDocument: "after" },
-    );
-  return `APT-${String(r?.seq ?? 1).padStart(6, "0")}`;
+/** The quick request in the shape every booking takes, so one set of rules applies. */
+export function quickBookInput(
+  input: z.infer<typeof quickBookSchema>,
+  t: Pick<TherapistDoc, "discipline" | "sessionMinutes">,
+  client: Pick<ClientDoc, "name" | "phone" | "email" | "dateOfBirth"> | null,
+  idempotencyKey: string,
+): AddPatientInput {
+  const name = (client?.name ?? input.name).trim().split(/\s+/);
+  const reason =
+    input.note || (client ? "Booked by phone" : "Booked by phone. Details to complete at intake");
+  return {
+    mode: client ? "existing" : "new",
+    ...(input.clientId ? { clientId: input.clientId } : {}),
+    idempotencyKey,
+    core: {
+      firstName: name[0] ?? "",
+      // One name only: the family name is confirmed at intake, like the rest of the record.
+      lastName: name.slice(1).join(" ") || "(to confirm)",
+      dateOfBirth: client?.dateOfBirth ?? "",
+      dobSkipReason: client?.dateOfBirth ? "" : "Booked by phone",
+      phone: (client?.phone || input.phone).replace(/\s+/g, " "),
+      email: client?.email ?? "",
+      contactMethod: "Phone",
+      caller: "patient",
+      discipline: t.discipline,
+      visitPurpose: client ? "follow-up" : "first-visit",
+      setting: input.telehealth ? "telehealth" : "home",
+      therapistId: input.therapistId,
+      start: input.start,
+      minutes: t.sessionMinutes,
+      reason: reason.slice(0, 300),
+      place: { name: "", address: "" },
+    },
+    sections: {},
+    notApplicable: {},
+    duplicateNote: "",
+  };
 }
 
 /**
- * Books a visit for someone not yet in Medisense, from a name and phone only. A provisional
- * patient record is opened (with an MRN) so the visit shows everywhere; intake completes it later.
+ * Books from a name and phone, or for an existing patient, through the same path as the Add patient
+ * form: the same intake rules, slot protection and pending intake. A home visit still needs the
+ * address, which the full form collects.
  */
 export async function quickBook(admin: UserDoc, input: z.infer<typeof quickBookSchema>) {
   const db = await collections();
   const t = await db.therapists.findOne({ _id: new ObjectId(input.therapistId) });
   if (!t || t.active === false) throw new UserFacingError("Choose a clinician who's working.", 409);
-  const start = new Date(input.start);
-  const held = await db.appointments
-    .find({ therapistId: t._id, holdsSlot: true, start: { $gte: new Date() } })
-    .toArray();
-  if (!isSlotFree(t, start, held)) {
-    throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
+  const client = input.clientId
+    ? await db.clients.findOne(
+        { _id: new ObjectId(input.clientId) },
+        { projection: { name: 1, phone: 1, email: 1, dateOfBirth: 1 } },
+      )
+    : null;
+  if (input.clientId && !client) throw new UserFacingError("Patient not found.", 404);
+  const parsed = addPatientSchema.safeParse(quickBookInput(input, t, client, randomUUID()));
+  if (!parsed.success) {
+    throw new UserFacingError(parsed.error.issues[0]?.message ?? "Check the booking details.", 400);
   }
-  if (input.clientId) return bookExisting(admin, new ObjectId(input.clientId), t, start, input);
-  const phone = input.phone.replace(/\s+/g, " ");
-  const now = new Date();
-  const clientId = new ObjectId();
-  const userId = new ObjectId();
-  const mrn = await nextMrn(db.db, now);
-  const support = supportFor(t);
-  const needId = randomBytes(6).toString("hex");
-  await db.users.insertOne({
-    _id: userId,
-    // Placeholder until intake records their email; it can't receive mail.
-    email: `pending-${clientId.toHexString()}@intake.medisense.invalid`,
-    name: input.name,
-    role: "client",
-    passwordHash: null,
-    invite: { codeHash: mrnHash(mrn), ...mrnAccess(now) },
-    therapistId: null,
-    clientId,
-    phone,
-    createdAt: now,
-  });
-  const client: ClientDoc = {
-    _id: clientId,
-    mrn,
-    name: input.name,
-    dateOfBirth: null,
-    email: "",
-    phone,
-    suburb: "To confirm",
-    region: t.region,
-    funding: "Private",
-    needs: [
-      {
-        id: needId,
-        support,
-        discipline: t.discipline,
-        frequency: "Assessment",
-        location: input.telehealth ? "Telehealth" : "Home",
-        status: "assigned",
-        therapistId: t._id,
-      },
-    ],
-    notes: input.note || "Booked by phone. Details to complete at intake.",
-    precautions: null,
-    emergencyContact: null,
-    provisional: { byName: admin.name, at: now, note: input.note },
-    userId,
-    createdBy: admin._id,
-    createdAt: now,
-  };
-  await db.clients.insertOne(client);
-  const ref = await nextAptRef();
-  const visit: AppointmentDoc = {
-    _id: new ObjectId(),
-    therapistId: t._id,
-    clientId,
-    discipline: t.discipline,
-    start,
-    end: new Date(start.getTime() + t.sessionMinutes * 60_000),
-    status: "booked",
-    holdsSlot: true,
-    needId,
-    modality: input.telehealth ? "Telehealth" : "In person",
-    ref,
-    purpose: null,
-    createdAt: now,
-  };
-  await db.appointments.insertOne(visit);
-  const tu = await db.users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
-  if (tu) {
-    await notify([tu._id], {
-      title: `New visit: ${slotLabel(start)}`,
-      body: `${input.name} (new, booked by phone) with you${input.telehealth ? " by video" : ""}. Details are still to be completed.`,
-      href: "/mobile/therapist",
-    });
-  }
-  await audit(
-    admin,
-    `Quick booking: ${ref} for ${input.name} (new, ${mrn}) with ${t.name}, ${slotLabel(start)}. Details to complete at intake`,
-    clientId,
-  );
-  await publish([...(await adminIds()), ...(tu ? [tu._id] : [])], "care", {
-    clientId: clientId.toHexString(),
-  });
-  return {
-    ref,
-    mrn,
-    clientId: clientId.toHexString(),
-    summary: `${ref} booked for ${input.name} with ${t.name}, ${slotLabel(start)}.`,
-  };
-}
-
-/** Books a visit for an existing patient with one of their own clinicians. */
-async function bookExisting(
-  admin: UserDoc,
-  clientId: ObjectId,
-  t: TherapistDoc,
-  start: Date,
-  input: z.infer<typeof quickBookSchema>,
-) {
-  const db = await collections();
-  const c = await db.clients.findOne({ _id: clientId });
-  if (!c) throw new UserFacingError("Patient not found.", 404);
-  const need = bookableNeeds(c).find((n) => n.therapistId?.equals(t._id));
-  if (!need) {
-    throw new UserFacingError(
-      `${t.name} isn't ${c.name}'s clinician. Assign them first through referrals or the booking agent.`,
-      409,
-    );
-  }
-  const ref = await nextAptRef();
-  await db.appointments.insertOne({
-    _id: new ObjectId(),
-    therapistId: t._id,
-    clientId: c._id,
-    discipline: need.discipline,
-    start,
-    end: new Date(start.getTime() + t.sessionMinutes * 60_000),
-    status: "booked",
-    holdsSlot: true,
-    needId: need.id,
-    modality: input.telehealth ? "Telehealth" : "In person",
-    ref,
-    purpose: null,
-    createdAt: new Date(),
-  });
-  const tu = await db.users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
-  const cu = await db.users.findOne({ clientId: c._id }, { projection: { _id: 1 } });
-  const people = [tu?._id, cu?._id].filter((x): x is ObjectId => Boolean(x));
-  await notify(people, {
-    title: `Visit booked: ${slotLabel(start)}`,
-    body: `${need.support} with ${t.name}${input.telehealth ? " by video" : ""}. Booked by ${admin.name}.`,
-    href: "/mobile/patient",
-  });
-  await audit(
-    admin,
-    `Booked ${ref} for ${c.name} with ${t.name}, ${slotLabel(start)}${input.note ? `. ${input.note}` : ""}`,
-    c._id,
-  );
-  await publish([...(await adminIds()), ...people], "care", { clientId: c._id.toHexString() });
-  return {
-    ref,
-    mrn: c.mrn ?? "",
-    clientId: c._id.toHexString(),
-    summary: `${ref} booked for ${c.name} with ${t.name}, ${slotLabel(start)}.`,
-  };
+  const r = await addPatientAndBook(admin, parsed.data, false);
+  return { ref: r.ref, mrn: r.mrn, clientId: r.clientId, summary: r.summary };
 }

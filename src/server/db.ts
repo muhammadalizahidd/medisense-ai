@@ -110,6 +110,14 @@ async function prepareSchema(db: Db) {
         { unique: true, partialFilterExpression: { holdsSlot: true } },
       ),
     db.collection("appointments").createIndex({ clientId: 1, start: 1 }),
+    db
+      .collection("appointments")
+      .createIndex(
+        { idempotencyKey: 1 },
+        { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } },
+      ),
+    db.collection("clients").createIndex({ "intake.state": 1 }),
+    db.collection("clients").createIndex({ mrn: 1 }),
     db.collection("notifications").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("conversations").createIndex({ memberIds: 1 }),
     db.collection("conversations").createIndex({ clientId: 1, therapistId: 1 }, { unique: true }),

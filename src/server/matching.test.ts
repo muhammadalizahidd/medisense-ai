@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { addDays, brisbaneDay, brisbaneMinutes, isoWeekday } from "@/lib/live/time";
-import { availabilitySummary, isAway, openSlots, rankTherapists } from "./matching";
+import { availabilitySummary, isAway, openSlots, rankTherapists, slotsFrom } from "./matching";
 import type { TherapistDoc } from "./models";
 
 const key = (d: Date) => brisbaneDay(d).toISOString().slice(0, 10);
@@ -65,5 +65,36 @@ describe("availability in matching", () => {
     expect(ranked).toHaveLength(2);
     expect(ranked[0]?.status).toBe("Healthy");
     expect(ranked.every((m) => m.availability.pattern.length > 0)).toBe(true);
+  });
+});
+
+describe("slotsFrom: free times from a Calendar click", () => {
+  // Every weekday rostered, so the day a week from tomorrow is always a working day.
+  const t = therapist({
+    weekly: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, start: 540, end: 900 })),
+  });
+  // The caseload's busy times come from a hash of the date, so a fixed day could be fully booked
+  // on some calendar dates: use the first day in the next three weeks with a free afternoon.
+  const afternoon = (d: Date) => new Date(d.getTime() + (13 * 60 + 10) * 60_000 - 10 * 3_600_000);
+  const day =
+    Array.from({ length: 21 }, (_, i) => addDays(tomorrow, 7 + i)).find(
+      (d) => slotsFrom(t, [], afternoon(d)).length > 0,
+    ) ?? addDays(tomorrow, 7);
+
+  it("offers that day's free times from the moment clicked, on the half hour", () => {
+    const at = afternoon(day);
+    const slots = slotsFrom(t, [], at);
+    expect(slots.length).toBeGreaterThan(0);
+    for (const s of slots) {
+      expect(key(s)).toBe(key(day));
+      expect(brisbaneMinutes(s)).toBeGreaterThanOrEqual(13 * 60 + 30);
+      expect(brisbaneMinutes(s) % 30).toBe(0);
+      expect(brisbaneMinutes(s) + 60).toBeLessThanOrEqual(900);
+    }
+  });
+
+  it("offers nothing after the clinician's hours end", () => {
+    const at = new Date(day.getTime() + 15 * 60 * 60_000 - 10 * 3_600_000);
+    expect(slotsFrom(t, [], at)).toEqual([]);
   });
 });

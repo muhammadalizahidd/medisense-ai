@@ -16,7 +16,7 @@ const actions = [
   {
     id: "client",
     label: "Add patient",
-    detail: "Add a patient and match a therapist",
+    detail: "Add a patient and book their first visit",
     icon: UserPlus,
   },
   {
@@ -38,6 +38,10 @@ export function QuickAdd() {
   const { user } = useSession();
   const live = user?.role === "admin";
   const ai = useAiEnabled();
+  // Adding a patient books their first visit, so it's offered only to staff who can book.
+  // Therapists and other signed-in roles would only be sent back from the staff form.
+  const canAddPatient = !user || (live && user.permissions.includes("schedule.manage"));
+  const shown = actions.filter((a) => a.id !== "client" || canAddPatient);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -63,15 +67,16 @@ export function QuickAdd() {
       </Button>
       {open && (
         <div className="absolute top-11 right-0 z-30 w-72 max-w-[calc(100vw-2rem)] rounded-card border border-border bg-raised p-1.5 shadow-overlay">
-          {actions.map(({ id, label, icon: Icon, ...action }) => (
+          {shown.map(({ id, label, icon: Icon, ...action }) => (
             <button
               key={id}
               type="button"
               onClick={() => {
                 setOpen(false);
                 // Without the reader, a live referral goes straight to the form.
-                if (id === "client" || (id === "referral" && live && !ai)) router.push("/care/new");
-                else setSheet(id);
+                if ((id === "client" && !live) || (id === "referral" && live && !ai)) {
+                  router.push("/care/new");
+                } else setSheet(id);
               }}
               className="flex w-full cursor-pointer items-center gap-3 rounded-control px-2.5 py-2 text-left hover:bg-canvas"
             >
@@ -94,11 +99,20 @@ export function QuickAdd() {
         ) : (
           <NewReferralSheet onClose={() => setSheet(null)} onAdded={() => router.push("/intake")} />
         ))}
+      {sheet === "client" && live && (
+        <Sheet
+          title="Add a patient"
+          description="The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+          onClose={() => setSheet(null)}
+        >
+          <BookVisitPanel initial="new" />
+        </Sheet>
+      )}
       {sheet === "visit" &&
         (live ? (
           <Sheet
             title="Book a visit"
-            description="For an existing patient with their own clinician, or someone new from a name and phone."
+            description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
             onClose={() => setSheet(null)}
           >
             <BookVisitPanel />

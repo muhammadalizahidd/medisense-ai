@@ -40,6 +40,7 @@ import type {
 } from "@/lib/live/types";
 import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
+import { findPatientDuplicates } from "./duplicates";
 import { referralAcceptedEmail, referralInfoRequestEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
 import { linkReferredPatient } from "./family";
@@ -86,34 +87,15 @@ export function regionForPostcode(postcode: string): Region | null {
 const fullName = (r: ReferralInput) =>
   `${r.participant.firstName} ${r.participant.lastName}`.trim();
 const norm = (v: string) => v.trim().toLowerCase();
-const digits = (v: string) => v.replace(/\D/g, "");
 
 /** Possible duplicates, by verified identifiers and close matches. A person always decides. */
 async function findDuplicates(r: ReferralInput, selfId: ObjectId) {
-  const { clients, referrals } = await collections();
+  const { referrals } = await collections();
   const name = norm(fullName(r));
   const email = norm(r.participant.email);
-  const phone = digits(r.participant.phone);
   const dob = r.participant.dateOfBirth;
-  const out: ReferralDoc["duplicates"] = [];
+  const out: ReferralDoc["duplicates"] = await findPatientDuplicates(r.participant);
 
-  for (const c of await clients
-    .find({}, { projection: { name: 1, email: 1, phone: 1, dateOfBirth: 1 } })
-    .toArray()) {
-    const why: string[] = [];
-    if (email && norm(c.email) === email) why.push("same email");
-    if (phone.length >= 8 && c.phone && digits(c.phone) === phone) why.push("same phone");
-    if (c.dateOfBirth === dob && norm(c.name) === name) why.push("same name and date of birth");
-    else if (
-      c.dateOfBirth === dob &&
-      norm(c.name).split(" ").at(-1) === norm(r.participant.lastName)
-    ) {
-      why.push("same surname and date of birth");
-    }
-    if (why.length) {
-      out.push({ kind: "patient", id: c._id.toHexString(), name: c.name, why: why.join(", ") });
-    }
-  }
   const open = await referrals
     .find({
       _id: { $ne: selfId },
@@ -190,7 +172,7 @@ async function tellAdmins(referralId: ObjectId, note?: { title: string; body: st
  * a private tracking link, and the completeness and duplicate checks run straight away.
  */
 /** A referral sent by a signed-in patient: filed under their MRN and linked to their record. */
-async function patientReference(mrn: string, skip = 0) {
+export async function patientReference(mrn: string, skip = 0) {
   const { referrals } = await collections();
   const taken = (await referrals.countDocuments({ mrn })) + skip;
   return taken ? `${referralReferenceFor(mrn)}-${taken + 1}` : referralReferenceFor(mrn);
@@ -1251,8 +1233,14 @@ async function accept(
     // A discharged patient starts again; an active one keeps the services they already have.
     const already = new Set(existing.discharged ? [] : existing.needs.map((n) => n.support));
     const fresh = needs.filter((n) => !already.has(n.support));
-    if (!fresh.length)
+    // A referral recorded while booking a visit already opened its service on the patient.
+    const opened = existing.needs.filter((n) => n.referralId?.equals(r._id));
+    if (!fresh.length && !opened.length)
       throw new UserFacingError("The patient already has every support requested.", 409);
+    for (const s of services) {
+      const own = opened.find((n) => n.support === s.support);
+      if (own && !fresh.some((n) => n.id === s.needId)) s.needId = own.id;
+    }
     // A record from before MRNs gets one now; the patient signs in with it.
     const mrn = existing.mrn ?? r.mrn ?? (await nextMrn(db.db, now));
     if (!existing.mrn) {
@@ -1374,6 +1362,22 @@ async function accept(
     referralId: r._id,
     at: new Date(),
   });
+  // Visits held while this referral was reviewed are confirmed now (it was recorded at booking).
+  const confirmed = await db.appointments.updateMany(
+    { referralId: r._id, status: "tentative" },
+    { $set: { status: "booked" } },
+  );
+  if (confirmed.modifiedCount) {
+    await db.audit.insertOne({
+      _id: new ObjectId(),
+      actorId: admin._id,
+      actorName: admin.name,
+      action: `Confirmed ${plural(confirmed.modifiedCount, "held visit")} after accepting referral ${r.reference}`,
+      clientId,
+      referralId: r._id,
+      at: new Date(),
+    });
+  }
   await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
   // Whoever referred them from their own portal gets them on their family list.
   if (r.referredBy) {
