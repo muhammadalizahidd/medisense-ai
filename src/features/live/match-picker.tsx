@@ -12,6 +12,7 @@ import { shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { MatchDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { CaseloadTag, EmptyNote, ErrorNote, Skeleton } from "./bits";
+import { AllTimes } from "./all-times";
 import { TextArea } from "./form-bits";
 
 const reasonTone = {
@@ -213,6 +214,14 @@ export function MatchPicker({
                   ? "No open times in the next two weeks."
                   : "Can't be assigned until the credential checks pass."}
               </p>
+            )}
+            {m.eligible && (
+              <AllTimes
+                therapistId={m.therapistId}
+                therapistName={m.name}
+                selected={choice?.therapist.therapistId === m.therapistId ? choice.start : null}
+                onPick={(start) => setChoice({ therapist: m, start })}
+              />
             )}
           </li>
         ))}
