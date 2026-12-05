@@ -216,6 +216,7 @@ async function rowOf(
     suggestion: t.suggestion,
     mine: t.assigneeId.equals(u._id),
     sync: t.sync,
+    sourceLink: t.sourceLink ?? null,
   };
 }
 

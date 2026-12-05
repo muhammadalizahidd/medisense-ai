@@ -1,3 +1,11 @@
+import {
+  assessmentChoices,
+  closureFields,
+  type AssessmentChoice,
+  type ClosureDto,
+  type ServiceDelivered,
+  type VisitBookingDto,
+} from "./intake";
 import { z } from "zod";
 
 /* Module 14: Therapy Session Management. Shared by the server, the API and the screens. */
@@ -303,6 +311,19 @@ export type SessionFull = {
   timeline: { at: string; by: string; action: string; reason: string }[];
   canEdit: boolean;
   canVerify: boolean;
+  therapistId: string;
+  /** What reception recorded when booking the visit. */
+  booking: VisitBookingDto;
+  serviceDelivered: ServiceDelivered | null;
+  /** The next action chosen at sign-off, once recorded. */
+  closure: ClosureDto | null;
+  /** How this visit covers assessment, once chosen. */
+  assessmentChoice: {
+    choice: AssessmentChoice;
+    assessmentId: string | null;
+    byName: string;
+    at: string;
+  } | null;
 };
 
 export type SessionRow = {
@@ -432,6 +453,12 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("ai-brief") }),
   z.object({ type: z.literal("ai-note"), text: t(6000).default("") }),
+  closureFields.extend({ type: z.literal("closure") }),
+  z.object({
+    type: z.literal("assessment-choice"),
+    choice: z.enum(assessmentChoices),
+    assessmentId: t(40).default(""),
+  }),
 ]);
 export type SessionAction = z.infer<typeof sessionActionSchema>;
 

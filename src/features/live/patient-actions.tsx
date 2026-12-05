@@ -22,6 +22,9 @@ export type PatientWork = {
   assessments: Map<string, AssessRow[]>;
   plans: Map<string, PlanRow[]>;
   ready: boolean;
+  /** Set when either list failed to load and there is nothing to show; Retry calls `reload`. */
+  error: string | null;
+  reload: () => void;
 };
 
 function group<T extends { clientId: string; updatedAt: string }>(rows: T[]) {
@@ -44,6 +47,11 @@ export function usePatientWork(clientId?: string): PatientWork {
     assessments: group(a.data?.rows ?? []),
     plans: group(p.data?.rows ?? []),
     ready: Boolean(a.data && p.data),
+    error: (!a.data && a.error) || (!p.data && p.error) || null,
+    reload: () => {
+      a.reload();
+      p.reload();
+    },
   };
 }
 

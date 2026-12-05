@@ -3,6 +3,7 @@
 import { Paged } from "@/components/ui/table-pager";
 import { AudioLines, Lock, PlayCircle, Search, ShieldCheck, Trash2, Video } from "lucide-react";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
@@ -171,6 +172,18 @@ export function RecordingsPage({
                 {selected.at ? slotLabel(selected.at) : "Recording"} ·{" "}
                 {minutes(selected.durationSec)}
               </span>
+              <Tag tone={selected.consent.recording ? "healthy" : "outline"}>
+                Recording consent {selected.consent.recording ? "given" : "not given"}
+              </Tag>
+              <Tag tone={selected.consent.transcription ? "healthy" : "outline"}>
+                Transcription {selected.consent.transcription ? "consented" : "not consented"}
+              </Tag>
+              <Link
+                href={`/therapist/sessions/${selected.visitId}`}
+                className="text-caption font-semibold text-accent"
+              >
+                Open visit
+              </Link>
             </span>
           }
           onClose={() => setOpen(null)}

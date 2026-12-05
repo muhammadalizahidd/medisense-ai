@@ -3,6 +3,7 @@
 import { Paged } from "@/components/ui/table-pager";
 import { ModeTag } from "./session-list";
 import { FilePlus2, Lock, Search, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
+import type { AppointmentDto } from "@/lib/live/types";
 import {
   captureMethods,
   docStatuses,
@@ -27,6 +29,9 @@ import { KpiBand, ops, tableBox, tableHead, when } from "./ops-bits";
 
 const DAY = 86_400_000;
 type Range = "all" | "today" | "7" | "30";
+/** The three jobs a note queue is for, plus everything. */
+type Group = "write" | "draft" | "signed" | "all";
+const isSigned = (status: string) => status === "Signed" || status === "Addendum";
 
 /** Module 15 screen 3.1: My Documentation Queue. */
 export function DocQueue({
@@ -41,6 +46,13 @@ export function DocQueue({
     "/api/care/documentation",
     (e) => e.type === "care",
   );
+  const mine = base === "/therapist/documentation";
+  // Visits that happened and have no note yet: the "To write" list. Only a clinician has one.
+  const visits = useResource<{ visits: AppointmentDto[] }>(
+    mine ? "/api/visits" : null,
+    (e) => e.type === "care",
+  );
+  const [chosen, setChosen] = useState<Group | null>(null);
   const clock = useNow();
   const router = useRouter();
   const [status, setStatus] = useState("");
@@ -55,9 +67,17 @@ export function DocQueue({
   if (loading || !data || clock === null) return <Skeleton className="h-[760px]" />;
   const now = clock;
   const all = data.rows;
+  const noted = new Set(all.flatMap((r) => (r.appointmentId ? [r.appointmentId] : [])));
+  const toWrite = (visits.data?.visits ?? [])
+    .filter((v) => v.status === "completed" && !v.note && !noted.has(v.id))
+    .sort((a, b) => b.start.localeCompare(a.start));
+  const group: Group = chosen ?? (mine && toWrite.length ? "write" : "draft");
   const disciplines = [...new Set(all.map((r) => r.discipline))].sort();
   const query = q.trim().toLowerCase();
   const rows = all
+    .filter((r) =>
+      group === "draft" ? !isSigned(r.status) : group === "signed" ? isSigned(r.status) : true,
+    )
     .filter((r) => !status || (status === "Overdue" ? r.overdue : r.status === status))
     .filter((r) => (!type || r.noteType === type) && (!discipline || r.discipline === discipline))
     .filter((r) => (!priority || r.priority === priority) && (!source || r.capture === source))
@@ -133,199 +153,256 @@ export function DocQueue({
           },
         ]}
       />
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
-        <Segmented<Range>
-          label="Date range"
-          value={range}
-          onChange={setRange}
+      <div className="mb-3">
+        <Segmented<Group>
+          label="Notes"
+          value={group}
+          onChange={setChosen}
           options={[
+            ...(mine ? [{ id: "write" as const, label: `To write (${toWrite.length})` }] : []),
+            { id: "draft", label: `Draft (${open.length})` },
+            { id: "signed", label: `Signed (${all.length - open.length})` },
             { id: "all", label: "All" },
-            { id: "today", label: "Today" },
-            { id: "7", label: "7 days" },
-            { id: "30", label: "30 days" },
           ]}
         />
-        <div className="w-44">
-          <Select
-            aria-label="Status"
-            className="h-9"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">All statuses</option>
-            {[...docStatuses, "Overdue"].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="w-52">
-          <Select
-            aria-label="Document type"
-            className="h-9"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-          >
-            <option value="">Any document type</option>
-            {noteTypes.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </div>
-        {disciplines.length > 1 && (
-          <div className="w-48">
-            <Select
-              aria-label="Discipline"
-              className="h-9"
-              value={discipline}
-              onChange={(e) => setDiscipline(e.target.value)}
-            >
-              <option value="">Any discipline</option>
-              {disciplines.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </div>
-        )}
-        <div className="w-44">
-          <Select
-            aria-label="Capture method"
-            className="h-9"
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-          >
-            <option value="">Any capture method</option>
-            {captureMethods.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="w-40">
-          <Select
-            aria-label="Priority"
-            className="h-9"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-          >
-            <option value="">Any priority</option>
-            {["Routine", "Due Soon", "Overdue", "Escalated"].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </div>
-        <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
-          <Search className="size-4 text-ink-500" aria-hidden="true" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Search notes"
-            placeholder="Patient, MRN, DOC reference or note title"
-            className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
-          />
-          {q && (
-            <button
-              type="button"
-              aria-label="Clear"
-              onClick={() => setQ("")}
-              className="cursor-pointer text-ink-500"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </label>
       </div>
-      <Paged
-        key={`${status}|${type}|${discipline}|${priority}|${source}|${range}|${query}`}
-        rows={rows}
-        noun="notes"
-      >
-        {(page) => (
-          <div className={tableBox}>
-            <table className="w-full text-left text-small">
-              <thead className={tableHead}>
-                <tr>
-                  <th className={th}>Note</th>
-                  <th className={th}>Patient</th>
-                  <th className={th}>Encounter</th>
-                  <th className={th}>Capture</th>
-                  <th className={th}>Checks</th>
-                  <th className={th}>Priority</th>
-                  <th className={th}>Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {page.map((r) => (
-                  <tr key={r.id} className="hover:bg-canvas">
-                    <td className={td}>
-                      <a
-                        href={`${base}/${r.id}`}
-                        className="font-semibold text-ink-900 hover:text-accent hover:no-underline"
-                      >
-                        {r.noteType}
-                      </a>
-                      <span className="flex items-center gap-1.5 font-mono text-caption text-ink-500">
-                        {r.restricted && <Lock className="size-3" aria-label="Protected note" />}
-                        {r.ref}
-                      </span>
-                    </td>
-                    <td className={td}>
-                      <span className="block text-ink-900">{r.participant}</span>
-                      <span className="font-mono text-caption text-ink-500">{r.participantId}</span>
-                    </td>
-                    <td className={cn(td, "whitespace-nowrap")}>
-                      <span className="block text-ink-900">{when(r.encounterAt)}</span>
-                      <span className="text-caption text-ink-500">
-                        {r.discipline}
-                        {base === "/care/documentation" ? ` · ${r.clinician}` : ""}
-                      </span>
-                    </td>
-                    <td className={td}>
-                      <span className="flex flex-col items-start gap-1">
-                        <ModeTag mode={r.mode} />
-                        <Tag tone="outline">{r.capture}</Tag>
-                        {r.aiUsed && (
-                          <span className="text-caption text-ink-500">AI draft used</span>
-                        )}
-                      </span>
-                    </td>
-                    <td className={td}>
-                      {r.warnings ? (
-                        <Tag tone="over">{r.warnings} to resolve</Tag>
-                      ) : r.supervised ? (
-                        <Tag tone="outline">Supervised</Tag>
-                      ) : (
-                        <span className="text-ink-500">—</span>
-                      )}
-                    </td>
-                    <td className={td}>
-                      <Tag
-                        tone={
-                          r.priority === "Overdue" || r.priority === "Escalated"
-                            ? "over"
-                            : r.priority === "Routine"
-                              ? "neutral"
-                              : "watch"
-                        }
-                      >
-                        {r.priority}
-                      </Tag>
-                    </td>
-                    <td className={td}>
-                      <Tag tone={statusTone[r.status]}>{r.status}</Tag>
-                    </td>
-                  </tr>
+      {group === "write" ? (
+        toWrite.length === 0 ? (
+          <p className="rounded-card border border-dashed border-border p-6 text-center text-small text-ink-500">
+            Every completed visit has a note.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border rounded-card border border-border bg-surface">
+            {toWrite.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-small font-semibold text-ink-900">
+                    {v.clientName}
+                  </span>
+                  <span className="block text-caption text-ink-500">
+                    {when(v.start)} · {v.discipline}
+                  </span>
+                </span>
+                <Tag tone="watch">Not started</Tag>
+                <Link
+                  href={`/therapist/sessions/${v.id}`}
+                  className="inline-flex h-8 items-center rounded-control bg-accent-fill px-3 text-caption font-semibold text-on-accent hover:no-underline"
+                >
+                  Write note
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+            <Segmented<Range>
+              label="Date range"
+              value={range}
+              onChange={setRange}
+              options={[
+                { id: "all", label: "All" },
+                { id: "today", label: "Today" },
+                { id: "7", label: "7 days" },
+                { id: "30", label: "30 days" },
+              ]}
+            />
+            <div className="w-44">
+              <Select
+                aria-label="Status"
+                className="h-9"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">All statuses</option>
+                {[...docStatuses, "Overdue"].map((s) => (
+                  <option key={s}>{s}</option>
                 ))}
-                {!page.length && (
-                  <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-small text-ink-500">
-                      No notes match these filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+              </Select>
+            </div>
+            <div className="w-52">
+              <Select
+                aria-label="Document type"
+                className="h-9"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
+                <option value="">Any document type</option>
+                {noteTypes.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </Select>
+            </div>
+            {disciplines.length > 1 && (
+              <div className="w-48">
+                <Select
+                  aria-label="Discipline"
+                  className="h-9"
+                  value={discipline}
+                  onChange={(e) => setDiscipline(e.target.value)}
+                >
+                  <option value="">Any discipline</option>
+                  {disciplines.map((d) => (
+                    <option key={d}>{d}</option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            <div className="w-44">
+              <Select
+                aria-label="Capture method"
+                className="h-9"
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                <option value="">Any capture method</option>
+                {captureMethods.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="w-40">
+              <Select
+                aria-label="Priority"
+                className="h-9"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              >
+                <option value="">Any priority</option>
+                {["Routine", "Due Soon", "Overdue", "Escalated"].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </Select>
+            </div>
+            <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
+              <Search className="size-4 text-ink-500" aria-hidden="true" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                aria-label="Search notes"
+                placeholder="Patient, MRN, DOC reference or note title"
+                className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
+              />
+              {q && (
+                <button
+                  type="button"
+                  aria-label="Clear"
+                  onClick={() => setQ("")}
+                  className="cursor-pointer text-ink-500"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </label>
           </div>
-        )}
-      </Paged>
+          <Paged
+            key={`${status}|${type}|${discipline}|${priority}|${source}|${range}|${query}`}
+            rows={rows}
+            noun="notes"
+          >
+            {(page) => (
+              <div className={tableBox}>
+                <table className="w-full text-left text-small">
+                  <thead className={tableHead}>
+                    <tr>
+                      <th className={th}>Note</th>
+                      <th className={th}>Patient</th>
+                      <th className={th}>Encounter</th>
+                      <th className={th}>Capture</th>
+                      <th className={th}>Checks</th>
+                      <th className={th}>Priority</th>
+                      <th className={th}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {page.map((r) => (
+                      <tr key={r.id} className="hover:bg-canvas">
+                        <td className={td}>
+                          <a
+                            href={`${base}/${r.id}`}
+                            className="font-semibold text-ink-900 hover:text-accent hover:no-underline"
+                          >
+                            {r.noteType}
+                          </a>
+                          <span className="flex items-center gap-1.5 font-mono text-caption text-ink-500">
+                            {r.restricted && (
+                              <Lock className="size-3" aria-label="Protected note" />
+                            )}
+                            {r.ref}
+                          </span>
+                        </td>
+                        <td className={td}>
+                          <span className="block text-ink-900">{r.participant}</span>
+                          <span className="font-mono text-caption text-ink-500">
+                            {r.participantId}
+                          </span>
+                        </td>
+                        <td className={cn(td, "whitespace-nowrap")}>
+                          <span className="block text-ink-900">{when(r.encounterAt)}</span>
+                          <span className="block text-caption text-ink-500">
+                            {r.discipline}
+                            {base === "/care/documentation" ? ` · ${r.clinician}` : ""}
+                          </span>
+                          {r.appointmentId && (
+                            <Link
+                              href={`${mine ? "/therapist" : "/care"}/sessions/${r.appointmentId}`}
+                              className="text-caption font-semibold text-accent"
+                            >
+                              Visit {r.appointmentRef ?? "record"}
+                            </Link>
+                          )}
+                        </td>
+                        <td className={td}>
+                          <span className="flex flex-col items-start gap-1">
+                            <ModeTag mode={r.mode} />
+                            <Tag tone="outline">{r.capture}</Tag>
+                            {r.aiUsed && (
+                              <span className="text-caption text-ink-500">AI draft used</span>
+                            )}
+                          </span>
+                        </td>
+                        <td className={td}>
+                          {r.warnings ? (
+                            <Tag tone="over">{r.warnings} to resolve</Tag>
+                          ) : r.supervised ? (
+                            <Tag tone="outline">Supervised</Tag>
+                          ) : (
+                            <span className="text-ink-500">—</span>
+                          )}
+                        </td>
+                        <td className={td}>
+                          <Tag
+                            tone={
+                              r.priority === "Overdue" || r.priority === "Escalated"
+                                ? "over"
+                                : r.priority === "Routine"
+                                  ? "neutral"
+                                  : "watch"
+                            }
+                          >
+                            {r.priority}
+                          </Tag>
+                        </td>
+                        <td className={td}>
+                          <Tag tone={statusTone[r.status]}>{r.status}</Tag>
+                        </td>
+                      </tr>
+                    ))}
+                    {!page.length && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-12 text-center text-small text-ink-500">
+                          No notes match these filters.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Paged>
+        </>
+      )}
       {wizard && (
         <NewNote
           options={data.options}

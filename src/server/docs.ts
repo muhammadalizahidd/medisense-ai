@@ -140,6 +140,12 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
     .find({ _id: { $in: docs.map((d) => d.clientId) } }, { projection: { name: 1, mrn: 1 } })
     .toArray();
   const ther = await db.therapists.find({}, { projection: { name: 1 } }).toArray();
+  const visitIds = docs.flatMap((d) => (d.appointmentId ? [d.appointmentId] : []));
+  const visitRefs = new Map(
+    (
+      await db.appointments.find({ _id: { $in: visitIds } }, { projection: { ref: 1 } }).toArray()
+    ).map((a) => [a._id.toHexString(), a.ref ?? null]),
+  );
   return docs
     .filter((d) => viewOf(u, d) !== "none")
     .map((d) => {
@@ -162,6 +168,10 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
         warnings: d.warnings.filter((w) => !w.resolved).length,
         aiUsed: d.sections.some((s) => s.origin === "ai"),
         supervised: d.supervised,
+        appointmentId: d.appointmentId?.toHexString() ?? null,
+        appointmentRef: d.appointmentId
+          ? (visitRefs.get(d.appointmentId.toHexString()) ?? null)
+          : null,
       };
     });
 }

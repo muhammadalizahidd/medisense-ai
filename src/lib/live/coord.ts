@@ -135,12 +135,13 @@ export type TaskRow = {
   suggestion: "pending" | "accepted" | "rejected" | null;
   mine: boolean;
   sync: "Synced" | "Pending sync" | "Conflict";
+  /** The visit, assessment or record the task came from, when there is one. */
+  sourceLink: { label: string; href: string } | null;
 };
 
 export type TaskFull = TaskRow & {
   view: "edit" | "review" | "status";
   instructions: string;
-  sourceLink: { label: string; href: string } | null;
   collaborators: string[];
   reminder: string;
   checklist: { label: string; state: string }[];

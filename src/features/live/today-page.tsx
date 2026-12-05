@@ -27,7 +27,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { useNow, useResource } from "@/lib/live/client";
-import { timeOfDay } from "@/lib/live/time";
+import { joinOpensAt } from "@/lib/live/telehealth";
+import { shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, TherapistHomeDto } from "@/lib/live/types";
 import type { WorkspaceDto, WsVisit } from "@/lib/live/workspace";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
@@ -287,7 +288,7 @@ export function TodayPage() {
 
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-6 xl:col-span-7">
-            <NextVisit visit={next} now={now} />
+            <NextVisit visit={next} now={now} today={data.today} />
             <section
               id="todays-visits"
               aria-label="Today's visits"
@@ -504,12 +505,12 @@ function groupTodos(list: Todo[]) {
     .filter(([, rows]) => rows.length > 0);
 }
 
-function NextVisit({ visit, now }: { visit: WsVisit | null; now: number }) {
+function NextVisit({ visit, now, today }: { visit: WsVisit | null; now: number; today: string }) {
   if (!visit) {
     return (
       <section className="rounded-card border border-border bg-surface p-5">
         <p className="label-caps">Up next</p>
-        <p className="mt-2 text-body text-ink-700">No more visits booked today.</p>
+        <p className="mt-2 text-body text-ink-700">No visits booked ahead.</p>
       </section>
     );
   }
@@ -524,6 +525,7 @@ function NextVisit({ visit, now }: { visit: WsVisit | null; now: number }) {
       <div className="min-w-0 flex-1">
         <p className="label-caps">{started ? "Happening now" : "Up next"}</p>
         <p className="mt-1 type-display text-h2 text-ink-900">
+          {dayKey(visit.start) === today ? "" : `${shortDate(visit.start)}, `}
           {timeOfDay(visit.start)} · {visit.clientName}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-700">
@@ -543,10 +545,17 @@ function NextVisit({ visit, now }: { visit: WsVisit | null; now: number }) {
           ) : null}
         </p>
       </div>
-      <ButtonLink variant="primary" href={visitHref(visit.id)}>
-        {tele ? "Join video visit" : visit.checkIn ? "Continue visit" : "Start visit"}
-        <ArrowRight className="size-4" aria-hidden="true" />
-      </ButtonLink>
+      <div className="flex flex-col items-stretch gap-1 sm:items-end">
+        <ButtonLink variant="primary" href={visitHref(visit.id)}>
+          {tele ? "Join video visit" : visit.checkIn ? "Continue visit" : "Start visit"}
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </ButtonLink>
+        {tele && now < joinOpensAt(visit.start) && (
+          <p className="text-caption text-ink-500">
+            Opens at {timeOfDay(new Date(joinOpensAt(visit.start)))}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

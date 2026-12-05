@@ -39,6 +39,8 @@ import { statusTone, type AssessRow } from "@/lib/live/assess";
 import { Sheet } from "@/components/ui/sheet";
 import { PatientQuickActions, PlansTab, usePatientWork } from "./patient-actions";
 import { BookVisitPanel } from "./quick-book";
+import { CompleteIntakeSheet } from "./intake/pending-intake";
+import { pendingSummary, type IntakeSettingsDto } from "@/lib/live/intake";
 
 export function ClientDetail({ clientId }: { clientId: string }) {
   const [discharging, setDischarging] = useState(false);
@@ -59,6 +61,8 @@ export function ClientDetail({ clientId }: { clientId: string }) {
   const c = data?.client;
   const work = usePatientWork(clientId);
   const [booking, setBooking] = useState(false);
+  const [intaking, setIntaking] = useState(false);
+  const intakeRules = useResource<IntakeSettingsDto>(intaking ? "/api/care/intake/settings" : null);
   const tabs = [
     {
       id: "profile",
@@ -122,6 +126,17 @@ export function ClientDetail({ clientId }: { clientId: string }) {
         actions={
           <div className="flex items-center gap-3">
             <LiveBadge />
+            {client.intakePending.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIntaking(true)}
+                title={`Still to complete: ${pendingSummary(client.intakePending).toLowerCase()}`}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-tag bg-watch-bg px-2.5 text-caption font-semibold text-watch hover:underline"
+              >
+                <span className="size-1.5 rounded-full bg-watch-dot" aria-hidden="true" />
+                Intake: {client.intakePending.length} to complete
+              </button>
+            )}
             <ButtonLink href={`/care/funding/${client.id}`} size="sm" variant="soft">
               Funding and agreements
             </ButtonLink>
@@ -182,10 +197,21 @@ export function ClientDetail({ clientId }: { clientId: string }) {
         </section>
       )}
       <PatientQuickActions clientId={client.id} work={work} onBook={() => setBooking(true)} />
+      {intaking && intakeRules.data && (
+        <CompleteIntakeSheet
+          patient={{ clientId: client.id, name: client.name, pending: client.intakePending }}
+          canClinical={intakeRules.data.canClinical}
+          onClose={() => setIntaking(false)}
+          onDone={() => {
+            setIntaking(false);
+            reload();
+          }}
+        />
+      )}
       {booking && (
         <Sheet
           title={`Book a visit for ${client.name}`}
-          description="With their own clinician, at a real free time."
+          description="At a real free time. Add anything new about them while you book."
           onClose={() => setBooking(false)}
         >
           <BookVisitPanel
@@ -193,8 +219,6 @@ export function ClientDetail({ clientId }: { clientId: string }) {
               id: client.id,
               name: client.name,
               mrn: client.mrn ?? null,
-              suburb: client.suburb,
-              phone: client.phone ?? null,
             }}
             onDone={reload}
           />
@@ -262,10 +286,18 @@ export function ClientDetail({ clientId }: { clientId: string }) {
         </Panel>
       </TabPanel>
       <TabPanel id="assessments" value={tab}>
-        <AssessmentsTab rows={work.ready ? (work.assessments.get(clientId) ?? []) : null} />
+        {work.error ? (
+          <ErrorNote message={work.error} onRetry={work.reload} />
+        ) : (
+          <AssessmentsTab rows={work.ready ? (work.assessments.get(clientId) ?? []) : null} />
+        )}
       </TabPanel>
       <TabPanel id="plans" value={tab}>
-        <PlansTab rows={work.ready ? (work.plans.get(clientId) ?? []) : null} />
+        {work.error ? (
+          <ErrorNote message={work.error} onRetry={work.reload} />
+        ) : (
+          <PlansTab rows={work.ready ? (work.plans.get(clientId) ?? []) : null} />
+        )}
       </TabPanel>
       <TabPanel id="clinical" value={tab}>
         <ClinicalPanel clientId={client.id} needs={client.needs} mode="admin" />

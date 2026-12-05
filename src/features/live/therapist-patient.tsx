@@ -414,12 +414,20 @@ export function TherapistPatient({ clientId }: { clientId: string }) {
               )}
             />
           )}
-          <AssessmentsTab rows={work.ready ? assessments : null} base="/therapist/assessments" />
+          {work.error ? (
+            <ErrorNote message={work.error} onRetry={work.reload} />
+          ) : (
+            <AssessmentsTab rows={work.ready ? assessments : null} base="/therapist/assessments" />
+          )}
         </div>
       </TabPanel>
 
       <TabPanel id="plans" value={tab}>
-        <PlansTab rows={work.ready ? plans : null} base="/therapist/plans" />
+        {work.error ? (
+          <ErrorNote message={work.error} onRetry={work.reload} />
+        ) : (
+          <PlansTab rows={work.ready ? plans : null} base="/therapist/plans" />
+        )}
       </TabPanel>
 
       <TabPanel id="progress" value={tab}>

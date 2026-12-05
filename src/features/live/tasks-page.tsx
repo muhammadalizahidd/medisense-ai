@@ -21,7 +21,7 @@ const dayKey = (ms: number) => new Date(ms + 36e6).toISOString().slice(0, 10);
 const bne = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", ...o }).format(new Date(iso));
 
-type Show = "mine" | "overdue" | "waiting" | "done" | "team";
+type Show = "mine" | "overdue" | "today" | "upcoming" | "waiting" | "done" | "team";
 const isOpen = (r: TaskRow) => r.status !== "Completed" && r.status !== "Cancelled";
 const isWaiting = (r: TaskRow) => r.status.startsWith("Waiting") || r.status === "Pending Review";
 
@@ -55,6 +55,9 @@ export function TasksPage() {
       dueToday: open.filter(
         (r) => !r.overdue && r.dueAt !== null && dayKey(Date.parse(r.dueAt)) === today,
       ),
+      upcoming: open.filter(
+        (r) => !r.overdue && r.dueAt !== null && dayKey(Date.parse(r.dueAt)) > today,
+      ),
       waiting: open.filter(isWaiting),
       suggestions: (data?.rows ?? []).filter((r) => r.suggestion === "pending"),
     };
@@ -77,11 +80,15 @@ export function TasksPage() {
       ? view.open
       : show === "overdue"
         ? view.overdue
-        : show === "waiting"
-          ? view.waiting
-          : show === "done"
-            ? view.mine.filter((r) => !isOpen(r))
-            : view.rows.filter(isOpen);
+        : show === "today"
+          ? view.dueToday
+          : show === "upcoming"
+            ? view.upcoming
+            : show === "waiting"
+              ? view.waiting
+              : show === "done"
+                ? view.mine.filter((r) => !isOpen(r))
+                : view.rows.filter(isOpen);
   const shown = base
     .filter(
       (r) =>
@@ -183,7 +190,7 @@ export function TasksPage() {
               value: view.dueToday.length,
               sub: "Before the end of the day",
               tone: view.dueToday.length ? "watch" : undefined,
-              onClick: () => setShow("mine"),
+              onClick: () => setShow("today"),
             },
             {
               label: "Waiting on someone",
@@ -202,7 +209,9 @@ export function TasksPage() {
               onChange={setShow}
               options={[
                 { id: "mine", label: `My open (${view.open.length})` },
-                { id: "overdue", label: "Overdue" },
+                { id: "overdue", label: `Overdue (${view.overdue.length})` },
+                { id: "today", label: `Today (${view.dueToday.length})` },
+                { id: "upcoming", label: `Upcoming (${view.upcoming.length})` },
                 { id: "waiting", label: "Waiting" },
                 { id: "done", label: "Done" },
                 { id: "team", label: "Whole team" },
@@ -362,6 +371,15 @@ function TaskLine({
           <p className="truncate text-small text-ink-500">
             {[r.participant, r.category, team ? r.assignee : null].filter(Boolean).join(", ")}
           </p>
+          {r.sourceLink && (
+            <a
+              href={r.sourceLink.href}
+              onClick={(e) => e.stopPropagation()}
+              className="block truncate text-caption font-semibold text-accent"
+            >
+              From {r.sourceLink.label}
+            </a>
+          )}
           {r.dueAt && open && (
             <p
               className={cn("text-caption", r.overdue ? "font-semibold text-over" : "text-ink-500")}
