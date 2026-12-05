@@ -676,6 +676,17 @@ export const guides: Record<string, PageGuide> = {
     ["Set the date range and filters.", "Pick the report tab.", "Check the table, then download."],
     "A finished report, the same on screen and in the file, with the download recorded.",
   ),
+  "/care/reports/results/[id]": g(
+    "Ask Medisense report",
+    "A custom visits report from Ask Medisense: the summary, the breakdown and every row, all from one saved result.",
+    [
+      "Check the filters that were applied",
+      "Read the breakdown and every visit",
+      "Download the PDF or refresh",
+    ],
+    ["Check the filters.", "Read the breakdown, then the visits.", "Download the PDF."],
+    "A report you can trust: chat, screen and PDF show the same saved result.",
+  ),
   "/care/reports/therapists": g(
     "Therapist reports",
     "Choose a therapist to see their caseload, sessions, notes and progress.",
@@ -1259,6 +1270,53 @@ export const guides: Record<string, PageGuide> = {
       "Check the sources and facts before confirming a proposal.",
     ],
     "Admin work found and queued in minutes, with people approving every change.",
+  ),
+  "/care/policies": g(
+    "Policy library",
+    "The approved policies Ask Medisense quotes: each with versions, effective dates and who it is for. Drafts are never quoted until someone other than the author approves them.",
+    [
+      "Read each policy and its versions",
+      "Test a question to see which sections would be quoted",
+      "Add a policy, approve a draft or retire an old one",
+    ],
+    ["Test a question before relying on the answer.", "Change a policy by adding a new version."],
+    "Answers that quote your own approved policies, with the version and section, or say plainly when none applies.",
+  ),
+  "/care/audits": g(
+    "Operations audit",
+    "A daily rule check of the live records at 6 am: unsigned notes, visits with no outcome, expiring credentials, patients waiting, stalled referrals, overdue invoices and tasks. Each finding is New or Recurring, and fixed ones show as Resolved.",
+    [
+      "See what is new since the last run",
+      "Open a finding to fix it at its record",
+      "Check coverage: which checks ran",
+    ],
+    ["Start with new high findings.", "Run now after fixing a batch to see them resolve."],
+    "Problems found every morning, before they become complaints or lost revenue.",
+  ),
+  "/care/referrals/automation": g(
+    "Referral automation",
+    "Rules match waiting services to a therapist: low-risk services only, a first visit within the days you set, and a minimum match score. Preview first, then send the requests; anything the rules leave alone shows why.",
+    [
+      "Preview what the rules would do",
+      "Send therapist requests for the services you tick",
+      "Review the exceptions and why each wasn't assigned",
+    ],
+    [
+      "Preview after changing a rule, then save it.",
+      "Mark exceptions reviewed once someone owns them.",
+    ],
+    "Waiting patients matched in minutes, with people deciding every exception.",
+  ),
+  "/therapist/patients/[id]/review": g(
+    "Progress review",
+    "An Occupational Therapy progress review (pilot) built from signed records. AI drafts it from the evidence and cites each item; you check, edit and sign. Signed versions are locked.",
+    [
+      "Read the evidence on the right",
+      "Draft with AI or write it yourself",
+      "Edit, then sign; amend later as a new version",
+    ],
+    ["Click a citation to see the evidence behind it.", "Change goals on the plan, not here."],
+    "A review in minutes that you can stand behind: every line traceable to the record.",
   ),
   "/care/ai-oversight": g(
     "AI oversight",

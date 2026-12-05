@@ -753,6 +753,124 @@ async function financeList(user: UserDoc, input: Record<string, unknown>): Promi
 
 const prop = (description: string) => ({ type: "string", description });
 
+/** APT-, MRN-, REF- and INV- numbers written in a question, upper-cased and de-duplicated. */
+export function referencesIn(text: string) {
+  return [
+    ...new Set(
+      (text.match(/\b(?:apt|mrn|ref|inv)-[a-z0-9]+(?:-[a-z0-9]+)*\b/gi) ?? []).map((r) =>
+        r.toUpperCase(),
+      ),
+    ),
+  ].slice(0, 10);
+}
+
+/**
+ * Finds records by their reference number, as the person may see them. Every number asked about
+ * gets a line, including "not found", so the answer never guesses.
+ */
+async function lookupRefs(user: UserDoc, input: Record<string, unknown>): Promise<Result> {
+  const refs = referencesIn(str(input, "refs"));
+  if (!refs.length) return { summary: "No APT-, MRN-, REF- or INV- number was given.", items: [] };
+  const { appointments, clients, therapists, invoices } = await collections();
+  const items: Item[] = [];
+  const missing: string[] = [];
+  const mine = user.role === "therapist" ? user.therapistId?.toHexString() : null;
+  const canSeePatient = (c: Pick<ClientDoc, "needs">) =>
+    user.role === "admin" ||
+    (mine !== null && (c.needs ?? []).some((n) => n.therapistId?.toHexString() === mine));
+
+  for (const ref of refs) {
+    if (ref.startsWith("APT-")) {
+      const a = await appointments.findOne({ ref });
+      const c = a ? await clients.findOne({ _id: a.clientId }) : null;
+      const t = a
+        ? await therapists.findOne({ _id: a.therapistId }, { projection: { name: 1 } })
+        : null;
+      if (!a || (user.role !== "admin" && a.therapistId.toHexString() !== mine)) {
+        missing.push(ref);
+        continue;
+      }
+      items.push({
+        label: `${ref} · ${slotLabel(a.start.toISOString())}`,
+        detail: [
+          `Appointment for ${c?.name ?? "a patient"}${c?.mrn ? ` (${c.mrn})` : ""} with ${t?.name ?? "a therapist"}`,
+          `${a.discipline}, ${a.modality ?? "in person"}`,
+          `status ${a.status}`,
+          `booked on ${slotLabel(a.createdAt.toISOString())}`,
+          c?.provisional
+            ? `the patient is a provisional record added by ${c.provisional.byName}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("; "),
+        href: c
+          ? patientHref(user, c._id)
+          : user.role === "admin"
+            ? "/care/schedule"
+            : "/therapist/schedule",
+      });
+      continue;
+    }
+    if (ref.startsWith("MRN-") || ref.startsWith("REF-")) {
+      const mrn = ref.startsWith("REF-") ? ref.slice(4) : ref;
+      const c = await clients.findOne({ mrn });
+      if (!c || !canSeePatient(c)) {
+        missing.push(ref);
+        continue;
+      }
+      const next = await appointments
+        .find({
+          clientId: c._id,
+          start: { $gte: new Date() },
+          status: { $in: ["booked", "tentative"] },
+        })
+        .sort({ start: 1 })
+        .limit(1)
+        .next();
+      items.push({
+        label: `${ref} · ${c.name}`,
+        detail: [
+          `Patient record${ref.startsWith("REF-") ? ` (referral reference for ${c.mrn})` : ""}`,
+          `status ${statusOf(c)}`,
+          c.needs?.length
+            ? `services: ${c.needs.map((n) => `${n.support} (${n.status})`).join(", ")}`
+            : "",
+          next
+            ? `next visit ${next.ref ?? ""} ${slotLabel(next.start.toISOString())}`
+            : "no upcoming visit booked",
+        ]
+          .filter(Boolean)
+          .join("; "),
+        href: patientHref(user, c._id),
+      });
+      continue;
+    }
+    if (ref.startsWith("INV-")) {
+      const i = isFinance(user) ? await invoices.findOne({ number: ref }) : null;
+      if (!i) {
+        missing.push(ref);
+        continue;
+      }
+      items.push({
+        label: `${ref} · ${i.payer}`,
+        detail: `Invoice ${i.status.toLowerCase()}, balance ${money(invoiceTotals(i).balance)}${i.dueDate ? `, due ${i.dueDate}` : ""}`,
+        href: `/care/billing/${i._id.toHexString()}`,
+      });
+    }
+  }
+  return {
+    summary: [
+      items.length ? `Found ${items.length} record${items.length === 1 ? "" : "s"}.` : "",
+      missing.length
+        ? `Not found${user.role === "admin" ? "" : " among the records you can see"}: ${missing.join(", ")}.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    items,
+  };
+}
+
 export type LiveTool = {
   name: string;
   description: string;
@@ -838,6 +956,13 @@ export function liveTools(user: UserDoc | null): LiveTool[] {
           focus: prop("Optional: exceptions, reminders, unconfirmed, unscheduled"),
         },
         run: (i) => scheduleList(user, i),
+      },
+      {
+        name: "live_lookup",
+        description:
+          "Finds records by reference number: APT- appointments (patient, therapist, time AEST, service, status, when booked), MRN- or REF- patients (status, services, next visit) and INV- invoices. Use whenever a question contains such a number; it says plainly when a number doesn't exist.",
+        properties: { refs: prop("The reference numbers, e.g. APT-1002027 MRN-05122026-0002") },
+        run: (i) => lookupRefs(user, i),
       },
       {
         name: "live_funding",
@@ -1099,6 +1224,8 @@ export async function liveRecords(user: UserDoc | null, question: string) {
               : "";
       calls.push({ name: "live_schedule", input: { when, focus } });
     }
+    const refs = referencesIn(question);
+    if (refs.length) calls.unshift({ name: "live_lookup", input: { refs: refs.join(" ") } });
     const named = (await visiblePatients(user)).find((p) =>
       p.name
         .split(" ")

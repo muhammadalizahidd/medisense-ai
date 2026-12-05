@@ -52,21 +52,24 @@ const GENERAL: Entry[] = [
 
 /** Is this a request for a report, rather than a question about the records? */
 export const asksForReport = (q: string) =>
-  /\breports?\b|\bregister\b|\bbreakdown\b|\bgroup(ed)? by\b|\bpdf\b/i.test(q);
+  /\breports?\b|\bregister\b|\bbreakdown\b|\bgroup(ed)? by\b|\bby (appointment |visit )?(status|setting|type)\b|\bpdf\b/i.test(
+    q,
+  );
 
 /** The built-in report a question names, or null. */
 export function matchReport(q: string): SystemReportId | null {
   const types = TYPE_WORDS.filter(([, re]) => re.test(q)).map(([id]) => id);
   // Two settings asked side by side ("home visits and telehealth by status") is the summary.
   if (types.length > 1) return "by-type";
-  const general = GENERAL.find((e) => e.words.test(q))?.id ?? null;
-  if (general && general !== "visits" && general !== "by-type") return general;
-  if (types.length === 1) return types[0] ?? null;
+  const general: SystemReportId | null = GENERAL.find((e) => e.words.test(q))?.id ?? null;
+  if (general && general !== "visits" && general !== "by-type" && general !== "by-therapy")
+    return general;
   if (general === "by-type") return "by-type";
+  if (types.length === 1) return types[0] ?? null;
   const therapies = THERAPY_WORDS.filter(([, re]) => re.test(q)).map(([id]) => id);
   if (therapies.length > 1 || general === "by-therapy") return "by-therapy";
-  if (therapies.length === 1 && /\b(therapy|service|discipline)\b.*\breport\b|\breport\b/i.test(q))
-    return general === "visits" ? "visits" : (therapies[0] ?? null);
+  // "the OT report" is the OT report; "OT visits" stays a visit register cut to OT.
+  if (therapies.length === 1 && general !== "visits") return therapies[0] ?? null;
   return general;
 }
 
@@ -141,7 +144,10 @@ export function resolvePeriod(q: string, now = new Date()): { from: string; to: 
   const monday = add(today, -((today.getUTCDay() + 6) % 7));
   const lower = q.toLowerCase();
 
-  const range = new RegExp(`(?:from|between)\\s+(${DATE_TEXT})\\s+(?:to|and|-|until)\\s+(${DATE_TEXT})`, "i").exec(lower);
+  const range = new RegExp(
+    `(?:from|between)\\s+(${DATE_TEXT})\\s+(?:to|and|-|until)\\s+(${DATE_TEXT})`,
+    "i",
+  ).exec(lower);
   if (range) {
     const a = parseDay(range[1] ?? "", today);
     const b = parseDay(range[2] ?? "", today);
@@ -161,10 +167,18 @@ export function resolvePeriod(q: string, now = new Date()): { from: string; to: 
   if (/\blast month\b|\bprevious month\b/.test(lower))
     return { from: iso(utc(y, mo - 1, 1)), to: iso(utc(y, mo, 0)) };
   if (/\bthis month\b/.test(lower)) return { from: iso(utc(y, mo, 1)), to: iso(utc(y, mo + 1, 0)) };
-  const one = new RegExp(`\\b(?:on|for)?\\s*(${DATE_TEXT})\\b`, "i").exec(lower);
-  if (one) {
-    const d = parseDay(one[1] ?? "", today);
-    if (d) return { from: iso(d), to: iso(d) };
+  // The first piece of text that really is a date: "4 December 2026" before "December 4", so
+  // "for 4 December 2026" never reads as "December 20"; "status for 4" is not a date at all.
+  const patterns = [
+    /\b(\d{4}-\d{2}-\d{2})/gi,
+    /\b(\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:,?\s+\d{4})?)/gi,
+    /\b([a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)(?!\d)/gi,
+  ];
+  for (const pattern of patterns) {
+    for (const m of lower.matchAll(pattern)) {
+      const d = parseDay(m[1] ?? "", today);
+      if (d) return { from: iso(d), to: iso(d) };
+    }
   }
   return null;
 }

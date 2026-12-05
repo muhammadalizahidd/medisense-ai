@@ -48,9 +48,9 @@ export const disciplineShort: Record<Discipline, string> = {
 
 const disciplineWords: [RegExp, Discipline][] = [
   [/speech|swallow|language/i, "Speech Pathology"],
-  [/occupational|ot/i, "Occupational Therapy"],
+  [/occupational|\bot\b/i, "Occupational Therapy"],
   [/physio(?!log)|physiotherap/i, "Physiotherapy"],
-  [/exercise|ep/i, "Exercise Physiology"],
+  [/exercise|\bep\b/i, "Exercise Physiology"],
   [/trauma/i, "Trauma Therapy"],
   [/psycholog|counsell/i, "Psychology"],
   [/diet|nutrition/i, "Dietetics"],

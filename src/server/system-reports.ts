@@ -1,4 +1,5 @@
 import "server-only";
+import { visitMix } from "@/lib/live/visit-mix";
 import type { ObjectId } from "mongodb";
 import {
   appointmentTypes,
@@ -667,8 +668,42 @@ export async function systemReportTable(
   const order = head.map((_, i) => i);
   const mrn = head.indexOf("MRN" as never);
   if (head[0] === "Date" && mrn > 0) order.unshift(...order.splice(mrn, 1));
+  // The patient and their therapist sit side by side in every report that has both.
+  const at = (label: string) => order.findIndex((i) => head[i] === label);
+  // Where the report leads with the therapist, the patient (and MRN) follow it instead.
+  if (at("Patient") >= 0 && at("Therapist") >= 0) {
+    if (at("Therapist") > at("Patient")) {
+      const [th] = order.splice(at("Therapist"), 1);
+      if (th !== undefined) order.splice(at("Patient") + 1, 0, th);
+    } else {
+      for (const label of ["Patient", "MRN"]) {
+        if (at(label) < 0) continue;
+        const [x] = order.splice(at(label), 1);
+        if (x !== undefined) order.splice(at("Therapist") + 1, 0, x);
+      }
+    }
+  }
   const cols = order.map((i) => head[i] as string);
   rows = rows.map((r) => order.map((i) => r[i] ?? ""));
+  // Profile links for the MRNs and therapist names shown, so the screen can open each record.
+  const mrnCol = cols.indexOf("MRN");
+  const therapistCol = cols.indexOf("Therapist");
+  const shownMrns = new Set(mrnCol >= 0 ? rows.map((r) => String(r[mrnCol] ?? "")) : []);
+  const shownTherapists = new Set(
+    therapistCol >= 0 ? rows.map((r) => String(r[therapistCol] ?? "")) : [],
+  );
+  const profiles = {
+    patients: Object.fromEntries(
+      [...clientById.entries()]
+        .filter(([, c]) => c.mrn && shownMrns.has(c.mrn))
+        .map(([id, c]) => [c.mrn as string, id]),
+    ),
+    therapists: Object.fromEntries(
+      [...therapistById.entries()]
+        .filter(([, t]) => shownTherapists.has(t.name))
+        .map(([id, t]) => [t.name, id]),
+    ),
+  };
   const numeric = cols.map((_, i) => rows.some((r) => typeof r[i] === "number"));
   const sum = (label: string) => {
     const i = cols.indexOf(label);
@@ -721,6 +756,18 @@ export async function systemReportTable(
     })),
     rows,
     footer,
+    profiles,
+    ...(needsVisits
+      ? {
+          mix: visitMix(
+            visits.map((a) => ({
+              setting: typeOf(a),
+              discipline: a.discipline,
+              purpose: a.purpose ?? "",
+            })),
+          ),
+        }
+      : {}),
     summary: {
       current: summarise(visits),
       previous: before ? summarise(filtered.filter((a) => within(a, before))) : null,

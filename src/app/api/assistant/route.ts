@@ -3,13 +3,17 @@ import { AiError, generateJson, generateWithTools } from "@/lib/ai/engine";
 import { aiLog } from "@/lib/ai/log";
 import { runTool, TURNED_OFF } from "@/lib/ai/types";
 import { plan } from "@/lib/knowledge/local";
-import type { Answer, LiveState } from "@/lib/knowledge/state";
+import type { Answer, LiveState, ReportContext } from "@/lib/knowledge/state";
 import { aiTools } from "@/lib/knowledge/tools";
 import { dt } from "@/lib/clock";
 import { liveWords } from "@/lib/knowledge/product";
 import { aiSwitchOn } from "@/server/ai-switch";
 import { currentUser } from "@/server/auth";
-import { liveRecords, mentionsLivePatient } from "@/server/assistant-live";
+import { liveRecords, mentionsLivePatient, referencesIn } from "@/server/assistant-live";
+import { answerReportRequest, readReportContext } from "@/server/report-assistant";
+import { asksForGuidance, searchGuidance } from "@/server/ask/policies";
+import { runTraced } from "@/server/ask/trace";
+import { bookingHandoff } from "@/server/ask/handoff";
 import type { UserDoc } from "@/server/models";
 
 const MAX_QUESTION = 500;
@@ -127,14 +131,84 @@ export async function POST(request: Request) {
 
   let question = "";
   let state: LiveState;
+  let reportContext: ReportContext | null = null;
   try {
-    const body = JSON.parse(raw) as { question?: unknown; state?: unknown };
+    const body = JSON.parse(raw) as { question?: unknown; state?: unknown; context?: unknown };
     question = typeof body.question === "string" ? body.question.trim().slice(0, MAX_QUESTION) : "";
     state = readState(body.state);
+    reportContext = readReportContext(body.context);
   } catch {
     return respond({ ok: false, error: "Request body must be JSON" }, 400);
   }
   if (!question) return respond({ ok: false, error: "Ask a question first" }, 400);
+
+  // Built-in reports are resolved by code (report, dates, clinician, totals), never by the model,
+  // so the chat card, the report page and the PDF always show the same figures.
+  const reportUser = await signedIn();
+  const report = await answerReportRequest(reportUser, question, reportContext);
+  if (report) {
+    aiLog.info(
+      `assistant: report ${report.context.reportId} (${report.context.filters.from} to ${report.context.filters.to})`,
+    );
+    return respond({
+      ok: true,
+      answer: report.answer,
+      context: report.context,
+      provider: "Medisense",
+      model: "reports",
+      toolCalls:
+        report.context.kind === "custom"
+          ? ["parse_report_request", "run_report"]
+          : ["resolve_report", "run_report"],
+      mode: "report",
+    });
+  }
+
+  // Booking requests go to the Booking Agent with what was understood; nothing is booked here.
+  const handoff = reportUser ? await bookingHandoff(reportUser, question) : null;
+  if (handoff) {
+    return respond({
+      ok: true,
+      answer: handoff,
+      provider: "Medisense",
+      model: "booking",
+      toolCalls: ["find_patient", "handoff_booking"],
+      mode: "handoff",
+    });
+  }
+
+  // Policy questions are answered only from approved, in-effect policies, with citations.
+  if (reportUser && asksForGuidance(question)) {
+    const run = await runTraced(reportUser, "search_guidance", "ask", async () => {
+      const g = await searchGuidance(reportUser, question);
+      return {
+        status: g.found ? "ok" : "empty",
+        filters: [`Audience of ${reportUser.role}`, "Approved and in effect"],
+        sources: g.citations.map((c) => ({ label: `${c.title} v${c.version}, ${c.section}` })),
+        freshness: new Date().toISOString(),
+        message: g.found ? `${g.citations.length} sections` : "No approved source",
+        data: g,
+      };
+    });
+    if (run.data) {
+      const g = run.data;
+      return respond({
+        ok: true,
+        answer: {
+          title: g.found ? "From the policy library" : "No approved policy covers this",
+          intro: g.answer,
+          items: [],
+          sources: g.citations.length ? ["Policy library"] : [],
+          citations: g.citations,
+          noSource: !g.found,
+        } satisfies Answer,
+        provider: "Medisense",
+        model: "policies",
+        toolCalls: ["search_guidance"],
+        mode: "guidance",
+      });
+    }
+  }
 
   const tools = aiTools(state);
   const header = `Viewing as: ${state.role}
@@ -144,7 +218,10 @@ Question: ${question}`;
   // The live product: how it works, and the signed-in person's own records. A live patient or
   // clinician named in the question wins over a sample-data person with the same name.
   const user = await signedIn();
-  const namesLive = await mentionsLivePatient(user, question);
+  // An APT-, MRN-, REF- or INV- number always means a live record.
+  const namesLive =
+    (user !== null && referencesIn(question).length > 0) ||
+    (await mentionsLivePatient(user, question));
   // Questions about the sample-data people stay with the sample records.
   const aboutSamplePerson =
     !namesLive &&

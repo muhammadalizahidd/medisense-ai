@@ -78,6 +78,9 @@ export function ConversationList({
                   </span>
                 )}
               </span>
+              {c.patientName && (
+                <span className="text-caption font-medium text-ink-700">For {c.patientName}</span>
+              )}
               <span className="flex items-center justify-between gap-2">
                 <span
                   className={cn(

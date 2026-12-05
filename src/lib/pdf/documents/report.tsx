@@ -56,7 +56,7 @@ export function readableDates(text: string) {
         ? `${x.d} ${x.m} – ${y.d} ${y.m} ${y.y}`
         : `${x.d} ${x.m} ${x.y} – ${y.d} ${y.m} ${y.y}`;
     })
-    .replace(/(\d{4}-\d{2}-\d{2})/g, (_, a: string) => {
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, a: string) => {
       const x = parts(a);
       return `${x.d} ${x.m} ${x.y}`;
     });

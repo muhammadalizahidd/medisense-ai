@@ -51,6 +51,7 @@ export const toolLabel: Record<string, string> = {
   SendApprovedMessage: "Send an approved message",
   PortalChange: "Visit change request",
   PortalBooking: "Booking request",
+  CancelVisit: "Cancel a visit",
   AcknowledgePlan: "Plan acknowledgement",
   MessageCareTeam: "Question to your clinician",
   CareTask: "Follow-up task",

@@ -2556,12 +2556,16 @@ function DocumentsView({ d, reload }: { d: PortalDto; reload: () => void }) {
 
 function MessagesView({ myId }: { myId: string }) {
   const chats = useConversations();
-  const list = chats.data?.conversations ?? [];
+  const all = chats.data?.conversations ?? [];
+  // A family account sees every linked patient's chats; the filter narrows to one person.
+  const people = [...new Set(all.flatMap((c) => (c.patientName ? [c.patientName] : [])))];
+  const [who, setWho] = useState<string>("all");
+  const list = who === "all" ? all : all.filter((c) => c.patientName === who);
   const [open, setOpen] = useState<string | null>(null);
   const current = list.find((c) => c.id === open) ?? list[0];
   if (chats.error && !chats.data) return <ErrorNote message={chats.error} onRetry={chats.reload} />;
   if (!chats.data) return <Skeleton className="h-96" />;
-  if (list.length === 0)
+  if (all.length === 0)
     return (
       <EmptyNote title="No conversations yet.">
         Your therapist can message you once you&apos;re in care.
@@ -2576,7 +2580,48 @@ function MessagesView({ myId }: { myId: string }) {
             {list.length}
           </span>
         </div>
+        {people.length > 1 && (
+          <div
+            role="group"
+            aria-label="Show chats for"
+            className="flex flex-none [scrollbar-width:none] gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5"
+          >
+            {[
+              { id: "all", label: "All family", count: all.length },
+              ...people.map((p) => ({
+                id: p,
+                label: p.split(" ")[0] ?? p,
+                count: all.filter((c) => c.patientName === p).length,
+              })),
+            ].map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={who === o.id}
+                title={o.id === "all" ? "Everyone's chats" : o.id}
+                onClick={() => {
+                  setWho(o.id);
+                  setOpen(null);
+                }}
+                className={cn(
+                  "inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-caption font-semibold whitespace-nowrap transition-colors",
+                  who === o.id
+                    ? "border-accent-fill bg-accent-fill text-on-accent"
+                    : "border-border-strong text-ink-700 hover:bg-canvas",
+                )}
+              >
+                {o.label}
+                <span className={who === o.id ? "text-on-accent/80" : "text-ink-500"}>
+                  {o.count}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <ul className="min-h-0 flex-1 overflow-y-auto">
+          {list.length === 0 && (
+            <li className="px-4 py-6 text-small text-ink-500">No chats for this person yet.</li>
+          )}
           {list.map((c) => {
             const on = c.id === current?.id;
             return (
@@ -2609,6 +2654,11 @@ function MessagesView({ myId }: { myId: string }) {
                         </span>
                       )}
                     </span>
+                    {c.patientName && (
+                      <span className="mt-0.5 mb-0.5 inline-flex max-w-full items-center rounded-tag border border-border-strong px-1.5 text-caption font-medium text-ink-700">
+                        <span className="truncate">For {c.patientName}</span>
+                      </span>
+                    )}
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-caption text-ink-500">
                         {c.lastMessage ?? c.subtitle}
@@ -2636,6 +2686,7 @@ function MessagesView({ myId }: { myId: string }) {
               <span className="block truncate text-section font-semibold">{current.title}</span>
               <span className="block truncate text-caption text-on-accent/80">
                 {current.subtitle}
+                {current.patientName ? ` · about ${current.patientName}` : ""}
               </span>
             </span>
             <span className="hidden items-center gap-1.5 rounded-full bg-on-accent/15 px-3 py-1 text-caption font-semibold sm:inline-flex">

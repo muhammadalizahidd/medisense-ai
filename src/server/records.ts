@@ -141,7 +141,7 @@ export function blankRecord(clientId: ObjectId, by = "Record created"): Clinical
   };
 }
 
-async function loadRecord(clientId: ObjectId) {
+export async function loadRecord(clientId: ObjectId) {
   const col = await records();
   const found = await col.findOne({ _id: clientId });
   if (found) return found;

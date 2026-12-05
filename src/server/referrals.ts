@@ -1522,7 +1522,7 @@ export async function aiReferralReview(id: ObjectId) {
       : { source: d.funding.source, otherDetails: d.funding.otherDetails },
   };
   const irrelevant = [
-    ...(ndis ? [] : [/ndis/i, /plan ?(type|end|manager)/i, /funding ?period/i, /periods?/i]),
+    ...(ndis ? [] : [/ndis/i, /plan ?(type|end|manager)/i, /funding ?period/i, /\bperiods?\b/i]),
     ...(ndis && d.funding.planType !== "Plan Managed" ? [/plan ?manager/i] : []),
     ...(d.submitter.role === "Participant" ? [/organi[sz]ation/i] : []),
     /support ?coordinator/i,
