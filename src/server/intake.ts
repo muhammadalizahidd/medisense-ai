@@ -10,6 +10,8 @@ import {
 } from "@/lib/live/catalogue";
 import { clinicalRules, emptyClinical, emptyFunding, fundingRules } from "@/lib/live/form-schemas";
 import {
+  CLINICAL_REVIEW_OPEN,
+  clinicalReviewOpen,
   contactRules,
   intakeRules,
   intakeSections,
@@ -433,6 +435,17 @@ export const notesFrom = (reason: string, x: IntakeExtras) =>
     .filter(Boolean)
     .join("\n");
 
+/** The reported risk on a direct add, as an open review for a Clinical Lead. */
+export function withClinicalReview(
+  status: IntakeStatus,
+  sections: AddPatientInput["sections"],
+  at: Date,
+): IntakeStatus {
+  return sections.clinical && needsRiskReview({ clinical: sections.clinical })
+    ? { ...status, clinicalReview: { state: "pending", requestedAt: at } }
+    : status;
+}
+
 /** A new patient record from the form: the core, every section that was on, and intake status. */
 export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext): ClientDoc {
   const { core, sections } = input;
@@ -476,7 +489,11 @@ export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext)
       : null,
     precautions: precautionsFrom(sections.clinical),
     referralSource: referral ? { ...referral, byName: ctx.byName, at: ctx.at } : null,
-    intake: intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+    intake: withClinicalReview(
+      intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+      sections,
+      ctx.at,
+    ),
     userId: ctx.userId,
     createdBy: ctx.createdBy,
     createdAt: ctx.at,
@@ -529,7 +546,11 @@ export function newPatientOnlyRecord(
       : null,
     precautions: precautionsFrom(sections.clinical),
     referralSource: referral ? { ...referral, byName: ctx.byName, at: ctx.at } : null,
-    intake: intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+    intake: withClinicalReview(
+      intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+      sections,
+      ctx.at,
+    ),
     userId: ctx.userId,
     createdBy: ctx.createdBy,
     createdAt: ctx.at,
@@ -1026,6 +1047,16 @@ export async function addPatientAndBook(
   }
   const extra = extrasIssues(input);
   if (extra.length) throw new UserFacingError(extra.join(". "), 400);
+  if (
+    input.mode === "new" &&
+    input.sections.clinical &&
+    needsRiskReview({ clinical: input.sections.clinical })
+  ) {
+    throw new UserFacingError(
+      "A risk was reported, so a Clinical Lead reviews it before any visit is booked. Add the patient without a visit.",
+      409,
+    );
+  }
   const db = await collections();
   let existing: ClientDoc | null = null;
   if (input.mode === "existing") {
@@ -1038,6 +1069,7 @@ export async function addPatientAndBook(
         409,
       );
     }
+    if (clinicalReviewOpen(existing)) throw new UserFacingError(CLINICAL_REVIEW_OPEN, 409);
   }
   const draft = existing ? draftForExisting(input, existing) : input;
   const outcome = intakeRules({ ...draft, emailOptional }, await intakeSettings(), todayInput());

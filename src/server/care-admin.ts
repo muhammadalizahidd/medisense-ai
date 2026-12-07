@@ -1,7 +1,7 @@
 import "server-only";
 import { MongoServerError, ObjectId } from "mongodb";
 import { z } from "zod";
-import { intakeSections } from "@/lib/live/intake";
+import { CLINICAL_REVIEW_OPEN, clinicalReviewOpen, intakeSections } from "@/lib/live/intake";
 import type { ClientDetailDto, MatchDto } from "@/lib/live/types";
 import { slotLabel } from "@/lib/live/time";
 import { collections } from "./db";
@@ -100,6 +100,18 @@ export async function clientDetail(
     phone: client.phone,
     notes: client.notes,
     intakePending: intakeSections.filter((s) => client.intake?.sections[s]?.state === "pending"),
+    clinicalReview: client.intake?.clinicalReview
+      ? {
+          state: client.intake.clinicalReview.state,
+          requestedAt: client.intake.clinicalReview.requestedAt.toISOString(),
+          decision: client.intake.clinicalReview.decision ?? null,
+          notes: client.intake.clinicalReview.notes ?? "",
+          riskAction: client.intake.clinicalReview.riskAction ?? "",
+          precaution: client.intake.clinicalReview.precaution ?? "",
+          byName: client.intake.clinicalReview.byName ?? null,
+          at: client.intake.clinicalReview.at?.toISOString() ?? null,
+        }
+      : null,
     account: account?.passwordHash
       ? "Active"
       : account?.invite && account.invite.expiresAt > new Date()
@@ -170,6 +182,7 @@ export async function autoAllocate(admin: UserDoc, clientId: ObjectId, needId: s
   const need = client.needs.find((n) => n.id === needId);
   if (!need || need.status !== "needs-therapist")
     throw new UserFacingError("This service isn't waiting for a therapist.", 409);
+  if (clinicalReviewOpen(client)) throw new UserFacingError(CLINICAL_REVIEW_OPEN, 409);
   if (client.precautions)
     throw new UserFacingError(
       "Not automatic: this patient has a clinical precaution. Choose the therapist yourself.",
@@ -227,6 +240,7 @@ export async function requestTherapist(
     throw new UserFacingError("This service already has a therapist or a request waiting.", 409);
   }
   if (client.discharged) throw new UserFacingError("This patient has been discharged.", 409);
+  if (clinicalReviewOpen(client)) throw new UserFacingError(CLINICAL_REVIEW_OPEN, 409);
   if (!ObjectId.isValid(input.therapistId)) throw new UserFacingError("Therapist not found.", 404);
   const therapist = await db.therapists.findOne({ _id: new ObjectId(input.therapistId) });
   const blocked = therapist

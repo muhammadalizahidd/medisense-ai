@@ -39,6 +39,7 @@ import { statusTone, type AssessRow } from "@/lib/live/assess";
 import { Sheet } from "@/components/ui/sheet";
 import { PatientQuickActions, PlansTab, usePatientWork } from "./patient-actions";
 import { BookVisitPanel } from "./quick-book";
+import { ClinicalReviewPanel } from "./intake/clinical-review-panel";
 import { CompleteIntakeSheet } from "./intake/pending-intake";
 import { pendingSummary, type IntakeSettingsDto } from "@/lib/live/intake";
 
@@ -196,6 +197,7 @@ export function ClientDetail({ clientId }: { clientId: string }) {
           </span>
         </section>
       )}
+      <ClinicalReviewPanel client={client} onChanged={reload} />
       <PatientQuickActions clientId={client.id} work={work} onBook={() => setBooking(true)} />
       {intaking && intakeRules.data && (
         <CompleteIntakeSheet

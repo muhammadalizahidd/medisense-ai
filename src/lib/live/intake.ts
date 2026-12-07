@@ -98,7 +98,32 @@ export type IntakeStatus = {
     Record<IntakeSection, { state: IntakeItemState; reason: string; byName: string; at: Date }>
   >;
   source: "direct" | "referral" | "booking-agent" | "migrated";
+  /**
+   * Set when a patient was added with a reported risk and no referral to carry the clinical triage.
+   * Pending until a Clinical Lead records a decision; no visit is booked and no therapist is
+   * allotted meanwhile.
+   */
+  clinicalReview?: PatientClinicalReview;
 };
+
+export type PatientClinicalReview = {
+  state: "pending" | "complete";
+  requestedAt: Date;
+  decision?: "Accepted" | "Waitlisted" | "Declined" | "More information";
+  notes?: string;
+  riskAction?: string;
+  precaution?: string;
+  byName?: string;
+  at?: Date;
+};
+
+/** True while a Clinical Lead still has to review a risk reported when the patient was added. */
+export const clinicalReviewOpen = (
+  c: { intake?: Pick<IntakeStatus, "clinicalReview"> } | null | undefined,
+) => c?.intake?.clinicalReview?.state === "pending";
+
+export const CLINICAL_REVIEW_OPEN =
+  "A Clinical Lead has to review the reported risk first. No visit can be booked and no therapist allotted until they do.";
 
 /* ------------------------------------------------------------------ schemas */
 

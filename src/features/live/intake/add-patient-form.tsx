@@ -51,7 +51,7 @@ import {
   type VisitPurpose,
   type VisitSetting,
 } from "@/lib/live/intake";
-import type { ReferralSupportInput } from "@/lib/live/referral";
+import { needsRiskReview, type ReferralSupportInput } from "@/lib/live/referral";
 import { slotLabel } from "@/lib/live/time";
 import { Switch } from "@/components/ui/switch";
 import { AllTimes } from "../all-times";
@@ -227,7 +227,6 @@ export function AddPatientForm({
   const visitOptional = intent === "add";
   const modeTabs = intent === "book" && !given && scope === "admin";
   const [bookNow, setBookNow] = useState(true);
-  const withVisit = !visitOptional || bookNow;
   const [mode, setMode] = useState<"new" | "existing">(
     given || scope === "therapist" ? "existing" : intent === "add" ? "new" : startWith,
   );
@@ -303,6 +302,11 @@ export function AddPatientForm({
   }
   const canClinical = options.data?.canClinical ?? false;
   const existing = mode === "existing";
+  // A reported risk is reviewed by a Clinical Lead before any visit is booked (business rule), so
+  // adding such a patient leaves the visit off, and booking for them waits for the review.
+  const riskReported =
+    !existing && sections.clinical.on && needsRiskReview({ clinical: sections.clinical.values });
+  const withVisit = visitOptional ? bookNow && !riskReported : true;
 
   const up = (patch: Partial<Core>) => setCore((c) => ({ ...c, ...patch }));
 
@@ -434,6 +438,10 @@ export function AddPatientForm({
       for (const i of [...servicesRules(services), ...contactRules(filled)]) {
         found[i.path.map(String).join(".")] ??= i.message;
       }
+    }
+    if (riskReported && !visitOptional) {
+      found.risk =
+        "A risk was reported, so a Clinical Lead reviews it before a visit is booked. Use Add patient instead.";
     }
     if (withVisit && existing && !patient) found.clientId = "Choose the patient";
     if (!existing && dupes.length && dupeChoice === "open") {
@@ -871,14 +879,17 @@ export function AddPatientForm({
                   Book a visit now
                 </span>
                 <span className="block text-caption text-ink-500">
-                  {bookNow
-                    ? "Choose a therapy type, clinician and time below."
-                    : "The patient is added with no visit. You can book one later."}
+                  {riskReported
+                    ? "A risk was reported, so a Clinical Lead reviews it first. The patient is added with no visit; book one after the review."
+                    : bookNow
+                      ? "Choose a therapy type, clinician and time below."
+                      : "The patient is added with no visit. You can book one later."}
                 </span>
               </span>
               <Switch
-                on={bookNow}
+                on={bookNow && !riskReported}
                 label="Book a visit now"
+                disabled={riskReported}
                 onToggle={() => setBookNow((v) => !v)}
               />
             </div>

@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import {
+  clinicalReviewOpen,
   defaultIntakeSettings,
   emptySection,
   intakeRules,
@@ -15,6 +16,7 @@ import {
   existingPatientUpdate,
   forbiddenSections,
   holdsForReferral,
+  withClinicalReview,
   newPatientRecord,
   onRecordOf,
   referralFromBooking,
@@ -538,5 +540,27 @@ describe("services, contacts, goals and notes added with a patient", () => {
     expect(notesFrom("Hard to dress", { goals: " Dress alone " })).toBe(
       "Hard to dress\nGoals: Dress alone",
     );
+  });
+});
+
+describe("clinical review of a risk reported on a direct add", () => {
+  const status = { state: "complete" as const, sections: {}, source: "direct" as const };
+  const risky = { ...emptySection("clinical"), knownRisk: "Yes" as const, riskDetails: "Dog" };
+
+  it("opens a pending review when a risk is reported, and blocks until it is done", () => {
+    const s = withClinicalReview(status, { clinical: risky }, at);
+    expect(s.clinicalReview).toMatchObject({ state: "pending" });
+    expect(clinicalReviewOpen({ intake: s })).toBe(true);
+    expect(
+      clinicalReviewOpen({
+        intake: { clinicalReview: { state: "complete", requestedAt: at } },
+      }),
+    ).toBe(false);
+  });
+
+  it("opens nothing when no risk is reported or the clinical section is off", () => {
+    expect(withClinicalReview(status, { clinical: emptySection("clinical") }, at)).toBe(status);
+    expect(withClinicalReview(status, {}, at)).toBe(status);
+    expect(clinicalReviewOpen(undefined)).toBe(false);
   });
 });
