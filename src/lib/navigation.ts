@@ -53,6 +53,7 @@ import {
   type LucideIcon,
   BotMessageSquare,
   Sun,
+  ChartColumnBig,
 } from "lucide-react";
 
 export type Role = "Leadership" | "Admin" | "Supervisor" | "Clinician";
@@ -114,7 +115,13 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/hr/leave", label: "Leave and absence", icon: CalendarOff, roles: [L, A] },
       { href: "/care/hr/timesheets", label: "Timesheets", icon: Timer, roles: [L, A] },
       { href: "/care/operations", label: "Work and approvals", icon: Workflow, roles: [L, A] },
-      { href: "/care/audits", label: "Operations audit", icon: ClipboardCheck, roles: [L, A] },
+      { href: "/care/audits", label: "Live check", icon: ClipboardCheck, roles: [L, A] },
+      {
+        href: "/care/system-audit",
+        label: "System audit",
+        icon: ChartColumnBig,
+        roles: [L, A],
+      },
       {
         href: "/care/referrals/automation",
         label: "Referral automation",
@@ -309,7 +316,13 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     {
       group: "Home",
       live: true,
-      hrefs: ["/admin/home", "/care/messages", "/care/operations", "/care/audits"],
+      hrefs: ["/admin/home", "/care/messages", "/care/operations"],
+    },
+    {
+      // The morning review of yesterday, what still needs doing, and the rules behind it.
+      group: "Operations and audits",
+      live: true,
+      hrefs: ["/care/system-audit", "/care/audits"],
     },
     {
       group: "Care",
@@ -531,7 +544,31 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/audits",
-    meta: { section: "Live care", page: "Operations audit", role: "Admin" },
+    meta: { section: "Operations and audits", page: "Live check", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/areas",
+    meta: { section: "Operations and audits", page: "Areas checked", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/actions",
+    meta: { section: "Operations and audits", page: "To-do list", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/history",
+    meta: { section: "Operations and audits", page: "Report history", role: "Admin" },
+  },
+  {
+    prefix: "/care/system-audit",
+    meta: { section: "Operations and audits", page: "System audit", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/settings",
+    meta: { section: "Operations and audits", page: "Report settings", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit",
+    meta: { section: "Operations and audits", page: "Daily report", role: "Admin" },
   },
   {
     prefix: "/care/policies",

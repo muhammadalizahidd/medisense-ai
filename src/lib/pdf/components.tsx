@@ -78,6 +78,20 @@ const s = StyleSheet.create({
     color: c.ink500,
     fontSize: size.tiny,
   },
+  logoHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 0.75,
+    borderBottomColor: c.border,
+    marginBottom: space.lg,
+  },
+  coverBrand: {
+    marginTop: space.sm,
+    fontSize: 14,
+    fontWeight: 700,
+    letterSpacing: 3,
+    color: c.navy,
+  },
   title: { fontSize: size.title, fontWeight: 600, color: c.navy, lineHeight: 1.2 },
   subtitle: { marginTop: 4, fontSize: size.body, color: c.ink700, lineHeight: 1.4 },
   titleBlock: { marginBottom: space.lg },
@@ -188,8 +202,11 @@ export function DocPage({
   kind,
   footer,
   orientation = "portrait",
+  band = true,
   children,
 }: {
+  /** False drops the navy band for a cleaner page (the cover carries the brand instead). */
+  band?: boolean;
   /** What this is: "Report", "Invoice". Shown on the right of the band. */
   kind: string;
   /** Left side of the footer: when the data is from and who may see it. */
@@ -199,14 +216,20 @@ export function DocPage({
   children: ReactNode;
 }) {
   return (
-    <Page size="A4" orientation={orientation} style={s.page}>
-      <View style={s.band} fixed>
-        <View style={s.brandRow}>
-          <LogoMark />
-          <Text style={s.brand}>MEDISENSE</Text>
+    <Page
+      size="A4"
+      orientation={orientation}
+      style={[s.page, band ? {} : { paddingTop: size.page.side }]}
+    >
+      {band && (
+        <View style={s.band} fixed>
+          <View style={s.brandRow}>
+            <LogoMark />
+            <Text style={s.brand}>MEDISENSE</Text>
+          </View>
+          <Text style={s.bandNote}>{kind}</Text>
         </View>
-        <Text style={s.bandNote}>{kind}</Text>
-      </View>
+      )}
       {children}
       <View style={s.footerRule} fixed />
       <Text style={s.footerLeft} fixed>
@@ -218,6 +241,25 @@ export function DocPage({
         render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
       />
     </Page>
+  );
+}
+
+/**
+ * The top fifth of a report's first page: the Medisense mark centred in that space, both ways, with
+ * a hairline under it. The report starts right below on the same page.
+ */
+export function LogoHeader({
+  orientation = "portrait",
+}: {
+  orientation?: "portrait" | "landscape";
+}) {
+  const pageHeight = orientation === "landscape" ? 595.28 : 841.89;
+  return (
+    <View style={[s.logoHeader, { height: pageHeight * 0.2 - size.page.side }]}>
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
+      <Image src={PDF_MARK_PNG} style={{ width: 56, height: 42 }} />
+      <Text style={s.coverBrand}>MEDISENSE</Text>
+    </View>
   );
 }
 

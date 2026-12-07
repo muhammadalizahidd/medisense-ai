@@ -58,6 +58,7 @@ export function DateRangePicker({
   presets = [],
   variant = "pill",
   id,
+  max,
 }: {
   value: Range;
   onChange: (next: Range) => void;
@@ -66,6 +67,8 @@ export function DateRangePicker({
   /** `pill` sits on a dark bar; `field` matches the other form fields. */
   variant?: "pill" | "field";
   id?: string;
+  /** The last day that can be picked ("YYYY-MM-DD"); later days are shown but can't be chosen. */
+  max?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Range>(value);
@@ -140,6 +143,7 @@ export function DateRangePicker({
             const isEnd = day === end;
             const between = Boolean(draft.from && end && day > draft.from && day < end);
             const edge = isStart || isEnd;
+            const blocked = Boolean(max && day > max);
             return (
               <span
                 key={day}
@@ -154,15 +158,18 @@ export function DateRangePicker({
                   type="button"
                   onClick={() => pick(day)}
                   onMouseEnter={() => setHover(day)}
+                  disabled={blocked}
                   aria-label={short(day)}
                   aria-pressed={edge}
                   className={cn(
                     "grid size-9 cursor-pointer place-items-center rounded-full text-small tabular-nums transition-colors duration-(--duration-fast)",
-                    edge
-                      ? "bg-accent-fill font-semibold text-on-accent"
-                      : between
-                        ? "font-medium text-accent hover:bg-surface"
-                        : "text-ink-900 hover:bg-sunken",
+                    blocked
+                      ? "cursor-not-allowed text-ink-400 line-through"
+                      : edge
+                        ? "bg-accent-fill font-semibold text-on-accent"
+                        : between
+                          ? "font-medium text-accent hover:bg-surface"
+                          : "text-ink-900 hover:bg-sunken",
                     day === today && !edge && "font-semibold ring-1 ring-accent ring-inset",
                   )}
                 >
@@ -275,8 +282,9 @@ export function DateRangePicker({
             <button
               type="button"
               onClick={() => step(1)}
+              disabled={Boolean(max && iso(view.y, view.m + 2, 1) > max)}
               aria-label="Next month"
-              className="grid size-8 flex-none cursor-pointer place-items-center rounded-full text-ink-700 hover:bg-sunken"
+              className="grid size-8 flex-none cursor-pointer place-items-center rounded-full text-ink-700 hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronRight className="size-4" aria-hidden="true" />
             </button>
