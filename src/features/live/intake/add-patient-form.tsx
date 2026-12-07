@@ -142,9 +142,9 @@ const blankCore = (): Core => ({
   placeAddress: "",
 });
 
-type Sections = { [K in ToggleSection]: { on: boolean; values: SectionValues[K] } };
+export type Sections = { [K in ToggleSection]: { on: boolean; values: SectionValues[K] } };
 
-const blankSections = (): Sections => ({
+export const blankSections = (): Sections => ({
   address: { on: false, values: emptySection("address") },
   representative: { on: false, values: emptySection("representative") },
   funding: { on: false, values: emptySection("funding") },
@@ -155,7 +155,7 @@ const blankSections = (): Sections => ({
   emergency: { on: false, values: emptySection("emergency") },
 });
 
-const blankContacts = (): IntakeContact[] =>
+export const blankContacts = (): IntakeContact[] =>
   intakeContactKinds.map((kind) => ({
     kind,
     role: kind === "Support coordinator" ? "Support coordinator" : "Other",
@@ -165,7 +165,7 @@ const blankContacts = (): IntakeContact[] =>
   }));
 
 /** Sets a value at a dotted path inside a plain object, copying along the way. */
-function setPath<T>(obj: T, path: string, value: unknown): T {
+export function setPath<T>(obj: T, path: string, value: unknown): T {
   const [head, ...rest] = path.split(".");
   if (head === undefined) return obj;
   const current = obj as Record<string, unknown>;
@@ -1303,7 +1303,7 @@ export function AddPatientForm({
 }
 
 /** The sections that are on, with their values, in the shape the server reads. */
-function onSections(all: Sections, on: Set<ToggleSection>) {
+export function onSections(all: Sections, on: Set<ToggleSection>) {
   const out: Partial<SectionValues> = {};
   for (const s of toggleSections) {
     if (on.has(s)) (out as Record<string, unknown>)[s] = all[s].values;
@@ -1311,7 +1311,7 @@ function onSections(all: Sections, on: Set<ToggleSection>) {
   return out;
 }
 
-function Group({
+export function Group({
   title,
   description,
   children,
@@ -1332,7 +1332,7 @@ function Group({
 }
 
 /** One answer from a short list, as pills. */
-function Pills<T extends string>({
+export function Pills<T extends string>({
   label,
   options,
   value,

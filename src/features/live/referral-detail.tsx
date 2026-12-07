@@ -58,6 +58,7 @@ import { aiEnabledNow } from "@/state/ai-switch";
 import { ErrorNote, LiveBadge, Panel, Skeleton } from "./bits";
 import { Choice, TextArea, Tick } from "./form-bits";
 import { FirstVisitFlow } from "./first-visit-flow";
+import { ReferralIntake } from "./intake/referral-intake";
 import { ReferralStatusTag } from "./referral-queue";
 
 const stages = [
@@ -82,6 +83,7 @@ export function ReferralDetail({ id }: { id: string }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"waitlist" | "decline" | "withdraw" | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [intake, setIntake] = useState(false);
   const ref = data?.referral;
   const tabs = [
     { id: "next", label: "Next step" },
@@ -156,6 +158,12 @@ export function ReferralDetail({ id }: { id: string }) {
               <Button size="sm" disabled={busy} onClick={() => act({ type: "take-ownership" })}>
                 <UserRound className="size-3.5" aria-hidden="true" />
                 {r.owner ? `Take over from ${r.owner.split(" ")[0]}` : "Take ownership"}
+              </Button>
+            )}
+            {open && (
+              <Button size="sm" variant="primary" onClick={() => setIntake(true)}>
+                <ClipboardList className="size-3.5" aria-hidden="true" />
+                Open intake
               </Button>
             )}
             {open && <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />}
@@ -328,6 +336,21 @@ export function ReferralDetail({ id }: { id: string }) {
           </Panel>
         </div>
       </TabPanel>
+
+      {intake && (
+        <Sheet
+          title="Referral intake"
+          description="Check the details, make the clinical and funding decisions, and accept. Nothing is applied until you accept."
+          size="lg"
+          fluid
+          onClose={() => {
+            setIntake(false);
+            reload();
+          }}
+        >
+          <ReferralIntake id={id} onDone={reload} />
+        </Sheet>
+      )}
 
       {sheet && (
         <ReasonSheet
@@ -792,7 +815,7 @@ function IntakeReview({ r, busy, act }: { r: ReferralDetailDto; busy: boolean; a
 }
 
 /** Ask the submitter for what's missing; they answer on their private tracking link. */
-function RequestInfoSheet({
+export function RequestInfoSheet({
   r,
   busy,
   chosen,
@@ -1439,7 +1462,7 @@ const outlineChip =
   "rounded-tag border border-border-strong px-2 py-0.5 text-caption font-semibold text-ink-700";
 
 /** The referral exactly as submitted. Intake decisions never change it. */
-function ReferralContent({ r }: { r: ReferralDetailDto }) {
+export function ReferralContent({ r }: { r: ReferralDetailDto }) {
   const d = r.data;
   const addr = (a: { street: string; suburb: string; state: string; postcode: string }) =>
     [a.street, a.suburb, a.state, a.postcode].filter(Boolean).join(", ");
@@ -1774,7 +1797,7 @@ const reasonCopy = {
   withdraw: { title: "Withdraw this referral", label: "Why is it withdrawn?", button: "Withdraw" },
 };
 
-function ReasonSheet({
+export function ReasonSheet({
   kind,
   busy,
   onClose,
@@ -2284,7 +2307,7 @@ const documentTone = {
 } as const;
 
 /** Referral documents with their review state: accept, reject with a reason, or replace. */
-function ReferralDocuments({
+export function ReferralDocuments({
   r,
   busy,
   act,
