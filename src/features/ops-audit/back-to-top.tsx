@@ -1,10 +1,7 @@
 "use client";
 
-import { ArrowUp, ArrowUpRight } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useAiEnabled } from "@/components/ai/ai-switch";
-import { AiIcon } from "@/components/ai/provenance";
-import { ASK_EVENT } from "@/components/shell/top-bar";
 import { cn } from "@/lib/cn";
 
 /**
@@ -42,28 +39,6 @@ export function BackToTop() {
       )}
     >
       <ArrowUp className="size-5" strokeWidth={2.4} aria-hidden="true" />
-    </button>
-  );
-}
-
-/** A floating Ask button at the bottom right: opens the same Ask Medisense panel as the top bar. */
-export function FloatingAsk() {
-  const ai = useAiEnabled();
-  if (!ai) return null;
-  return (
-    <button
-      type="button"
-      data-ai-only
-      onClick={() => window.dispatchEvent(new Event(ASK_EVENT))}
-      aria-label="Ask Medisense"
-      className="group fixed right-6 bottom-6 z-20 inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-accent-fill pr-4 pl-3.5 text-small font-semibold text-on-accent shadow-overlay ring-4 ring-surface transition-[transform,background-color] duration-(--duration-fast) ease-(--ease-out) hover:-translate-y-0.5 hover:bg-accent-fill-hover active:scale-[0.97] motion-reduce:transition-none print:hidden"
-    >
-      <AiIcon className="size-5" />
-      Ask
-      <ArrowUpRight
-        className="size-4 transition-transform duration-(--duration-fast) group-hover:translate-x-px group-hover:-translate-y-px"
-        aria-hidden="true"
-      />
     </button>
   );
 }

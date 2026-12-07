@@ -32,7 +32,7 @@ import { colour as chartColour } from "@/components/charts/chart-kit";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
-import { BackToTop, FloatingAsk } from "./back-to-top";
+import { BackToTop } from "./back-to-top";
 import { useResource } from "@/lib/live/client";
 import type { Place } from "@/lib/ops-audit/daily";
 import type { OperationalReport as Report, OpsModule } from "@/lib/ops-audit/operational";
@@ -895,7 +895,6 @@ export function SystemStats() {
   return (
     <div className="flex flex-col gap-6">
       <BackToTop />
-      <FloatingAsk />
       {/* One slim card: title and quick periods on the left, dates and actions on the right.
           Raised so the date picker opens over the cards below. */}
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">

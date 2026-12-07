@@ -26,7 +26,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
-import { BackToTop, FloatingAsk } from "./back-to-top";
+import { BackToTop } from "./back-to-top";
 import { useResource } from "@/lib/live/client";
 import { PLACES, visitStatusLabel, type Place } from "@/lib/ops-audit/daily";
 import {
@@ -154,7 +154,6 @@ export function OperationalReport() {
   return (
     <div className="flex flex-col gap-5">
       <BackToTop />
-      <FloatingAsk />
       {/* One compact card: title, quick periods and actions, then both periods split by a line.
           Raised above the page so the date pickers open over the cards below. */}
       <header className="relative z-10 rounded-card border border-border bg-surface">

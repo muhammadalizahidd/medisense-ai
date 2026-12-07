@@ -227,9 +227,6 @@ function BackButton({ pathname }: { pathname: string }) {
   );
 }
 
-/** Dispatch this on window to open Ask Medisense, the same panel as the top bar field. */
-export const ASK_EVENT = "medisense:ask";
-
 export function TopBar() {
   const pathname = usePathname();
   const { section, page } = routeMeta(pathname);
@@ -257,12 +254,6 @@ export function TopBar() {
   });
   const [draftQuestion, setDraftQuestion] = useState("");
   const closeAssistant = useCallback(() => setAssistant((a) => ({ ...a, open: false })), []);
-  // Floating Ask buttons elsewhere on a page open the same panel through this event.
-  useEffect(() => {
-    const onAsk = () => setAssistant((a) => ({ open: true, question: "", key: a.key + 1 }));
-    window.addEventListener(ASK_EVENT, onAsk);
-    return () => window.removeEventListener(ASK_EVENT, onAsk);
-  }, []);
   // Switched off while open: the panel closes, and stays closed if it comes back on.
   if (!ai && assistant.open) setAssistant((a) => ({ ...a, open: false }));
 
@@ -356,6 +347,25 @@ export function TopBar() {
 
       <WelcomeTour />
       {auditOpen && <AuditDrawer open onClose={() => setAuditOpen(false)} />}
+      {/* A floating Ask on every web page, at the bottom right; not on phone widths for now. Not on the
+          assistant's own page, and hidden while the panel is open. */}
+      {ai && !assistant.open && pathname !== "/assistant" && (
+        <button
+          type="button"
+          data-ai-only
+          onClick={() => openAssistant("")}
+          aria-label="Ask Medisense"
+          title="Ask Medisense AI"
+          className="group fixed right-6 bottom-6 z-30 hidden h-12 cursor-pointer items-center gap-2 rounded-full bg-accent-fill pr-4 pl-3.5 text-small font-semibold text-on-accent shadow-overlay ring-4 ring-surface transition-[transform,background-color] duration-(--duration-fast) ease-(--ease-out) hover:-translate-y-0.5 hover:bg-accent-fill-hover active:scale-[0.97] motion-reduce:transition-none md:inline-flex print:hidden"
+        >
+          <AiIcon className="size-5" />
+          Ask
+          <ArrowUpRight
+            className="size-4 transition-transform duration-(--duration-fast) group-hover:translate-x-px group-hover:-translate-y-px"
+            aria-hidden="true"
+          />
+        </button>
+      )}
       {ai && assistant.open && (
         <AssistantPanel
           key={assistant.key}
