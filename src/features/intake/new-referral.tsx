@@ -153,6 +153,8 @@ export function NewReferralSheet({
   return (
     <Sheet
       title="New referral"
+      size="lg"
+      fluid
       description={label(
         "Paste the referral as you received it. AI reads it, and you check the details before anything is created.",
         "Paste the referral as you received it, then check the details before anything is created.",

@@ -56,7 +56,25 @@ function sizeOf(className = "") {
 }
 
 const field =
-  "flex cursor-pointer items-center gap-2 rounded-(--radius-field) border border-border-strong bg-surface px-3 text-left text-small text-ink-900 transition-colors duration-(--duration-fast) hover:border-accent disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-500 data-invalid:border-over";
+  "flex items-center gap-2 rounded-(--radius-field) border border-border-strong bg-surface px-3 text-left text-small text-ink-900 transition-colors duration-(--duration-fast) hover:border-accent focus-within:border-accent focus-within:shadow-focus data-disabled:cursor-not-allowed data-disabled:bg-sunken data-disabled:text-ink-500 data-invalid:border-over";
+
+/** `2026-10-20` as `20/10/2026`. */
+const typed = (v: string) => (isDay(v) ? `${v.slice(8)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : "");
+
+/** Digits only, shown as DD/MM/YYYY; the slashes appear as the next part starts. */
+function mask(digits: string) {
+  const d = digits.slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
+}
+
+/** A typed `DD/MM/YYYY` as `YYYY-MM-DD`, or empty when it isn't a real day. */
+function parseTyped(text: string) {
+  const digits = text.replace(/\D/g, "");
+  if (digits.length !== 8) return "";
+  const iso = `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`;
+  const t = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isNaN(t) || keyOf(t) !== iso ? "" : iso;
+}
 
 /**
  * A designed date picker that takes and gives `YYYY-MM-DD`, like a native date input. Weeks start
@@ -72,7 +90,7 @@ export function DateInput({
   className,
   disabled,
   required,
-  placeholder = "Choose a date",
+  placeholder = "DD/MM/YYYY",
   "aria-label": ariaLabel,
   "aria-invalid": ariaInvalid,
 }: {
@@ -89,7 +107,15 @@ export function DateInput({
   "aria-invalid"?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const [text, setText] = useState(() => typed(value));
+  const [seen, setSeen] = useState(value);
+  // A value set from outside (the calendar, a saved draft) replaces what's typed.
+  if (seen !== value) {
+    setSeen(value);
+    setText(typed(value));
+  }
   const gridId = useId();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"days" | "months" | "years">("days");
@@ -105,8 +131,25 @@ export function DateInput({
   const allowed = (d: string) => (!lo || d >= lo) && (!hi || d <= hi);
   const today = todayKey();
 
+  const full = text.replace(/\D/g, "").length === 8;
+  const invalidTyped = full && !(isDay(value) && allowed(value));
+
+  function onType(raw: string) {
+    let digits = raw.replace(/\D/g, "").slice(0, 8);
+    // "5/" means the 5th: a separator after a lone day or month digit pads it.
+    if (/\D$/.test(raw) && (digits.length === 1 || digits.length === 3)) {
+      digits = `${digits.slice(0, -1)}0${digits.slice(-1)}`;
+    }
+    setText(mask(digits));
+    const iso = parseTyped(digits);
+    const next = iso && allowed(iso) ? iso : "";
+    // Partial or impossible dates read as empty, like a native date input.
+    setSeen(next);
+    if (next !== value) onChange?.({ target: { value: next } });
+  }
+
   function measure() {
-    const rect = button.current?.getBoundingClientRect();
+    const rect = box.current?.getBoundingClientRect();
     if (!rect) return;
     const width = 312;
     const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
@@ -148,7 +191,7 @@ export function DateInput({
       const target = event.target as Node;
       // The year list opens in its own layer; picking from it isn't a click outside.
       if ((target as Element).closest?.('[role="listbox"]')) return;
-      if (!pop.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+      if (!pop.current?.contains(target) && !box.current?.contains(target)) setOpen(false);
     };
     const onMove = () => measure();
     window.addEventListener("mousedown", onDown);
@@ -208,16 +251,10 @@ export function DateInput({
 
   return (
     <>
-      <button
-        ref={button}
-        id={id}
-        type="button"
-        aria-label={ariaLabel}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        data-invalid={ariaInvalid || undefined}
-        disabled={disabled}
-        onClick={() => (open ? setOpen(false) : show())}
+      <div
+        ref={box}
+        data-invalid={ariaInvalid || invalidTyped || undefined}
+        data-disabled={disabled || undefined}
         className={cn(
           field,
           size.compact ? "h-9 rounded-control px-2.5" : "h-10",
@@ -225,14 +262,41 @@ export function DateInput({
           open && "border-accent shadow-focus",
         )}
       >
-        <CalendarDays
-          className={cn("size-4 flex-none", open ? "text-accent" : "text-ink-500")}
-          aria-hidden="true"
+        <button
+          ref={button}
+          type="button"
+          aria-label={ariaLabel ? `${ariaLabel}: open calendar` : "Open calendar"}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => (open ? setOpen(false) : show())}
+          className="grid size-6 flex-none cursor-pointer place-items-center rounded-control outline-none focus-visible:shadow-focus disabled:cursor-not-allowed"
+        >
+          <CalendarDays
+            className={cn("size-4", open ? "text-accent" : "text-ink-500")}
+            aria-hidden="true"
+          />
+        </button>
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={ariaLabel}
+          aria-invalid={ariaInvalid || invalidTyped || undefined}
+          placeholder={placeholder}
+          disabled={disabled}
+          value={text}
+          onChange={(e) => onType(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              show();
+            }
+          }}
+          className="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-ink-400 disabled:cursor-not-allowed"
         />
-        <span className={cn("min-w-0 flex-1 truncate", !isDay(value) && "text-ink-400")}>
-          {isDay(value) ? label(value) : placeholder}
-        </span>
-      </button>
+      </div>
       {open &&
         createPortal(
           <div
