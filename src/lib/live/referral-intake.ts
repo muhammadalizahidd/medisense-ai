@@ -1,16 +1,20 @@
 import { z } from "zod";
-import {
-  contactMethods,
-  contactRoles,
-  disciplines,
-  regions,
-  serviceDecisions,
-  supports,
-} from "./catalogue";
+import { disciplines, regions, serviceDecisions } from "./catalogue";
 import type { ContactMethod, Region, ServiceLocation } from "./catalogue";
-import { optionalEmail, phone, text, type RuleIssue } from "./form-schemas";
+import { text, type RuleIssue } from "./form-schemas";
 import { toggleSections } from "./intake";
 import {
+  contactRules,
+  goalsNotesSchema,
+  intakeContactKinds,
+  intakeContactSchema,
+  intakeContactsSchema,
+  servicesRequestedSchema,
+  servicesRules,
+  type GoalsNotes,
+  type IntakeContact,
+  type IntakeContactKind,
+  type ServicesRequested,
   patientOnlyCoreSchema,
   sectionsInputSchema,
   visitPurposes,
@@ -18,13 +22,7 @@ import {
   type SectionsInput,
   type VisitSetting,
 } from "./intake";
-import {
-  needsRiskReview,
-  referralSupportSchema,
-  supportRules,
-  type ReferralInput,
-  type ReferralSupportInput,
-} from "./referral";
+import { needsRiskReview, type ReferralInput, type ReferralSupportInput } from "./referral";
 
 /*
  * The pieces the one patient intake modal needs beyond the add-patient form: what a referral
@@ -33,21 +31,6 @@ import {
  * checks the server enforces.
  */
 
-/* ------------------------------------------------------------------ services requested */
-
-/** Several supports can be asked for at once; each is accepted, waitlisted or declined on a referral. */
-export const servicesRequestedSchema = z
-  .array(referralSupportSchema)
-  .max(supports.length)
-  .refine(
-    (list) => new Set(list.map((s) => s.support)).size === list.length,
-    "Each support can only be chosen once",
-  );
-export type ServicesRequested = z.infer<typeof servicesRequestedSchema>;
-
-export const servicesRules = (list: readonly ReferralSupportInput[]): RuleIssue[] =>
-  supportRules(list, ["services"]);
-
 /** One decision per requested support, by its position in the list. */
 export const serviceChoiceSchema = z.object({
   decision: z.enum(serviceDecisions),
@@ -55,49 +38,7 @@ export const serviceChoiceSchema = z.object({
 });
 export type ServiceChoice = z.infer<typeof serviceChoiceSchema>;
 
-/* ------------------------------------------------------------------ contacts, goals and notes */
-
-export const intakeContactKinds = ["Signatory", "Booking contact", "Support coordinator"] as const;
-export type IntakeContactKind = (typeof intakeContactKinds)[number];
-
-/** Who signs the service agreement, who takes booking calls, and the support coordinator. */
-export const intakeContactSchema = z.object({
-  kind: z.enum(intakeContactKinds),
-  role: z.enum(contactRoles),
-  name: text(120),
-  email: optionalEmail,
-  phone,
-  /** Only the booking contact has a preferred way and time to be reached. */
-  method: z.enum(contactMethods).optional(),
-  preferredTime: text(120).optional(),
-});
-export type IntakeContact = z.infer<typeof intakeContactSchema>;
-
-export const intakeContactsSchema = z
-  .array(intakeContactSchema)
-  .max(intakeContactKinds.length)
-  .refine(
-    (list) => new Set(list.map((c) => c.kind)).size === list.length,
-    "Each kind of contact can only be added once",
-  );
-
-/** A contact row that has anything in it must say who it is, and how to reach them. */
-export function contactRules(list: readonly IntakeContact[]): RuleIssue[] {
-  const out: RuleIssue[] = [];
-  list.forEach((c, i) => {
-    const filled = [c.name, c.email, c.phone].some((v) => v.trim() !== "");
-    if (!filled) return;
-    if (c.name.trim() === "")
-      out.push({ path: ["contacts", i, "name"], message: "Enter the name" });
-    if (c.email.trim() === "" && c.phone.trim() === "") {
-      out.push({ path: ["contacts", i, "phone"], message: "Give a phone number or an email" });
-    }
-  });
-  return out;
-}
-
-export const goalsNotesSchema = z.object({ goals: text(3000), comments: text(3000) });
-export type GoalsNotes = z.infer<typeof goalsNotesSchema>;
+/* Services, contacts, goals and notes are shared with the add-patient form: see ./intake. */
 
 /* ------------------------------------------------------------------ clinical review */
 
@@ -421,3 +362,17 @@ export function applyIntakeEdits(
     comments: e.comments,
   };
 }
+
+export {
+  contactRules,
+  goalsNotesSchema,
+  intakeContactKinds,
+  intakeContactSchema,
+  intakeContactsSchema,
+  servicesRequestedSchema,
+  servicesRules,
+  type GoalsNotes,
+  type IntakeContact,
+  type IntakeContactKind,
+  type ServicesRequested,
+};

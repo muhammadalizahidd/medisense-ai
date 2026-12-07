@@ -2,6 +2,7 @@
 
 import {
   CalendarCheck2,
+  ChevronDown,
   Circle,
   CircleCheck,
   Search,
@@ -17,7 +18,12 @@ import { Field, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { contactMethods, type ContactMethod, type Discipline } from "@/lib/live/catalogue";
+import {
+  contactMethods,
+  contactRoles,
+  type ContactMethod,
+  type Discipline,
+} from "@/lib/live/catalogue";
 import { api, ApiError, useResource, useToday } from "@/lib/live/client";
 import {
   addPatientSchema,
@@ -30,6 +36,10 @@ import {
   visitPurposes,
   visitSettingLabel,
   addPatientOnlySchema,
+  contactRules,
+  intakeContactKinds,
+  servicesRules,
+  type IntakeContact,
   type AddPatientOnlyResult,
   type AddPatientResult,
   type BookingClinicianDto,
@@ -41,10 +51,12 @@ import {
   type VisitPurpose,
   type VisitSetting,
 } from "@/lib/live/intake";
+import type { ReferralSupportInput } from "@/lib/live/referral";
 import { slotLabel } from "@/lib/live/time";
 import { Switch } from "@/components/ui/switch";
 import { AllTimes } from "../all-times";
-import { DateField, TextField } from "../form-bits";
+import { DateField, TextArea, TextField } from "../form-bits";
+import { SupportPicker } from "../support-picker";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
 
 /** Staff book through the care routes; a clinician through their own, limited to their patients. */
@@ -143,6 +155,15 @@ const blankSections = (): Sections => ({
   emergency: { on: false, values: emptySection("emergency") },
 });
 
+const blankContacts = (): IntakeContact[] =>
+  intakeContactKinds.map((kind) => ({
+    kind,
+    role: kind === "Support coordinator" ? "Support coordinator" : "Other",
+    name: "",
+    email: "",
+    phone: "",
+  }));
+
 /** Sets a value at a dotted path inside a plain object, copying along the way. */
 function setPath<T>(obj: T, path: string, value: unknown): T {
   const [head, ...rest] = path.split(".");
@@ -232,6 +253,11 @@ export function AddPatientForm({
       : blankCore();
   const [core, setCore] = useState<Core>(startCore);
   const [sections, setSections] = useState<Sections>(blankSections);
+  const [services, setServices] = useState<ReferralSupportInput[]>([]);
+  const [contacts, setContacts] = useState<IntakeContact[]>(blankContacts);
+  const [goals, setGoals] = useState("");
+  const [comments, setComments] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
   const [na, setNa] = useState<Partial<Record<ToggleSection, string>>>({});
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -334,6 +360,17 @@ export function AddPatientForm({
     Object.entries(na).filter(([s]) => !isOn(s as ToggleSection)),
   ) as Partial<Record<ToggleSection, string>>;
 
+  // Services, contacts and notes belong to a new patient; an existing record already has its own.
+  const filled = contacts.filter((c) => [c.name, c.email, c.phone].some((v) => v.trim() !== ""));
+  const extras = existing
+    ? {}
+    : {
+        ...(services.length ? { services } : {}),
+        ...(filled.length ? { contacts: filled } : {}),
+        ...(goals.trim() ? { goals } : {}),
+        ...(comments.trim() ? { comments } : {}),
+      };
+
   const payload = {
     mode,
     ...(existing && patient ? { clientId: patient.id } : {}),
@@ -355,6 +392,7 @@ export function AddPatientForm({
     sections: sent,
     notApplicable,
     duplicateNote: dupeChoice === "different" ? dupeNote : "",
+    ...extras,
   };
   const payloadOnly = {
     core: {
@@ -365,6 +403,7 @@ export function AddPatientForm({
     sections: sent,
     notApplicable,
     duplicateNote: payload.duplicateNote,
+    ...extras,
   };
 
   const outcome = settings
@@ -390,6 +429,11 @@ export function AddPatientForm({
     for (const issue of issues) {
       const path = issue.path.map(String).join(".");
       found[path] ??= friendly[path] ?? issue.message;
+    }
+    if (!existing) {
+      for (const i of [...servicesRules(services), ...contactRules(filled)]) {
+        found[i.path.map(String).join(".")] ??= i.message;
+      }
     }
     if (withVisit && existing && !patient) found.clientId = "Choose the patient";
     if (!existing && dupes.length && dupeChoice === "open") {
@@ -468,6 +512,11 @@ export function AddPatientForm({
     setKey(crypto.randomUUID());
     setCore(startCore());
     setSections(blankSections());
+    setServices([]);
+    setContacts(blankContacts());
+    setGoals("");
+    setComments("");
+    setMoreOpen(false);
     setNa({});
     if (!given) setPatient(null);
     setTried(false);
@@ -612,7 +661,11 @@ export function AddPatientForm({
   const unplaced = Object.entries(errors)
     .filter(
       ([k]) =>
-        !shownErrorPaths.has(k) && !k.startsWith("sections.") && !k.startsWith("notApplicable."),
+        !shownErrorPaths.has(k) &&
+        !k.startsWith("sections.") &&
+        !k.startsWith("notApplicable.") &&
+        !k.startsWith("services.") &&
+        !k.startsWith("contacts."),
     )
     .map(([, message]) => message);
 
@@ -933,6 +986,106 @@ export function AddPatientForm({
                   No free time with this clinician from {slotLabel(prefill.after)} that day. Choose
                   one of the times above.
                 </p>
+              )}
+            </Group>
+          )}
+
+          {!existing && (
+            <Group
+              title="Services, contacts and notes"
+              description="Optional. Each service asked for becomes a request a therapist can be allotted to; the visit above already covers its own therapy type."
+            >
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((v) => !v)}
+                className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 text-left hover:border-border-strong"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-small font-semibold text-ink-900">
+                    {moreOpen
+                      ? "Hide services, contacts and notes"
+                      : "Add services, contacts and notes"}
+                  </span>
+                  <span className="block text-caption text-ink-500">
+                    {[
+                      services.length &&
+                        `${services.length} service${services.length === 1 ? "" : "s"}`,
+                      filled.length && `${filled.length} contact${filled.length === 1 ? "" : "s"}`,
+                      (goals.trim() || comments.trim()) && "notes",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Nothing added yet"}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "size-4 flex-none text-ink-500 transition-transform",
+                    moreOpen && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+              {moreOpen && (
+                <div className="flex flex-col gap-6">
+                  <SupportPicker
+                    value={services}
+                    onChange={setServices}
+                    errorFor={(path) => err(path.replace("supports.", "services."))}
+                    fixedOnly
+                  />
+                  <div className="flex flex-col gap-3">
+                    <h4 className="text-caption font-semibold text-ink-700">Contacts</h4>
+                    {contacts.map((c, i) => {
+                      const patch = (part: Partial<IntakeContact>) =>
+                        setContacts((all) => all.map((x, j) => (j === i ? { ...x, ...part } : x)));
+                      return (
+                        <div
+                          key={c.kind}
+                          className="grid gap-3 rounded-card border border-border bg-surface p-3 md:grid-cols-4"
+                        >
+                          <span className="text-small font-semibold text-ink-900 md:col-span-4">
+                            {c.kind}
+                          </span>
+                          <Field label="Who they are">
+                            <Select
+                              aria-label={`${c.kind}: who they are`}
+                              value={c.role}
+                              onChange={(e) =>
+                                patch({ role: e.target.value as IntakeContact["role"] })
+                              }
+                            >
+                              {contactRoles.map((r) => (
+                                <option key={r}>{r}</option>
+                              ))}
+                            </Select>
+                          </Field>
+                          <TextField
+                            label="Name"
+                            value={c.name}
+                            onChange={(v) => patch({ name: v })}
+                            error={err(`contacts.${i}.name`)}
+                          />
+                          <TextField
+                            label="Phone"
+                            type="tel"
+                            value={c.phone}
+                            onChange={(v) => patch({ phone: v })}
+                            error={err(`contacts.${i}.phone`)}
+                          />
+                          <TextField
+                            label="Email"
+                            type="email"
+                            value={c.email}
+                            onChange={(v) => patch({ email: v })}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <TextArea label="Goals" value={goals} onChange={setGoals} rows={3} />
+                  <TextArea label="Other notes" value={comments} onChange={setComments} rows={3} />
+                </div>
               )}
             </Group>
           )}

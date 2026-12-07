@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   contactMethods,
+  contactRoles,
   disciplines,
   fundingStreams,
   submitterRoles,
+  supports,
   type Discipline,
   type FundingStream,
 } from "./catalogue";
@@ -23,6 +25,7 @@ import {
   type RuleIssue,
 } from "./form-schemas";
 import { accessibilityNeeds, consentStates } from "./participant";
+import { referralSupportSchema, supportRules, type ReferralSupportInput } from "./referral";
 
 /*
  * Adding a patient and booking their first visit in one form (docs/patient-intake-plan.md).
@@ -185,6 +188,71 @@ export const sectionsInputSchema = z.object({
   emergency: sectionSchemas.emergency.optional(),
 });
 
+/* ------------------------------------------------------------------ services, contacts, goals and notes */
+
+/** Several supports can be asked for at once; each is accepted, waitlisted or declined on a referral. */
+export const servicesRequestedSchema = z
+  .array(referralSupportSchema)
+  .max(supports.length)
+  .refine(
+    (list) => new Set(list.map((s) => s.support)).size === list.length,
+    "Each support can only be chosen once",
+  );
+export type ServicesRequested = z.infer<typeof servicesRequestedSchema>;
+
+export const servicesRules = (list: readonly ReferralSupportInput[]): RuleIssue[] =>
+  supportRules(list, ["services"]);
+
+export const intakeContactKinds = ["Signatory", "Booking contact", "Support coordinator"] as const;
+export type IntakeContactKind = (typeof intakeContactKinds)[number];
+
+/** Who signs the service agreement, who takes booking calls, and the support coordinator. */
+export const intakeContactSchema = z.object({
+  kind: z.enum(intakeContactKinds),
+  role: z.enum(contactRoles),
+  name: text(120),
+  email: optionalEmail,
+  phone,
+  /** Only the booking contact has a preferred way and time to be reached. */
+  method: z.enum(contactMethods).optional(),
+  preferredTime: text(120).optional(),
+});
+export type IntakeContact = z.infer<typeof intakeContactSchema>;
+
+export const intakeContactsSchema = z
+  .array(intakeContactSchema)
+  .max(intakeContactKinds.length)
+  .refine(
+    (list) => new Set(list.map((c) => c.kind)).size === list.length,
+    "Each kind of contact can only be added once",
+  );
+
+/** A contact row that has anything in it must say who it is, and how to reach them. */
+export function contactRules(list: readonly IntakeContact[]): RuleIssue[] {
+  const out: RuleIssue[] = [];
+  list.forEach((c, i) => {
+    const filled = [c.name, c.email, c.phone].some((v) => v.trim() !== "");
+    if (!filled) return;
+    if (c.name.trim() === "")
+      out.push({ path: ["contacts", i, "name"], message: "Enter the name" });
+    if (c.email.trim() === "" && c.phone.trim() === "") {
+      out.push({ path: ["contacts", i, "phone"], message: "Give a phone number or an email" });
+    }
+  });
+  return out;
+}
+
+export const goalsNotesSchema = z.object({ goals: text(3000), comments: text(3000) });
+export type GoalsNotes = z.infer<typeof goalsNotesSchema>;
+
+/** What the form adds beyond the core and sections; all optional so a quick add stays quick. */
+export const intakeExtrasShape = {
+  services: servicesRequestedSchema.optional(),
+  contacts: intakeContactsSchema.optional(),
+  goals: text(3000).optional(),
+  comments: text(3000).optional(),
+};
+
 export const addPatientSchema = z
   .object({
     mode: z.enum(["new", "existing"]),
@@ -197,6 +265,7 @@ export const addPatientSchema = z
     notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
     /** Why staff booked a new record when a possible match was shown; kept in the audit. */
     duplicateNote: text(200).default(""),
+    ...intakeExtrasShape,
   })
   .superRefine((v, ctx) => {
     if (v.mode === "existing" && !v.clientId) {
@@ -222,6 +291,7 @@ export const addPatientOnlySchema = z.object({
   sections: sectionsInputSchema,
   notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
   duplicateNote: text(200).default(""),
+  ...intakeExtrasShape,
 });
 export type AddPatientOnlyInput = z.infer<typeof addPatientOnlySchema>;
 

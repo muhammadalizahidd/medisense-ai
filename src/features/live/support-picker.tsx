@@ -75,10 +75,13 @@ export function SupportPicker({
   value,
   onChange,
   errorFor,
+  fixedOnly = false,
 }: {
   value: ReferralSupportInput[];
   onChange: (next: ReferralSupportInput[]) => void;
   errorFor: (path: string) => string | undefined;
+  /** Leaves out "Other", which has no set therapy type; a referral decides who delivers it. */
+  fixedOnly?: boolean;
 }) {
   const indexOf = (s: Support) => value.findIndex((v) => v.support === s);
   const toggle = (s: Support) =>
@@ -95,7 +98,7 @@ export function SupportPicker({
           </h3>
           <ul className="grid gap-3 md:grid-cols-2">
             {supportCatalogue
-              .filter((s) => s.kind === g.kind)
+              .filter((s) => s.kind === g.kind && (!fixedOnly || s.discipline !== null))
               .map((s) => {
                 const i = indexOf(s.name);
                 const chosen = i >= 0 ? value[i] : null;

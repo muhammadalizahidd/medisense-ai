@@ -1,11 +1,21 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { MongoServerError, ObjectId } from "mongodb";
-import { supportCatalogue, type Discipline, type Region, type Support } from "@/lib/live/catalogue";
+import {
+  supportCatalogue,
+  supportInfo,
+  type Discipline,
+  type Region,
+  type Support,
+} from "@/lib/live/catalogue";
 import { clinicalRules, emptyClinical, emptyFunding, fundingRules } from "@/lib/live/form-schemas";
 import {
+  contactRules,
   intakeRules,
   intakeSections,
+  servicesRules,
+  type IntakeContact,
+  type ServicesRequested,
   type CompleteIntakeInput,
   type IntakeSection,
   type PendingIntakeDto,
@@ -27,7 +37,12 @@ import {
   type ToggleSection,
 } from "@/lib/live/intake";
 import { consentItems, type ContactRole03 } from "@/lib/live/participant";
-import { completenessGaps, needsRiskReview, type ReferralInput } from "@/lib/live/referral";
+import {
+  completenessGaps,
+  frequencyFor,
+  needsRiskReview,
+  type ReferralInput,
+} from "@/lib/live/referral";
 import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
 import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
 import { collections } from "./db";
@@ -308,6 +323,116 @@ type NewPatientContext = {
   referralId?: ObjectId | null;
 };
 
+/** What the form adds to a new patient beyond the core and the sections. */
+export type IntakeExtras = {
+  services?: ServicesRequested | undefined;
+  contacts?: IntakeContact[] | undefined;
+  goals?: string | undefined;
+  comments?: string | undefined;
+};
+
+/** Checks the services and contacts the same way the form does; the server never trusts the browser. */
+export function extrasIssues(x: IntakeExtras): string[] {
+  const issues = [...servicesRules(x.services ?? []), ...contactRules(x.contacts ?? [])].map(
+    (i) => i.message,
+  );
+  if ((x.services ?? []).some((s) => supportInfo(s.support).discipline === null)) {
+    issues.push('Choose a support with a set therapy type; "Other" is recorded in a referral');
+  }
+  return issues;
+}
+
+/**
+ * One service request per support asked for, left for the care board to allot a therapist. A
+ * support that the booked visit already covers (same therapy type) isn't doubled up.
+ */
+export function extraNeeds(
+  services: ServicesRequested | undefined,
+  at: Date,
+  covered?: Discipline,
+): ClientNeed[] {
+  const out: ClientNeed[] = [];
+  for (const s of services ?? []) {
+    const discipline = supportInfo(s.support).discipline;
+    if (!discipline || discipline === covered) continue;
+    out.push({
+      id: randomBytes(6).toString("hex"),
+      support: s.support,
+      discipline,
+      frequency: frequencyFor(s),
+      details: [s.nursingType, s.details, s.frequency === "Other" ? s.frequencyOther : ""]
+        .filter(Boolean)
+        .join(" · "),
+      location: "Home",
+      status: "needs-therapist",
+      therapistId: null,
+      source: "direct",
+      openedAt: at,
+    });
+  }
+  return out;
+}
+
+const contactRoleFor: Record<IntakeContact["role"], ContactRole03> = {
+  Participant: "Participant",
+  "Parent or guardian": "Parent",
+  "Plan nominee": "Nominee",
+  "Support coordinator": "Support Coordinator",
+  Other: "Other",
+};
+const contactDuties = {
+  Signatory: ["Consent/Signatory"],
+  "Booking contact": ["Booking", "General Communication"],
+  "Support coordinator": ["Clinical Coordination"],
+} as const;
+
+/** The signatory, booking contact and support coordinator rows, as unverified contacts. */
+export function extraContactsFrom(
+  list: IntakeContact[] | undefined,
+  byName: string,
+  at: Date,
+): ContactDoc[] {
+  return (list ?? [])
+    .filter((c) => c.name.trim() !== "")
+    .map((c) => {
+      const role = contactRoleFor[c.role];
+      const duties = [...contactDuties[c.kind]];
+      return {
+        id: randomBytes(6).toString("hex"),
+        role,
+        name: c.name.trim(),
+        organisation: "",
+        relationship: c.kind,
+        phone: c.phone,
+        email: c.email.toLowerCase(),
+        responsibilities: duties,
+        primaryFor: c.kind === "Support coordinator" ? [] : duties.slice(0, 1),
+        authorityType: "None" as const,
+        authorityScope: c.kind === "Support coordinator" ? ["Communicate" as const] : [],
+        authorityExpires: "",
+        restrictions: "",
+        contactAllowed: true,
+        portal: null,
+        state: "Unverified" as const,
+        verifiedBy: null,
+        verifiedAt: null,
+        revoked: null,
+        source: `Booking by ${byName}`,
+        createdAt: at,
+      };
+    });
+}
+
+/** The patient's notes: the reason for the visit, then goals and comments. */
+export const notesFrom = (reason: string, x: IntakeExtras) =>
+  [
+    reason,
+    x.goals?.trim() && `Goals: ${x.goals.trim()}`,
+    x.comments?.trim() && `Comments: ${x.comments.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
 /** A new patient record from the form: the core, every section that was on, and intake status. */
 export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext): ClientDoc {
   const { core, sections } = input;
@@ -317,7 +442,10 @@ export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext)
     _id: ctx.clientId,
     mrn: ctx.mrn,
     profile: profileFrom(input, ctx.byName, ctx.at, suburb),
-    contacts: contactsFrom(sections, ctx.byName, ctx.at),
+    contacts: [
+      ...contactsFrom(sections, ctx.byName, ctx.at),
+      ...extraContactsFrom(input.contacts, ctx.byName, ctx.at),
+    ],
     consents: consentsFrom(sections.consents, ctx.byName, ctx.at),
     name: `${core.firstName} ${core.lastName}`.trim(),
     dateOfBirth: core.dateOfBirth || null,
@@ -338,8 +466,11 @@ export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext)
             planType: funding.planType,
           }
         : null,
-    needs: [newNeed(input, ctx.needId, ctx.therapist._id, ctx.at, ctx.referralId ?? null)],
-    notes: core.reason,
+    needs: [
+      newNeed(input, ctx.needId, ctx.therapist._id, ctx.at, ctx.referralId ?? null),
+      ...extraNeeds(input.services, ctx.at, core.discipline),
+    ],
+    notes: notesFrom(core.reason, input),
     emergencyContact: emergency
       ? { name: emergency.name, relationship: emergency.relationship, phone: emergency.phone }
       : null,
@@ -369,7 +500,10 @@ export function newPatientOnlyRecord(
     _id: ctx.clientId,
     mrn: ctx.mrn,
     profile: profileFrom(input, ctx.byName, ctx.at, suburb),
-    contacts: contactsFrom(sections, ctx.byName, ctx.at),
+    contacts: [
+      ...contactsFrom(sections, ctx.byName, ctx.at),
+      ...extraContactsFrom(input.contacts, ctx.byName, ctx.at),
+    ],
     consents: consentsFrom(sections.consents, ctx.byName, ctx.at),
     name: `${core.firstName} ${core.lastName}`.trim(),
     dateOfBirth: core.dateOfBirth || null,
@@ -388,8 +522,8 @@ export function newPatientOnlyRecord(
             planType: funding.planType,
           }
         : null,
-    needs: [],
-    notes: "",
+    needs: extraNeeds(input.services, ctx.at),
+    notes: notesFrom("", input),
     emergencyContact: emergency
       ? { name: emergency.name, relationship: emergency.relationship, phone: emergency.phone }
       : null,
@@ -890,6 +1024,8 @@ export async function addPatientAndBook(
       400,
     );
   }
+  const extra = extrasIssues(input);
+  if (extra.length) throw new UserFacingError(extra.join(". "), 400);
   const db = await collections();
   let existing: ClientDoc | null = null;
   if (input.mode === "existing") {
@@ -1111,6 +1247,8 @@ export async function addPatientOnly(
   if (forbiddenSections(input, canClinical).length) {
     throw new UserFacingError("Only intake staff can record clinical and safety details.", 400);
   }
+  const extra = extrasIssues(input);
+  if (extra.length) throw new UserFacingError(extra.join(". "), 400);
   const outcome = intakeRules(
     { core: input.core, sections: input.sections, notApplicable: input.notApplicable },
     await intakeSettings(),
