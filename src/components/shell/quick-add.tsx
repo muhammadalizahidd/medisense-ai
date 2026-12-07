@@ -115,7 +115,7 @@ export function QuickAdd() {
             description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
             onClose={() => setSheet(null)}
           >
-            <BookVisitPanel onClose={() => setSheet(null)} />
+            <BookVisitPanel />
           </Sheet>
         ) : (
           <BookVisitSheet

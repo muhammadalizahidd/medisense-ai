@@ -221,7 +221,6 @@ export function ClientDetail({ clientId }: { clientId: string }) {
               mrn: client.mrn ?? null,
             }}
             onDone={reload}
-            onClose={() => setBooking(false)}
           />
         </Sheet>
       )}
