@@ -641,6 +641,38 @@ export async function tellNewPatient(
   if (notices.review) await notify(lead, notices.review);
 }
 
+type Db = Awaited<ReturnType<typeof collections>>;
+
+/** A clinician who is working, verified, and provides the therapy type: the only kind that can take a visit. */
+export async function loadVerifiedClinician(
+  db: Db,
+  therapistId: string,
+  discipline: Discipline,
+): Promise<TherapistDoc> {
+  const found = await db.therapists.findOne({ _id: new ObjectId(therapistId) });
+  if (!found || found.active === false) {
+    throw new UserFacingError("Choose a clinician who's working.", 409);
+  }
+  const t = await ensureStaff(db.db, found);
+  if (!isVerified(t)) {
+    throw new UserFacingError(`${t.name} isn't verified yet, so they can't take visits.`, 409);
+  }
+  if (t.discipline !== discipline) {
+    throw new UserFacingError(`${t.name} doesn't provide ${discipline}.`, 400);
+  }
+  return t;
+}
+
+/** Refuses a time the clinician no longer has free. */
+export async function assertSlotFree(db: Db, t: TherapistDoc, start: Date, minutes: number) {
+  const held = await db.appointments
+    .find({ therapistId: t._id, holdsSlot: true, start: { $gte: new Date() } })
+    .toArray();
+  if (!isSlotFree({ ...t, sessionMinutes: minutes }, start, held)) {
+    throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
+  }
+}
+
 /** Clinicians with free times that fit the chosen visit length. */
 export async function bookingOptions(
   user: UserDoc,
@@ -877,24 +909,9 @@ export async function addPatientAndBook(
     throw new UserFacingError(outcome.blockers.map((b) => b.message).join(". "), 400);
   }
 
-  const found = await db.therapists.findOne({ _id: new ObjectId(input.core.therapistId) });
-  if (!found || found.active === false) {
-    throw new UserFacingError("Choose a clinician who's working.", 409);
-  }
-  const t = await ensureStaff(db.db, found);
-  if (!isVerified(t)) {
-    throw new UserFacingError(`${t.name} isn't verified yet, so they can't take visits.`, 409);
-  }
-  if (t.discipline !== input.core.discipline) {
-    throw new UserFacingError(`${t.name} doesn't provide ${input.core.discipline}.`, 400);
-  }
+  const t = await loadVerifiedClinician(db, input.core.therapistId, input.core.discipline);
   const start = new Date(input.core.start);
-  const held = await db.appointments
-    .find({ therapistId: t._id, holdsSlot: true, start: { $gte: new Date() } })
-    .toArray();
-  if (!isSlotFree({ ...t, sessionMinutes: input.core.minutes }, start, held)) {
-    throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
-  }
+  await assertSlotFree(db, t, start, input.core.minutes);
 
   const now = new Date();
   const appointmentId = new ObjectId();

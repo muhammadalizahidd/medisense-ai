@@ -161,6 +161,12 @@ const cases: Case[] = [
     needs: ["referrals.process", "schedule.manage"],
   },
   {
+    name: "POST /referrals/[id]/accept-intake",
+    load: () => import("./referrals/[id]/accept-intake/route"),
+    method: "POST",
+    needs: "referrals.process",
+  },
+  {
     name: "GET /intake/settings",
     load: () => import("./intake/settings/route"),
     method: "GET",

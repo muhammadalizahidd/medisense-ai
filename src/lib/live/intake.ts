@@ -174,7 +174,7 @@ export type SectionValues = { [K in ToggleSection]: z.infer<(typeof sectionSchem
 /** A section is present when it was switched on; absent when it was left off. */
 export type SectionsInput = Partial<SectionValues>;
 
-const sectionsInputSchema = z.object({
+export const sectionsInputSchema = z.object({
   address: sectionSchemas.address.optional(),
   representative: sectionSchemas.representative.optional(),
   funding: sectionSchemas.funding.optional(),

@@ -1,8 +1,23 @@
 import { z } from "zod";
-import { contactMethods, contactRoles, serviceDecisions, supports } from "./catalogue";
+import {
+  contactMethods,
+  contactRoles,
+  disciplines,
+  regions,
+  serviceDecisions,
+  supports,
+} from "./catalogue";
 import type { ContactMethod, Region, ServiceLocation } from "./catalogue";
 import { optionalEmail, phone, text, type RuleIssue } from "./form-schemas";
-import type { SectionsInput, VisitSetting } from "./intake";
+import { toggleSections } from "./intake";
+import {
+  patientOnlyCoreSchema,
+  sectionsInputSchema,
+  visitPurposes,
+  visitSettings,
+  type SectionsInput,
+  type VisitSetting,
+} from "./intake";
 import {
   needsRiskReview,
   referralSupportSchema,
@@ -291,5 +306,118 @@ export function referralToIntakeDraft(r: ReferralInput): IntakeDraftValues {
     contacts,
     goals: r.goals,
     comments: r.comments,
+  };
+}
+
+/* ------------------------------------------------------------------ accepting from the modal */
+
+const objectId = z.string().regex(/^[a-f0-9]{24}$/, "Choose a record");
+
+/** A first visit booked in the same step as the acceptance, for one of the accepted services. */
+export const acceptVisitSchema = z.object({
+  /** Which requested support the visit is for, by its position in the referral. */
+  serviceIndex: z.number().int().min(0),
+  therapistId: objectId,
+  start: z.iso.datetime(),
+  minutes: z.number().int().min(15).max(240),
+  visitPurpose: z.enum(visitPurposes),
+  setting: z.enum(visitSettings),
+  reason: text(300),
+  place: z.object({ name: text(120), address: text(200) }).default({ name: "", address: "" }),
+  /** Made once when the modal opens, so a retry returns the booking already made. */
+  idempotencyKey: z.uuid(),
+});
+export type AcceptVisit = z.infer<typeof acceptVisitSchema>;
+
+/**
+ * Everything the modal sends to accept a referral in one step: the corrected patient details, the
+ * decision for each service, the clinical review and funding check (when made here), and an
+ * optional first visit.
+ */
+export const acceptIntakeSchema = z.object({
+  core: patientOnlyCoreSchema,
+  sections: sectionsInputSchema,
+  notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
+  contacts: intakeContactsSchema.default([]),
+  goals: text(3000).default(""),
+  comments: text(3000).default(""),
+  /** Accept, waitlist or decline each requested support, by position. Missing means accept. */
+  choices: z.record(z.string(), serviceChoiceSchema).default({}),
+  /** Who delivers each "Other" support, by position. */
+  otherDisciplines: z.record(z.string(), z.enum(disciplines)).default({}),
+  clinicalReview: clinicalReviewSchema.optional(),
+  fundingCheck: fundingCheckSchema.optional(),
+  region: z.enum(regions).optional(),
+  /** Staff's decision on a possible duplicate: null for a new person, an id to link to a patient. */
+  duplicate: z.object({ clientId: objectId.nullable() }).optional(),
+  duplicateNote: text(200).default(""),
+  visit: acceptVisitSchema.optional(),
+});
+export type AcceptIntakeInput = z.infer<typeof acceptIntakeSchema>;
+
+/**
+ * The referral's data with the details staff confirmed or corrected in the modal. The stored
+ * referral keeps what was sent; the patient record is built from this. Anything the modal left out
+ * (no contact row of a kind, a section switched off) stays as the referrer sent it.
+ */
+export function applyIntakeEdits(
+  data: ReferralInput,
+  e: Pick<AcceptIntakeInput, "core" | "sections" | "contacts" | "goals" | "comments">,
+): ReferralInput {
+  const row = (kind: IntakeContactKind) => e.contacts.find((c) => c.kind === kind);
+  const signatory = row("Signatory");
+  const booking = row("Booking contact");
+  const coordinator = row("Support coordinator");
+  const clinical = e.sections.clinical;
+  return {
+    ...data,
+    participant: {
+      ...data.participant,
+      firstName: e.core.firstName,
+      lastName: e.core.lastName,
+      dateOfBirth: e.core.dateOfBirth || data.participant.dateOfBirth,
+      email: e.core.email,
+      phone: e.core.phone,
+      address: e.sections.address
+        ? {
+            street: e.sections.address.street,
+            suburb: e.sections.address.suburb,
+            state: e.sections.address.state,
+            postcode: e.sections.address.postcode,
+          }
+        : data.participant.address,
+    },
+    funding: e.sections.funding ?? data.funding,
+    clinical: clinical
+      ? {
+          diagnosis: clinical.diagnosis,
+          behaviours: clinical.behaviours,
+          behavioursDetails: clinical.behavioursDetails,
+          knownRisk: clinical.knownRisk,
+          riskDetails: clinical.riskDetails,
+          personPresent: clinical.personPresent,
+          personPresentDetails: clinical.personPresentDetails,
+        }
+      : data.clinical,
+    signatory: signatory
+      ? {
+          role: signatory.role,
+          name: signatory.name,
+          email: signatory.email,
+          phone: signatory.phone,
+        }
+      : data.signatory,
+    booking: {
+      ...(booking
+        ? { role: booking.role, name: booking.name, email: booking.email, phone: booking.phone }
+        : data.booking),
+      method: e.core.contactMethod,
+      preferredTime: booking?.preferredTime ?? data.booking.preferredTime,
+    },
+    supportCoordinator: coordinator
+      ? { name: coordinator.name, email: coordinator.email, phone: coordinator.phone }
+      : data.supportCoordinator,
+    goals: e.goals,
+    comments: e.comments,
   };
 }
