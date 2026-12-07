@@ -12,7 +12,7 @@ import type { UserDoc } from "./models";
  */
 
 function ownId(user: UserDoc): ObjectId {
-  if (!user.therapistId) throw new UserFacingError("Only clinicians book their own visits.", 403);
+  if (!user.therapistId) throw new UserFacingError("Only clinicians book their own visits.", 409);
   return user.therapistId;
 }
 
@@ -38,7 +38,7 @@ export async function bookOwnPatient(
     throw new UserFacingError("Choose one of your own patients to book.", 400);
   }
   if (input.core.therapistId !== me.toHexString()) {
-    throw new UserFacingError("You can only book visits for yourself.", 403);
+    throw new UserFacingError("You can only book visits for yourself.", 409);
   }
   const { clients } = await collections();
   const mine = await clients.findOne(
@@ -48,6 +48,6 @@ export async function bookOwnPatient(
     },
     { projection: { _id: 1 } },
   );
-  if (!mine) throw new UserFacingError("That patient isn't on your caseload.", 403);
+  if (!mine) throw new UserFacingError("That patient isn't on your caseload.", 409);
   return addPatientAndBook(user, input, false);
 }

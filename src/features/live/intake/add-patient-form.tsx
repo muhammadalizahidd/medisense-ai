@@ -34,6 +34,7 @@ import {
   type VisitSetting,
 } from "@/lib/live/intake";
 import { slotLabel } from "@/lib/live/time";
+import { Switch } from "@/components/ui/switch";
 import { AllTimes } from "../all-times";
 import { DateField, TextField } from "../form-bits";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
@@ -147,7 +148,7 @@ function setPath<T>(obj: T, path: string, value: unknown): T {
 const friendly: Record<string, string> = {
   "core.therapistId": "Choose a clinician",
   "core.start": "Choose a time",
-  "core.discipline": "Choose the discipline",
+  "core.discipline": "Choose the therapy type",
 };
 
 /**
@@ -158,7 +159,8 @@ export function AddPatientForm({
   initialMode = "new",
   patient: given,
   modeTabs = true,
-  withVisit = true,
+  withVisit: visitOffered = true,
+  visitOptional = false,
   scope = "admin",
   prefill,
   onDone,
@@ -174,6 +176,8 @@ export function AddPatientForm({
    * A visit is needed only when booking.
    */
   withVisit?: boolean;
+  /** Adding a patient: booking a visit is a switch, on by default, that can be turned off. */
+  visitOptional?: boolean;
   /** A clinician booking for their own patient uses their own routes and sees only themselves. */
   scope?: Scope;
   /**
@@ -194,6 +198,8 @@ export function AddPatientForm({
 }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
   const paths = PATHS[scope];
+  const [bookNow, setBookNow] = useState(true);
+  const withVisit = visitOffered && (!visitOptional || bookNow);
   const [mode, setMode] = useState<"new" | "existing">(
     given || scope === "therapist" ? "existing" : initialMode,
   );
@@ -792,18 +798,32 @@ export function AddPatientForm({
         )}
       </Group>
 
+      {visitOffered && visitOptional && (
+        <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-small font-semibold text-ink-900">Book a visit now</span>
+            <span className="block text-caption text-ink-500">
+              {bookNow
+                ? "Choose a therapy type, clinician and time below."
+                : "The patient is added with no visit. You can book one later."}
+            </span>
+          </span>
+          <Switch on={bookNow} label="Book a visit now" onToggle={() => setBookNow((v) => !v)} />
+        </div>
+      )}
+
       {withVisit && (
         <Group title="Visit">
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Discipline" error={err("core.discipline")}>
+            <Field label="Therapy type" error={err("core.discipline")}>
               <Select
-                aria-label="Discipline"
+                aria-label="Therapy type"
                 value={core.discipline}
                 onChange={(e) =>
                   up({ discipline: e.target.value as Discipline | "", therapistId: "", start: "" })
                 }
               >
-                <option value="">Choose a discipline</option>
+                <option value="">Select therapy type</option>
                 {disciplines.map((d) => (
                   <option key={d}>{d}</option>
                 ))}
@@ -1286,7 +1306,7 @@ function ClinicianPicker({
           error ? "border-over" : "border-border",
         )}
       >
-        Choose a discipline to see clinicians and their free times.
+        Select a therapy type to see clinicians and their free times.
       </p>
     );
   }
