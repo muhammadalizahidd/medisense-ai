@@ -120,16 +120,17 @@ export function openSlots(
 }
 
 /**
- * Every open first-visit start from tomorrow for `days` days, for the "show all dates" calendar.
+ * Every open first-visit start from today for `days` days, for the "show all dates" calendar.
  * Unlike `openSlots` it has no per-day limit, so each free half hour is offered.
  */
 export function allOpenSlots(
   t: TherapistDoc,
   appointments: AppointmentDoc[],
-  { days = 90, from = new Date() } = {},
+  { days = 90, from = new Date(), includeToday = true } = {},
 ) {
   const slots: Date[] = [];
-  const first = addDays(brisbaneDay(from), 1);
+  // Today's remaining times are offered too: a slot less than an hour away is already refused.
+  const first = includeToday ? brisbaneDay(from) : addDays(brisbaneDay(from), 1);
   for (let d = 0; d < days; d += 1) {
     const day = addDays(first, d);
     if (isAway(t, day)) continue;

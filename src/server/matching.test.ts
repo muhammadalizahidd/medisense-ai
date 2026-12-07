@@ -1,7 +1,8 @@
 import { ObjectId } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { addDays, brisbaneDay, brisbaneMinutes, isoWeekday } from "@/lib/live/time";
 import {
+  allOpenSlots,
   availabilitySummary,
   isAway,
   isVerified,
@@ -136,5 +137,31 @@ describe("slotsFrom: free times from a Calendar click", () => {
   it("offers nothing after the clinician's hours end", () => {
     const at = new Date(day.getTime() + 15 * 60 * 60_000 - 10 * 3_600_000);
     expect(slotsFrom(t, [], at)).toEqual([]);
+  });
+});
+
+describe("today's availability", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Monday 7 Dec 2026, 8:00 am in Brisbane (UTC+10).
+  const monday8am = new Date("2026-12-06T22:00:00Z");
+  const everyDay = therapist({
+    weekly: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, start: 540, end: 1020 })),
+  });
+
+  it("offers what is left of today, an hour or more ahead", () => {
+    vi.useFakeTimers({ now: monday8am });
+    const slots = allOpenSlots(everyDay, [], { days: 1, from: monday8am });
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((s) => key(s) === "2026-12-07")).toBe(true);
+    expect(Math.min(...slots.map((s) => s.getTime()))).toBeGreaterThanOrEqual(
+      monday8am.getTime() + 60 * 60_000,
+    );
+  });
+
+  it("can still start from tomorrow", () => {
+    vi.useFakeTimers({ now: monday8am });
+    const slots = allOpenSlots(everyDay, [], { days: 1, from: monday8am, includeToday: false });
+    expect(slots.every((s) => key(s) === "2026-12-08")).toBe(true);
   });
 });

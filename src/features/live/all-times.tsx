@@ -44,11 +44,14 @@ function gridDays(month: string) {
  * day you pick. The short list stays the quick path; this is for when none of those suit.
  */
 export function AllTimes({
+  endpoint,
   therapistId,
   therapistName,
   selected,
   onPick,
 }: {
+  /** Where the open times come from; a clinician booking for themselves uses their own route. */
+  endpoint?: string;
   therapistId: string;
   therapistName: string;
   selected: string | null;
@@ -71,7 +74,7 @@ export function AllTimes({
     setError(null);
     try {
       const r = await api<{ slots: string[] }>(
-        `/api/care/therapists/${therapistId}/open-times?days=120`,
+        endpoint ?? `/api/care/therapists/${therapistId}/open-times?days=120`,
       );
       setSlots(r.slots);
       const first = r.slots[0] ? dayOf(r.slots[0]) : null;

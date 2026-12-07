@@ -38,7 +38,20 @@ import { AllTimes } from "../all-times";
 import { DateField, TextField } from "../form-bits";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
 
-const ENDPOINT = "/api/care/patients/book";
+/** Staff book through the care routes; a clinician through their own, limited to their patients. */
+const PATHS = {
+  admin: {
+    book: "/api/care/patients/book",
+    search: "/api/care/patients/search",
+    openTimes: (id: string) => `/api/care/therapists/${id}/open-times?days=120`,
+  },
+  therapist: {
+    book: "/api/me/book",
+    search: "/api/me/book/patients",
+    openTimes: () => "/api/me/book/open-times?days=120",
+  },
+} as const;
+type Scope = keyof typeof PATHS;
 const ADD_ENDPOINT = "/api/care/patients/add";
 
 /** Error paths that have a field on screen to show them; anything else is listed by the button. */
@@ -146,6 +159,7 @@ export function AddPatientForm({
   patient: given,
   modeTabs = true,
   withVisit = true,
+  scope = "admin",
   prefill,
   onDone,
   onAdded,
@@ -160,6 +174,8 @@ export function AddPatientForm({
    * A visit is needed only when booking.
    */
   withVisit?: boolean;
+  /** A clinician booking for their own patient uses their own routes and sees only themselves. */
+  scope?: Scope;
   /**
    * Opened from a sign-off (the follow-up keeps the discipline and clinician) or from the Calendar
    * (a clinician and a moment: the first free time in the next 12 hours is chosen).
@@ -177,17 +193,20 @@ export function AddPatientForm({
   onAdded?: (r: AddPatientOnlyResult) => void;
 }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const [mode, setMode] = useState<"new" | "existing">(given ? "existing" : initialMode);
+  const paths = PATHS[scope];
+  const [mode, setMode] = useState<"new" | "existing">(
+    given || scope === "therapist" ? "existing" : initialMode,
+  );
   const [patient, setPatient] = useState<PatientMatchDto | null>(null);
   const givenId = given?.id;
   const givenQuery = given ? given.mrn || given.name : "";
   // A patient handed in from their record is loaded in full, for what the record already holds.
   useEffect(() => {
     if (!givenId) return;
-    api<PatientMatchDto[]>(`/api/care/patients/search?q=${encodeURIComponent(givenQuery)}`)
+    api<PatientMatchDto[]>(`${paths.search}?q=${encodeURIComponent(givenQuery)}`)
       .then((found) => setPatient(found.find((p) => p.id === givenId) ?? null))
       .catch(() => setPatient(null));
-  }, [givenId, givenQuery]);
+  }, [givenId, givenQuery, paths.search]);
   const startCore = (): Core =>
     prefill
       ? {
@@ -212,7 +231,7 @@ export function AddPatientForm({
   const [dupeNote, setDupeNote] = useState("");
   const today = useToday() ?? "";
   const options = useResource<BookingOptionsDto>(
-    `${ENDPOINT}?minutes=${core.minutes}${
+    `${paths.book}?minutes=${core.minutes}${
       prefill?.after && prefill.therapistId
         ? `&therapistId=${prefill.therapistId}&after=${encodeURIComponent(prefill.after)}`
         : ""
@@ -233,6 +252,15 @@ export function AddPatientForm({
       });
     if (slot) setCore((c) => ({ ...c, start: slot }));
     else setAfterMissed(true);
+  }
+  // A clinician booking for themselves is the only clinician offered, so they are already chosen.
+  const only = scope === "therapist" ? options.data?.clinicians[0] : undefined;
+  if (only && core.therapistId !== only.id) {
+    setCore((c) => ({
+      ...c,
+      therapistId: only.id,
+      discipline: only.discipline as Discipline,
+    }));
   }
   const canClinical = options.data?.canClinical ?? false;
   const existing = mode === "existing";
@@ -403,7 +431,7 @@ export function AddPatientForm({
 
   async function pickDuplicate(d: DuplicateDto) {
     const found = await api<PatientMatchDto[]>(
-      `/api/care/patients/search?q=${encodeURIComponent(d.name)}`,
+      `${paths.search}?q=${encodeURIComponent(d.name)}`,
     ).catch(() => []);
     const match = found.find((p) => p.id === d.id);
     if (!match) {
@@ -462,7 +490,7 @@ export function AddPatientForm({
         onAdded?.(a);
         return;
       }
-      const r = await api<AddPatientResult>(ENDPOINT, { body: payload });
+      const r = await api<AddPatientResult>(paths.book, { body: payload });
       setDone(r);
       toast(r.replayed ? "Already booked" : "Visit booked", { tone: "success", detail: r.summary });
       onDone?.(r);
@@ -575,7 +603,7 @@ export function AddPatientForm({
 
   return (
     <div className="flex flex-col gap-6" data-add-patient>
-      {!given && modeTabs && (
+      {!given && modeTabs && scope === "admin" && (
         <div
           role="tablist"
           aria-label="Who the visit is for"
@@ -619,6 +647,7 @@ export function AddPatientForm({
             onPick={setPatient}
             error={err("clientId")}
             locked={Boolean(given)}
+            searchPath={paths.search}
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -835,6 +864,7 @@ export function AddPatientForm({
             </div>
           </div>
           <ClinicianPicker
+            openTimesPath={paths.openTimes}
             loading={!options.data}
             clinicians={clinicians}
             discipline={core.discipline}
@@ -1113,7 +1143,9 @@ function PatientFinder({
   onPick,
   error,
   locked,
+  searchPath,
 }: {
+  searchPath: string;
   patient: PatientMatchDto | null;
   onPick: (p: PatientMatchDto | null) => void;
   error?: string;
@@ -1126,12 +1158,12 @@ function PatientFinder({
     const text = q.trim();
     if (text.length < 2) return undefined;
     const timer = setTimeout(() => {
-      api<PatientMatchDto[]>(`/api/care/patients/search?q=${encodeURIComponent(text)}`)
+      api<PatientMatchDto[]>(`${searchPath}?q=${encodeURIComponent(text)}`)
         .then(setFound)
         .catch(() => setFound([]));
     }, 250);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, searchPath]);
 
   if (patient) {
     return (
@@ -1225,6 +1257,7 @@ function PatientFinder({
 }
 
 function ClinicianPicker({
+  openTimesPath,
   loading,
   clinicians,
   discipline,
@@ -1234,6 +1267,7 @@ function ClinicianPicker({
   onStart,
   error,
 }: {
+  openTimesPath: (id: string) => string;
   loading: boolean;
   clinicians: BookingOptionsDto["clinicians"];
   discipline: string;
@@ -1323,6 +1357,7 @@ function ClinicianPicker({
                   </div>
                 )}
                 <AllTimes
+                  endpoint={openTimesPath(c.id)}
                   therapistId={c.id}
                   therapistName={c.name}
                   selected={start}

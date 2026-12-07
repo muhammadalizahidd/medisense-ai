@@ -568,13 +568,17 @@ export async function bookingOptions(
   canClinical: boolean,
   /** From a Calendar click: that clinician's free times that day from then are added first. */
   around?: { therapistId: string; at: Date } | null,
+  /** A clinician booking for themselves sees only their own times. */
+  onlyTherapistId?: ObjectId | null,
 ): Promise<BookingOptionsDto> {
   void user;
   const { therapists, appointments, db } = await collections();
   const everyone = await Promise.all(
     (await therapists.find({ active: { $ne: false } }).toArray()).map((t) => ensureStaff(db, t)),
   );
-  const team = everyone.filter((t) => isVerified(t)).sort((a, b) => a.name.localeCompare(b.name));
+  const team = everyone
+    .filter((t) => isVerified(t) && (!onlyTherapistId || t._id.equals(onlyTherapistId)))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const held = await appointments.find({ holdsSlot: true, start: { $gte: new Date() } }).toArray();
   return {
     settings: await intakeSettings(),
@@ -583,6 +587,8 @@ export async function bookingOptions(
       const sized = { ...t, sessionMinutes: minutes || t.sessionMinutes };
       const own = held.filter((a) => a.therapistId.equals(t._id));
       const soon = openSlots(sized, own, { limit: 8, perDay: 2 });
+      // What's left of today comes first, so same-day bookings are possible.
+      const rest = slotsFrom(sized, own, new Date(), 4);
       const near =
         around && t._id.toHexString() === around.therapistId
           ? slotsFrom(sized, own, around.at)
@@ -593,7 +599,7 @@ export async function bookingOptions(
         discipline: t.discipline,
         region: t.region,
         sessionMinutes: t.sessionMinutes,
-        slots: [...new Set([...near, ...soon].map((d) => d.toISOString()))].sort(),
+        slots: [...new Set([...near, ...rest, ...soon].map((d) => d.toISOString()))].sort(),
       };
     }),
   };
@@ -603,7 +609,11 @@ const digits = (v: string) => v.replace(/\D/g, "");
 const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Patients matching a name, MRN, phone or date of birth (YYYY-MM-DD or DD/MM/YYYY). */
-export async function searchPatients(q: string): Promise<PatientMatchDto[]> {
+export async function searchPatients(
+  q: string,
+  /** A clinician's own caseload only: patients with a course of care assigned to them. */
+  ownTherapistId?: ObjectId | null,
+): Promise<PatientMatchDto[]> {
   const text = q.trim();
   if (text.length < 2) return [];
   const { clients } = await collections();
@@ -616,8 +626,11 @@ export async function searchPatients(q: string): Promise<PatientMatchDto[]> {
     or.push({ dateOfBirth: `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}` });
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) or.push({ dateOfBirth: text });
+  const scope = ownTherapistId
+    ? { needs: { $elemMatch: { therapistId: ownTherapistId, status: { $ne: "completed" } } } }
+    : {};
   const found = await clients
-    .find({ $or: or })
+    .find({ $and: [{ $or: or }, scope] })
     .project<ClientDoc>({
       name: 1,
       mrn: 1,
@@ -636,7 +649,7 @@ export async function searchPatients(q: string): Promise<PatientMatchDto[]> {
     digits(text).length >= 6 && found.length < 8
       ? (
           await clients
-            .find({ phone: { $ne: null } })
+            .find({ phone: { $ne: null }, ...scope })
             .project<ClientDoc>({
               name: 1,
               mrn: 1,

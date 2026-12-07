@@ -8,7 +8,7 @@ import { isAiOnlyRoute } from "@/lib/ai/routes";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
 import { AskMedisenseScreen } from "./ask-medisense";
 import { AssessmentAppScreen } from "./app-assessment";
-import { BookingAgent } from "./booking-agent";
+import { AddPatientForm } from "./intake/add-patient-form";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiChip, AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
@@ -821,8 +821,8 @@ function TodayTab({
     );
   const book = () =>
     ctx.open(
-      <AppSheet size="large" title="Booking Agent" onClose={ctx.close}>
-        <BookingAgent compact />
+      <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
+        <AddPatientForm initialMode="existing" scope="therapist" modeTabs={false} />
       </AppSheet>,
     );
   const quick = (

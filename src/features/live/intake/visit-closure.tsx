@@ -101,6 +101,7 @@ export function VisitClosure({ p, post }: { p: SessionFull; post: Post }) {
           >
             <AddPatientForm
               initialMode="existing"
+              scope="therapist"
               patient={{ id: p.clientId, name: p.participant, mrn: p.participantId || null }}
               prefill={{
                 discipline: p.discipline,
