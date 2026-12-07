@@ -27,13 +27,15 @@ import {
   type ToggleSection,
 } from "@/lib/live/intake";
 import { consentItems, type ContactRole03 } from "@/lib/live/participant";
-import { completenessGaps, type ReferralInput } from "@/lib/live/referral";
+import { completenessGaps, needsRiskReview, type ReferralInput } from "@/lib/live/referral";
 import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
 import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
 import { collections } from "./db";
 import { findPatientDuplicates } from "./duplicates";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
+import { serverLog } from "./log";
+import { staffWithPermission } from "./permissions";
 import { isSlotFree, isVerified, openSlots, slotsFrom } from "./matching";
 import type {
   AppointmentDoc,
@@ -561,6 +563,84 @@ const isDuplicateKey = (e: unknown, field: string) =>
   e.code === 11000 &&
   Object.keys((e.keyPattern as Record<string, unknown> | undefined) ?? {}).includes(field);
 
+/**
+ * The email the patient's app account signs up with. A real email is used as given, and refused
+ * when another account has it, so two people never share a sign-in. Only the phone-booking shortcut
+ * can arrive without one; it gets a placeholder that can't receive mail until intake records it.
+ */
+export function placeholderEmail(clientId: ObjectId) {
+  return `pending-${clientId.toHexString()}@intake.medisense.invalid`;
+}
+
+export async function accountEmailFor(email: string, clientId: ObjectId): Promise<string> {
+  const wanted = email.trim().toLowerCase();
+  if (!wanted) return placeholderEmail(clientId);
+  const { users } = await collections();
+  if (await users.findOne({ email: wanted }, { projection: { _id: 1 } })) {
+    throw new UserFacingError(
+      "An account already uses this email. If it's the same person, find them by name and book from their record.",
+      409,
+    );
+  }
+  return wanted;
+}
+
+/**
+ * Tells the team a patient was added. Clinical details never go in the notification: a reported
+ * risk only says that a review is needed, and only Clinical Leads and Super Admins are told.
+ */
+export function newPatientNotices(args: {
+  name: string;
+  mrn: string;
+  clientId: string;
+  needsReview: boolean;
+}) {
+  const href = `/care/${args.clientId}`;
+  return {
+    team: {
+      title: `New patient: ${args.name} (${args.mrn})`,
+      body: "Added to the patient list. Intake items that are still open show on their record.",
+      href,
+    },
+    review: args.needsReview
+      ? {
+          title: `Clinical review needed: ${args.mrn}`,
+          body: "A new patient reported something that needs a Clinical Lead's review.",
+          href,
+        }
+      : null,
+  };
+}
+
+/** A failed notification never undoes the patient or the booking. */
+const noticeFailed = (e: unknown) =>
+  serverLog(`New patient notification failed: ${e instanceof Error ? e.message : String(e)}`);
+
+export async function tellNewPatient(
+  admin: Pick<UserDoc, "_id">,
+  args: { name: string; mrn: string; clientId: ObjectId; risk: boolean },
+) {
+  const notices = newPatientNotices({
+    name: args.name,
+    mrn: args.mrn,
+    clientId: args.clientId.toHexString(),
+    needsReview: args.risk,
+  });
+  const [managers, processors, leads] = await Promise.all([
+    staffWithPermission("schedule.manage"),
+    staffWithPermission("referrals.process"),
+    notices.review ? staffWithPermission("referrals.triage") : Promise.resolve([]),
+  ]);
+  const seen = new Set<string>([admin._id.toHexString()]);
+  const unique = (ids: ObjectId[]) =>
+    ids.filter((id) => !seen.has(id.toHexString()) && Boolean(seen.add(id.toHexString())));
+  // Clinical Leads are picked first, so they get the review notice rather than the general one.
+  const lead = unique(leads);
+  const team = unique([...managers, ...processors]);
+  await notify(team, notices.team);
+  if (notices.review) await notify(lead, notices.review);
+}
+
 /** Clinicians with free times that fit the chosen visit length. */
 export async function bookingOptions(
   user: UserDoc,
@@ -846,6 +926,7 @@ export async function addPatientAndBook(
     if (input.mode === "new") {
       clientId = new ObjectId();
       const userId = new ObjectId();
+      const accountEmail = await accountEmailFor(input.core.email, clientId);
       mrn = await nextMrn(db.db, now);
       const needId = randomBytes(6).toString("hex");
       const client = newPatientRecord(input, {
@@ -876,8 +957,7 @@ export async function addPatientAndBook(
         await db.users.insertOne(
           {
             _id: userId,
-            // Placeholder until intake records their email; it can't receive mail.
-            email: `pending-${clientId.toHexString()}@intake.medisense.invalid`,
+            email: accountEmail,
             name,
             role: "client",
             passwordHash: null,
@@ -943,6 +1023,9 @@ export async function addPatientAndBook(
     if (isDuplicateKey(e, "therapistId")) {
       throw new UserFacingError(`${slotLabel(start)} was just taken. Choose another time.`, 409);
     }
+    if (isDuplicateKey(e, "email")) {
+      throw new UserFacingError("An account already uses this email.", 409);
+    }
     throw e;
   } finally {
     await session.endSession();
@@ -974,6 +1057,16 @@ export async function addPatientAndBook(
     `${input.mode === "new" ? `Added patient ${mrn} and booked` : "Booked"} ${ref} for ${name} with ${t.name}, ${slotLabel(start)} (${how}).${waiting}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
     clientId,
   );
+  if (input.mode === "new") {
+    await tellNewPatient(admin, {
+      name,
+      mrn,
+      clientId,
+      risk: input.sections.clinical
+        ? needsRiskReview({ clinical: input.sections.clinical })
+        : false,
+    }).catch(noticeFailed);
+  }
   await publish(
     [...(await adminIds()), ...(tu ? [tu._id] : []), ...(patientUserId ? [patientUserId] : [])],
     "care",
@@ -1013,6 +1106,7 @@ export async function addPatientOnly(
   const now = new Date();
   const clientId = new ObjectId();
   const userId = new ObjectId();
+  const accountEmail = await accountEmailFor(input.core.email, clientId);
   const mrn = await nextMrn(db.db, now);
   const client = newPatientOnlyRecord(input, {
     clientId,
@@ -1029,8 +1123,7 @@ export async function addPatientOnly(
       await db.users.insertOne(
         {
           _id: userId,
-          // Placeholder until intake records their email; it can't receive mail.
-          email: `pending-${clientId.toHexString()}@intake.medisense.invalid`,
+          email: accountEmail,
           name: client.name,
           role: "client",
           passwordHash: null,
@@ -1044,6 +1137,11 @@ export async function addPatientOnly(
       );
       await db.clients.insertOne(client, { session });
     });
+  } catch (e) {
+    if (isDuplicateKey(e, "email")) {
+      throw new UserFacingError("An account already uses this email.", 409);
+    }
+    throw e;
   } finally {
     await session.endSession();
   }
@@ -1053,6 +1151,12 @@ export async function addPatientOnly(
     `Added patient ${mrn} (${client.name}) with no visit booked.${pending.length ? ` Intake still needs: ${pendingSummary(pending).toLowerCase()}.` : ""}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
     clientId,
   );
+  await tellNewPatient(admin, {
+    name: client.name,
+    mrn,
+    clientId,
+    risk: input.sections.clinical ? needsRiskReview({ clinical: input.sections.clinical }) : false,
+  }).catch(noticeFailed);
   await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
   return {
     mrn,
