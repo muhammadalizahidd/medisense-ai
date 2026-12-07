@@ -66,7 +66,14 @@ export function BookVisitPanel({
   prefill?: ComponentProps<typeof AddPatientForm>["prefill"];
   onDone?: (r: AddPatientResult) => void;
 }) {
+  // "New patient" entry points are only for someone new; picking an older patient belongs to Book visit.
   return (
-    <AddPatientForm initialMode={initial} patient={patient} prefill={prefill} onDone={onDone} />
+    <AddPatientForm
+      initialMode={initial}
+      modeTabs={initial !== "new"}
+      patient={patient}
+      prefill={prefill}
+      onDone={onDone}
+    />
   );
 }
