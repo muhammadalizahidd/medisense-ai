@@ -34,7 +34,7 @@ import { collections } from "./db";
 import { findPatientDuplicates } from "./duplicates";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
-import { isSlotFree, openSlots, slotsFrom } from "./matching";
+import { isSlotFree, isVerified, openSlots, slotsFrom } from "./matching";
 import type {
   AppointmentDoc,
   ClientDoc,
@@ -48,6 +48,7 @@ import type {
 } from "./models";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { ensureProfile } from "./participants";
+import { ensureStaff } from "./staff";
 import { patientReference, regionForPostcode } from "./referrals";
 import { storedIntakeSettings } from "./settings";
 import { nextAptRef } from "./apt-ref";
@@ -569,10 +570,11 @@ export async function bookingOptions(
   around?: { therapistId: string; at: Date } | null,
 ): Promise<BookingOptionsDto> {
   void user;
-  const { therapists, appointments } = await collections();
-  const team = (await therapists.find({ active: { $ne: false } }).toArray()).sort((a, b) =>
-    a.name.localeCompare(b.name),
+  const { therapists, appointments, db } = await collections();
+  const everyone = await Promise.all(
+    (await therapists.find({ active: { $ne: false } }).toArray()).map((t) => ensureStaff(db, t)),
   );
+  const team = everyone.filter((t) => isVerified(t)).sort((a, b) => a.name.localeCompare(b.name));
   const held = await appointments.find({ holdsSlot: true, start: { $gte: new Date() } }).toArray();
   return {
     settings: await intakeSettings(),
@@ -782,8 +784,14 @@ export async function addPatientAndBook(
     throw new UserFacingError(outcome.blockers.map((b) => b.message).join(". "), 400);
   }
 
-  const t = await db.therapists.findOne({ _id: new ObjectId(input.core.therapistId) });
-  if (!t || t.active === false) throw new UserFacingError("Choose a clinician who's working.", 409);
+  const found = await db.therapists.findOne({ _id: new ObjectId(input.core.therapistId) });
+  if (!found || found.active === false) {
+    throw new UserFacingError("Choose a clinician who's working.", 409);
+  }
+  const t = await ensureStaff(db.db, found);
+  if (!isVerified(t)) {
+    throw new UserFacingError(`${t.name} isn't verified yet, so they can't take visits.`, 409);
+  }
   if (t.discipline !== input.core.discipline) {
     throw new UserFacingError(`${t.name} doesn't provide ${input.core.discipline}.`, 400);
   }

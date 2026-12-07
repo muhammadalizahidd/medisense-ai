@@ -170,6 +170,17 @@ export function ineligibility(
   return out;
 }
 
+/** Today in Brisbane, as the credential checks compare dates. */
+export const brisbaneToday = () => new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Verified means an active staff status with every required credential, registration and
+ * screening in date. Anyone else is left out of patient allotment and booking, not shown greyed.
+ */
+export function isVerified(t: TherapistDoc, today = brisbaneToday()) {
+  return ineligibility(t, null, today).length === 0;
+}
+
 export function rankTherapists(
   candidates: TherapistDoc[],
   appointmentsByTherapist: Map<string, AppointmentDoc[]>,
@@ -178,77 +189,82 @@ export function rankTherapists(
   location: string | null = null,
   postcode: string | null = null,
 ): MatchDto[] {
-  const today = new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
-  const matches = candidates.map((t): MatchDto => {
-    const blocked = ineligibility(t, support, today, location, postcode);
-    const slots = blocked.length
-      ? []
-      : openSlots(t, appointmentsByTherapist.get(t._id.toHexString()) ?? []);
-    const status = caseloadStatus(t.caseloadScore);
-    const free = t.capacity - t.activeClients;
-    const reasons: MatchDto["reasons"] = blocked.map((label) => ({ label, tone: "warn" as const }));
-    let score = blocked.length ? -1000 : 0;
-    if (!blocked.length && t.credentials) {
-      reasons.push({ label: "Registration and screening current", tone: "good" });
-    }
-    if (!blocked.length && outsideCoverage(t, location, postcode)) {
-      score -= 25;
-      reasons.push({ label: `Outside coverage (${postcode}): needs approval`, tone: "warn" });
-    }
+  const today = brisbaneToday();
+  const matches = candidates
+    .filter((t) => isVerified(t, today))
+    .map((t): MatchDto => {
+      const blocked = ineligibility(t, support, today, location, postcode);
+      const slots = blocked.length
+        ? []
+        : openSlots(t, appointmentsByTherapist.get(t._id.toHexString()) ?? []);
+      const status = caseloadStatus(t.caseloadScore);
+      const free = t.capacity - t.activeClients;
+      const reasons: MatchDto["reasons"] = blocked.map((label) => ({
+        label,
+        tone: "warn" as const,
+      }));
+      let score = blocked.length ? -1000 : 0;
+      if (!blocked.length && t.credentials) {
+        reasons.push({ label: "Registration and screening current", tone: "good" });
+      }
+      if (!blocked.length && outsideCoverage(t, location, postcode)) {
+        score -= 25;
+        reasons.push({ label: `Outside coverage (${postcode}): needs approval`, tone: "warn" });
+      }
 
-    if (t.region === clientRegion) {
-      score += 30;
-      reasons.push({ label: `Works in ${t.region}`, tone: "good" });
-    } else {
-      reasons.push({ label: `Based in ${t.region}`, tone: "neutral" });
-    }
+      if (t.region === clientRegion) {
+        score += 30;
+        reasons.push({ label: `Works in ${t.region}`, tone: "good" });
+      } else {
+        reasons.push({ label: `Based in ${t.region}`, tone: "neutral" });
+      }
 
-    if (free > 0) {
-      score += Math.min(free, 8) * 3;
-      reasons.push({ label: `${free} ${free === 1 ? "place" : "places"} free`, tone: "good" });
-    } else {
-      score -= 20;
-      reasons.push({ label: "Caseload full", tone: "warn" });
-    }
+      if (free > 0) {
+        score += Math.min(free, 8) * 3;
+        reasons.push({ label: `${free} ${free === 1 ? "place" : "places"} free`, tone: "good" });
+      } else {
+        score -= 20;
+        reasons.push({ label: "Caseload full", tone: "warn" });
+      }
 
-    if (status === "At Risk") {
-      score -= 40;
-      reasons.push({ label: "At Risk caseload", tone: "warn" });
-    } else if (status === "Watch") {
-      score -= 10;
-      reasons.push({ label: "Watch caseload", tone: "neutral" });
-    } else {
-      score += 10;
-      reasons.push({ label: "Healthy caseload", tone: "good" });
-    }
+      if (status === "At Risk") {
+        score -= 40;
+        reasons.push({ label: "At Risk caseload", tone: "warn" });
+      } else if (status === "Watch") {
+        score -= 10;
+        reasons.push({ label: "Watch caseload", tone: "neutral" });
+      } else {
+        score += 10;
+        reasons.push({ label: "Healthy caseload", tone: "good" });
+      }
 
-    const firstSlot = slots[0];
-    if (firstSlot) {
-      const days = Math.round((firstSlot.getTime() - Date.now()) / 86_400_000);
-      if (days <= 2) score += 20;
-      else if (days <= 5) score += 10;
-    } else {
-      score -= 50;
-      reasons.push({ label: "No times in the next 2 weeks", tone: "warn" });
-    }
+      const firstSlot = slots[0];
+      if (firstSlot) {
+        const days = Math.round((firstSlot.getTime() - Date.now()) / 86_400_000);
+        if (days <= 2) score += 20;
+        else if (days <= 5) score += 10;
+      } else {
+        score -= 50;
+        reasons.push({ label: "No times in the next 2 weeks", tone: "warn" });
+      }
 
-    return {
-      therapistId: t._id.toHexString(),
-      name: t.name,
-      discipline: t.discipline,
-      region: t.region,
-      seniority: t.seniority,
-      status,
-      activeClients: t.activeClients,
-      capacity: t.capacity,
-      sessionMinutes: t.sessionMinutes,
-      score,
-      reasons,
-      eligible: blocked.length === 0,
-      slots: slots.map((s) => s.toISOString()),
-      availability: availabilitySummary(t),
-    };
-  });
+      return {
+        therapistId: t._id.toHexString(),
+        name: t.name,
+        discipline: t.discipline,
+        region: t.region,
+        seniority: t.seniority,
+        status,
+        activeClients: t.activeClients,
+        capacity: t.capacity,
+        sessionMinutes: t.sessionMinutes,
+        score,
+        reasons,
+        eligible: blocked.length === 0,
+        slots: slots.map((s) => s.toISOString()),
+        availability: availabilitySummary(t),
+      };
+    });
   return matches.sort((a, b) => b.score - a.score);
 }
 

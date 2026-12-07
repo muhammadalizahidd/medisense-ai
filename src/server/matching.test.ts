@@ -1,7 +1,14 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { addDays, brisbaneDay, brisbaneMinutes, isoWeekday } from "@/lib/live/time";
-import { availabilitySummary, isAway, openSlots, rankTherapists, slotsFrom } from "./matching";
+import {
+  availabilitySummary,
+  isAway,
+  isVerified,
+  openSlots,
+  rankTherapists,
+  slotsFrom,
+} from "./matching";
 import type { TherapistDoc } from "./models";
 
 const key = (d: Date) => brisbaneDay(d).toISOString().slice(0, 10);
@@ -20,6 +27,12 @@ const therapist = (over: Partial<TherapistDoc> = {}): TherapistDoc => ({
   sessionMinutes: 60,
   weekly: [1, 3, 4].map((weekday) => ({ weekday, start: 540, end: 900 })),
   timeOff: [],
+  credentials: {
+    registration: "OCC0000000001",
+    registrationExpiry: "2099-01-01",
+    screeningExpiry: "2099-01-01",
+    assessmentScopes: [],
+  },
   userId: new ObjectId(),
   ...over,
 });
@@ -65,6 +78,33 @@ describe("availability in matching", () => {
     expect(ranked).toHaveLength(2);
     expect(ranked[0]?.status).toBe("Healthy");
     expect(ranked.every((m) => m.availability.pattern.length > 0)).toBe(true);
+  });
+});
+
+describe("verified clinicians only", () => {
+  const expired = {
+    registration: "OCC0000000002",
+    registrationExpiry: "2020-01-01",
+    screeningExpiry: "2099-01-01",
+    assessmentScopes: [],
+  };
+
+  it("treats a clinician with in-date registration and screening as verified", () => {
+    expect(isVerified(therapist())).toBe(true);
+  });
+
+  it("does not treat missing or expired credentials as verified", () => {
+    expect(isVerified(therapist({ credentials: undefined }))).toBe(false);
+    expect(isVerified(therapist({ credentials: expired }))).toBe(false);
+  });
+
+  it("leaves unverified clinicians out of the matches instead of listing them", () => {
+    const ranked = rankTherapists(
+      [therapist({ name: "Verified" }), therapist({ name: "Unverified", credentials: expired })],
+      new Map(),
+      "Brisbane North",
+    );
+    expect(ranked.map((m) => m.name)).toEqual(["Verified"]);
   });
 });
 
