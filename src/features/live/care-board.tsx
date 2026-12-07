@@ -479,6 +479,7 @@ export function CareBoard({
               mrn: booking.mrn,
             }}
             onDone={reload}
+            onClose={() => setBooking(null)}
           />
         </Sheet>
       )}

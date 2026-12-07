@@ -58,6 +58,8 @@ export function BookVisitPanel({
   patient,
   prefill,
   onDone,
+  onClose,
+  onOpen,
 }: {
   initial?: BookFor;
   /** Opened from a patient's row or record: book for them straight away. */

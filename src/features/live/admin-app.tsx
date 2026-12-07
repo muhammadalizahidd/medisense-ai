@@ -208,7 +208,11 @@ function quickBook(ctx: Ctx) {
   ctx.open(
     <AppSheet size="large" title="Book a Visit" onClose={ctx.close}>
       <div data-admin-book>
-        <BookVisitPanel initial="new" />
+        <BookVisitPanel
+          initial="new"
+          onClose={ctx.close}
+          onOpen={(href, title) => ctx.web(title, href)}
+        />
       </div>
     </AppSheet>,
   );
