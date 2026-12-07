@@ -32,12 +32,13 @@ import { colour as chartColour } from "@/components/charts/chart-kit";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
+import { BackToTop, FloatingAsk } from "./back-to-top";
 import { useResource } from "@/lib/live/client";
 import type { Place } from "@/lib/ops-audit/daily";
 import type { OperationalReport as Report, OpsModule } from "@/lib/ops-audit/operational";
 import { DateRangePicker } from "../live/date-range-picker";
 import { PatientLists, VisitCharts } from "./audit-sections";
-import { IconTile } from "./bits";
+import { SolidIcon } from "./bits";
 import { MODULE_LOOK, type Range } from "./compare-modal";
 import {
   Attention,
@@ -163,7 +164,7 @@ function StatTile({ stat }: { stat: Stat }) {
         <span className="truncate text-small font-semibold text-ink-900" title={stat.label}>
           {stat.label}
         </span>
-        <IconTile icon={stat.icon} tone={t.icon} size="sm" />
+        <SolidIcon icon={stat.icon} tone={t.icon} size="sm" />
       </span>
       <span className={cn("type-display text-h1-compact leading-none tabular-nums", t.text)}>
         {stat.money ? money.format(stat.value) : stat.value}
@@ -249,7 +250,7 @@ function Section({
           <span className="font-mono text-small font-semibold text-ink-400 tabular-nums">
             {String(n).padStart(2, "0")}
           </span>
-          <IconTile icon={look.icon} tone={look.tone} size="lg" />
+          <SolidIcon icon={look.icon} tone={look.tone} size="lg" />
           <div className="min-w-0">
             <h2
               id={`stats-${id}-title`}
@@ -318,21 +319,6 @@ function moduleStats(
  * The dark headline band.
  * -------------------------------------------------------------------------------------------- */
 
-/** A large solid icon badge for the dark headline band. */
-function BigIcon({ icon: Icon, tile }: { icon: LucideIcon; tile: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-13 items-center justify-center rounded-card text-on-accent ring-4 ring-sidebar-border",
-        tile,
-      )}
-    >
-      <Icon className="size-7" strokeWidth={2.1} />
-    </span>
-  );
-}
-
 function Headline({ report }: { report: Report }) {
   const n = report.now;
   const alerts = report.system.flatMap((m) => m.open).filter((o) => o.level === "alert");
@@ -348,14 +334,14 @@ function Headline({ report }: { report: Report }) {
     parts.reduce((t, p) => t + p.value, 0),
   );
   const side = [
-    { label: "Sessions done", value: n.done, icon: CheckCircle2, tile: "bg-healthy-dot" },
-    { label: "Patients seen", value: n.patientsSeen, icon: HeartPulse, tile: "bg-kind-violet" },
-    { label: "New patients", value: n.newPatients, icon: UserPlus, tile: "bg-kind-teal" },
+    { label: "Sessions done", value: n.done, icon: CheckCircle2, tile: "text-healthy" },
+    { label: "Patients seen", value: n.patientsSeen, icon: HeartPulse, tile: "text-kind-violet" },
+    { label: "New patients", value: n.newPatients, icon: UserPlus, tile: "text-kind-teal" },
     {
       label: "Therapists working",
       value: n.therapistsWorking,
       icon: Stethoscope,
-      tile: "bg-kind-blue",
+      tile: "text-kind-blue",
     },
   ];
   return (
@@ -405,7 +391,7 @@ function Headline({ report }: { report: Report }) {
             key={s.label}
             className="flex flex-col justify-between gap-6 border-b border-sidebar-border p-6 lg:border-r lg:border-b-0"
           >
-            <BigIcon icon={s.icon} tile={s.tile} />
+            <SolidIcon icon={s.icon} tone={s.tile} size="lg" ring />
             <div>
               <p className="type-display text-h1 leading-none tabular-nums">{s.value}</p>
               <p className="mt-2 text-small text-sidebar-muted">{s.label}</p>
@@ -417,7 +403,7 @@ function Headline({ report }: { report: Report }) {
           className="group col-span-2 flex flex-col justify-between gap-6 p-6 hover:no-underline lg:col-span-1"
         >
           <span className="flex items-center justify-between">
-            <BigIcon icon={AlertTriangle} tile="bg-over-dot" />
+            <SolidIcon icon={AlertTriangle} tone="text-over" size="lg" ring />
             <ArrowUpRight
               className="size-4 text-sidebar-muted transition-transform duration-(--duration-fast) group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
               aria-hidden="true"
@@ -442,7 +428,7 @@ function SectionBar() {
   return (
     <nav
       aria-label="Sections"
-      className="sticky top-(--topbar-h) z-10 -mx-1 flex gap-2 overflow-x-auto bg-page px-1 py-2"
+      className="sticky top-(--topbar-h) z-5 -mx-1 flex gap-2 overflow-x-auto bg-page px-1 py-2"
     >
       {SECTION_ORDER.map((id, i) => {
         const look = SECTION_LOOK[id];
@@ -547,7 +533,7 @@ function AuditList({ modules }: { modules: OpsModule[] }) {
     <>
       <div className="grid gap-3 md:grid-cols-3">
         <div className="flex items-center gap-4 rounded-card border border-over/20 bg-over-bg p-4">
-          <IconTile icon={ShieldAlert} tone="bg-surface text-over" size="lg" />
+          <SolidIcon icon={ShieldAlert} tone="text-over" size="lg" />
           <div>
             <p className="type-display text-h1-compact leading-none text-over tabular-nums">
               {totals.alert}
@@ -556,7 +542,7 @@ function AuditList({ modules }: { modules: OpsModule[] }) {
           </div>
         </div>
         <div className="flex items-center gap-4 rounded-card border border-watch/20 bg-watch-bg p-4">
-          <IconTile icon={Hourglass} tone="bg-surface text-watch" size="lg" />
+          <SolidIcon icon={Hourglass} tone="text-watch" size="lg" />
           <div>
             <p className="type-display text-h1-compact leading-none text-watch tabular-nums">
               {totals.watch}
@@ -565,7 +551,7 @@ function AuditList({ modules }: { modules: OpsModule[] }) {
           </div>
         </div>
         <div className="flex items-center gap-4 rounded-card border border-healthy/20 bg-healthy-bg p-4">
-          <IconTile icon={CheckCircle2} tone="bg-surface text-healthy" size="lg" />
+          <SolidIcon icon={CheckCircle2} tone="text-healthy" size="lg" />
           <div>
             <p className="type-display text-h1-compact leading-none text-healthy tabular-nums">
               {clear.length}
@@ -594,7 +580,7 @@ function AuditList({ modules }: { modules: OpsModule[] }) {
                     aria-hidden="true"
                     className={cn("h-9 w-1 rounded-full", LEVEL[r.level].dot)}
                   />
-                  <IconTile icon={look.icon} tone={look.tone} size="md" />
+                  <SolidIcon icon={look.icon} tone={look.tone} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-small font-semibold text-ink-900">
                       {r.label}
@@ -908,73 +894,75 @@ export function SystemStats() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-5 rounded-card border border-border bg-surface px-6 py-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-4">
-            <IconTile icon={ShieldAlert} tone="bg-accent-tint text-accent" size="lg" />
-            <div className="min-w-0">
-              <p className="label-caps text-ink-500">Operations and audits</p>
-              <h1 className="mt-1 type-display text-h1 leading-tight text-ink-900">
-                System stats audit
-              </h1>
-              <p className="mt-1 max-w-3xl text-small text-ink-700">
-                Every number in Medisense for the days you pick, section by section, and what is
-                waiting right now.
-              </p>
-            </div>
+      <BackToTop />
+      <FloatingAsk />
+      {/* One slim card: title and quick periods on the left, dates and actions on the right.
+          Raised so the date picker opens over the cards below. */}
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex items-center gap-3">
+            <SolidIcon icon={ShieldAlert} tone="text-accent" size="md" />
+            <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
+              System stats audit
+            </h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-72">
-              <DateRangePicker
-                id="stats-range"
-                variant="field"
-                max={today}
-                value={range}
-                onChange={(r) => {
-                  const next = { from: r.from || range.from, to: r.to || r.from || range.to };
-                  setRange(next);
-                  setPreset(
-                    periods.find((p) => p.range.from === next.from && p.range.to === next.to)
-                      ?.label ?? null,
-                  );
+          <div className="flex flex-wrap items-center gap-1.5">
+            {periods.map((p) => (
+              <Pill
+                key={p.label}
+                on={p.label === preset}
+                onClick={() => {
+                  setRange(p.range);
+                  setPreset(p.label);
                 }}
-              />
-            </div>
-            <a
-              href={`/api/care/system-stats/pdf?from=${range.from}&to=${range.to}`}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonClasses({ variant: "secondary" })}
-            >
-              <FileDown className="size-4" aria-hidden="true" />
-              View PDF
-            </a>
-            <a
-              href={`/api/care/system-stats/pdf?from=${range.from}&to=${range.to}&download=1`}
-              className={buttonClasses({ variant: "primary" })}
-            >
-              <Download className="size-4" aria-hidden="true" />
-              Download PDF
-            </a>
-            <Button variant="secondary" onClick={reload} aria-label="Refresh the stats">
-              <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden="true" />
-              Refresh
-            </Button>
+              >
+                {p.label}
+              </Pill>
+            ))}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          {periods.map((p) => (
-            <Pill
-              key={p.label}
-              on={p.label === preset}
-              onClick={() => {
-                setRange(p.range);
-                setPreset(p.label);
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-48">
+            <DateRangePicker
+              id="stats-range"
+              variant="field"
+              max={today}
+              value={range}
+              onChange={(r) => {
+                const next = { from: r.from || range.from, to: r.to || r.from || range.to };
+                setRange(next);
+                setPreset(
+                  periods.find((p) => p.range.from === next.from && p.range.to === next.to)
+                    ?.label ?? null,
+                );
               }}
-            >
-              {p.label}
-            </Pill>
-          ))}
+            />
+          </div>
+          <a
+            href={`/api/care/system-stats/pdf?from=${range.from}&to=${range.to}`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClasses({ variant: "secondary", size: "sm" })}
+          >
+            <FileDown className="size-4" aria-hidden="true" />
+            View PDF
+          </a>
+          <a
+            href={`/api/care/system-stats/pdf?from=${range.from}&to=${range.to}&download=1`}
+            className={buttonClasses({ variant: "primary", size: "sm" })}
+          >
+            <Download className="size-4" aria-hidden="true" />
+            Download PDF
+          </a>
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            onClick={reload}
+            aria-label="Refresh the stats"
+            title="Refresh"
+          >
+            <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden="true" />
+          </Button>
         </div>
       </header>
 

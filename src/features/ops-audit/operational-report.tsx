@@ -26,6 +26,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
+import { BackToTop, FloatingAsk } from "./back-to-top";
 import { useResource } from "@/lib/live/client";
 import { PLACES, visitStatusLabel, type Place } from "@/lib/ops-audit/daily";
 import {
@@ -34,8 +35,7 @@ import {
   type OpsModule,
   type OpsNewPatient,
 } from "@/lib/ops-audit/operational";
-import { DateRangePicker } from "../live/date-range-picker";
-import { Card, IconTile, PlaceChip } from "./bits";
+import { Card, IconTile, PlaceChip, SolidIcon } from "./bits";
 import { MODULE_LOOK, compareRange, type CompareMode, type Range } from "./compare-modal";
 import { AssessmentsWaiting, DarkKpis, PatientLists, VisitCharts } from "./audit-sections";
 import { CompareSections, ComparePeriods, Summary } from "./compare-modal";
@@ -124,7 +124,7 @@ export function Pill({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "h-9 rounded-full border px-3.5 text-small font-semibold transition-[background-color,border-color,color,transform] duration-(--duration-fast) active:scale-[0.98]",
+        "h-8 rounded-full border px-3 text-small font-semibold transition-[background-color,border-color,color,transform] duration-(--duration-fast) active:scale-[0.98]",
         on
           ? "border-accent-fill bg-accent-fill text-on-accent"
           : "border-border bg-surface text-ink-700 hover:border-accent-fill hover:text-accent",
@@ -153,94 +153,81 @@ export function OperationalReport() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-4 rounded-card border border-border bg-surface px-5 py-5 md:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-4">
-            <IconTile icon={BarChart3} tone="bg-accent-tint text-accent" size="lg" />
-            <div className="min-w-0">
-              <p className="label-caps text-ink-500">Operations and audits</p>
-              <h1 className="mt-1 type-display text-h2 leading-tight text-ink-900">
+      <BackToTop />
+      <FloatingAsk />
+      {/* One compact card: title, quick periods and actions, then both periods split by a line.
+          Raised above the page so the date pickers open over the cards below. */}
+      <header className="relative z-10 rounded-card border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+            <div className="flex items-center gap-3">
+              <SolidIcon icon={BarChart3} tone="text-accent" size="md" />
+              <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
                 System comparison
               </h1>
-              <p className="mt-1 text-small text-ink-700">
-                Two periods side by side: earlier on the left, new on the right. Pick any dates for
-                either side.
-              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {periods.map((p) => (
+                <Pill
+                  key={p.label}
+                  on={p.label === preset}
+                  onClick={() => {
+                    setRange(p.range);
+                    setPreset(p.label);
+                  }}
+                >
+                  {p.label}
+                </Pill>
+              ))}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="w-72">
-              <DateRangePicker
-                id="ops-range"
-                variant="field"
-                max={today}
-                value={range}
-                onChange={(r) => {
-                  const next = { from: r.from || range.from, to: r.to || r.from || range.to };
-                  setRange(next);
-                  setPreset(
-                    periods.find((p) => p.range.from === next.from && p.range.to === next.to)
-                      ?.label ?? null,
-                  );
-                }}
-              />
-            </div>
             <a
               href={`/api/care/system-audit/pdf?${query}`}
               target="_blank"
               rel="noreferrer"
-              className={buttonClasses({ variant: "secondary" })}
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               <FileDown className="size-4" aria-hidden="true" />
               View PDF
             </a>
             <a
               href={`/api/care/system-audit/pdf?${query}&download=1`}
-              className={buttonClasses({ variant: "primary" })}
+              className={buttonClasses({ variant: "primary", size: "sm" })}
             >
               <Download className="size-4" aria-hidden="true" />
               Download PDF
             </a>
-            <Button variant="secondary" onClick={reload} aria-label="Refresh the report">
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              onClick={reload}
+              aria-label="Refresh the report"
+              title="Refresh"
+            >
               <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden="true" />
-              Refresh
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          {periods.map((p) => (
-            <Pill
-              key={p.label}
-              on={p.label === preset}
-              onClick={() => {
-                setRange(p.range);
-                setPreset(p.label);
-              }}
-            >
-              {p.label}
-            </Pill>
-          ))}
-        </div>
+        {report && (
+          <ComparePeriods
+            report={report}
+            range={range}
+            mode={mode}
+            today={today}
+            onRange={(r) => {
+              setRange(r);
+              setPreset(
+                periods.find((p) => p.range.from === r.from && p.range.to === r.to)?.label ?? null,
+              );
+            }}
+            onCompare={(m, c) => {
+              setMode(m);
+              if (c) setCustom(c);
+            }}
+          />
+        )}
       </header>
-
-      {report && (
-        <ComparePeriods
-          report={report}
-          range={range}
-          mode={mode}
-          today={today}
-          onRange={(r) => {
-            setRange(r);
-            setPreset(
-              periods.find((p) => p.range.from === r.from && p.range.to === r.to)?.label ?? null,
-            );
-          }}
-          onCompare={(m, c) => {
-            setMode(m);
-            if (c) setCustom(c);
-          }}
-        />
-      )}
 
       {error && !report ? (
         <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-border-strong bg-surface px-6 py-12 text-center">

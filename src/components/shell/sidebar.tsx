@@ -19,7 +19,11 @@ import { photoFor } from "@/lib/avatars";
 
 export const darkFocus = { "--shadow-focus": "var(--shadow-focus-dark)" } as CSSProperties;
 
-const COLLAPSED_KEY = "ms-nav-collapsed";
+// v2: most admin groups now start folded, so an older saved list would mean the opposite.
+const COLLAPSED_KEY = "ms-nav-collapsed-v2";
+
+/** In the admin menu only these groups start open; the rest start folded. */
+const ADMIN_START_OPEN = new Set(["Home", "Care", "Scheduling"]);
 
 const collapsedListeners = new Set<() => void>();
 
@@ -131,11 +135,13 @@ export function Sidebar() {
         .filter((g) => g.items.length > 0)
     : all;
   const firstMatch = q ? groups[0]?.items[0] : undefined;
+  const adminMenu = all.some((g) => g.group === "Home");
 
   const renderGroup = ({ group, items, live, more, bottom }: (typeof all)[number]) => {
-    // "More" and the groups at the foot (audits, settings) start folded and open on a click, or
-    // when the page shown is one of theirs; every other group starts open and folds.
-    const startsFolded = more || bottom;
+    // "More", the groups at the foot (audits, settings) and, in the admin menu, every group but
+    // Home, Care and Scheduling start folded. They open on a click, or when the page shown is one
+    // of theirs; every other group starts open and folds.
+    const startsFolded = more || bottom || (adminMenu && !ADMIN_START_OPEN.has(group));
     const open = startsFolded && items.some((i) => isActive(pathname, i.href));
     const folded =
       !q && !open && (startsFolded ? !collapsed.includes(group) : collapsed.includes(group));

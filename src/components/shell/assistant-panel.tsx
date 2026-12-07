@@ -410,23 +410,26 @@ export function AssistantPanel({
                   </div>
                 </div>
                 {!page && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-2">
                     <Link
                       href="/assistant"
                       onClick={onClose}
                       title="Open the assistant on its own page"
-                      className="flex h-8 items-center gap-1.5 rounded-control px-2.5 text-caption font-semibold text-ink-500 hover:bg-sunken hover:text-ink-900 hover:no-underline"
+                      className="group flex h-9 items-center gap-2 rounded-full border border-accent-fill/30 bg-accent-tint pr-3.5 pl-1.5 text-small font-semibold text-accent transition-colors duration-(--duration-fast) hover:border-accent-fill hover:bg-accent-fill hover:text-on-accent hover:no-underline active:scale-[0.98]"
                     >
-                      <Maximize2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span className="flex size-6 items-center justify-center rounded-full bg-accent-fill text-on-accent transition-colors duration-(--duration-fast) group-hover:bg-on-accent group-hover:text-accent">
+                        <Maximize2 className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                      </span>
                       Full page
                     </Link>
                     <button
                       type="button"
                       aria-label="Close assistant"
+                      title="Close"
                       onClick={onClose}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-control text-ink-500 hover:bg-sunken hover:text-ink-900"
+                      className="flex size-9 cursor-pointer items-center justify-center rounded-full border border-over/25 bg-over-bg text-over transition-colors duration-(--duration-fast) hover:border-over-dot hover:bg-over-dot hover:text-on-accent active:scale-[0.95]"
                     >
-                      <X className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                      <X className="size-4.5" strokeWidth={2.4} aria-hidden="true" />
                     </button>
                   </div>
                 )}

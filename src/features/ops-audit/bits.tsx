@@ -120,6 +120,55 @@ export function IconTile({
   );
 }
 
+// Literal class names so Tailwind sees them: the solid fill that matches each tinted tone.
+const SOLID: Record<string, string> = {
+  "text-accent": "bg-accent-fill",
+  "text-healthy": "bg-healthy-dot",
+  "text-over": "bg-over-dot",
+  "text-watch": "bg-watch-dot",
+  "text-available": "bg-available-dot",
+  "text-kind-violet": "bg-kind-violet",
+  "text-kind-teal": "bg-kind-teal",
+  "text-kind-blue": "bg-kind-blue",
+  "text-kind-orange": "bg-kind-orange",
+};
+
+/** A bold, solid colour badge: the tinted tone ("bg-… text-healthy") becomes a full fill. */
+export function SolidIcon({
+  icon: Icon,
+  tone,
+  size = "md",
+  ring = false,
+}: {
+  icon: LucideIcon;
+  tone: string;
+  size?: "sm" | "md" | "lg";
+  /** A ring that lifts the badge off a dark band. */
+  ring?: boolean;
+}) {
+  const text = tone.split(" ").find((c) => c in SOLID);
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex flex-none items-center justify-center text-on-accent",
+        size === "sm"
+          ? "size-10 rounded-control"
+          : size === "md"
+            ? "size-11 rounded-control"
+            : "size-13 rounded-card",
+        text ? SOLID[text] : "bg-accent-fill",
+        ring && "ring-4 ring-sidebar-border",
+      )}
+    >
+      <Icon
+        className={size === "sm" ? "size-5" : size === "md" ? "size-6" : "size-7"}
+        strokeWidth={2.1}
+      />
+    </span>
+  );
+}
+
 export function AreaTile({ id, size = "md" }: { id: AreaId; size?: "sm" | "md" | "lg" }) {
   const look = AREA_LOOK[id];
   return <IconTile icon={look.icon} tone={look.tile} size={size} />;

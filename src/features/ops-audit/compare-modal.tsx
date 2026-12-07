@@ -694,36 +694,42 @@ function PeriodHalf({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-3 px-6 py-4",
-        after
-          ? "rounded-b-card bg-accent-tint/60 md:items-end md:rounded-r-card md:rounded-bl-none md:text-right"
-          : "",
+        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3",
+        after &&
+          "rounded-b-card bg-accent-fill md:flex-row-reverse md:rounded-br-card md:rounded-bl-none md:text-right",
       )}
     >
-      <span
-        className={cn(
-          "flex items-center gap-2 label-caps",
-          after ? "text-accent md:flex-row-reverse" : "text-ink-500",
-        )}
-      >
-        <i
-          aria-hidden="true"
-          className={cn("size-2 rounded-full", after ? "bg-accent-fill" : "bg-ink-400")}
-        />
-        {after ? "After · new" : "Before · earlier"}
-      </span>
-      <div className={cn("flex items-baseline gap-3", after && "md:flex-row-reverse")}>
-        <span className="truncate type-display text-h1-compact leading-none text-ink-900">
-          {label}
+      <div className="min-w-0">
+        <span
+          className={cn(
+            "flex items-center gap-1.5 label-caps",
+            after ? "text-on-accent/80 md:flex-row-reverse" : "text-ink-500",
+          )}
+        >
+          <i
+            aria-hidden="true"
+            className={cn("size-2 rounded-full", after ? "bg-on-accent" : "bg-ink-400")}
+          />
+          {after ? "After · new" : "Before · earlier"}
         </span>
-        <span className="flex-none text-small text-ink-500">
-          {plural(days, "day")} · {plural(visits, "visit")}
+        <span className={cn("flex items-baseline gap-2", after && "md:flex-row-reverse")}>
+          <span
+            className={cn(
+              "truncate text-section font-semibold",
+              after ? "text-on-accent" : "text-ink-900",
+            )}
+          >
+            {label}
+          </span>
+          <span
+            className={cn("flex-none text-caption", after ? "text-on-accent/80" : "text-ink-500")}
+          >
+            {plural(days, "day")} · {plural(visits, "visit")}
+          </span>
         </span>
       </div>
-      <div className={cn("flex flex-wrap items-center gap-2", after && "md:flex-row-reverse")}>
-        <div className="w-64">{picker}</div>
-        {children}
-      </div>
+      <div className="w-44">{picker}</div>
+      {children}
     </div>
   );
 }
@@ -747,12 +753,12 @@ export function ComparePeriods({
   const visitChange = report.now.visits - report.then.visits;
   const chip = (on: boolean) =>
     cn(
-      "h-8 rounded-full px-3 text-caption font-semibold transition-colors duration-(--duration-fast) active:scale-[0.98]",
-      on ? "bg-ink-900 text-surface" : "bg-sunken text-ink-700 hover:bg-border",
+      "h-7 rounded-full px-2.5 text-caption font-semibold whitespace-nowrap transition-colors duration-(--duration-fast) active:scale-[0.98]",
+      on ? "bg-ink-900 text-surface" : "text-ink-700 hover:bg-border",
     );
   return (
     // No overflow clipping here: the date pickers open below the band.
-    <div className="relative z-10 grid rounded-card border border-border md:grid-cols-2">
+    <div className="relative grid border-t border-border md:grid-cols-2">
       <div className="md:border-r-2 md:border-border-strong">
         <PeriodHalf
           side="before"
@@ -772,17 +778,19 @@ export function ComparePeriods({
             />
           }
         >
-          {COMPARE_OPTIONS.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              aria-pressed={mode === o.id}
-              onClick={() => onCompare(o.id, null)}
-              className={chip(mode === o.id)}
-            >
-              {o.label}
-            </button>
-          ))}
+          <div className="flex rounded-full bg-sunken p-0.5">
+            {COMPARE_OPTIONS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={mode === o.id}
+                onClick={() => onCompare(o.id, null)}
+                className={chip(mode === o.id)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </PeriodHalf>
       </div>
       <PeriodHalf
@@ -805,7 +813,7 @@ export function ComparePeriods({
       />
       <span
         className={cn(
-          "absolute top-3 left-1/2 hidden -translate-x-1/2 rounded-full border-2 border-surface px-3 py-1 text-caption font-semibold whitespace-nowrap tabular-nums md:block",
+          "absolute top-0 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface px-3 py-1 text-caption font-semibold whitespace-nowrap tabular-nums md:block",
           VERDICT_TONE[verdictOf(report.then.visits, report.now.visits)],
         )}
       >

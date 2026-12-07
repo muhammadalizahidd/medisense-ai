@@ -227,6 +227,9 @@ function BackButton({ pathname }: { pathname: string }) {
   );
 }
 
+/** Dispatch this on window to open Ask Medisense, the same panel as the top bar field. */
+export const ASK_EVENT = "medisense:ask";
+
 export function TopBar() {
   const pathname = usePathname();
   const { section, page } = routeMeta(pathname);
@@ -254,6 +257,12 @@ export function TopBar() {
   });
   const [draftQuestion, setDraftQuestion] = useState("");
   const closeAssistant = useCallback(() => setAssistant((a) => ({ ...a, open: false })), []);
+  // Floating Ask buttons elsewhere on a page open the same panel through this event.
+  useEffect(() => {
+    const onAsk = () => setAssistant((a) => ({ open: true, question: "", key: a.key + 1 }));
+    window.addEventListener(ASK_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_EVENT, onAsk);
+  }, []);
   // Switched off while open: the panel closes, and stays closed if it comes back on.
   if (!ai && assistant.open) setAssistant((a) => ({ ...a, open: false }));
 
