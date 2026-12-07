@@ -174,6 +174,17 @@ export type SectionValues = { [K in ToggleSection]: z.infer<(typeof sectionSchem
 /** A section is present when it was switched on; absent when it was left off. */
 export type SectionsInput = Partial<SectionValues>;
 
+const sectionsInputSchema = z.object({
+  address: sectionSchemas.address.optional(),
+  representative: sectionSchemas.representative.optional(),
+  funding: sectionSchemas.funding.optional(),
+  referral: sectionSchemas.referral.optional(),
+  clinical: sectionSchemas.clinical.optional(),
+  communication: sectionSchemas.communication.optional(),
+  consents: sectionSchemas.consents.optional(),
+  emergency: sectionSchemas.emergency.optional(),
+});
+
 export const addPatientSchema = z
   .object({
     mode: z.enum(["new", "existing"]),
@@ -181,16 +192,7 @@ export const addPatientSchema = z
     /** Made once when the form opens, so a retried request returns the original booking. */
     idempotencyKey: z.uuid(),
     core: coreSchema,
-    sections: z.object({
-      address: sectionSchemas.address.optional(),
-      representative: sectionSchemas.representative.optional(),
-      funding: sectionSchemas.funding.optional(),
-      referral: sectionSchemas.referral.optional(),
-      clinical: sectionSchemas.clinical.optional(),
-      communication: sectionSchemas.communication.optional(),
-      consents: sectionSchemas.consents.optional(),
-      emergency: sectionSchemas.emergency.optional(),
-    }),
+    sections: sectionsInputSchema,
     /** Sections staff marked as not applicable, with the reason. */
     notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
     /** Why staff booked a new record when a possible match was shown; kept in the audit. */
@@ -202,6 +204,26 @@ export const addPatientSchema = z
     }
   });
 export type AddPatientInput = z.infer<typeof addPatientSchema>;
+
+/** Adding a patient on their own: who they are and how to reach them, with no visit to book. */
+export const patientOnlyCoreSchema = coreSchema.pick({
+  firstName: true,
+  lastName: true,
+  dateOfBirth: true,
+  dobSkipReason: true,
+  phone: true,
+  email: true,
+  contactMethod: true,
+  caller: true,
+});
+
+export const addPatientOnlySchema = z.object({
+  core: patientOnlyCoreSchema,
+  sections: sectionsInputSchema,
+  notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
+  duplicateNote: text(200).default(""),
+});
+export type AddPatientOnlyInput = z.infer<typeof addPatientOnlySchema>;
 
 /* ------------------------------------------------------------------ settings */
 
@@ -240,12 +262,16 @@ export type IntakeOutcome = {
 
 /** The rules only need the shape of the form, so they run on unsaved drafts too. */
 export type IntakeDraft = {
-  core: Pick<
-    CoreInput,
-    "dateOfBirth" | "dobSkipReason" | "phone" | "email" | "caller" | "discipline" | "setting"
-  > & { place?: { name: string; address: string } };
+  core: Pick<CoreInput, "dateOfBirth" | "dobSkipReason" | "phone" | "email" | "caller"> & {
+    /** Left out when no visit is being booked, so visit rules (home address, referral) stay off. */
+    discipline?: CoreInput["discipline"];
+    setting?: CoreInput["setting"];
+    place?: { name: string; address: string };
+  };
   sections: SectionsInput;
   notApplicable: Partial<Record<ToggleSection, string>>;
+  /** Only the phone-booking shortcut, whose records are completed at intake, may skip the email. */
+  emailOptional?: boolean;
   /** Sections an existing patient's record already holds, so a rule needn't ask again. */
   onRecord?: readonly ToggleSection[];
 };
@@ -278,7 +304,11 @@ export function forcedSections(
   if (d.core.caller === "someone-else") {
     force("representative", "Needed when someone else is booking for the patient");
   }
-  if (settings.directVisits !== "all" && !settings.directVisits.includes(d.core.discipline)) {
+  if (
+    d.core.discipline &&
+    settings.directVisits !== "all" &&
+    !settings.directVisits.includes(d.core.discipline)
+  ) {
     force("referral", `${d.core.discipline} visits need a referral`);
   }
   for (const s of settings.requiredAlways) force(s, "Your clinic needs this before booking");
@@ -304,8 +334,9 @@ export function intakeRules(
   const block = (path: (string | number)[], message: string) => blockers.push({ path, message });
   const forced = forcedSections(d, settings, today);
 
-  if (blank(d.core.phone) && blank(d.core.email)) {
-    block(["core", "phone"], "Give a phone number or an email");
+  if (blank(d.core.phone)) block(["core", "phone"], "Enter the phone number");
+  if (blank(d.core.email) && !d.emailOptional) {
+    block(["core", "email"], "Enter the email address");
   }
   if (d.core.setting === "community") {
     if (blank(d.core.place?.name ?? "")) block(["core", "place", "name"], "Name the place");
@@ -551,6 +582,13 @@ export type PatientMatchDto = {
 };
 
 export type DuplicateDto = { id: string; name: string; why: string };
+
+export type AddPatientOnlyResult = {
+  mrn: string;
+  clientId: string;
+  summary: string;
+  pending: IntakeSection[];
+};
 
 export type AddPatientResult = {
   ref: string;

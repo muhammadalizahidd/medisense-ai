@@ -26,7 +26,7 @@ function draft(over: Partial<IntakeDraft["core"]> = {}): IntakeDraft {
       dateOfBirth: "1980-03-14",
       dobSkipReason: "",
       phone: "0400 000 000",
-      email: "",
+      email: "sam@example.test",
       caller: "patient",
       discipline: "Occupational Therapy",
       setting: "telehealth",
@@ -66,13 +66,29 @@ describe("intakeRules: the quick path", () => {
     expect(out.items.dateOfBirth.state).toBe("complete");
   });
 
-  it("needs a phone number or an email", () => {
-    const out = intakeRules(draft({ phone: " " }), defaultIntakeSettings, TODAY);
-    expect(paths(out.blockers)).toEqual(["core.phone"]);
+  it("needs both a phone number and an email", () => {
+    const noPhone = intakeRules(draft({ phone: " " }), defaultIntakeSettings, TODAY);
+    expect(paths(noPhone.blockers)).toEqual(["core.phone"]);
+    const noEmail = intakeRules(draft({ email: "" }), defaultIntakeSettings, TODAY);
+    expect(paths(noEmail.blockers)).toEqual(["core.email"]);
     expect(
-      intakeRules(draft({ phone: "", email: "a@example.test" }), defaultIntakeSettings, TODAY)
-        .blockers,
-    ).toEqual([]);
+      paths(intakeRules(draft({ phone: "", email: "" }), defaultIntakeSettings, TODAY).blockers),
+    ).toEqual(["core.phone", "core.email"]);
+  });
+
+  it("lets only the phone-booking shortcut skip the email", () => {
+    const out = intakeRules(
+      { ...draft({ email: "" }), emailOptional: true },
+      defaultIntakeSettings,
+      TODAY,
+    );
+    expect(out.blockers).toEqual([]);
+  });
+
+  it("books no visit when discipline and setting are left out", () => {
+    const d = draft();
+    const core = { ...d.core, discipline: undefined, setting: undefined };
+    expect(intakeRules({ ...d, core }, defaultIntakeSettings, TODAY).blockers).toEqual([]);
   });
 });
 

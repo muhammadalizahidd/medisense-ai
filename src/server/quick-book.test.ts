@@ -26,7 +26,7 @@ describe("quickBookInput: the quick path uses the full booking rules", () => {
       dobSkipReason: "Booked by phone",
     });
     expect(i.sections).toEqual({});
-    const out = intakeRules(i, defaultIntakeSettings, "2026-12-05");
+    const out = intakeRules({ ...i, emailOptional: true }, defaultIntakeSettings, "2026-12-05");
     expect(out.blockers).toEqual([]);
     expect(out.pending).toContain("dateOfBirth");
   });
@@ -38,7 +38,7 @@ describe("quickBookInput: the quick path uses the full booking rules", () => {
 
   it("an in-person visit is a home visit, so the address rule still applies", () => {
     const i = addPatientSchema.parse(quickBookInput({ ...quick, telehealth: false }, t, null, KEY));
-    const out = intakeRules(i, defaultIntakeSettings, "2026-12-05");
+    const out = intakeRules({ ...i, emailOptional: true }, defaultIntakeSettings, "2026-12-05");
     expect(out.blockers.map((b) => b.path.join("."))).toContain("sections.address");
   });
 

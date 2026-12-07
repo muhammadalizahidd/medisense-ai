@@ -15,6 +15,8 @@ import {
   visitPurposeLabel,
   visitSettingLabel,
   type AddPatientInput,
+  type AddPatientOnlyInput,
+  type AddPatientOnlyResult,
   type AddPatientResult,
   type BookingOptionsDto,
   type IntakeOutcome,
@@ -250,7 +252,9 @@ export function precautionsFrom(c: SectionValues["clinical"] | undefined): strin
 }
 
 export function profileFrom(
-  input: AddPatientInput,
+  input: Pick<AddPatientInput, "sections"> & {
+    core: Pick<AddPatientInput["core"], "contactMethod">;
+  },
   byName: string,
   at: Date,
   fallbackSuburb: string,
@@ -333,6 +337,56 @@ export function newPatientRecord(input: AddPatientInput, ctx: NewPatientContext)
         : null,
     needs: [newNeed(input, ctx.needId, ctx.therapist._id, ctx.at, ctx.referralId ?? null)],
     notes: core.reason,
+    emergencyContact: emergency
+      ? { name: emergency.name, relationship: emergency.relationship, phone: emergency.phone }
+      : null,
+    precautions: precautionsFrom(sections.clinical),
+    referralSource: referral ? { ...referral, byName: ctx.byName, at: ctx.at } : null,
+    intake: intakeStatusFrom(ctx.outcome, "direct", ctx.byName, ctx.at),
+    userId: ctx.userId,
+    createdBy: ctx.createdBy,
+    createdAt: ctx.at,
+  };
+}
+
+type NewPatientOnlyContext = Omit<NewPatientContext, "therapist" | "needId" | "referralId">;
+
+/**
+ * A patient added with no visit: no course of care or clinician yet, and the region comes from
+ * the address when there is one. Booking later opens the course of care.
+ */
+export function newPatientOnlyRecord(
+  input: AddPatientOnlyInput,
+  ctx: NewPatientOnlyContext,
+): ClientDoc {
+  const { core, sections } = input;
+  const { funding, emergency, referral } = sections;
+  const suburb = sections.address?.suburb || "To confirm";
+  return {
+    _id: ctx.clientId,
+    mrn: ctx.mrn,
+    profile: profileFrom(input, ctx.byName, ctx.at, suburb),
+    contacts: contactsFrom(sections, ctx.byName, ctx.at),
+    consents: consentsFrom(sections.consents, ctx.byName, ctx.at),
+    name: `${core.firstName} ${core.lastName}`.trim(),
+    dateOfBirth: core.dateOfBirth || null,
+    email: core.email,
+    phone: core.phone || null,
+    suburb,
+    region: (sections.address && regionForPostcode(sections.address.postcode)) || "Brisbane North",
+    funding: funding?.source ?? "Private",
+    fundingDetails:
+      funding && funding.source === "NDIS"
+        ? {
+            payer: funding.planManagerCompany || funding.planType,
+            payerEmail: funding.planManagerEmail,
+            ndisNumber: funding.ndisNumber,
+            planEndDate: funding.planEndDate,
+            planType: funding.planType,
+          }
+        : null,
+    needs: [],
+    notes: "",
     emergencyContact: emergency
       ? { name: emergency.name, relationship: emergency.relationship, phone: emergency.phone }
       : null,
@@ -492,7 +546,10 @@ export function existingPatientUpdate(
 }
 
 /** Which sections the person sent that they aren't allowed to record. */
-export function forbiddenSections(input: AddPatientInput, canClinical: boolean): ToggleSection[] {
+export function forbiddenSections(
+  input: Pick<AddPatientInput, "sections">,
+  canClinical: boolean,
+): ToggleSection[] {
   return !canClinical && input.sections.clinical ? ["clinical"] : [];
 }
 
@@ -692,6 +749,7 @@ export async function addPatientAndBook(
   admin: UserDoc,
   input: AddPatientInput,
   canClinical: boolean,
+  { emailOptional = false }: { emailOptional?: boolean } = {},
 ): Promise<AddPatientResult> {
   const earlier = await replay(input.idempotencyKey);
   if (earlier) return earlier;
@@ -719,7 +777,7 @@ export async function addPatientAndBook(
     }
   }
   const draft = existing ? draftForExisting(input, existing) : input;
-  const outcome = intakeRules(draft, await intakeSettings(), todayInput());
+  const outcome = intakeRules({ ...draft, emailOptional }, await intakeSettings(), todayInput());
   if (outcome.blockers.length) {
     throw new UserFacingError(outcome.blockers.map((b) => b.message).join(". "), 400);
   }
@@ -910,6 +968,76 @@ export async function addPatientAndBook(
       : `${ref} booked for ${name} with ${t.name}, ${slotLabel(start)}.`,
     pending,
     replayed: false,
+  };
+}
+
+/** Adds a new patient on their own, with no visit. Booking a visit for them is a separate step. */
+export async function addPatientOnly(
+  admin: UserDoc,
+  input: AddPatientOnlyInput,
+  canClinical: boolean,
+): Promise<AddPatientOnlyResult> {
+  if (forbiddenSections(input, canClinical).length) {
+    throw new UserFacingError("Only intake staff can record clinical and safety details.", 400);
+  }
+  const outcome = intakeRules(
+    { core: input.core, sections: input.sections, notApplicable: input.notApplicable },
+    await intakeSettings(),
+    todayInput(),
+  );
+  if (outcome.blockers.length) {
+    throw new UserFacingError(outcome.blockers.map((b) => b.message).join(". "), 400);
+  }
+  const db = await collections();
+  const now = new Date();
+  const clientId = new ObjectId();
+  const userId = new ObjectId();
+  const mrn = await nextMrn(db.db, now);
+  const client = newPatientOnlyRecord(input, {
+    clientId,
+    userId,
+    createdBy: admin._id,
+    mrn,
+    byName: admin.name,
+    at: now,
+    outcome,
+  });
+  const session = db.db.client.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await db.users.insertOne(
+        {
+          _id: userId,
+          // Placeholder until intake records their email; it can't receive mail.
+          email: `pending-${clientId.toHexString()}@intake.medisense.invalid`,
+          name: client.name,
+          role: "client",
+          passwordHash: null,
+          invite: { codeHash: mrnHash(mrn), ...mrnAccess(now) },
+          therapistId: null,
+          clientId,
+          phone: input.core.phone || null,
+          createdAt: now,
+        },
+        { session },
+      );
+      await db.clients.insertOne(client, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+  const pending = outcome.pending;
+  await audit(
+    admin,
+    `Added patient ${mrn} (${client.name}) with no visit booked.${pending.length ? ` Intake still needs: ${pendingSummary(pending).toLowerCase()}.` : ""}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
+    clientId,
+  );
+  await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
+  return {
+    mrn,
+    clientId: clientId.toHexString(),
+    summary: `${client.name} was added as ${mrn}. No visit is booked yet.`,
+    pending,
   };
 }
 

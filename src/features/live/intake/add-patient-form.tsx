@@ -21,6 +21,8 @@ import {
   visitPurposeLabel,
   visitPurposes,
   visitSettingLabel,
+  addPatientOnlySchema,
+  type AddPatientOnlyResult,
   type AddPatientResult,
   type BookingClinicianDto,
   type BookingOptionsDto,
@@ -37,6 +39,7 @@ import { DateField, TextField } from "../form-bits";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
 
 const ENDPOINT = "/api/care/patients/book";
+const ADD_ENDPOINT = "/api/care/patients/add";
 
 /** Error paths that have a field on screen to show them; anything else is listed by the button. */
 const shownErrorPaths = new Set([
@@ -142,14 +145,21 @@ export function AddPatientForm({
   initialMode = "new",
   patient: given,
   modeTabs = true,
+  withVisit = true,
   prefill,
   onDone,
+  onAdded,
 }: {
   initialMode?: "new" | "existing";
   /** Opened from a patient's record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
   /** Hidden where the surrounding screen already chose between new and existing. */
   modeTabs?: boolean;
+  /**
+   * False when only adding a patient: no clinician, time or reason, and no visit is booked.
+   * A visit is needed only when booking.
+   */
+  withVisit?: boolean;
   /**
    * Opened from a sign-off (the follow-up keeps the discipline and clinician) or from the Calendar
    * (a clinician and a moment: the first free time in the next 12 hours is chosen).
@@ -163,6 +173,8 @@ export function AddPatientForm({
     after?: string;
   };
   onDone?: (r: AddPatientResult) => void;
+  /** Called instead of onDone when only a patient was added. */
+  onAdded?: (r: AddPatientOnlyResult) => void;
 }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [mode, setMode] = useState<"new" | "existing">(given ? "existing" : initialMode);
@@ -194,6 +206,7 @@ export function AddPatientForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
   const [done, setDone] = useState<AddPatientResult | null>(null);
+  const [added, setAdded] = useState<AddPatientOnlyResult | null>(null);
   const [dupes, setDupes] = useState<DuplicateDto[]>([]);
   const [dupeChoice, setDupeChoice] = useState<"open" | "different">("open");
   const [dupeNote, setDupeNote] = useState("");
@@ -250,9 +263,13 @@ export function AddPatientForm({
     core: {
       ...identity,
       caller: core.caller,
-      discipline: core.discipline || "Occupational Therapy",
-      setting: core.setting,
-      place: { name: core.placeName, address: core.placeAddress },
+      ...(withVisit
+        ? {
+            discipline: core.discipline || "Occupational Therapy",
+            setting: core.setting,
+            place: { name: core.placeName, address: core.placeAddress },
+          }
+        : {}),
     },
     sections: {},
     notApplicable: {},
@@ -298,12 +315,24 @@ export function AddPatientForm({
     notApplicable,
     duplicateNote: dupeChoice === "different" ? dupeNote : "",
   };
+  const payloadOnly = {
+    core: {
+      ...identity,
+      contactMethod: core.contactMethod,
+      caller: core.caller,
+    },
+    sections: sent,
+    notApplicable,
+    duplicateNote: payload.duplicateNote,
+  };
 
   const outcome = settings
     ? intakeRules(
         {
           ...payload,
-          core: { ...payload.core, discipline: core.discipline || "Occupational Therapy" },
+          core: withVisit
+            ? { ...payload.core, discipline: core.discipline || "Occupational Therapy" }
+            : { ...payloadOnly.core },
           onRecord,
         },
         settings,
@@ -313,13 +342,15 @@ export function AddPatientForm({
 
   const errors = ((): Record<string, string> => {
     const found: Record<string, string> = {};
-    const parsed = addPatientSchema.safeParse(payload);
+    const parsed = withVisit
+      ? addPatientSchema.safeParse(payload)
+      : addPatientOnlySchema.safeParse(payloadOnly);
     const issues = [...(parsed.success ? [] : parsed.error.issues), ...(outcome?.blockers ?? [])];
     for (const issue of issues) {
       const path = issue.path.map(String).join(".");
       found[path] ??= friendly[path] ?? issue.message;
     }
-    if (existing && !patient) found.clientId = "Choose the patient";
+    if (withVisit && existing && !patient) found.clientId = "Choose the patient";
     if (!existing && dupes.length && dupeChoice === "open") {
       found.duplicates = "Check the possible match before adding a new patient";
     }
@@ -400,6 +431,7 @@ export function AddPatientForm({
     if (!given) setPatient(null);
     setTried(false);
     setDone(null);
+    setAdded(null);
     setDupes([]);
     setDupeChoice("open");
     setDupeNote("");
@@ -423,6 +455,13 @@ export function AddPatientForm({
     }
     setBusy(true);
     try {
+      if (!withVisit) {
+        const a = await api<AddPatientOnlyResult>(ADD_ENDPOINT, { body: payloadOnly });
+        setAdded(a);
+        toast("Patient added", { tone: "success", detail: a.summary });
+        onAdded?.(a);
+        return;
+      }
       const r = await api<AddPatientResult>(ENDPOINT, { body: payload });
       setDone(r);
       toast(r.replayed ? "Already booked" : "Visit booked", { tone: "success", detail: r.summary });
@@ -440,6 +479,36 @@ export function AddPatientForm({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (added) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-healthy-bg text-healthy">
+          <UserRoundPlus className="size-6" aria-hidden="true" />
+        </span>
+        <p className="text-section font-semibold text-ink-900">Patient added</p>
+        <p className="text-small text-ink-700">{added.summary}</p>
+        <div className="flex flex-wrap justify-center gap-1.5">
+          <span className="rounded-tag border border-border-strong px-2 py-0.5 font-mono text-caption text-ink-700">
+            {added.mrn}
+          </span>
+          {added.pending.length > 0 ? (
+            <Tag tone="watch">Intake: {added.pending.length} to complete</Tag>
+          ) : (
+            <Tag tone="healthy">Intake complete</Tag>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <ButtonLink size="sm" href={`/care/${added.clientId}`}>
+            Open patient record
+          </ButtonLink>
+          <Button size="sm" variant="ghost" onClick={reset}>
+            Add another patient
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   if (done) {
@@ -604,7 +673,7 @@ export function AddPatientForm({
               value={core.phone}
               onChange={(v) => up({ phone: v })}
               error={err("core.phone")}
-              hint="A phone or an email is needed"
+              required
             />
             <TextField
               label="Email"
@@ -612,6 +681,7 @@ export function AddPatientForm({
               value={core.email}
               onChange={(v) => up({ email: v })}
               error={err("core.email")}
+              required
             />
             <Pills
               label="Best way to reach them"
@@ -654,9 +724,15 @@ export function AddPatientForm({
                     <span className="font-semibold text-ink-900">{d.name}</span>
                     <span className="text-ink-500"> · {d.why}</span>
                   </span>
-                  <Button size="sm" onClick={() => void pickDuplicate(d)}>
-                    Use this patient
-                  </Button>
+                  {withVisit ? (
+                    <Button size="sm" onClick={() => void pickDuplicate(d)}>
+                      Use this patient
+                    </Button>
+                  ) : (
+                    <ButtonLink size="sm" href={`/care/${d.id}`}>
+                      Open this patient
+                    </ButtonLink>
+                  )}
                 </li>
               ))}
             </ul>
@@ -687,108 +763,110 @@ export function AddPatientForm({
         )}
       </Group>
 
-      <Group title="Visit">
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Discipline" error={err("core.discipline")}>
-            <Select
-              aria-label="Discipline"
-              value={core.discipline}
-              onChange={(e) =>
-                up({ discipline: e.target.value as Discipline | "", therapistId: "", start: "" })
-              }
-            >
-              <option value="">Choose a discipline</option>
-              {disciplines.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </Field>
-          <Pills
-            label="Length"
-            options={lengths.map((l) => [l, l] as const)}
-            value={`${core.minutes} min` as (typeof lengths)[number]}
-            onChange={(v) => up({ minutes: Number.parseInt(v, 10), start: "" })}
-          />
-          <Pills
-            label="Purpose"
-            options={visitPurposes.map((p) => [p, visitPurposeLabel[p]] as const)}
-            value={core.visitPurpose}
-            onChange={(v) => up({ visitPurpose: v })}
-          />
-          <Pills
-            label="Where"
-            options={offeredSettings.map((s) => [s, visitSettingLabel[s]] as const)}
-            value={core.setting}
-            onChange={(v) => up({ setting: v })}
-          />
-          {core.setting === "community" && (
-            <>
+      {withVisit && (
+        <Group title="Visit">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Discipline" error={err("core.discipline")}>
+              <Select
+                aria-label="Discipline"
+                value={core.discipline}
+                onChange={(e) =>
+                  up({ discipline: e.target.value as Discipline | "", therapistId: "", start: "" })
+                }
+              >
+                <option value="">Choose a discipline</option>
+                {disciplines.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </Select>
+            </Field>
+            <Pills
+              label="Length"
+              options={lengths.map((l) => [l, l] as const)}
+              value={`${core.minutes} min` as (typeof lengths)[number]}
+              onChange={(v) => up({ minutes: Number.parseInt(v, 10), start: "" })}
+            />
+            <Pills
+              label="Purpose"
+              options={visitPurposes.map((p) => [p, visitPurposeLabel[p]] as const)}
+              value={core.visitPurpose}
+              onChange={(v) => up({ visitPurpose: v })}
+            />
+            <Pills
+              label="Where"
+              options={offeredSettings.map((s) => [s, visitSettingLabel[s]] as const)}
+              value={core.setting}
+              onChange={(v) => up({ setting: v })}
+            />
+            {core.setting === "community" && (
+              <>
+                <TextField
+                  label="Place"
+                  required
+                  value={core.placeName}
+                  onChange={(v) => up({ placeName: v })}
+                  error={err("core.place.name")}
+                  placeholder="School or centre name"
+                />
+                <TextField
+                  label="Address of the place"
+                  required
+                  value={core.placeAddress}
+                  onChange={(v) => up({ placeAddress: v })}
+                  error={err("core.place.address")}
+                />
+              </>
+            )}
+            {core.setting === "telehealth" && (
+              <p className="text-caption text-ink-500 md:col-span-2">
+                The joining link is sent by {core.contactMethod === "Email" ? "email" : "text"} once
+                the visit is booked.
+              </p>
+            )}
+            <div className="md:col-span-2">
               <TextField
-                label="Place"
+                label="Reason, in the patient's words"
                 required
-                value={core.placeName}
-                onChange={(v) => up({ placeName: v })}
-                error={err("core.place.name")}
-                placeholder="School or centre name"
+                value={core.reason}
+                onChange={(v) => up({ reason: v })}
+                error={err("core.reason")}
+                placeholder="Getting dressed has become hard since the fall"
               />
-              <TextField
-                label="Address of the place"
-                required
-                value={core.placeAddress}
-                onChange={(v) => up({ placeAddress: v })}
-                error={err("core.place.address")}
-              />
-            </>
-          )}
-          {core.setting === "telehealth" && (
-            <p className="text-caption text-ink-500 md:col-span-2">
-              The joining link is sent by {core.contactMethod === "Email" ? "email" : "text"} once
-              the visit is booked.
+            </div>
+          </div>
+          <ClinicianPicker
+            loading={!options.data}
+            clinicians={clinicians}
+            discipline={core.discipline}
+            therapistId={core.therapistId}
+            start={core.start}
+            onPick={(id) =>
+              up({
+                therapistId: id,
+                start: "",
+                discipline:
+                  core.discipline ||
+                  (options.data?.clinicians.find((c) => c.id === id)?.discipline ?? ""),
+              })
+            }
+            onStart={(s) => {
+              setAfterMissed(false);
+              up({ start: s });
+            }}
+            error={err("core.therapistId") ?? err("core.start")}
+          />
+          {afterMissed && prefill?.after && !core.start && (
+            <p role="status" className="text-caption text-ink-500">
+              No free time with this clinician from {slotLabel(prefill.after)} that day. Choose one
+              of the times above.
             </p>
           )}
-          <div className="md:col-span-2">
-            <TextField
-              label="Reason, in the patient's words"
-              required
-              value={core.reason}
-              onChange={(v) => up({ reason: v })}
-              error={err("core.reason")}
-              placeholder="Getting dressed has become hard since the fall"
-            />
-          </div>
-        </div>
-        <ClinicianPicker
-          loading={!options.data}
-          clinicians={clinicians}
-          discipline={core.discipline}
-          therapistId={core.therapistId}
-          start={core.start}
-          onPick={(id) =>
-            up({
-              therapistId: id,
-              start: "",
-              discipline:
-                core.discipline ||
-                (options.data?.clinicians.find((c) => c.id === id)?.discipline ?? ""),
-            })
-          }
-          onStart={(s) => {
-            setAfterMissed(false);
-            up({ start: s });
-          }}
-          error={err("core.therapistId") ?? err("core.start")}
-        />
-        {afterMissed && prefill?.after && !core.start && (
-          <p role="status" className="text-caption text-ink-500">
-            No free time with this clinician from {slotLabel(prefill.after)} that day. Choose one of
-            the times above.
-          </p>
-        )}
-      </Group>
+        </Group>
+      )}
 
       <Group
         title="More details"
-        description="Switch on what you have now. Anything left off is saved as pending, and intake completes it before the visit."
+        description="Switch on what you have now. Anything left off is saved as pending, and intake completes it later."
       >
         <div className="flex flex-col gap-3">
           {toggleSections.map((s) => {
@@ -882,7 +960,7 @@ export function AddPatientForm({
           <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
             <p className="font-medium">
               {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
-              before booking.
+              before {withVisit ? "booking" : "adding the patient"}.
             </p>
             {unplaced.length > 0 && (
               <ul className="mt-1 list-disc pl-5">
@@ -898,7 +976,7 @@ export function AddPatientForm({
             {serverError}
           </p>
         )}
-        {taken && options.data && (
+        {withVisit && taken && options.data && (
           <SlotAlternatives
             clinicians={options.data.clinicians}
             therapistId={taken}
@@ -910,7 +988,7 @@ export function AddPatientForm({
             }}
           />
         )}
-        {chosen && core.start && (
+        {withVisit && chosen && core.start && (
           <p className="text-small text-ink-700">
             {existing
               ? (patient?.name ?? "The patient")
@@ -925,8 +1003,20 @@ export function AddPatientForm({
           disabled={busy || !settings}
           onClick={() => void book()}
         >
-          <CalendarCheck2 className="size-4" aria-hidden="true" />
-          {busy ? "Booking…" : existing ? "Book visit" : "Add patient and book"}
+          {withVisit ? (
+            <CalendarCheck2 className="size-4" aria-hidden="true" />
+          ) : (
+            <UserRoundPlus className="size-4" aria-hidden="true" />
+          )}
+          {!withVisit
+            ? busy
+              ? "Adding…"
+              : "Add patient"
+            : busy
+              ? "Booking…"
+              : existing
+                ? "Book visit"
+                : "Add patient and book"}
         </Button>
         {!settings && (
           <p className="text-caption text-ink-500">

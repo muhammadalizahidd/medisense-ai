@@ -125,6 +125,12 @@ const cases: Case[] = [
     needs: "schedule.manage",
   },
   {
+    name: "POST /patients/add",
+    load: () => import("./patients/add/route"),
+    method: "POST",
+    needs: "schedule.manage",
+  },
+  {
     name: "POST /patients/book",
     load: () => import("./patients/book/route"),
     method: "POST",

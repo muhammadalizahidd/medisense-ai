@@ -34,7 +34,7 @@ function input(over: Partial<AddPatientInput> = {}): AddPatientInput {
       dateOfBirth: "1980-03-14",
       dobSkipReason: "",
       phone: "0400 000 000",
-      email: "",
+      email: "sam@example.test",
       contactMethod: "Phone",
       caller: "patient",
       discipline: "Occupational Therapy",

@@ -161,6 +161,6 @@ export async function quickBook(admin: UserDoc, input: z.infer<typeof quickBookS
   if (!parsed.success) {
     throw new UserFacingError(parsed.error.issues[0]?.message ?? "Check the booking details.", 400);
   }
-  const r = await addPatientAndBook(admin, parsed.data, false);
+  const r = await addPatientAndBook(admin, parsed.data, false, { emailOptional: true });
   return { ref: r.ref, mrn: r.mrn, clientId: r.clientId, summary: r.summary };
 }
