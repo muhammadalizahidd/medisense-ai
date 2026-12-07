@@ -54,6 +54,8 @@ export function AiReferralSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet
       title="New referral"
+      size="lg"
+      fluid
       description="Paste or dictate the referral as you received it. AI fills in the referral form, and you check every step before anything is created."
       onClose={onClose}
       footer={

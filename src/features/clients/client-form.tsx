@@ -77,6 +77,8 @@ export function ClientFormSheet({
   return (
     <Sheet
       title={title}
+      size="lg"
+      fluid
       description={description}
       onClose={onClose}
       footer={
