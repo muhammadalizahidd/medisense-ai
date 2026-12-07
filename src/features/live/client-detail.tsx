@@ -213,6 +213,8 @@ export function ClientDetail({ clientId }: { clientId: string }) {
           title={`Book a visit for ${client.name}`}
           description="At a real free time. Add anything new about them while you book."
           onClose={() => setBooking(false)}
+          size="lg"
+          fluid
         >
           <BookVisitPanel
             patient={{

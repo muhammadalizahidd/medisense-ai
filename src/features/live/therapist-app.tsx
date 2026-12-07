@@ -822,7 +822,7 @@ function TodayTab({
   const book = () =>
     ctx.open(
       <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
-        <AddPatientForm initialMode="existing" scope="therapist" modeTabs={false} />
+        <AddPatientForm mode="book" scope="therapist" />
       </AppSheet>,
     );
   const quick = (

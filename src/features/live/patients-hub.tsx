@@ -154,8 +154,10 @@ export function PatientsHub() {
             setAdding(false);
             intake.reload();
           }}
+          size="lg"
+          fluid
         >
-          <BookVisitPanel initial="new" />
+          <BookVisitPanel mode="add" />
         </Sheet>
       )}
     </>

@@ -477,7 +477,7 @@ export function AssistantPanel({
                 {admin && bookFor === "new" ? (
                   <div className="min-h-0 flex-1 overflow-y-auto px-8 py-5">
                     <div className="mx-auto w-full max-w-6xl">
-                      <AddPatientForm initialMode="new" modeTabs={false} />
+                      <AddPatientForm mode="add" />
                     </div>
                   </div>
                 ) : (
@@ -493,7 +493,7 @@ export function AssistantPanel({
                   </div>
                 )}
                 {admin && bookFor === "new" ? (
-                  <AddPatientForm initialMode="new" modeTabs={false} />
+                  <AddPatientForm mode="add" />
                 ) : (
                   <BookingAgent key={handoff?.n ?? 0} initialText={handoff?.text ?? ""} />
                 )}

@@ -471,6 +471,8 @@ export function CareBoard({
           title={`Book a visit for ${booking.name}`}
           description="At a real free time. Add anything new about them while you book."
           onClose={() => setBooking(null)}
+          size="lg"
+          fluid
         >
           <BookVisitPanel
             patient={{

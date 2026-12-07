@@ -4,7 +4,7 @@ import { UserRound, UserRoundPlus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 import type { AddPatientResult } from "@/lib/live/intake";
-import { AddPatientForm } from "./intake/add-patient-form";
+import { AddPatientForm, type IntakeMode } from "./intake/add-patient-form";
 
 export type BookFor = "existing" | "new";
 
@@ -54,25 +54,27 @@ export function BookForTabs({
  * new, with the rest of intake in optional sections (docs/patient-intake-plan.md).
  */
 export function BookVisitPanel({
-  initial = "existing",
+  mode = "book",
+  startWith,
   patient,
   prefill,
   onDone,
 }: {
-  initial?: BookFor;
+  mode?: IntakeMode;
+  /** In `book` mode, which tab opens first. */
+  startWith?: "new" | "existing";
   /** Opened from a patient's row or record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
   /** Opened from a free time on the Calendar: that clinician, from that moment. */
   prefill?: ComponentProps<typeof AddPatientForm>["prefill"];
   onDone?: (r: AddPatientResult) => void;
 }) {
-  // "New patient" entry points add someone new and offer a visit, on by default but optional;
+  // "Add patient" entry points add someone new and offer a visit, on by default but optional;
   // picking an older patient belongs to Book visit.
   return (
     <AddPatientForm
-      initialMode={initial}
-      modeTabs={initial !== "new"}
-      visitOptional={initial === "new"}
+      mode={mode}
+      {...(startWith ? { startWith } : {})}
       patient={patient}
       prefill={prefill}
       onDone={onDone}

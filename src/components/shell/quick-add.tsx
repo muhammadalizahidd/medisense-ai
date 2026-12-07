@@ -104,8 +104,10 @@ export function QuickAdd() {
           title="Add a patient"
           description="The basics and their first visit. Switch on any other details you have; the rest is left for intake."
           onClose={() => setSheet(null)}
+          size="lg"
+          fluid
         >
-          <BookVisitPanel initial="new" />
+          <BookVisitPanel mode="add" />
         </Sheet>
       )}
       {sheet === "visit" &&
@@ -114,6 +116,8 @@ export function QuickAdd() {
             title="Book a visit"
             description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
             onClose={() => setSheet(null)}
+            size="lg"
+            fluid
           >
             <BookVisitPanel />
           </Sheet>

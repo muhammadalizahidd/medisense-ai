@@ -291,9 +291,11 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
             setQuick(false);
             reload();
           }}
+          size="lg"
+          fluid
         >
           <BookVisitPanel
-            initial={quick === true ? "existing" : "new"}
+            startWith={quick === true ? "existing" : "new"}
             prefill={quick === true ? undefined : quick}
             onDone={() => reload()}
           />

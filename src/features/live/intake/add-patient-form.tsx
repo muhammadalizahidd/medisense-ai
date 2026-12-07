@@ -1,8 +1,16 @@
 "use client";
 
-import { CalendarCheck2, Search, UserRound, UserRoundPlus } from "lucide-react";
+import {
+  CalendarCheck2,
+  Circle,
+  CircleCheck,
+  Search,
+  UserRound,
+  UserRoundPlus,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { RuleMark } from "@/components/ai/provenance";
 import { Avatar } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/ui/sheet";
@@ -73,6 +81,8 @@ const shownErrorPaths = new Set([
   "core.therapistId",
   "core.start",
 ]);
+
+export type IntakeMode = "add" | "book";
 
 /** Clinic visits wait for a clinic site to be set up; these are the settings offered now. */
 const offeredSettings: VisitSetting[] = ["home", "telehealth", "community"];
@@ -156,28 +166,23 @@ const friendly: Record<string, string> = {
  * other part of intake is a section behind a switch, saved as pending when it's left off.
  */
 export function AddPatientForm({
-  initialMode = "new",
+  mode: intent,
+  startWith = "existing",
   patient: given,
-  modeTabs = true,
-  withVisit: visitOffered = true,
-  visitOptional = false,
   scope = "admin",
   prefill,
   onDone,
   onAdded,
 }: {
-  initialMode?: "new" | "existing";
+  /**
+   * `add`: a new patient, with a visit as an optional switch (on by default).
+   * `book`: a visit is needed, for an existing patient or someone new (tabs choose).
+   */
+  mode: IntakeMode;
+  /** In `book` mode, which tab opens first. */
+  startWith?: "new" | "existing";
   /** Opened from a patient's record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
-  /** Hidden where the surrounding screen already chose between new and existing. */
-  modeTabs?: boolean;
-  /**
-   * False when only adding a patient: no clinician, time or reason, and no visit is booked.
-   * A visit is needed only when booking.
-   */
-  withVisit?: boolean;
-  /** Adding a patient: booking a visit is a switch, on by default, that can be turned off. */
-  visitOptional?: boolean;
   /** A clinician booking for their own patient uses their own routes and sees only themselves. */
   scope?: Scope;
   /**
@@ -198,10 +203,12 @@ export function AddPatientForm({
 }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
   const paths = PATHS[scope];
+  const visitOptional = intent === "add";
+  const modeTabs = intent === "book" && !given && scope === "admin";
   const [bookNow, setBookNow] = useState(true);
-  const withVisit = visitOffered && (!visitOptional || bookNow);
+  const withVisit = !visitOptional || bookNow;
   const [mode, setMode] = useState<"new" | "existing">(
-    given || scope === "therapist" ? "existing" : initialMode,
+    given || scope === "therapist" ? "existing" : intent === "add" ? "new" : startWith,
   );
   const [patient, setPatient] = useState<PatientMatchDto | null>(null);
   const givenId = given?.id;
@@ -599,6 +606,8 @@ export function AddPatientForm({
   const hasValues = (s: ToggleSection) =>
     JSON.stringify(sections[s].values) !== JSON.stringify(emptySection(s));
   const errorCount = Object.keys(errors).length;
+  // The rail lists what is still missing as it happens, built from the same rules the server uses.
+  const checklist = [...new Set(Object.values(errors))];
   // Errors whose field has no place on screen are listed by the button, so a click never looks dead.
   const unplaced = Object.entries(errors)
     .filter(
@@ -608,484 +617,533 @@ export function AddPatientForm({
     .map(([, message]) => message);
 
   return (
-    <div className="flex flex-col gap-6" data-add-patient>
-      {!given && modeTabs && scope === "admin" && (
-        <div
-          role="tablist"
-          aria-label="Who the visit is for"
-          className="grid grid-cols-2 gap-1 rounded-card border border-border bg-sunken p-1"
-        >
-          {(
-            [
-              ["new", "New patient", UserRoundPlus],
-              ["existing", "Existing patient", UserRound],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={mode === id}
-              onClick={() => setMode(id)}
-              className={cn(
-                "flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-small font-semibold transition-colors duration-140",
-                mode === id
-                  ? "bg-surface text-ink-900 ring-1 ring-border"
-                  : "text-ink-500 hover:text-ink-900",
-              )}
+    <div className="@container" data-add-patient>
+      <div className="grid gap-6 @4xl:grid-cols-12 @4xl:items-start">
+        <div className="flex min-w-0 flex-col gap-6 @4xl:col-span-8">
+          {modeTabs && (
+            <div
+              role="tablist"
+              aria-label="Who the visit is for"
+              className="grid grid-cols-2 gap-1 rounded-card border border-border bg-sunken p-1"
             >
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <Group title="Patient">
-        {given && !patient ? (
-          <div
-            className="h-14 animate-pulse rounded-control bg-sunken"
-            aria-label={`Loading ${given.name}`}
-          />
-        ) : existing ? (
-          <PatientFinder
-            patient={patient}
-            onPick={setPatient}
-            error={err("clientId")}
-            locked={Boolean(given)}
-            searchPath={paths.search}
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            <TextField
-              label="First name"
-              required
-              value={core.firstName}
-              onChange={(v) => up({ firstName: v })}
-              error={err("core.firstName")}
-              autoComplete="given-name"
-            />
-            <TextField
-              label="Last name"
-              required
-              value={core.lastName}
-              onChange={(v) => up({ lastName: v })}
-              error={err("core.lastName")}
-              autoComplete="family-name"
-            />
-            {core.dobUnknown ? (
-              <TextField
-                label="Why there's no date of birth"
-                required
-                value={core.dobSkipReason}
-                onChange={(v) => up({ dobSkipReason: v })}
-                error={err("core.dobSkipReason")}
-                placeholder="Caller didn't know it"
-              />
-            ) : (
-              <DateField
-                label="Date of birth"
-                required
-                value={core.dateOfBirth}
-                onChange={(v) => up({ dateOfBirth: v })}
-                error={err("core.dateOfBirth")}
-              />
-            )}
-            <div className="flex items-end pb-2">
-              {settings?.allowDobSkip && (
+              {(
+                [
+                  ["new", "New patient", UserRoundPlus],
+                  ["existing", "Existing patient", UserRound],
+                ] as const
+              ).map(([id, label, Icon]) => (
                 <button
+                  key={id}
                   type="button"
-                  onClick={() => up({ dobUnknown: !core.dobUnknown })}
-                  className="cursor-pointer text-caption font-semibold text-accent"
-                >
-                  {core.dobUnknown ? "Enter the date of birth" : "Don't have the date of birth"}
-                </button>
-              )}
-            </div>
-            <TextField
-              label="Phone"
-              type="tel"
-              value={core.phone}
-              onChange={(v) => up({ phone: v })}
-              error={err("core.phone")}
-              required
-            />
-            <TextField
-              label="Email"
-              type="email"
-              value={core.email}
-              onChange={(v) => up({ email: v })}
-              error={err("core.email")}
-              required
-            />
-            <Pills
-              label="Best way to reach them"
-              options={contactMethods.map((m) => [m, m] as const)}
-              value={core.contactMethod}
-              onChange={(v) => up({ contactMethod: v })}
-            />
-            <Pills
-              label="Who's calling"
-              options={[
-                ["patient", "The patient"],
-                ["someone-else", "Someone for them"],
-              ]}
-              value={core.caller}
-              onChange={(v) => up({ caller: v })}
-            />
-          </div>
-        )}
-        {!existing && dupes.length > 0 && (
-          <div
-            data-problem={tried && errors.duplicates ? "" : undefined}
-            tabIndex={-1}
-            className={cn(
-              "mt-4 rounded-card border bg-watch-bg p-4",
-              tried && (errors.duplicates || errors.duplicateNote) ? "border-over" : "border-watch",
-            )}
-          >
-            <p className="text-small font-semibold text-watch">
-              {dupes.length === 1
-                ? "This may be a patient we already have"
-                : "These may be patients we already have"}
-            </p>
-            <ul className="mt-2 flex flex-col gap-2">
-              {dupes.map((d) => (
-                <li
-                  key={d.id}
-                  className="flex flex-wrap items-center gap-2 rounded-control bg-surface px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1 text-small">
-                    <span className="font-semibold text-ink-900">{d.name}</span>
-                    <span className="text-ink-500"> · {d.why}</span>
-                  </span>
-                  {withVisit ? (
-                    <Button size="sm" onClick={() => void pickDuplicate(d)}>
-                      Use this patient
-                    </Button>
-                  ) : (
-                    <ButtonLink size="sm" href={`/care/${d.id}`}>
-                      Open this patient
-                    </ButtonLink>
+                  role="tab"
+                  aria-selected={mode === id}
+                  onClick={() => setMode(id)}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-small font-semibold transition-colors duration-140",
+                    mode === id
+                      ? "bg-surface text-ink-900 ring-1 ring-border"
+                      : "text-ink-500 hover:text-ink-900",
                   )}
-                </li>
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {label}
+                </button>
               ))}
-            </ul>
-            {dupeChoice === "open" ? (
-              <button
-                type="button"
-                onClick={() => setDupeChoice("different")}
-                className="mt-2 cursor-pointer text-caption font-semibold text-accent"
-              >
-                They&apos;re a different person
-              </button>
+            </div>
+          )}
+
+          <Group title="Patient">
+            {given && !patient ? (
+              <div
+                className="h-14 animate-pulse rounded-control bg-sunken"
+                aria-label={`Loading ${given.name}`}
+              />
+            ) : existing ? (
+              <PatientFinder
+                patient={patient}
+                onPick={setPatient}
+                error={err("clientId")}
+                locked={Boolean(given)}
+                searchPath={paths.search}
+              />
             ) : (
-              <div className="mt-3">
+              <div className="grid gap-4 md:grid-cols-2">
                 <TextField
-                  label="How you know they're a different person"
+                  label="First name"
                   required
-                  value={dupeNote}
-                  onChange={setDupeNote}
-                  error={err("duplicateNote")}
-                  placeholder="Different date of birth confirmed with the caller"
+                  value={core.firstName}
+                  onChange={(v) => up({ firstName: v })}
+                  error={err("core.firstName")}
+                  autoComplete="given-name"
+                />
+                <TextField
+                  label="Last name"
+                  required
+                  value={core.lastName}
+                  onChange={(v) => up({ lastName: v })}
+                  error={err("core.lastName")}
+                  autoComplete="family-name"
+                />
+                {core.dobUnknown ? (
+                  <TextField
+                    label="Why there's no date of birth"
+                    required
+                    value={core.dobSkipReason}
+                    onChange={(v) => up({ dobSkipReason: v })}
+                    error={err("core.dobSkipReason")}
+                    placeholder="Caller didn't know it"
+                  />
+                ) : (
+                  <DateField
+                    label="Date of birth"
+                    required
+                    value={core.dateOfBirth}
+                    onChange={(v) => up({ dateOfBirth: v })}
+                    error={err("core.dateOfBirth")}
+                  />
+                )}
+                <div className="flex items-end pb-2">
+                  {settings?.allowDobSkip && (
+                    <button
+                      type="button"
+                      onClick={() => up({ dobUnknown: !core.dobUnknown })}
+                      className="cursor-pointer text-caption font-semibold text-accent"
+                    >
+                      {core.dobUnknown ? "Enter the date of birth" : "Don't have the date of birth"}
+                    </button>
+                  )}
+                </div>
+                <TextField
+                  label="Phone"
+                  type="tel"
+                  value={core.phone}
+                  onChange={(v) => up({ phone: v })}
+                  error={err("core.phone")}
+                  required
+                />
+                <TextField
+                  label="Email"
+                  type="email"
+                  value={core.email}
+                  onChange={(v) => up({ email: v })}
+                  error={err("core.email")}
+                  required
+                />
+                <Pills
+                  label="Best way to reach them"
+                  options={contactMethods.map((m) => [m, m] as const)}
+                  value={core.contactMethod}
+                  onChange={(v) => up({ contactMethod: v })}
+                />
+                <Pills
+                  label="Who's calling"
+                  options={[
+                    ["patient", "The patient"],
+                    ["someone-else", "Someone for them"],
+                  ]}
+                  value={core.caller}
+                  onChange={(v) => up({ caller: v })}
                 />
               </div>
             )}
-            {tried && errors.duplicates && (
-              <p className="mt-2 text-caption font-medium text-over">{errors.duplicates}</p>
-            )}
-          </div>
-        )}
-      </Group>
-
-      {visitOffered && visitOptional && (
-        <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
-          <span className="min-w-0 flex-1">
-            <span className="block text-small font-semibold text-ink-900">Book a visit now</span>
-            <span className="block text-caption text-ink-500">
-              {bookNow
-                ? "Choose a therapy type, clinician and time below."
-                : "The patient is added with no visit. You can book one later."}
-            </span>
-          </span>
-          <Switch on={bookNow} label="Book a visit now" onToggle={() => setBookNow((v) => !v)} />
-        </div>
-      )}
-
-      {withVisit && (
-        <Group title="Visit">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Therapy type" error={err("core.discipline")}>
-              <Select
-                aria-label="Therapy type"
-                value={core.discipline}
-                onChange={(e) =>
-                  up({ discipline: e.target.value as Discipline | "", therapistId: "", start: "" })
-                }
+            {!existing && dupes.length > 0 && (
+              <div
+                data-problem={tried && errors.duplicates ? "" : undefined}
+                tabIndex={-1}
+                className={cn(
+                  "mt-4 rounded-card border bg-watch-bg p-4",
+                  tried && (errors.duplicates || errors.duplicateNote)
+                    ? "border-over"
+                    : "border-watch",
+                )}
               >
-                <option value="">Select therapy type</option>
-                {disciplines.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </Select>
-            </Field>
-            <Pills
-              label="Length"
-              options={lengths.map((l) => [l, l] as const)}
-              value={`${core.minutes} min` as (typeof lengths)[number]}
-              onChange={(v) => up({ minutes: Number.parseInt(v, 10), start: "" })}
-            />
-            <Pills
-              label="Purpose"
-              options={visitPurposes.map((p) => [p, visitPurposeLabel[p]] as const)}
-              value={core.visitPurpose}
-              onChange={(v) => up({ visitPurpose: v })}
-            />
-            <Pills
-              label="Where"
-              options={offeredSettings.map((s) => [s, visitSettingLabel[s]] as const)}
-              value={core.setting}
-              onChange={(v) => up({ setting: v })}
-            />
-            {core.setting === "community" && (
-              <>
-                <TextField
-                  label="Place"
-                  required
-                  value={core.placeName}
-                  onChange={(v) => up({ placeName: v })}
-                  error={err("core.place.name")}
-                  placeholder="School or centre name"
-                />
-                <TextField
-                  label="Address of the place"
-                  required
-                  value={core.placeAddress}
-                  onChange={(v) => up({ placeAddress: v })}
-                  error={err("core.place.address")}
-                />
-              </>
+                <p className="text-small font-semibold text-watch">
+                  {dupes.length === 1
+                    ? "This may be a patient we already have"
+                    : "These may be patients we already have"}
+                </p>
+                <ul className="mt-2 flex flex-col gap-2">
+                  {dupes.map((d) => (
+                    <li
+                      key={d.id}
+                      className="flex flex-wrap items-center gap-2 rounded-control bg-surface px-3 py-2"
+                    >
+                      <span className="min-w-0 flex-1 text-small">
+                        <span className="font-semibold text-ink-900">{d.name}</span>
+                        <span className="text-ink-500"> · {d.why}</span>
+                      </span>
+                      {withVisit ? (
+                        <Button size="sm" onClick={() => void pickDuplicate(d)}>
+                          Use this patient
+                        </Button>
+                      ) : (
+                        <ButtonLink size="sm" href={`/care/${d.id}`}>
+                          Open this patient
+                        </ButtonLink>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {dupeChoice === "open" ? (
+                  <button
+                    type="button"
+                    onClick={() => setDupeChoice("different")}
+                    className="mt-2 cursor-pointer text-caption font-semibold text-accent"
+                  >
+                    They&apos;re a different person
+                  </button>
+                ) : (
+                  <div className="mt-3">
+                    <TextField
+                      label="How you know they're a different person"
+                      required
+                      value={dupeNote}
+                      onChange={setDupeNote}
+                      error={err("duplicateNote")}
+                      placeholder="Different date of birth confirmed with the caller"
+                    />
+                  </div>
+                )}
+                {tried && errors.duplicates && (
+                  <p className="mt-2 text-caption font-medium text-over">{errors.duplicates}</p>
+                )}
+              </div>
             )}
-            {core.setting === "telehealth" && (
-              <p className="text-caption text-ink-500 md:col-span-2">
-                The joining link is sent by {core.contactMethod === "Email" ? "email" : "text"} once
-                the visit is booked.
-              </p>
-            )}
-            <div className="md:col-span-2">
-              <TextField
-                label="Reason, in the patient's words"
-                required
-                value={core.reason}
-                onChange={(v) => up({ reason: v })}
-                error={err("core.reason")}
-                placeholder="Getting dressed has become hard since the fall"
+          </Group>
+
+          {visitOptional && (
+            <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-small font-semibold text-ink-900">
+                  Book a visit now
+                </span>
+                <span className="block text-caption text-ink-500">
+                  {bookNow
+                    ? "Choose a therapy type, clinician and time below."
+                    : "The patient is added with no visit. You can book one later."}
+                </span>
+              </span>
+              <Switch
+                on={bookNow}
+                label="Book a visit now"
+                onToggle={() => setBookNow((v) => !v)}
               />
             </div>
-          </div>
-          <ClinicianPicker
-            openTimesPath={paths.openTimes}
-            loading={!options.data}
-            clinicians={clinicians}
-            discipline={core.discipline}
-            therapistId={core.therapistId}
-            start={core.start}
-            onPick={(id) =>
-              up({
-                therapistId: id,
-                start: "",
-                discipline:
-                  core.discipline ||
-                  (options.data?.clinicians.find((c) => c.id === id)?.discipline ?? ""),
-              })
-            }
-            onStart={(s) => {
-              setAfterMissed(false);
-              up({ start: s });
-            }}
-            error={err("core.therapistId") ?? err("core.start")}
-          />
-          {afterMissed && prefill?.after && !core.start && (
-            <p role="status" className="text-caption text-ink-500">
-              No free time with this clinician from {slotLabel(prefill.after)} that day. Choose one
-              of the times above.
-            </p>
           )}
-        </Group>
-      )}
 
-      <Group
-        title="More details"
-        description="Switch on what you have now. Anything left off is saved as pending, and intake completes it later."
-      >
-        <div className="flex flex-col gap-3">
-          {toggleSections.map((s) => {
-            if (s === "clinical" && !canClinical) {
-              return (
-                <div
-                  key={s}
-                  className="rounded-card border border-dashed border-border px-4 py-3 text-caption text-ink-500"
-                >
-                  <span className="font-semibold text-ink-700">Clinical and safety</span> is
-                  recorded by intake staff.
-                </div>
-              );
-            }
-            const on = isOn(s);
-            const item = outcome?.items[s];
-            const summary = on
-              ? "Saved with the booking"
-              : hasValues(s)
-                ? "Not saved while off: switch it on to keep what you typed"
-                : item?.state === "not-applicable"
-                  ? `Not needed: ${item.reason || "reason to give"}`
-                  : onRecord.includes(s)
-                    ? "Already on the patient's record"
-                    : "Left off: intake completes it later";
-            const allowNa =
-              !locked.has(s) &&
-              !onRecord.includes(s) &&
-              s !== "referral" &&
-              (item?.state === "pending" || na[s] !== undefined);
-            const lockText = locked.get(s);
-            const toggle = () =>
-              setSections((all) => ({ ...all, [s]: { ...all[s], on: !all[s].on } }));
-            const naProps = allowNa
-              ? {
-                  notApplicable: na[s],
-                  onNotApplicable: (reason: string | undefined) =>
-                    setNa((all) => {
-                      const next = { ...all };
-                      if (reason === undefined) delete next[s];
-                      else next[s] = reason;
-                      return next;
-                    }),
-                }
-              : {};
-            const common = {
-              title: intakeSectionInfo[s].title,
-              on,
-              onToggle: toggle,
-              summary,
-              problems: problemsIn(s),
-              ...(lockText ? { locked: lockText } : {}),
-              ...naProps,
-            };
-            const set = (path: string, value: unknown) => setSection(s, path, value);
-            const fieldErr = (path: string) => err(`sections.${s}.${path}`);
-            return (
-              <div key={s} data-problem={problemsIn(s) ? "" : undefined} tabIndex={-1}>
-                <IntakeToggle {...common}>
-                  <SectionBody
-                    section={s}
-                    values={sectionValues}
-                    set={set}
-                    err={fieldErr}
-                    today={today}
+          {withVisit && (
+            <Group title="Visit">
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Therapy type" error={err("core.discipline")}>
+                  <Select
+                    aria-label="Therapy type"
+                    value={core.discipline}
+                    onChange={(e) =>
+                      up({
+                        discipline: e.target.value as Discipline | "",
+                        therapistId: "",
+                        start: "",
+                      })
+                    }
+                  >
+                    <option value="">Select therapy type</option>
+                    {disciplines.map((d) => (
+                      <option key={d}>{d}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Pills
+                  label="Length"
+                  options={lengths.map((l) => [l, l] as const)}
+                  value={`${core.minutes} min` as (typeof lengths)[number]}
+                  onChange={(v) => up({ minutes: Number.parseInt(v, 10), start: "" })}
+                />
+                <Pills
+                  label="Purpose"
+                  options={visitPurposes.map((p) => [p, visitPurposeLabel[p]] as const)}
+                  value={core.visitPurpose}
+                  onChange={(v) => up({ visitPurpose: v })}
+                />
+                <Pills
+                  label="Where"
+                  options={offeredSettings.map((s) => [s, visitSettingLabel[s]] as const)}
+                  value={core.setting}
+                  onChange={(v) => up({ setting: v })}
+                />
+                {core.setting === "community" && (
+                  <>
+                    <TextField
+                      label="Place"
+                      required
+                      value={core.placeName}
+                      onChange={(v) => up({ placeName: v })}
+                      error={err("core.place.name")}
+                      placeholder="School or centre name"
+                    />
+                    <TextField
+                      label="Address of the place"
+                      required
+                      value={core.placeAddress}
+                      onChange={(v) => up({ placeAddress: v })}
+                      error={err("core.place.address")}
+                    />
+                  </>
+                )}
+                {core.setting === "telehealth" && (
+                  <p className="text-caption text-ink-500 md:col-span-2">
+                    The joining link is sent by {core.contactMethod === "Email" ? "email" : "text"}{" "}
+                    once the visit is booked.
+                  </p>
+                )}
+                <div className="md:col-span-2">
+                  <TextField
+                    label="Reason, in the patient's words"
+                    required
+                    value={core.reason}
+                    onChange={(v) => up({ reason: v })}
+                    error={err("core.reason")}
+                    placeholder="Getting dressed has become hard since the fall"
                   />
-                </IntakeToggle>
-                {tried && errors[`sections.${s}`] && (
-                  <p className="mt-1 text-caption font-medium text-over">
-                    {errors[`sections.${s}`]}
-                  </p>
-                )}
-                {tried && errors[`notApplicable.${s}`] && (
-                  <p className="mt-1 text-caption font-medium text-over">
-                    {errors[`notApplicable.${s}`]}
-                  </p>
-                )}
+                </div>
               </div>
-            );
-          })}
-        </div>
-      </Group>
+              <ClinicianPicker
+                openTimesPath={paths.openTimes}
+                loading={!options.data}
+                clinicians={clinicians}
+                discipline={core.discipline}
+                therapistId={core.therapistId}
+                start={core.start}
+                onPick={(id) =>
+                  up({
+                    therapistId: id,
+                    start: "",
+                    discipline:
+                      core.discipline ||
+                      (options.data?.clinicians.find((c) => c.id === id)?.discipline ?? ""),
+                  })
+                }
+                onStart={(s) => {
+                  setAfterMissed(false);
+                  up({ start: s });
+                }}
+                error={err("core.therapistId") ?? err("core.start")}
+              />
+              {afterMissed && prefill?.after && !core.start && (
+                <p role="status" className="text-caption text-ink-500">
+                  No free time with this clinician from {slotLabel(prefill.after)} that day. Choose
+                  one of the times above.
+                </p>
+              )}
+            </Group>
+          )}
 
-      <div className="sticky bottom-0 -mx-1 flex flex-col gap-2 border-t border-border bg-canvas px-1 pt-4 pb-1">
-        {pendingNow.length > 0 && (
-          <p className="text-caption text-ink-500">
-            Saved as pending for intake: {pendingSummary(pendingNow).toLowerCase()}.
-          </p>
-        )}
-        {tried && errorCount > 0 && (
-          <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
-            <p className="font-medium">
-              {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
-              before {withVisit ? "booking" : "adding the patient"}.
-            </p>
-            {unplaced.length > 0 && (
-              <ul className="mt-1 list-disc pl-5">
-                {unplaced.map((m) => (
-                  <li key={m}>{m}</li>
+          <Group
+            title="More details"
+            description="Switch on what you have now. Anything left off is saved as pending, and intake completes it later."
+          >
+            <div className="flex flex-col gap-3">
+              {toggleSections.map((s) => {
+                if (s === "clinical" && !canClinical) {
+                  return (
+                    <div
+                      key={s}
+                      className="rounded-card border border-dashed border-border px-4 py-3 text-caption text-ink-500"
+                    >
+                      <span className="font-semibold text-ink-700">Clinical and safety</span> is
+                      recorded by intake staff.
+                    </div>
+                  );
+                }
+                const on = isOn(s);
+                const item = outcome?.items[s];
+                const summary = on
+                  ? "Saved with the booking"
+                  : hasValues(s)
+                    ? "Not saved while off: switch it on to keep what you typed"
+                    : item?.state === "not-applicable"
+                      ? `Not needed: ${item.reason || "reason to give"}`
+                      : onRecord.includes(s)
+                        ? "Already on the patient's record"
+                        : "Left off: intake completes it later";
+                const allowNa =
+                  !locked.has(s) &&
+                  !onRecord.includes(s) &&
+                  s !== "referral" &&
+                  (item?.state === "pending" || na[s] !== undefined);
+                const lockText = locked.get(s);
+                const toggle = () =>
+                  setSections((all) => ({ ...all, [s]: { ...all[s], on: !all[s].on } }));
+                const naProps = allowNa
+                  ? {
+                      notApplicable: na[s],
+                      onNotApplicable: (reason: string | undefined) =>
+                        setNa((all) => {
+                          const next = { ...all };
+                          if (reason === undefined) delete next[s];
+                          else next[s] = reason;
+                          return next;
+                        }),
+                    }
+                  : {};
+                const common = {
+                  title: intakeSectionInfo[s].title,
+                  on,
+                  onToggle: toggle,
+                  summary,
+                  problems: problemsIn(s),
+                  ...(lockText ? { locked: lockText } : {}),
+                  ...naProps,
+                };
+                const set = (path: string, value: unknown) => setSection(s, path, value);
+                const fieldErr = (path: string) => err(`sections.${s}.${path}`);
+                return (
+                  <div key={s} data-problem={problemsIn(s) ? "" : undefined} tabIndex={-1}>
+                    <IntakeToggle {...common}>
+                      <SectionBody
+                        section={s}
+                        values={sectionValues}
+                        set={set}
+                        err={fieldErr}
+                        today={today}
+                      />
+                    </IntakeToggle>
+                    {tried && errors[`sections.${s}`] && (
+                      <p className="mt-1 text-caption font-medium text-over">
+                        {errors[`sections.${s}`]}
+                      </p>
+                    )}
+                    {tried && errors[`notApplicable.${s}`] && (
+                      <p className="mt-1 text-caption font-medium text-over">
+                        {errors[`notApplicable.${s}`]}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Group>
+        </div>
+
+        <aside
+          aria-label={withVisit ? "Before booking" : "Before adding"}
+          className="sticky bottom-0 -mx-1 flex flex-col gap-2 border-t border-border bg-canvas px-1 pt-4 pb-1 @4xl:top-0 @4xl:bottom-auto @4xl:col-span-4 @4xl:mx-0 @4xl:gap-3 @4xl:rounded-card @4xl:border @4xl:bg-surface @4xl:p-4"
+        >
+          <div className="hidden flex-col gap-3 @4xl:flex">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="label-caps text-ink-500">
+                {withVisit ? "Before booking" : "Before adding"}
+              </h3>
+              <RuleMark />
+            </div>
+            {checklist.length === 0 ? (
+              <p className="flex items-center gap-2 text-small text-healthy">
+                <CircleCheck className="size-4 flex-none" aria-hidden="true" />
+                Everything needed is filled in.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {checklist.map((m) => (
+                  <li key={m} className="flex items-start gap-2 text-small text-ink-700">
+                    <Circle className="mt-0.5 size-3.5 flex-none text-ink-400" aria-hidden="true" />
+                    {m}
+                  </li>
                 ))}
               </ul>
             )}
-          </div>
-        )}
-        {serverError && (
-          <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
-            {serverError}
-          </p>
-        )}
-        {withVisit && taken && options.data && (
-          <SlotAlternatives
-            clinicians={options.data.clinicians}
-            therapistId={taken}
-            discipline={core.discipline}
-            onPick={(therapistId, start) => {
-              up({ therapistId, start });
-              setTaken(null);
-              setServerError(null);
-            }}
-          />
-        )}
-        {withVisit && chosen && core.start && (
-          <p className="text-small text-ink-700">
-            {existing
-              ? (patient?.name ?? "The patient")
-              : `${core.firstName} ${core.lastName}`.trim() || "The patient"}{" "}
-            with {chosen.name}, {slotLabel(core.start)}, {core.minutes} min,{" "}
-            {visitSettingLabel[core.setting].toLowerCase()}.
-          </p>
-        )}
-        <Button
-          variant="primary"
-          className="w-full"
-          disabled={busy || !settings}
-          onClick={() => void book()}
-        >
-          {withVisit ? (
-            <CalendarCheck2 className="size-4" aria-hidden="true" />
-          ) : (
-            <UserRoundPlus className="size-4" aria-hidden="true" />
-          )}
-          {!withVisit
-            ? busy
-              ? "Adding…"
-              : "Add patient"
-            : busy
-              ? "Booking…"
-              : existing
-                ? "Book visit"
-                : "Add patient and book"}
-        </Button>
-        {!settings && (
-          <p className="text-caption text-ink-500">
-            {options.error ? (
-              <>
-                Couldn&apos;t load clinicians and free times.{" "}
-                <button
-                  type="button"
-                  className="cursor-pointer font-semibold text-accent underline"
-                  onClick={options.reload}
-                >
-                  Retry
-                </button>
-              </>
-            ) : (
-              "Loading clinicians and free times. Booking opens when they're ready."
+            {!existing && (
+              <p className="text-caption text-ink-500">
+                {dupes.length
+                  ? `Possible match: ${dupes.map((d) => d.name).join(", ")}.`
+                  : "No possible match found with the details so far."}
+              </p>
             )}
-          </p>
-        )}
+          </div>
+          {pendingNow.length > 0 && (
+            <p className="text-caption text-ink-500">
+              Saved as pending for intake: {pendingSummary(pendingNow).toLowerCase()}.
+            </p>
+          )}
+          {tried && errorCount > 0 && (
+            <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
+              <p className="font-medium">
+                {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
+                before {withVisit ? "booking" : "adding the patient"}.
+              </p>
+              {unplaced.length > 0 && (
+                <ul className="mt-1 list-disc pl-5">
+                  {unplaced.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {serverError && (
+            <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
+              {serverError}
+            </p>
+          )}
+          {withVisit && taken && options.data && (
+            <SlotAlternatives
+              clinicians={options.data.clinicians}
+              therapistId={taken}
+              discipline={core.discipline}
+              onPick={(therapistId, start) => {
+                up({ therapistId, start });
+                setTaken(null);
+                setServerError(null);
+              }}
+            />
+          )}
+          {withVisit && chosen && core.start && (
+            <p className="text-small text-ink-700">
+              {existing
+                ? (patient?.name ?? "The patient")
+                : `${core.firstName} ${core.lastName}`.trim() || "The patient"}{" "}
+              with {chosen.name}, {slotLabel(core.start)}, {core.minutes} min,{" "}
+              {visitSettingLabel[core.setting].toLowerCase()}.
+            </p>
+          )}
+          <Button
+            variant="primary"
+            className="w-full"
+            disabled={busy || !settings}
+            onClick={() => void book()}
+          >
+            {withVisit ? (
+              <CalendarCheck2 className="size-4" aria-hidden="true" />
+            ) : (
+              <UserRoundPlus className="size-4" aria-hidden="true" />
+            )}
+            {!withVisit
+              ? busy
+                ? "Adding…"
+                : "Add patient"
+              : busy
+                ? "Booking…"
+                : existing
+                  ? "Book visit"
+                  : "Add patient and book"}
+          </Button>
+          {!settings && (
+            <p className="text-caption text-ink-500">
+              {options.error ? (
+                <>
+                  Couldn&apos;t load clinicians and free times.{" "}
+                  <button
+                    type="button"
+                    className="cursor-pointer font-semibold text-accent underline"
+                    onClick={options.reload}
+                  >
+                    Retry
+                  </button>
+                </>
+              ) : (
+                "Loading clinicians and free times. Booking opens when they're ready."
+              )}
+            </p>
+          )}
+        </aside>
       </div>
     </div>
   );

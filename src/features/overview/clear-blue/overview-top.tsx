@@ -307,8 +307,10 @@ export function QuickActions() {
               : "Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
           }
           onClose={() => setSheet(null)}
+          size="lg"
+          fluid
         >
-          <BookVisitPanel initial={sheet === "patient" ? "new" : "existing"} />
+          <BookVisitPanel mode={sheet === "patient" ? "add" : "book"} />
         </Sheet>
       )}
       {sheet === "visit" && !live && (
