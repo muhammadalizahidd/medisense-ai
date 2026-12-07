@@ -101,7 +101,7 @@ export function QuickAdd() {
             description="For an existing patient with their own clinician, or someone new from a name and phone."
             onClose={() => setSheet(null)}
           >
-            <BookVisitPanel />
+            <BookVisitPanel onClose={() => setSheet(null)} />
           </Sheet>
         ) : (
           <BookVisitSheet

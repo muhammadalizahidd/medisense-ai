@@ -481,6 +481,7 @@ export function CareBoard({
               phone: null,
             }}
             onDone={reload}
+            onClose={() => setBooking(null)}
           />
         </Sheet>
       )}

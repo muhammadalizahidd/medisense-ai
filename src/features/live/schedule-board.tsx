@@ -127,6 +127,13 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
   const [booking, setBooking] = useState<ScheduleBoardDto["unscheduled"][number] | null>(null);
   const [moving, setMoving] = useState<{ e: ScheduleEventDto; start: string } | null>(null);
   const [quick, setQuick] = useState(false);
+  // A booking's "View on schedule" link opens the board on that visit's day.
+  useEffect(() => {
+    const start = new URLSearchParams(window.location.search).get("start");
+    const at = start ? Date.parse(start) : NaN;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
+    if (!Number.isNaN(at)) setAnchor(dayStart(at));
+  }, []);
   // Old links named a tab (?tab=reminders); each tab is its own page now.
   useEffect(() => {
     if (section !== "calendar") return;
@@ -289,7 +296,15 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
             reload();
           }}
         >
-          <BookVisitPanel onDone={() => reload()} />
+          <BookVisitPanel
+            onDone={() => reload()}
+            onOpen={(href) => {
+              const start = new URL(href, window.location.origin).searchParams.get("start");
+              if (start) setAnchor(dayStart(Date.parse(start)));
+              else window.location.assign(href);
+            }}
+            onClose={() => setQuick(false)}
+          />
         </Sheet>
       )}
 

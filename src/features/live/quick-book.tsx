@@ -2,6 +2,7 @@
 
 import {
   CalendarCheck2,
+  CalendarDays,
   House,
   Phone,
   Search,
@@ -9,6 +10,7 @@ import {
   UserRoundPlus,
   Video,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
@@ -29,6 +31,12 @@ import { slotLabel } from "@/lib/live/time";
 const ENDPOINT = "/api/care/schedule/quick";
 
 export type BookFor = "existing" | "new";
+
+/** How the success card leaves: `onOpen` navigates (default: the router), `onClose` shuts the host. */
+type Leave = {
+  onClose?: () => void;
+  onOpen?: (href: string, title: string) => void;
+};
 
 function Label({ n, children }: { n: number; children: string }) {
   return (
@@ -87,18 +95,22 @@ export function BookVisitPanel({
   initial = "existing",
   patient,
   onDone,
+  onClose,
+  onOpen,
 }: {
   initial?: BookFor;
   /** Opened from a patient's row or record: book for them straight away. */
   patient?: QuickPatientDto;
   onDone?: (r: QuickBookResult) => void;
-}) {
+} & Leave) {
   const [mode, setMode] = useState<BookFor>(initial);
-  if (patient) return <QuickBookForm mode="existing" patient={patient} onDone={onDone} />;
+  const leave = { onClose, onOpen };
+  if (patient)
+    return <QuickBookForm mode="existing" patient={patient} onDone={onDone} {...leave} />;
   return (
     <div className="flex flex-col gap-4">
       <BookForTabs value={mode} onChange={setMode} />
-      <QuickBookForm key={mode} mode={mode} onDone={onDone} />
+      <QuickBookForm key={mode} mode={mode} onDone={onDone} {...leave} />
     </div>
   );
 }
@@ -112,11 +124,14 @@ export function QuickBookForm({
   mode = "new",
   patient: given,
   onDone,
+  onClose,
+  onOpen,
 }: {
   mode?: BookFor;
   patient?: QuickPatientDto;
   onDone?: (r: QuickBookResult) => void;
-}) {
+} & Leave) {
+  const router = useRouter();
   const [patient, setPatient] = useState<QuickPatientDto | null>(given ?? null);
   const base = useResource<QuickBookOptionsDto>(ENDPOINT);
   const forPatient = useResource<QuickBookOptionsDto>(
@@ -195,36 +210,85 @@ export function QuickBookForm({
     }
   }
 
-  if (done) {
+  if (done && chosen && start) {
+    const person = existing && patient ? patient.name : name.trim();
+    const mrn = done.mrn || patient?.mrn || null;
+    // Go to the page first, then shut the host so the modal never sits over the new screen.
+    const go = (href: string, title: string) => {
+      if (onOpen) onOpen(href, title);
+      else router.push(href);
+      onClose?.();
+    };
+    const facts: [string, string][] = [
+      ["When", slotLabel(start)],
+      ["Clinician", `${chosen.name} · ${disciplineShort[chosen.discipline]}`],
+      ["Visit", telehealth ? "Video visit" : "Home visit"],
+    ];
     return (
-      <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-5 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-healthy-bg text-healthy">
-          <CalendarCheck2 className="size-6" aria-hidden="true" />
-        </span>
-        <p className="text-section font-semibold text-ink-900">Visit booked</p>
-        <p className="text-small text-ink-700">{done.summary}</p>
-        {!existing && (
-          <>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              <Tag tone="watch">Details to complete</Tag>
-              <span className="rounded-tag border border-border-strong px-2 py-0.5 font-mono text-caption text-ink-700">
-                {done.mrn}
-              </span>
-            </div>
-            <p className="text-caption text-ink-500">
-              A provisional record was opened. The clinician was told, and intake completes the rest
-              before the visit.
+      <div
+        role="status"
+        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 flex-none items-center justify-center rounded-full bg-healthy-bg text-healthy">
+            <CalendarCheck2 className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-section font-semibold text-ink-900">
+              {existing ? "Visit booked" : "Patient added"}
             </p>
-          </>
-        )}
-        {existing && (
+            <p className="text-caption text-ink-500">
+              {existing ? "On the schedule now." : "Visit booked and on the schedule."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-control bg-sunken p-3">
+          <Avatar name={person} size={40} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-small font-semibold text-ink-900">{person}</p>
+            {mrn && <p className="font-mono text-caption text-ink-500">{mrn}</p>}
+          </div>
+          {!existing && <Tag tone="watch">Details to complete</Tag>}
+        </div>
+
+        <dl className="grid gap-2 text-small">
+          {facts.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4">
+              <dt className="text-ink-500">{k}</dt>
+              <dd className="text-right font-semibold text-ink-900">{v}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {!existing && (
           <p className="text-caption text-ink-500">
-            The clinician and the patient were told, and it shows on the schedule now.
+            Intake completes the rest of their record before the visit.
           </p>
         )}
-        <Button size="sm" onClick={reset}>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button onClick={() => go(`/care/${done.clientId}`, person)}>
+            <UserRound className="size-4" aria-hidden="true" />
+            Patient profile
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() =>
+              go(`/care/schedule?start=${encodeURIComponent(start)}&ref=${done.ref}`, "Scheduling")
+            }
+          >
+            <CalendarDays className="size-4" aria-hidden="true" />
+            View on schedule
+          </Button>
+        </div>
+        <button
+          type="button"
+          onClick={reset}
+          className="cursor-pointer text-center text-caption font-semibold text-accent"
+        >
           Book another visit
-        </Button>
+        </button>
       </div>
     );
   }
