@@ -10,8 +10,8 @@ import { api } from "@/lib/live/client";
 import type { ReferralInput } from "@/lib/live/referral";
 import { sampleReferralEmail } from "@/lib/live/referral-extract";
 
-/** The live staff referral form keeps its draft here (see referral-form.tsx). */
-const DRAFT_KEY = "medisense-referral-draft-staff";
+/** Where the reader leaves a referral for the intake form to open with. */
+export const FILL_KEY = "medisense-intake-fill";
 const NOTE_KEY = "medisense-referral-ai";
 const sources = ["Email", "Phone call", "Letter or fax", "GP referral", "Other"] as const;
 
@@ -34,17 +34,13 @@ export function AiReferralSheet({ onClose }: { onClose: () => void }) {
     try {
       const r = await api<Result>("/api/care/referrals/extract", { body: { source, text } });
       try {
-        window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ form: r.form, step: 0 }));
-        window.sessionStorage.setItem(
-          NOTE_KEY,
-          JSON.stringify({ filled: r.filled, missing: r.missing, source: r.source } satisfies Note),
-        );
+        window.sessionStorage.setItem(FILL_KEY, JSON.stringify(r.form));
       } catch {
         // Storage can be blocked; the form then opens empty and staff type it in.
       }
       // A full load, so the form reads the new draft even if it's already open.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load re-reads the draft even when the form is already open
-      window.location.assign("/care/new?from=ai");
+      window.location.assign("/care?add=referral&from=ai");
     } catch (e) {
       setError(e instanceof Error ? e.message : "AI couldn't read the referral. Try again.");
       setBusy(false);

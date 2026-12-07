@@ -1,7 +1,8 @@
 "use client";
 
 import { ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { RuleMark, Signature } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -17,7 +18,27 @@ import { Choice, TextArea } from "../form-bits";
  * The clinical review of a risk reported when a patient was added directly. Until a Clinical Lead
  * accepts it with a plan and a precaution, no visit is booked and no therapist is allotted.
  */
-export function ClinicalReviewPanel({
+export function ClinicalReviewPanel(props: {
+  client: Pick<ClientDetailDto, "id" | "clinicalReview">;
+  onChanged: () => void;
+}) {
+  const params = useSearchParams();
+  const box = useRef<HTMLDivElement>(null);
+  const wanted = params.get("intake") === "review";
+  // The notification to a Clinical Lead links here with ?intake=review.
+  useEffect(() => {
+    if (wanted && props.client.clinicalReview) {
+      box.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, [wanted, props.client.clinicalReview]);
+  return (
+    <div ref={box} id="clinical-review" className="scroll-mt-20 empty:hidden">
+      <ReviewBody {...props} />
+    </div>
+  );
+}
+
+function ReviewBody({
   client,
   onChanged,
 }: {

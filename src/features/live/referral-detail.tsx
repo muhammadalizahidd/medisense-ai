@@ -83,7 +83,8 @@ export function ReferralDetail({ id }: { id: string }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"waitlist" | "decline" | "withdraw" | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
-  const [intake, setIntake] = useState(false);
+  // Arriving here from a notification or the work queue opens the intake modal straight away.
+  const [intake, setIntake] = useState(true);
   const ref = data?.referral;
   const tabs = [
     { id: "next", label: "Next step" },
@@ -337,7 +338,7 @@ export function ReferralDetail({ id }: { id: string }) {
         </div>
       </TabPanel>
 
-      {intake && (
+      {intake && open && (
         <Sheet
           title="Referral intake"
           description="Check the details, make the clinical and funding decisions, and accept. Nothing is applied until you accept."

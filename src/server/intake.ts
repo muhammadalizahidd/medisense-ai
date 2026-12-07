@@ -761,7 +761,7 @@ export function newPatientNotices(args: {
       ? {
           title: `Clinical review needed: ${args.mrn}`,
           body: "A new patient reported something that needs a Clinical Lead's review.",
-          href,
+          href: `${href}?intake=review`,
         }
       : null,
   };

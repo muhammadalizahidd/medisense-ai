@@ -252,7 +252,7 @@ type Action = { label: string; icon: LucideIcon } & (
 const actions: Action[] = [
   { label: "New patient", icon: UserPlus, sheet: "patient" },
   { label: "Book appointment", icon: CalendarPlus, sheet: "visit" },
-  { label: "Add referral", icon: FileInput, href: "/care/new" },
+  { label: "Add referral", icon: FileInput, href: "/care?add=referral" },
   { label: "Add clinical note", icon: FileCheck2, href: "/case-notes/mia-robinson" },
   { label: "Create care plan", icon: Layers, href: "/patients" },
   { label: "Log session", icon: CirclePlay, href: "/sessions/oliver-grant" },
@@ -290,7 +290,9 @@ export function QuickActions() {
             key={a.label}
             type="button"
             onClick={() =>
-              a.sheet === "patient" && !live ? router.push("/care/new") : setSheet(a.sheet ?? null)
+              a.sheet === "patient" && !live
+                ? router.push("/care?add=patient")
+                : setSheet(a.sheet ?? null)
             }
             className={actionTile}
           >

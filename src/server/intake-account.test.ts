@@ -74,7 +74,7 @@ describe("telling the team about a new patient", () => {
     });
     for (const note of [n.team, n.review!]) {
       expect(note.title + note.body).not.toMatch(/diagnos|risk of|behaviour/i);
-      expect(note.href).toBe("/care/abc");
+      expect(note.href).toMatch(/^\/care\/abc(\?intake=review)?$/);
     }
     expect(
       newPatientNotices({ name: "A", mrn: "M", clientId: "c", needsReview: false }).review,

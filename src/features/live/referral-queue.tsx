@@ -125,7 +125,7 @@ export function ReferralQueue({
                 <ExternalLink className="size-3.5" aria-hidden="true" />
                 Public form
               </ButtonLink>
-              <ButtonLink href="/care/new" variant="primary">
+              <ButtonLink href="/care?add=referral" variant="primary">
                 <Plus className="size-4" aria-hidden="true" />
                 Enter a referral
               </ButtonLink>

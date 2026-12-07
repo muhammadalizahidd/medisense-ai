@@ -51,7 +51,12 @@ import {
   type VisitPurpose,
   type VisitSetting,
 } from "@/lib/live/intake";
-import { needsRiskReview, type ReferralSupportInput } from "@/lib/live/referral";
+import {
+  needsRiskReview,
+  type ReferralInput,
+  type ReferralSupportInput,
+} from "@/lib/live/referral";
+import { referralToIntakeDraft } from "@/lib/live/referral-intake";
 import { slotLabel } from "@/lib/live/time";
 import { Switch } from "@/components/ui/switch";
 import { AllTimes } from "../all-times";
@@ -192,6 +197,8 @@ export function AddPatientForm({
   patient: given,
   scope = "admin",
   prefill,
+  sectionsOn,
+  fill,
   onDone,
   onAdded,
 }: {
@@ -218,6 +225,10 @@ export function AddPatientForm({
     followUpOf?: string;
     after?: string;
   };
+  /** Sections that start switched on, such as "referral" when staff add a referral they received. */
+  sectionsOn?: ToggleSection[];
+  /** A referral read by AI: opens the form filled with it, for staff to check before saving. */
+  fill?: ReferralInput;
   onDone?: (r: AddPatientResult) => void;
   /** Called instead of onDone when only a patient was added. */
   onAdded?: (r: AddPatientOnlyResult) => void;
@@ -240,23 +251,53 @@ export function AddPatientForm({
       .then((found) => setPatient(found.find((p) => p.id === givenId) ?? null))
       .catch(() => setPatient(null));
   }, [givenId, givenQuery, paths.search]);
-  const startCore = (): Core =>
-    prefill
+  const draft = fill ? referralToIntakeDraft(fill) : null;
+  const startCore = (withFill = true): Core =>
+    withFill && draft
       ? {
           ...blankCore(),
-          ...(prefill.discipline ? { discipline: prefill.discipline as Discipline } : {}),
-          ...(prefill.therapistId ? { therapistId: prefill.therapistId } : {}),
-          ...(prefill.visitPurpose ? { visitPurpose: prefill.visitPurpose } : {}),
-          ...(prefill.reason ? { reason: prefill.reason } : {}),
+          firstName: draft.core.firstName,
+          lastName: draft.core.lastName,
+          dateOfBirth: draft.core.dateOfBirth,
+          phone: draft.core.phone,
+          email: draft.core.email,
+          contactMethod: draft.core.contactMethod,
+          caller: draft.core.caller,
+          setting: draft.setting === "clinic" ? "home" : draft.setting,
+          placeName: draft.place.name,
+          placeAddress: draft.place.address,
         }
-      : blankCore();
+      : prefill
+        ? {
+            ...blankCore(),
+            ...(prefill.discipline ? { discipline: prefill.discipline as Discipline } : {}),
+            ...(prefill.therapistId ? { therapistId: prefill.therapistId } : {}),
+            ...(prefill.visitPurpose ? { visitPurpose: prefill.visitPurpose } : {}),
+            ...(prefill.reason ? { reason: prefill.reason } : {}),
+          }
+        : blankCore();
   const [core, setCore] = useState<Core>(startCore);
-  const [sections, setSections] = useState<Sections>(blankSections);
-  const [services, setServices] = useState<ReferralSupportInput[]>([]);
-  const [contacts, setContacts] = useState<IntakeContact[]>(blankContacts);
-  const [goals, setGoals] = useState("");
-  const [comments, setComments] = useState("");
-  const [moreOpen, setMoreOpen] = useState(false);
+  const startSections = (withFill = true): Sections => {
+    const all = blankSections() as Record<ToggleSection, { on: boolean; values: unknown }>;
+    for (const k of sectionsOn ?? []) all[k] = { ...all[k], on: true };
+    if (withFill && draft) {
+      for (const k of toggleSections) {
+        const v = draft.sections[k];
+        if (v) all[k] = { on: true, values: v };
+      }
+    }
+    return all as Sections;
+  };
+  const startContacts = (withFill = true): IntakeContact[] =>
+    blankContacts().map((c) => (withFill && draft?.contacts.find((x) => x.kind === c.kind)) || c);
+  const [sections, setSections] = useState<Sections>(() => startSections());
+  const [services, setServices] = useState<ReferralSupportInput[]>(draft?.services ?? []);
+  const [contacts, setContacts] = useState<IntakeContact[]>(() => startContacts());
+  const [goals, setGoals] = useState(draft?.goals ?? "");
+  const [comments, setComments] = useState(draft?.comments ?? "");
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(draft && (draft.services.length || draft.contacts.length || draft.goals)),
+  );
   const [na, setNa] = useState<Partial<Record<ToggleSection, string>>>({});
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -359,7 +400,11 @@ export function AddPatientForm({
     : [];
   const locked = new Map(forced.map((f) => [f.section, f.reason]));
   const isOn = (s: ToggleSection) => sections[s].on || locked.has(s);
-  const sent = onSections(sections, new Set(toggleSections.filter(isOn)));
+  // A reader-filled referral can carry clinical details; only intake staff may record them here.
+  const sent = onSections(
+    sections,
+    new Set(toggleSections.filter((s) => isOn(s) && (s !== "clinical" || canClinical))),
+  );
   const notApplicable = Object.fromEntries(
     Object.entries(na).filter(([s]) => !isOn(s as ToggleSection)),
   ) as Partial<Record<ToggleSection, string>>;
@@ -518,10 +563,10 @@ export function AddPatientForm({
 
   function reset() {
     setKey(crypto.randomUUID());
-    setCore(startCore());
-    setSections(blankSections());
+    setCore(startCore(false));
+    setSections(startSections(false));
     setServices([]);
-    setContacts(blankContacts());
+    setContacts(startContacts(false));
     setGoals("");
     setComments("");
     setMoreOpen(false);

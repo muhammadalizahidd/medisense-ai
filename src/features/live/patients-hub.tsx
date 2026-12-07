@@ -15,7 +15,11 @@ import { CareBoard } from "./care-board";
 import { PatientRequests } from "./patient-requests";
 import { ReferralQueue } from "./referral-queue";
 import { PendingIntake } from "./intake/pending-intake";
+import type { ReferralInput } from "@/lib/live/referral";
+import { AiChip } from "@/components/ai/provenance";
+import { FILL_KEY } from "./ai-referral";
 import { BookVisitPanel } from "./quick-book";
+import { useIntakeQuery, type AddKind } from "./intake/use-intake-query";
 
 const allTabs = [
   { id: "patients", label: "All Patients" },
@@ -25,6 +29,24 @@ const allTabs = [
 ] as const;
 
 type TabId = (typeof allTabs)[number]["id"];
+
+/** The referral the AI reader left for the form. Read without removing, so a repeat render keeps it. */
+function readFill(): ReferralInput | null {
+  try {
+    const raw = window.sessionStorage.getItem(FILL_KEY);
+    return raw ? (JSON.parse(raw) as ReferralInput) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearFill() {
+  try {
+    window.sessionStorage.removeItem(FILL_KEY);
+  } catch {
+    // Nothing to clear when storage is blocked.
+  }
+}
 
 /**
  * One place for a patient's whole journey in the office: the referral that brings them in, the
@@ -38,7 +60,24 @@ export function PatientsHub() {
   const canRequests = canOpenPage("/care/patient-requests", access);
   const canBook = canOpenPage("/care/schedule", access);
   const canIntake = canReferrals || canBook;
-  const [adding, setAdding] = useState(false);
+  const query = useIntakeQuery();
+  const [adding, setAdding] = useState<AddKind | null>(null);
+  const [fill, setFill] = useState<ReferralInput | null>(null);
+  // A link such as /care?add=referral opens the same modal as the buttons below.
+  const [seen, setSeen] = useState<string | null>(null);
+  if (query.add !== seen) {
+    setSeen(query.add);
+    if (query.add) {
+      setAdding(query.add);
+      setFill(query.fromAi ? readFill() : null);
+    }
+  }
+  const closeAdd = () => {
+    clearFill();
+    setAdding(null);
+    setFill(null);
+    if (query.add) query.clear();
+  };
   const intake = useResource<{ patients: PendingIntakeDto[] }>(
     canIntake ? "/api/care/patients/intake" : null,
     (e) => e.type === "care",
@@ -112,14 +151,14 @@ export function PatientsHub() {
                 </ButtonLink>
               </>
             )}
-            {canReferrals && (
-              <ButtonLink href="/care/new" variant={canBook ? "secondary" : "primary"}>
+            {canReferrals && canBook && (
+              <Button variant="secondary" onClick={() => setAdding("referral")}>
                 <Plus className="size-4" aria-hidden="true" />
                 Enter a referral
-              </ButtonLink>
+              </Button>
             )}
             {canBook && (
-              <Button variant="primary" onClick={() => setAdding(true)}>
+              <Button variant="primary" onClick={() => setAdding("patient")}>
                 <UserPlus className="size-4" aria-hidden="true" />
                 Add patient
               </Button>
@@ -146,18 +185,33 @@ export function PatientsHub() {
           <PendingIntake />
         </TabPanel>
       )}
-      {adding && (
+      {adding !== null && (
         <Sheet
-          title="Add a patient"
-          description="The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+          title={adding === "referral" ? "Enter a referral" : "Add a patient"}
+          description={
+            fill ? (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <AiChip>AI draft, needs your approval</AiChip>
+                Read from the referral you pasted. Check every field before you save.
+              </span>
+            ) : adding === "referral" ? (
+              "For a referral received by phone or email. Record who sent it, then the patient's details; anything left off is saved for intake to finish."
+            ) : (
+              "The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+            )
+          }
           onClose={() => {
-            setAdding(false);
+            closeAdd();
             intake.reload();
           }}
           size="lg"
           fluid
         >
-          <BookVisitPanel mode="add" />
+          <BookVisitPanel
+            mode="add"
+            {...(adding === "referral" ? { sectionsOn: ["referral" as const] } : {})}
+            {...(fill ? { fill } : {})}
+          />
         </Sheet>
       )}
     </>

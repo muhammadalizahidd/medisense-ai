@@ -56,6 +56,8 @@ export function BookForTabs({
 export function BookVisitPanel({
   mode = "book",
   startWith,
+  sectionsOn,
+  fill,
   patient,
   prefill,
   onDone,
@@ -63,6 +65,8 @@ export function BookVisitPanel({
   mode?: IntakeMode;
   /** In `book` mode, which tab opens first. */
   startWith?: "new" | "existing";
+  sectionsOn?: ComponentProps<typeof AddPatientForm>["sectionsOn"];
+  fill?: ComponentProps<typeof AddPatientForm>["fill"];
   /** Opened from a patient's row or record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
   /** Opened from a free time on the Calendar: that clinician, from that moment. */
@@ -75,6 +79,8 @@ export function BookVisitPanel({
     <AddPatientForm
       mode={mode}
       {...(startWith ? { startWith } : {})}
+      {...(sectionsOn ? { sectionsOn } : {})}
+      {...(fill ? { fill } : {})}
       patient={patient}
       prefill={prefill}
       onDone={onDone}

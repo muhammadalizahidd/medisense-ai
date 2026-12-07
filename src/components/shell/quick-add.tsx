@@ -75,7 +75,7 @@ export function QuickAdd() {
                 setOpen(false);
                 // Without the reader, a live referral goes straight to the form.
                 if ((id === "client" && !live) || (id === "referral" && live && !ai)) {
-                  router.push("/care/new");
+                  router.push(id === "referral" ? "/care?add=referral" : "/care?add=patient");
                 } else setSheet(id);
               }}
               className="flex w-full cursor-pointer items-center gap-3 rounded-control px-2.5 py-2 text-left hover:bg-canvas"
