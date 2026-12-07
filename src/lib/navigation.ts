@@ -117,8 +117,14 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/operations", label: "Work and approvals", icon: Workflow, roles: [L, A] },
       { href: "/care/audits", label: "Live check", icon: ClipboardCheck, roles: [L, A] },
       {
+        href: "/care/system-stats",
+        label: "System stats audit",
+        icon: ChartPie,
+        roles: [L, A],
+      },
+      {
         href: "/care/system-audit",
-        label: "System audit",
+        label: "System comparison",
         icon: ChartColumnBig,
         roles: [L, A],
       },
@@ -279,6 +285,8 @@ type Section = {
   live?: boolean;
   /** Folded until opened: the pages that are still there but not part of the everyday work. */
   more?: boolean;
+  /** Sits at the foot of the menu, apart from the everyday work (audits and settings). */
+  bottom?: boolean;
 };
 
 const roleLayouts: Partial<Record<Role, Section[]>> = {
@@ -317,12 +325,6 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       group: "Home",
       live: true,
       hrefs: ["/admin/home", "/care/messages", "/care/operations"],
-    },
-    {
-      // The morning review of yesterday, what still needs doing, and the rules behind it.
-      group: "Operations and audits",
-      live: true,
-      hrefs: ["/care/system-audit", "/care/audits"],
     },
     {
       group: "Care",
@@ -384,8 +386,16 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       ],
     },
     {
+      // The audits and the settings sit at the foot of the menu, apart from the everyday work.
+      group: "Operations and audits",
+      live: true,
+      bottom: true,
+      hrefs: ["/care/system-stats", "/care/system-audit", "/care/audits"],
+    },
+    {
       group: "Settings",
       live: true,
+      bottom: true,
       hrefs: ["/care/ai-oversight", "/care/policies", "/care/users"],
     },
     // The mobile apps sit in the header (AppLinks in top-bar.tsx), not in this menu.
@@ -423,11 +433,18 @@ export function navigationFor(
 ) {
   const layout = roleLayouts[role];
   const items = navigation.flatMap((g) => g.items);
-  const sections: { group: string; items: NavItem[]; live: boolean; more?: boolean }[] = layout
-    ? layout.map(({ group, hrefs, live, more }) => ({
+  const sections: {
+    group: string;
+    items: NavItem[];
+    live: boolean;
+    more?: boolean;
+    bottom?: boolean;
+  }[] = layout
+    ? layout.map(({ group, hrefs, live, more, bottom }) => ({
         group,
         live: Boolean(live),
         more: Boolean(more),
+        bottom: Boolean(bottom),
         items: hrefs
           .map((entry) => {
             const href = typeof entry === "string" ? entry : entry.href;
@@ -559,8 +576,12 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
     meta: { section: "Operations and audits", page: "Report history", role: "Admin" },
   },
   {
+    prefix: "/care/system-stats",
+    meta: { section: "Operations and audits", page: "System stats audit", role: "Admin" },
+  },
+  {
     prefix: "/care/system-audit",
-    meta: { section: "Operations and audits", page: "System audit", role: "Admin" },
+    meta: { section: "Operations and audits", page: "System comparison", role: "Admin" },
   },
   {
     prefix: "/care/daily-audit/settings",

@@ -4,28 +4,13 @@ import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
-  CalendarCheck,
   CalendarClock,
   CalendarX2,
   CheckCircle2,
-  ArrowLeftRight,
-  ClipboardList,
   Download,
   FileDown,
-  Shapes,
   Clock,
-  FileSignature,
-  FileText,
-  Inbox,
-  ListTodo,
-  MessagesSquare,
-  NotebookPen,
   ShieldCheck,
-  Target,
-  Wallet,
-  Landmark,
-  IdCard,
-  HeartPulse,
   Medal,
   RefreshCw,
   Search,
@@ -39,7 +24,6 @@ import {
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { useResource } from "@/lib/live/client";
@@ -49,14 +33,14 @@ import {
   type OpsAttention,
   type OpsModule,
   type OpsNewPatient,
-  type OpsPurpose,
-  type OpsTotals,
 } from "@/lib/ops-audit/operational";
-import { DateRangePicker, rangeText } from "../live/date-range-picker";
-import { Card, IconTile, PLACE_LOOK, PlaceChip } from "./bits";
+import { DateRangePicker } from "../live/date-range-picker";
+import { Card, IconTile, PlaceChip } from "./bits";
+import { MODULE_LOOK, compareRange, type CompareMode, type Range } from "./compare-modal";
+import { AssessmentsWaiting, DarkKpis, PatientLists, VisitCharts } from "./audit-sections";
+import { CompareSections, ComparePeriods, Summary } from "./compare-modal";
 import { VisitsDialog } from "./visits-dialog";
-
-type Range = { from: string; to: string };
+import { comparison } from "@/lib/ops-audit/compare";
 
 const iso = (y: number, m: number, d: number) =>
   new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
@@ -73,7 +57,7 @@ function brisbaneToday() {
 }
 
 /** The quick periods: each is compared with the same number of days just before it. */
-function quickPeriods() {
+export function quickPeriods() {
   const { y, m, d, wd } = brisbaneToday();
   const monday = d - ((wd + 6) % 7);
   return [
@@ -98,64 +82,6 @@ const timeFmt = new Intl.DateTimeFormat("en-AU", {
   minute: "2-digit",
 });
 const when = (v: string) => `${dayFmt.format(new Date(v))}, ${timeFmt.format(new Date(v))}`;
-
-/** One headline figure and how it moved since the period before. */
-type Metric = {
-  key: keyof OpsTotals;
-  label: string;
-  icon: LucideIcon;
-  tone: string;
-  /** Going up is bad news (cancellations, did not attend). */
-  upIsBad?: boolean;
-};
-
-const METRICS: Metric[] = [
-  {
-    key: "visits",
-    label: "Visits planned",
-    icon: CalendarClock,
-    tone: "bg-accent-tint text-accent",
-  },
-  { key: "done", label: "Sessions done", icon: CheckCircle2, tone: "bg-healthy-bg text-healthy" },
-  {
-    key: "cancelled",
-    label: "Cancelled",
-    icon: CalendarX2,
-    tone: "bg-over-bg text-over",
-    upIsBad: true,
-  },
-  {
-    key: "didNotAttend",
-    label: "Did not attend",
-    icon: UserX,
-    tone: "bg-watch-bg text-watch",
-    upIsBad: true,
-  },
-  {
-    key: "newPatients",
-    label: "New patients",
-    icon: UserPlus,
-    tone: "bg-kind-teal/12 text-kind-teal",
-  },
-  {
-    key: "patientsSeen",
-    label: "Patients seen",
-    icon: HeartPulse,
-    tone: "bg-kind-violet/12 text-kind-violet",
-  },
-  {
-    key: "therapistsWorking",
-    label: "Therapists working",
-    icon: Stethoscope,
-    tone: "bg-kind-blue/12 text-kind-blue",
-  },
-  {
-    key: "notesSigned",
-    label: "Notes signed",
-    icon: FileSignature,
-    tone: "bg-kind-orange/12 text-kind-orange",
-  },
-];
 
 /** "▲ 3 (+25%)" in green or red, depending on whether up is good news here. */
 function Change({ now, then, upIsBad = false }: { now: number; then: number; upIsBad?: boolean }) {
@@ -183,163 +109,7 @@ function Change({ now, then, upIsBad = false }: { now: number; then: number; upI
   );
 }
 
-type CompareMode = "before" | "week" | "month" | "custom";
-
-const shiftDays = (day: string, n: number) =>
-  new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
-/** The same date a month earlier (31 Mar becomes 28 or 29 Feb). */
-const monthBefore = (day: string) => {
-  const [y = 2026, m = 1, d = 1] = day.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
-  return iso(y, m - 2, Math.min(d, last));
-};
-
-const COMPARE_OPTIONS: { id: CompareMode; label: string; hint: string }[] = [
-  { id: "before", label: "Days just before", hint: "The same number of days right before" },
-  { id: "week", label: "Same days last week", hint: "Each day moved back seven days" },
-  { id: "month", label: "Same days last month", hint: "The same dates one month earlier" },
-  { id: "custom", label: "Your own dates", hint: "Pick any days up to today" },
-];
-
-/** The dates each comparison choice works out to, for the dates being shown. */
-function compareRange(mode: CompareMode, range: Range, custom: Range | null): Range | null {
-  if (mode === "week") return { from: shiftDays(range.from, -7), to: shiftDays(range.to, -7) };
-  if (mode === "month") return { from: monthBefore(range.from), to: monthBefore(range.to) };
-  if (mode === "custom") return custom;
-  return null;
-}
-
-const dayCount = (r: Range) =>
-  Math.round(
-    (new Date(`${r.to}T00:00:00Z`).getTime() - new Date(`${r.from}T00:00:00Z`).getTime()) /
-      86_400_000,
-  ) + 1;
-
-/**
- * Choose what the report is compared with, in a centred window: the days just before, the same
- * days last week or last month, or any dates up to today. Nothing changes until Apply.
- */
-function CompareDialog({
-  range,
-  mode: startMode,
-  custom: startCustom,
-  today,
-  onApply,
-  onClose,
-}: {
-  range: Range;
-  mode: CompareMode;
-  custom: Range | null;
-  today: string;
-  onApply: (mode: CompareMode, custom: Range | null) => void;
-  onClose: () => void;
-}) {
-  const [mode, setMode] = useState<CompareMode>(startMode);
-  const before = {
-    from: shiftDays(range.from, -dayCount(range)),
-    to: shiftDays(range.from, -1),
-  };
-  const [own, setOwn] = useState<Range>(startCustom ?? before);
-  const ownOk = Boolean(own.from && own.to && own.from <= own.to && own.to <= today);
-  const field =
-    "h-10 w-full rounded-control border border-border-strong bg-surface px-3 text-small text-ink-900";
-  return (
-    <Dialog
-      title="Compare with"
-      description={`Showing ${rangeText(range)}. Choose the days to measure it against.`}
-      size="sm"
-      onRequestClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={mode === "custom" && !ownOk}
-            onClick={() => onApply(mode, mode === "custom" ? own : null)}
-          >
-            Compare
-          </Button>
-        </div>
-      }
-    >
-      <div role="radiogroup" aria-label="Compare with" className="flex flex-col gap-2.5 p-5">
-        {COMPARE_OPTIONS.map((o) => {
-          const on = mode === o.id;
-          const dates = o.id === "custom" ? null : (compareRange(o.id, range, null) ?? before);
-          return (
-            <div
-              key={o.id}
-              className={cn(
-                "rounded-card border transition-colors duration-(--duration-fast)",
-                on ? "border-accent-fill bg-accent-tint" : "border-border hover:border-accent-fill",
-              )}
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setMode(o.id)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left"
-              >
-                <span
-                  className={cn(
-                    "flex size-5 flex-none items-center justify-center rounded-full border-2",
-                    on ? "border-accent-fill" : "border-border-strong",
-                  )}
-                >
-                  {on && <span className="size-2.5 rounded-full bg-accent-fill" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-small font-semibold text-ink-900">{o.label}</span>
-                  <span className="block text-caption text-ink-500">{o.hint}</span>
-                </span>
-                {dates && (
-                  <span className="text-caption font-semibold whitespace-nowrap text-ink-700">
-                    {rangeText(dates)}
-                  </span>
-                )}
-              </button>
-              {o.id === "custom" && on && (
-                <div className="grid grid-cols-2 gap-3 border-t border-border px-4 py-3">
-                  <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
-                    From
-                    <input
-                      type="date"
-                      max={today}
-                      value={own.from}
-                      onChange={(e) => setOwn({ ...own, from: e.target.value })}
-                      className={field}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
-                    To
-                    <input
-                      type="date"
-                      max={today}
-                      min={own.from || undefined}
-                      value={own.to}
-                      onChange={(e) => setOwn({ ...own, to: e.target.value })}
-                      className={field}
-                    />
-                  </label>
-                  {!ownOk && (
-                    <p className="col-span-2 text-caption text-over">
-                      Choose a start and an end, no later than today.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </Dialog>
-  );
-}
-
-function Pill({
+export function Pill({
   on,
   onClick,
   children,
@@ -374,7 +144,6 @@ export function OperationalReport() {
   const [preset, setPreset] = useState<string | null>(periods[0].label);
   const [mode, setMode] = useState<CompareMode>("before");
   const [custom, setCustom] = useState<Range | null>(null);
-  const [comparing, setComparing] = useState(false);
   const compare = compareRange(mode, range, custom);
   const query = `from=${range.from}&to=${range.to}${compare ? `&cfrom=${compare.from}&cto=${compare.to}` : ""}`;
   const { data, error, loading, reload } = useResource<{ report: Report }>(
@@ -390,10 +159,12 @@ export function OperationalReport() {
             <IconTile icon={BarChart3} tone="bg-accent-tint text-accent" size="lg" />
             <div className="min-w-0">
               <p className="label-caps text-ink-500">Operations and audits</p>
-              <h1 className="mt-1 type-display text-h2 leading-tight text-ink-900">System audit</h1>
+              <h1 className="mt-1 type-display text-h2 leading-tight text-ink-900">
+                System comparison
+              </h1>
               <p className="mt-1 text-small text-ink-700">
-                Everything that happened across Medisense for the days you pick, side by side with
-                the days you compare them with.
+                Two periods side by side: earlier on the left, new on the right. Pick any dates for
+                either side.
               </p>
             </div>
           </div>
@@ -449,32 +220,24 @@ export function OperationalReport() {
               {p.label}
             </Pill>
           ))}
-          <div className="ml-auto flex flex-wrap items-center gap-3">
-            {report && (
-              <p className="flex items-center gap-2 text-small text-ink-700">
-                <span className="font-semibold text-ink-900">{report.label}</span>
-                <span className="text-ink-500">compared with</span>
-                <span className="font-semibold text-ink-900">{report.before.label}</span>
-              </p>
-            )}
-            <Button variant="secondary" onClick={() => setComparing(true)}>
-              <ArrowLeftRight className="size-4" aria-hidden="true" />
-              Compare with
-            </Button>
-          </div>
         </div>
       </header>
-      {comparing && (
-        <CompareDialog
+
+      {report && (
+        <ComparePeriods
+          report={report}
           range={range}
           mode={mode}
-          custom={custom}
           today={today}
-          onClose={() => setComparing(false)}
-          onApply={(m, c) => {
+          onRange={(r) => {
+            setRange(r);
+            setPreset(
+              periods.find((p) => p.range.from === r.from && p.range.to === r.to)?.label ?? null,
+            );
+          }}
+          onCompare={(m, c) => {
             setMode(m);
             if (c) setCustom(c);
-            setComparing(false);
           }}
         />
       )}
@@ -494,21 +257,6 @@ export function OperationalReport() {
     </div>
   );
 }
-
-const MODULE_LOOK: Record<OpsModule["id"], { icon: LucideIcon; tone: string }> = {
-  referrals: { icon: Inbox, tone: "bg-kind-teal/12 text-kind-teal" },
-  patients: { icon: HeartPulse, tone: "bg-kind-violet/12 text-kind-violet" },
-  visits: { icon: CalendarCheck, tone: "bg-accent-tint text-accent" },
-  notes: { icon: NotebookPen, tone: "bg-kind-orange/12 text-kind-orange" },
-  assessments: { icon: ClipboardList, tone: "bg-kind-blue/12 text-kind-blue" },
-  plans: { icon: Target, tone: "bg-healthy-bg text-healthy" },
-  progress: { icon: FileText, tone: "bg-available-bg text-available" },
-  funding: { icon: Landmark, tone: "bg-kind-teal/12 text-kind-teal" },
-  billing: { icon: Wallet, tone: "bg-watch-bg text-watch" },
-  staff: { icon: IdCard, tone: "bg-kind-blue/12 text-kind-blue" },
-  tasks: { icon: ListTodo, tone: "bg-kind-violet/12 text-kind-violet" },
-  comms: { icon: MessagesSquare, tone: "bg-kind-orange/12 text-kind-orange" },
-};
 
 const money = new Intl.NumberFormat("en-AU", {
   style: "currency",
@@ -660,7 +408,7 @@ function ModuleCard({ mod }: { mod: OpsModule }) {
 }
 
 /** Every part of Medisense on one grid: what happened in the period, and what is waiting now. */
-function SystemGrid({ modules }: { modules: OpsModule[] }) {
+export function SystemGrid({ modules }: { modules: OpsModule[] }) {
   const [only, setOnly] = useState<"all" | "action">("all");
   const needs = (m: OpsModule) => m.open.some((o) => o.level !== "calm" && o.count > 0);
   const urgent = modules
@@ -717,7 +465,7 @@ function SystemGrid({ modules }: { modules: OpsModule[] }) {
   );
 }
 
-function Skeleton() {
+export function Skeleton() {
   return (
     <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading the report">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -759,42 +507,34 @@ function ReportBody({ report, busy }: { report: Report; busy: boolean }) {
 
   return (
     <div className={cn("flex flex-col gap-5 transition-opacity", busy && "opacity-60")}>
-      <section
-        aria-label="Compared with the period before"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        {METRICS.map((m) => (
-          <div
-            key={m.key}
-            className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-small font-semibold text-ink-700">{m.label}</span>
-              <IconTile icon={m.icon} tone={m.tone} size="sm" />
-            </div>
-            <span className="type-display text-h1-compact leading-none text-ink-900 tabular-nums">
-              {report.now[m.key]}
-            </span>
-            <span className="flex flex-wrap items-center gap-2">
-              <Change now={report.now[m.key]} then={report.then[m.key]} upIsBad={m.upIsBad} />
-            </span>
-          </div>
-        ))}
-      </section>
+      <Summary report={report} all={comparison(report).all} />
+
+      <DarkKpis report={report} />
+
+      <CompareSections
+        report={report}
+        extra={{
+          visits: {
+            action: (
+              <Button variant="secondary" size="sm" onClick={() => setVisits({})}>
+                View all {report.now.visits} visits
+              </Button>
+            ),
+            body: <VisitCharts report={report} onOpenPlace={(place) => setVisits({ place })} />,
+          },
+          patients: { body: <PatientLists report={report} /> },
+          assessments: { body: <AssessmentsWaiting report={report} /> },
+        }}
+      />
+
+      <TherapyTable report={report} onOpen={(therapy) => setVisits({ therapy })} />
 
       <div className="grid items-stretch gap-5 lg:grid-cols-2">
-        <VisitTypes report={report} onOpen={(place) => setVisits({ place })} />
-        <VisitPurposes rows={report.purposes} />
+        <TopTherapists report={report} />
+        <TopTherapies report={report} onOpen={(therapy) => setVisits({ therapy })} />
       </div>
 
       <SystemGrid modules={report.system} />
-
-      <div className="grid items-stretch gap-5 lg:grid-cols-2">
-        <TopTherapies report={report} onOpen={(therapy) => setVisits({ therapy })} />
-        <TopTherapists report={report} />
-      </div>
-
-      <TherapyTable report={report} onOpen={(therapy) => setVisits({ therapy })} />
 
       <div>
         <Tabs tabs={tabs} value={tab} onChange={setTab} label="Report details" />
@@ -831,82 +571,13 @@ function Empty({ children }: { children: string }) {
 }
 
 /** Where visits happened: home, school, telehealth and the rest, with the therapies at each. */
-function VisitTypes({ report, onOpen }: { report: Report; onOpen: (place: Place) => void }) {
-  const max = Math.max(1, ...report.places.map((p) => p.visits));
-  const rows = PLACES.map((place) => report.places.find((p) => p.place === place)).filter(
-    (p): p is NonNullable<typeof p> => Boolean(p),
-  );
-  return (
-    <Card
-      title="Visit types: where"
-      hint="Home, school, telehealth and other places, with the therapies at each"
-      icon={CalendarCheck}
-      flush
-      className="h-full"
-    >
-      {rows.length === 0 ? (
-        <Empty>No visits in this period.</Empty>
-      ) : (
-        <ul className="divide-y divide-border">
-          {rows.map((p) => {
-            const { icon: Icon, tone } = PLACE_LOOK[p.place];
-            return (
-              <li key={p.place}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(p.place)}
-                  className="group flex w-full items-start gap-4 px-5 py-4 text-left hover:bg-sunken"
-                >
-                  <span
-                    className={cn(
-                      "flex size-10 flex-none items-center justify-center rounded-control",
-                      tone,
-                    )}
-                  >
-                    <Icon className="size-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-3">
-                      <span className="text-small font-semibold text-ink-900">{p.place}</span>
-                      <span className="flex items-center gap-2">
-                        <Change now={p.visits} then={p.before} />
-                        <span className="text-section font-semibold text-ink-900 tabular-nums">
-                          {p.visits}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-sunken">
-                      <span
-                        className="block h-full rounded-full bg-accent-fill"
-                        style={{ width: `${(p.visits / max) * 100}%` }}
-                      />
-                    </span>
-                    <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-caption text-ink-500">
-                      <span className="font-semibold text-healthy">{p.done} done</span>
-                      {p.therapies.map((t) => (
-                        <span key={t.therapy}>
-                          {t.therapy}{" "}
-                          <span className="font-semibold text-ink-700 tabular-nums">{t.count}</span>
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                  <ArrowRight
-                    className="mt-3 size-4 flex-none text-ink-400 group-hover:text-accent"
-                    aria-hidden="true"
-                  />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-/** The therapies ranked by visits done. */
-function TopTherapies({ report, onOpen }: { report: Report; onOpen: (therapy: string) => void }) {
+export function TopTherapies({
+  report,
+  onOpen,
+}: {
+  report: Report;
+  onOpen: (therapy: string) => void;
+}) {
   const rows = [...report.therapies]
     .sort((a, b) => b.done - a.done || b.visits - a.visits)
     .slice(0, 6);
@@ -976,7 +647,16 @@ const th = "px-4 py-2.5 text-left label-caps text-ink-500";
 const td = "px-4 py-3 text-small";
 
 /** Each therapy: how many visits, where, and how that compares with before. */
-function TherapyTable({ report, onOpen }: { report: Report; onOpen: (therapy: string) => void }) {
+export function TherapyTable({
+  report,
+  onOpen,
+  compare = true,
+}: {
+  report: Report;
+  onOpen: (therapy: string) => void;
+  /** Off on pages that show one period only. */
+  compare?: boolean;
+}) {
   return (
     <Card
       title="Therapy types"
@@ -999,7 +679,7 @@ function TherapyTable({ report, onOpen }: { report: Report; onOpen: (therapy: st
                 <th className={cn(th, "text-right")}>Cancelled</th>
                 <th className={cn(th, "text-right")}>Did not attend</th>
                 <th className={cn(th, "text-right")}>Patients</th>
-                <th className={th}>Compared with before</th>
+                {compare && <th className={th}>Compared with before</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1030,11 +710,13 @@ function TherapyTable({ report, onOpen }: { report: Report; onOpen: (therapy: st
                     {t.didNotAttend}
                   </td>
                   <td className={cn(td, "text-right text-ink-700 tabular-nums")}>{t.patients}</td>
-                  <td className={td}>
-                    <span className="flex items-center gap-2">
-                      <Change now={t.visits} then={t.before} />
-                    </span>
-                  </td>
+                  {compare && (
+                    <td className={td}>
+                      <span className="flex items-center gap-2">
+                        <Change now={t.visits} then={t.before} />
+                      </span>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -1048,7 +730,7 @@ function TherapyTable({ report, onOpen }: { report: Report; onOpen: (therapy: st
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The therapists with the most sessions done, as a ranked list beside the top therapies. */
-function TopTherapists({ report }: { report: Report }) {
+export function TopTherapists({ report }: { report: Report }) {
   const top = report.therapists.slice(0, 6);
   return (
     <Card
@@ -1097,74 +779,6 @@ function TopTherapists({ report }: { report: Report }) {
   );
 }
 
-const PURPOSE_TONE = [
-  "bg-accent-tint text-accent",
-  "bg-kind-violet/12 text-kind-violet",
-  "bg-kind-teal/12 text-kind-teal",
-  "bg-kind-orange/12 text-kind-orange",
-  "bg-kind-blue/12 text-kind-blue",
-  "bg-sunken text-ink-700",
-];
-
-/** What the visits were booked for: first assessments, therapy sessions, reviews and so on. */
-function VisitPurposes({ rows }: { rows: OpsPurpose[] }) {
-  const max = Math.max(1, ...rows.map((r) => r.visits));
-  const total = rows.reduce((n, r) => n + r.visits, 0);
-  return (
-    <Card
-      title="Visit types: what for"
-      hint="What each visit was booked for, compared with before"
-      icon={Shapes}
-      tone="bg-kind-violet/12 text-kind-violet"
-      flush
-      className="h-full"
-    >
-      {rows.length === 0 ? (
-        <Empty>No visits in this period.</Empty>
-      ) : (
-        <ul className="divide-y divide-border">
-          {rows.map((r, i) => (
-            <li key={r.purpose} className="flex items-start gap-4 px-5 py-4">
-              <span
-                className={cn(
-                  "flex size-10 flex-none items-center justify-center rounded-control text-small font-bold tabular-nums",
-                  r.purpose === "Not given"
-                    ? "bg-sunken text-ink-700"
-                    : PURPOSE_TONE[Math.min(i, PURPOSE_TONE.length - 1)],
-                )}
-              >
-                {total ? Math.round((r.visits / total) * 100) : 0}%
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-3">
-                  <span className="text-small font-semibold text-ink-900">
-                    {r.purpose === "Not given" ? "Not given on the booking" : r.purpose}
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <Change now={r.visits} then={r.before} />
-                    <span className="text-section font-semibold text-ink-900 tabular-nums">
-                      {r.visits}
-                    </span>
-                  </span>
-                </span>
-                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-sunken">
-                  <span
-                    className="block h-full rounded-full bg-accent-fill"
-                    style={{ width: `${(r.visits / max) * 100}%` }}
-                  />
-                </span>
-                <span className="mt-2 flex gap-3 text-caption text-ink-500">
-                  <span className="font-semibold text-healthy">{r.done} done</span>
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 const statusTone = {
   done: "bg-healthy-bg text-healthy",
   cancelled: "bg-over-bg text-over",
@@ -1174,7 +788,7 @@ const statusTone = {
 
 const noteText = { signed: "Signed", "not-signed": "Not signed yet", none: "No note yet" } as const;
 
-function SessionsList({ report, multiDay }: { report: Report; multiDay: boolean }) {
+export function SessionsList({ report, multiDay }: { report: Report; multiDay: boolean }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | keyof typeof statusTone>("all");
   const q = query.trim().toLowerCase();
@@ -1291,7 +905,7 @@ function SessionsList({ report, multiDay }: { report: Report; multiDay: boolean 
   );
 }
 
-function TherapistTable({ report }: { report: Report }) {
+export function TherapistTable({ report }: { report: Report }) {
   return (
     <Card flush>
       {report.therapists.length === 0 ? (
@@ -1346,7 +960,7 @@ const newState: Record<OpsNewPatient["state"], { label: string; tone: string }> 
   "no-service": { label: "No service asked yet", tone: "bg-sunken text-ink-700" },
 };
 
-function NewPatients({ rows }: { rows: OpsNewPatient[] }) {
+export function NewPatients({ rows }: { rows: OpsNewPatient[] }) {
   return (
     <Card flush>
       {rows.length === 0 ? (
@@ -1384,7 +998,7 @@ function NewPatients({ rows }: { rows: OpsNewPatient[] }) {
   );
 }
 
-function Waiting({ report }: { report: Report }) {
+export function Waiting({ report }: { report: Report }) {
   const byTherapy = new Map<string, number>();
   for (const w of report.waiting) byTherapy.set(w.therapy, (byTherapy.get(w.therapy) ?? 0) + 1);
   return (
@@ -1463,7 +1077,7 @@ const order: OpsAttention["kind"][] = [
   "no-next-visit",
 ];
 
-function Attention({ rows }: { rows: OpsAttention[] }) {
+export function Attention({ rows }: { rows: OpsAttention[] }) {
   const sorted = [...rows].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   return (
     <Card flush>

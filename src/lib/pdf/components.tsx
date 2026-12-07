@@ -279,7 +279,11 @@ export function TitleBlock({ title, subtitle }: { title: string; subtitle?: stri
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={s.section}>
-      <View style={s.sectionHead} minPresenceAhead={110}>
+      {/* react-pdf only moves an element to the next page when something comes before it in the
+          same parent, so this empty marker lets the heading follow its table instead of sitting
+          alone at the foot of a page. */}
+      <View />
+      <View style={s.sectionHead} minPresenceAhead={110} wrap={false}>
         <View style={s.rule} />
         <Text style={s.sectionTitle}>{title}</Text>
       </View>
@@ -571,6 +575,52 @@ export function BarChart({ data, labelWidth = 64 }: { data: Bar[]; labelWidth?: 
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Tiles four to a row, since a row holds four. */
+export function TileRows({ tiles }: { tiles: Tile[] }) {
+  const rows: Tile[][] = [];
+  for (let i = 0; i < tiles.length; i += 4) rows.push(tiles.slice(i, i + 4));
+  return (
+    <View wrap={false}>
+      {rows.map((row, i) => (
+        <View key={i} style={i ? { marginTop: space.sm } : undefined}>
+          <StatTiles tiles={row} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A table under the tiles. A short one moves whole to the next page, so its heading row never sits
+ * alone at the foot of a page.
+ */
+export function Block({
+  rows,
+  children,
+  breakable = false,
+}: {
+  rows: number;
+  children: ReactNode;
+  /** For a table straight under a section heading: it may break so the heading keeps company. */
+  breakable?: boolean;
+}) {
+  if (rows <= (breakable ? 8 : 20))
+    return (
+      <View style={{ marginTop: space.md }} wrap={false}>
+        {children}
+      </View>
+    );
+  // A long table may break, but only after its heading row and a few rows: the empty marker gives
+  // react-pdf something before the check, which it needs before it will move anything.
+  return (
+    <View style={{ marginTop: space.md }}>
+      <View />
+      <View minPresenceAhead={90} />
+      {children}
     </View>
   );
 }
