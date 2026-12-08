@@ -64,6 +64,52 @@ export function startIssues(s: {
   return out;
 }
 
+export const recordingControls = ["start", "pause", "resume", "stop"] as const;
+export type RecordingControl = (typeof recordingControls)[number];
+export type RecordingStatus = "recording" | "paused" | "stopped";
+
+/**
+ * The moves a recording may make. Shared so the bar shows only buttons that will work and the
+ * server refuses the rest: a recording needs the patient's yes and a started assessment, and once
+ * stopped it never restarts (a second recording would hide a gap in the first).
+ */
+export function recordingTransition(
+  current: RecordingStatus | null,
+  control: RecordingControl,
+  ok: { consent: string; started: boolean },
+): { status: RecordingStatus } | { error: string } {
+  if (control === "start") {
+    if (current) return { error: "This assessment already has a recording." };
+    if (ok.consent !== "Obtained") return { error: "Voice recording has not been agreed." };
+    if (!ok.started) return { error: "Start the assessment before recording." };
+    return { status: "recording" };
+  }
+  if (control === "pause")
+    return current === "recording" ? { status: "paused" } : { error: "Nothing is recording." };
+  if (control === "resume")
+    return current === "paused"
+      ? { status: "recording" }
+      : { error: "The recording isn't paused." };
+  return current === "recording" || current === "paused"
+    ? { status: "stopped" }
+    : { error: "Nothing is recording." };
+}
+
+export type RecordingDto = {
+  status: RecordingStatus;
+  durationSec: number;
+  chunkCount: number;
+  byteSize: number;
+  mime: string;
+  retentionUntil: string | null;
+  deleted: { reason: string; byName: string; at: string } | null;
+  /** Only for people who may play it; everyone else sees that a recording exists. */
+  canPlay: boolean;
+  /** A Clinical Lead may delete it, with a reason. */
+  canDelete: boolean;
+  accessLog: { byName: string; purpose: string; action: string; at: string }[];
+};
+
 export const riskReviews = ["Reviewed", "Concern", "Unknown", "Escalated"] as const;
 export const statuses = [
   "Requested",
@@ -903,6 +949,7 @@ export type AssessDto = {
   consentLog: Partial<Record<ConsentKey, { by: string; at: string }>>;
   checkIn: { at: string; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
   startedAt: string | null;
+  recording: RecordingDto | null;
   risk: string;
   riskNote: string;
   domains: (Domain & {

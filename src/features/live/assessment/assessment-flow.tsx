@@ -19,6 +19,8 @@ import {
 } from "../assess-workspace";
 import { AssessStep, sectionsOf } from "./assess-step";
 import { FindingsStep, type Jump } from "./findings-step";
+import { RecordingBar, RecordingPanel } from "./recording-bar";
+import { useAssessmentRecorder } from "./use-assessment-recorder";
 import { CheckInStep, checkInIssues } from "./check-in-step";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
 import { ops, when } from "../ops-bits";
@@ -77,6 +79,11 @@ export function AssessmentFlow({
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const guard = useStepGuard();
+  const rec = useAssessmentRecorder({
+    id,
+    recording: data?.assessment.recording ?? null,
+    onChange: reload,
+  });
   const asked = useRef(false);
 
   const setStep = useCallback((next: number) => {
@@ -233,6 +240,10 @@ export function AssessmentFlow({
         })}
       </ol>
 
+      <div className="sticky top-15 z-10">
+        <RecordingBar a={a} rec={rec} />
+      </div>
+
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         {left.length > 0 && step !== 2 ? (
           <div
@@ -260,13 +271,24 @@ export function AssessmentFlow({
           </p>
         )}
 
-        {step === 0 && <CheckInStep a={a} post={post} onStarted={() => setStep(1)} />}
+        {step === 0 && (
+          <CheckInStep
+            a={a}
+            post={post}
+            onStarted={async () => {
+              setStep(1);
+              // Recording begins with the assessment, but only if the patient agreed to it.
+              if (a.recordingConsent === "Obtained") await rec.start();
+            }}
+          />
+        )}
         {step === 1 && <AssessStep a={a} post={post} open={openSection} onOpen={setOpenSection} />}
         {step === 2 && (
           <FindingsStep a={a} post={post} onJump={jump} panelId={missingId} tried={false} />
         )}
         {step === 3 && (
           <>
+            <RecordingPanel a={a} canDelete={Boolean(a.recording?.canDelete)} />
             <Report key={a.report?.at ?? "none"} a={a} post={post} />
             <Approval a={a} post={post} showOutcome={false} />
             {a.signed && a.outcome === "Treatment recommendation" && (

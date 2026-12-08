@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessActionSchema, startIssues } from "./assess";
+import { assessActionSchema, recordingTransition, startIssues } from "./assess";
 
 const ready = {
   respondents: 1,
@@ -71,5 +71,38 @@ describe("check-in actions", () => {
       }).success,
     ).toBe(true);
     expect(assessActionSchema.safeParse({ type: "start" }).success).toBe(true);
+  });
+});
+
+describe("recordingTransition", () => {
+  const ok = { consent: "Obtained", started: true };
+
+  it("starts only with the patient's yes and a started assessment", () => {
+    expect(recordingTransition(null, "start", ok)).toEqual({ status: "recording" });
+    expect(recordingTransition(null, "start", { ...ok, consent: "Declined" })).toHaveProperty(
+      "error",
+    );
+    expect(recordingTransition(null, "start", { ...ok, consent: "Pending" })).toHaveProperty(
+      "error",
+    );
+    expect(recordingTransition(null, "start", { ...ok, started: false })).toHaveProperty("error");
+  });
+
+  it("pauses, resumes and stops in order", () => {
+    expect(recordingTransition("recording", "pause", ok)).toEqual({ status: "paused" });
+    expect(recordingTransition("paused", "resume", ok)).toEqual({ status: "recording" });
+    expect(recordingTransition("paused", "stop", ok)).toEqual({ status: "stopped" });
+    expect(recordingTransition("recording", "stop", ok)).toEqual({ status: "stopped" });
+  });
+
+  it("refuses moves that make no sense", () => {
+    expect(recordingTransition("paused", "pause", ok)).toHaveProperty("error");
+    expect(recordingTransition("recording", "resume", ok)).toHaveProperty("error");
+    expect(recordingTransition(null, "stop", ok)).toHaveProperty("error");
+  });
+
+  it("never restarts a recording that has ended", () => {
+    expect(recordingTransition("stopped", "start", ok)).toHaveProperty("error");
+    expect(recordingTransition("stopped", "resume", ok)).toHaveProperty("error");
   });
 });

@@ -13,6 +13,8 @@ import {
   consentTitles,
   startIssues,
   type ConsentKey,
+  type RecordingDto,
+  type RecordingStatus,
   type AssessAction,
   type AssessDto,
   type AssessRow,
@@ -39,6 +41,46 @@ type Obs = Omit<ObservationDto, "date"> & { date: Date };
 type Meas = Omit<MeasurementDto, "date"> & { date: Date };
 type Score = Omit<ScoreDto, "date"> & { date: Date };
 
+export interface AssessRecording {
+  status: RecordingStatus;
+  consentBy: string;
+  segments: { start: Date; end: Date | null }[];
+  durationSec: number;
+  chunkCount: number;
+  byteSize: number;
+  mime: string;
+  retentionUntil: Date | null;
+  deleted: { reason: string; byName: string; at: Date } | null;
+  accessLog: { byName: string; purpose: string; action: string; at: Date }[];
+}
+
+/** Seconds recorded so far; an open segment counts up to now. */
+export function recordedSeconds(r: AssessRecording, now = new Date()) {
+  return Math.round(
+    r.segments.reduce((sum, s) => sum + ((s.end ?? now).getTime() - s.start.getTime()) / 1000, 0),
+  );
+}
+
+function recordingDto(
+  r: AssessRecording | null | undefined,
+  canPlay: boolean,
+  canDelete: boolean,
+): RecordingDto | null {
+  if (!r) return null;
+  return {
+    status: r.status,
+    durationSec: r.status === "stopped" ? r.durationSec : recordedSeconds(r),
+    chunkCount: r.chunkCount,
+    byteSize: r.byteSize,
+    mime: r.mime,
+    retentionUntil: r.retentionUntil?.toISOString() ?? null,
+    deleted: r.deleted ? { ...r.deleted, at: r.deleted.at.toISOString() } : null,
+    canPlay,
+    canDelete,
+    accessLog: canPlay ? r.accessLog.map((l) => ({ ...l, at: l.at.toISOString() })) : [],
+  };
+}
+
 export interface AssessExtDoc {
   _id: ObjectId;
   ref: string;
@@ -57,6 +99,8 @@ export interface AssessExtDoc {
   consentLog?: Partial<Record<ConsentKey, { by: string; at: Date }>>;
   checkIn?: { at: Date; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
   startedAt?: Date | null;
+  /** The voice recording of the assessment; the audio itself lives in `assessAudio`. */
+  recording?: AssessRecording | null;
   risk: string;
   riskNote: string;
   excluded: string[];
@@ -105,7 +149,7 @@ export interface AssessExtDoc {
   dueAt: Date | null;
 }
 
-async function exts() {
+export async function exts() {
   const { db } = await collections();
   return db.collection<AssessExtDoc>("assessExt");
 }
@@ -166,7 +210,7 @@ export function blankExt(
   };
 }
 
-async function extFor(a: AssessmentDoc) {
+export async function extFor(a: AssessmentDoc) {
   const col = await exts();
   const found = await col.findOne({ _id: a._id });
   if (found) return found;
@@ -181,7 +225,7 @@ async function extFor(a: AssessmentDoc) {
 const canView = (u: UserDoc) => u.role === "admin" && can(u, "assessments.view");
 const canCoSign = (u: UserDoc) => u.role === "admin" && can(u, "assessments.cosign");
 
-function viewOf(
+export function viewOf(
   u: UserDoc,
   a: AssessmentDoc,
 ): { view: "clinical" | "status" | "none"; edit: boolean } {
@@ -252,7 +296,7 @@ function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
   return out;
 }
 
-async function load(id: ObjectId) {
+export async function load(id: ObjectId) {
   const db = await collections();
   const a = await db.assessments.findOne({ _id: id });
   if (!a) throw new UserFacingError("Assessment not found.", 404);
@@ -347,6 +391,13 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
       : {},
     checkIn: clinical && e.checkIn ? { ...e.checkIn, at: e.checkIn.at.toISOString() } : null,
     startedAt: e.startedAt ? e.startedAt.toISOString() : null,
+    recording: clinical
+      ? recordingDto(
+          e.recording,
+          access.edit || can(u, "recordings.manage"),
+          can(u, "recordings.manage"),
+        )
+      : null,
     risk: clinical ? e.risk : e.risk === "Unknown" ? "Unknown" : "Reviewed",
     riskNote: clinical ? e.riskNote : "",
     domains: clinical ? domains : domains.map((d) => ({ ...d, items: [], reason: "" })),
