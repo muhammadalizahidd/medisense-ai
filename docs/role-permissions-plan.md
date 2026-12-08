@@ -109,7 +109,7 @@ Enforced so far (listed in `enforcedPermissions`, so the editor stops saying "No
 | Finance and billing | `finance.work`, `finance.approve` |
 | Scheduling and matching | `schedule.manage`, `schedule.assign`, `operations.matching`, `operations.retry-runs` |
 | Therapists and staff | `therapists.view`, `therapists.add`, `therapists.deactivate`, `therapists.reset-password`, `therapists.export`, `staff.verify-credentials` |
-| Clinical oversight | `assessments.view`, `assessments.cosign`, `assessments.review`, `plans.oversight`, `progress.oversight`, `documentation.oversight`, `recordings.manage`, `coordination.review` |
+| Clinical oversight | `assessments.view`, `assessments.cosign`, `plans.oversight`, `progress.oversight`, `documentation.oversight`, `recordings.manage`, `coordination.review` |
 | Operations and approvals | `operations.manage`, `operations.clinical`, `operations.team.intake`, `operations.team.scheduling`, `operations.team.clinical`, `operations.team.finance`, `operations.team.operations`, `approvals.decide.funding`, `approvals.decide.billing-adjustment`, `approvals.decide.clinical`, `approvals.decide.manager` |
 | Records and sessions | `records.view.clinical`, `records.view.intake`, `records.view.scheduling`, `records.view.finance`, `records.grant-access`, `records.review-risks`, `sessions.oversight`, `sessions.finance-verify` |
 | Reports and scopes | `reports.read.<domain>` and `reports.detail.<domain>` for the 9 domains, `reports.clinical-detail`, `reports.share.team`, `reports.share.organisation`, `reports.schedule` |

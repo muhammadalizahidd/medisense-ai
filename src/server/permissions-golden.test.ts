@@ -102,7 +102,6 @@ describe.each(builtInRoles)("defaults for $name equal today's behaviour", ({ slu
       "records.review-risks",
       "assessments.view",
       "assessments.cosign",
-      "assessments.review",
       "plans.oversight",
       "progress.oversight",
       "documentation.oversight",

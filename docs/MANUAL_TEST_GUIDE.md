@@ -193,16 +193,21 @@ node --env-file=.env.local .tmp-check/move-visits.mjs "Mia Testcase"
 
 Open Mia's record → **Clinical work** → **FCA** → **Start assessment**.
 
-**Expect:** the _Functional Capacity Assessment (OT/FCA)_ template with 14 sections, which
-autosaves ("Draft saved").
+**Expect:** a four-step flow (Check-in, Assess, Findings, Notes and sign) with the patient strip on
+top and Back, Save draft and Next at the bottom.
 
-Fill it in:
-
-- Tick **Consent**.
-- For each section, choose **Applicable** (write _Reported_ and _Observed_) or **Not applicable**
-  (with a reason). For example, _Self-care_: Measure "Dressing 2 of 5 steps, observed".
-- **Add activity:** Dressing, Observed, Verbal prompting, Daily.
-- Fill in **Findings**, then choose the recommendation **Report only**.
+1. **Check-in:** add who is present, confirm identity and that it is safe to go ahead, record the
+   three consents (assessment, information sharing, voice recording), then **Start assessment**.
+   **Expect:** if voice recording was agreed, a "Recording" bar with a timer appears and stays.
+   Next is blocked until the check-in is complete.
+2. **Assess:** open each section card (_Functional Capacity Assessment (OT/FCA)_, 14 sections).
+   Choose **Applicable** (write _Reported_ and _Observed_) or **Not applicable** (with a reason).
+   For example, _Self-care_: Measure "Dressing 2 of 5 steps, observed". Add an activity: Dressing,
+   Observed, Verbal prompting, Daily. Completed cards collapse to one line.
+3. **Findings:** what is still missing, each with a link that jumps to the field.
+4. **Notes and sign:** type or dictate the visit notes, choose the outcome **Report only**, and end
+   the recording if it is still running. For a telehealth assessment, Step 1 shows the video
+   room's recording instead of starting a second one.
 
 **Expect:** the _Before signing_ list shrinks as you go. **Sign assessment** stays disabled until
 it's empty.

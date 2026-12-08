@@ -174,7 +174,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /assessment|assess|fca|functional capacity|template|safeguard|sign(ing)? the assessment|reassess|amend/,
     summary:
-      "The treating therapist starts an assessment from Clinical work on the patient record. Templates follow the requirements: the OT/FCA bank (14 sections) or the discipline's parameter bank. Statuses: Draft, In Progress, Awaiting Review, Signed, Amended, Cancelled.",
+      "The treating therapist starts an assessment from Clinical work on the patient record. It opens a four-step flow (check-in and consent, assess, findings, notes and sign), with a voice recording only if the patient agrees; telehealth visits use the video room's recording. Templates follow the requirements: the OT/FCA bank (14 sections) or the discipline's parameter bank. Statuses: Draft, In Progress, Awaiting Review, Signed, Amended, Cancelled.",
     steps: [
       {
         label: "Fill it in",
@@ -697,7 +697,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /assessment|template|instrument|copm|whodas|tug|berg|fca|functional capacity|reassessment|baseline|co-?sign|outcome|unable to assess|evidence/,
     summary:
-      "Every assessment from request to signed report, at Live care › Assessments: a queue, then a workspace with plan and template, findings by section, measures and scores, evidence, visits, review, an AI report draft and approval and sharing.",
+      "Every assessment from request to signed report, at Live care › Assessments: a queue, then a four-step flow: check-in with three consents and a safety screen, section cards for the assessment, a findings check with jump links, then visit notes, an optional AI report draft, sign-off and a What next card for the plan and follow-up. Voice recording starts with the assessment only if the patient agreed (telehealth uses the room recording).",
     steps: [
       {
         label: "Queue",

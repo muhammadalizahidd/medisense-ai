@@ -51,7 +51,6 @@ Where the menu says "not for you" and the server has no check, the action is ope
 | `records.review-risks` | Review reported risks (the treating clinician can too) | - | - | - | - | - | Y | `records.ts` recordAction |
 | `assessments.view` | Clinical view of assessments | - | - | - | - | - | Y | `assess.ts` viewOf |
 | `assessments.cosign` | Co-sign a signed assessment | - | - | - | - | - | Y | `assess.ts` assessAction |
-| `assessments.review` | Complete an assessment review | - | - | - | - | - | Y | `clinical.ts` |
 | `plans.oversight` | Lead view of treatment plans | - | - | - | - | - | Y | `tplan.ts` viewOf |
 | `progress.oversight` | Lead view of progress and reports | - | - | - | - | - | Y | `progress.ts` viewOf, `api/care/progress` |
 | `documentation.oversight` | Lead view of notes (restricted disciplines stay with their discipline unless supervised) | - | - | - | - | - | Y | `docs.ts` viewOf |
