@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowLeft, FileText, ShieldAlert } from "lucide-react";
+import { ArrowLeft, FileText, Plus, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
-import { api, useNow, useResource } from "@/lib/live/client";
+import { api, useNow, useResource, useSession } from "@/lib/live/client";
+import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { ageLabel, relativeTime, shortDate, slotLabel, birthDate } from "@/lib/live/time";
 import type { AssignmentDto, ClientDetailDto, DocumentDto, NeedDto } from "@/lib/live/types";
 import {
@@ -40,10 +41,16 @@ import { Sheet } from "@/components/ui/sheet";
 import { PatientQuickActions, PlansTab, usePatientWork } from "./patient-actions";
 import { BookVisitPanel } from "./quick-book";
 import { ClinicalReviewPanel } from "./intake/clinical-review-panel";
+import { AddServiceSheet } from "./intake/add-service-sheet";
 import { CompleteIntakeSheet } from "./intake/pending-intake";
 import { pendingSummary, type IntakeSettingsDto } from "@/lib/live/intake";
 
 export function ClientDetail({ clientId }: { clientId: string }) {
+  const { user } = useSession();
+  const canAddService = canOpenPage(
+    "/care/schedule",
+    user?.role === "admin" ? pageAccessFor(user) : null,
+  );
   const [discharging, setDischarging] = useState(false);
   const now = useNow() ?? 0;
   const embedded = useSyncExternalStore(
@@ -62,6 +69,7 @@ export function ClientDetail({ clientId }: { clientId: string }) {
   const c = data?.client;
   const work = usePatientWork(clientId);
   const [booking, setBooking] = useState(false);
+  const [addingService, setAddingService] = useState(false);
   const [intaking, setIntaking] = useState(false);
   const intakeRules = useResource<IntakeSettingsDto>(intaking ? "/api/care/intake/settings" : null);
   const tabs = [
@@ -210,6 +218,14 @@ export function ClientDetail({ clientId }: { clientId: string }) {
           }}
         />
       )}
+      {addingService && (
+        <AddServiceSheet
+          clientId={client.id}
+          name={client.name}
+          onClose={() => setAddingService(false)}
+          onDone={reload}
+        />
+      )}
       {booking && (
         <Sheet
           title={`Book a visit for ${client.name}`}
@@ -230,6 +246,14 @@ export function ClientDetail({ clientId }: { clientId: string }) {
       )}
       <Tabs label="Patient record" tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id="services" value={tab}>
+        {!client.discharged && canAddService && (
+          <div className="mb-4 flex justify-end">
+            <Button size="sm" onClick={() => setAddingService(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add a service
+            </Button>
+          </div>
+        )}
         {client.needs.map((need) => (
           <NeedPanel
             key={need.id}

@@ -167,6 +167,12 @@ const cases: Case[] = [
     needs: "referrals.process",
   },
   {
+    name: "POST /patients/[id]/services",
+    load: () => import("./patients/[id]/services/route"),
+    method: "POST",
+    needs: "schedule.manage",
+  },
+  {
     name: "POST /patients/[id]/clinical-review",
     load: () => import("./patients/[id]/clinical-review/route"),
     method: "POST",

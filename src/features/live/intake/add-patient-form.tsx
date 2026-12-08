@@ -101,8 +101,8 @@ const shownErrorPaths = new Set([
 export type IntakeMode = "add" | "book";
 
 /** Clinic visits wait for a clinic site to be set up; these are the settings offered now. */
-const offeredSettings: VisitSetting[] = ["home", "telehealth", "community"];
-const lengths = ["30 min", "45 min", "60 min", "90 min"] as const;
+export const offeredSettings: VisitSetting[] = ["home", "telehealth", "community"];
+export const lengths = ["30 min", "45 min", "60 min", "90 min"] as const;
 
 type Core = {
   firstName: string;
@@ -1663,7 +1663,7 @@ function PatientFinder({
   );
 }
 
-function ClinicianPicker({
+export function ClinicianPicker({
   openTimesPath,
   loading,
   clinicians,

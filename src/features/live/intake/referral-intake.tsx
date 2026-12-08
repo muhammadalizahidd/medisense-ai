@@ -64,6 +64,13 @@ import {
 } from "../referral-detail";
 import { ReferralStatusTag } from "../referral-queue";
 import { Group, Pills, onSections, setPath, type Sections } from "./add-patient-form";
+import {
+  blankVisit,
+  FirstVisitGroup,
+  visitChoices,
+  visitIssues,
+  type FirstVisit,
+} from "./first-visit-group";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
 
 /*
@@ -161,6 +168,7 @@ function Loaded({
     Record<string, { decision: ServiceDecision; reason: string }>
   >({});
   const [others, setOthers] = useState<Record<string, Discipline>>({});
+  const [visit, setVisit] = useState<FirstVisit>(blankVisit);
   const risk = needsRiskReview(r.data);
   const [review, setReview] = useState<ClinicalReview>({
     decision: r.triage?.decision ?? "Accepted",
@@ -226,6 +234,14 @@ function Loaded({
       issues[`others.${i}`] = 'Choose who delivers each accepted "Other" support.';
     }
   });
+  const visitOptions = visitChoices(
+    r.data.supports,
+    (i) => choiceFor(i).decision === "Accepted",
+    others,
+  );
+  // A service no longer accepted can't carry the visit.
+  const visitOn = visit.on && visitOptions.some((c) => c.index === visit.serviceIndex);
+  if (visitOn) Object.assign(issues, visitIssues(visit));
   const duplicateUndecided = r.duplicatesList.length > 0 && dup === null;
   const accepting = (effectiveReview?.decision ?? "Accepted") === "Accepted";
   const blockers = [
@@ -300,6 +316,21 @@ function Loaded({
           ? { duplicate: { clientId: dup === "new" ? null : dup } }
           : {}),
         duplicateNote: dup === "new" ? dupNote : "",
+        ...(visitOn
+          ? {
+              visit: {
+                serviceIndex: visit.serviceIndex,
+                therapistId: visit.therapistId,
+                start: visit.start,
+                minutes: visit.minutes,
+                visitPurpose: visit.visitPurpose,
+                setting: visit.setting,
+                reason: visit.reason,
+                place: { name: visit.placeName, address: visit.placeAddress },
+                idempotencyKey: visit.key,
+              },
+            }
+          : {}),
       };
       const result = await api<{ mrn: string; clientId: string; summary: string }>(
         `/api/care/referrals/${r.id}/accept-intake`,
@@ -528,6 +559,15 @@ function Loaded({
             <TextArea label="Goals" value={goals} onChange={setGoals} rows={3} />
             <TextArea label="Other notes" value={comments} onChange={setComments} rows={3} />
           </Group>
+
+          {accepting && (
+            <FirstVisitGroup
+              visit={{ ...visit, on: visitOn }}
+              onChange={(patch) => setVisit((v) => ({ ...v, ...patch }))}
+              choices={visitOptions}
+              error={err}
+            />
+          )}
 
           <Group
             title="Clinical review"
