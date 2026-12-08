@@ -62,13 +62,29 @@ export function isAway(t: TherapistDoc, day: Date) {
   return (t.timeOff ?? []).some((off) => off.from <= key && key <= off.to);
 }
 
+/** The hours worked on a day: a one-off date's hours if set, otherwise the weekly hours. */
+function hoursOn(t: TherapistDoc, day: Date) {
+  const key = day.toISOString().slice(0, 10);
+  return (
+    t.extraDays?.find((x) => x.day === key) ?? t.weekly.find((w) => w.weekday === isoWeekday(day))
+  );
+}
+
+/** Earliest and latest minute slots can fall in on a day, widened by any one-off hours. */
+function windowOn(t: TherapistDoc, day: Date): Interval {
+  const extra = t.extraDays?.find((x) => x.day === day.toISOString().slice(0, 10));
+  return extra
+    ? { start: Math.min(OPEN_MINUTES, extra.start), end: Math.max(CLOSE_MINUTES, extra.end) }
+    : { start: OPEN_MINUTES, end: CLOSE_MINUTES };
+}
+
 /** True when the therapist works then, isn't away, is inside opening hours and has no visit too close. */
 export function isSlotFree(t: TherapistDoc, start: Date, appointments: AppointmentDoc[]) {
   const day = brisbaneDay(start);
   if (isAway(t, day)) return false;
   const minutes = brisbaneMinutes(start);
   const slot = { start: minutes, end: minutes + t.sessionMinutes };
-  const hours = t.weekly.find((w) => w.weekday === isoWeekday(day));
+  const hours = hoursOn(t, day);
   if (!hours || slot.start < hours.start || slot.end > hours.end) return false;
   if (start.getTime() < Date.now() + 60 * 60_000) return false;
   return ![...caseloadVisits(t, day), ...bookedOn(day, appointments)].some((busy) =>
@@ -84,9 +100,10 @@ export function slotsFrom(t: TherapistDoc, appointments: AppointmentDoc[], at: D
   const day = brisbaneDay(at);
   const fromMinutes = Math.ceil(brisbaneMinutes(at) / STEP) * STEP;
   const slots: Date[] = [];
+  const win = windowOn(t, day);
   for (
-    let m = Math.max(OPEN_MINUTES, fromMinutes);
-    m + t.sessionMinutes <= CLOSE_MINUTES && slots.length < limit;
+    let m = Math.max(win.start, fromMinutes);
+    m + t.sessionMinutes <= win.end && slots.length < limit;
     m += STEP
   ) {
     const start = atBrisbane(day, m);
@@ -106,7 +123,8 @@ export function openSlots(
   for (let d = 0; d < SEARCH_DAYS && slots.length < limit; d += 1) {
     const day = addDays(first, d);
     let today = 0;
-    for (let m = OPEN_MINUTES; m + t.sessionMinutes <= CLOSE_MINUTES; m += STEP) {
+    const win = windowOn(t, day);
+    for (let m = win.start; m + t.sessionMinutes <= win.end; m += STEP) {
       const start = atBrisbane(day, m);
       if (isSlotFree(t, start, appointments)) {
         slots.push(start);
@@ -134,7 +152,8 @@ export function allOpenSlots(
   for (let d = 0; d < days; d += 1) {
     const day = addDays(first, d);
     if (isAway(t, day)) continue;
-    for (let m = OPEN_MINUTES; m + t.sessionMinutes <= CLOSE_MINUTES; m += STEP) {
+    const win = windowOn(t, day);
+    for (let m = win.start; m + t.sessionMinutes <= win.end; m += STEP) {
       const start = atBrisbane(day, m);
       if (isSlotFree(t, start, appointments)) slots.push(start);
     }

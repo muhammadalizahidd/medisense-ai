@@ -263,6 +263,8 @@ export interface TherapistDoc {
   weekly: WeeklyHours[];
   /** Leave and other days away; no new visits are offered on these days. */
   timeOff?: TimeOff[];
+  /** One-off hours for a single date (Brisbane, YYYY-MM-DD) that replace the weekly hours that day. */
+  extraDays?: { day: string; start: number; end: number }[];
   profile?: TherapistProfile;
   availabilityUpdatedAt?: Date | null;
   /** Registration, screening and the assessments they're credentialed for (E2E-05). */
