@@ -6,19 +6,19 @@ Plan for Claude Sonnet 5.5. Read the whole file before starting. Do one build st
 
 Today the product has **two assessment systems** and **four patient pages**, and a therapist has to know which one to open.
 
-| Today | Where | What it is |
-| --- | --- | --- |
-| Module 12 assessment | `assess-workspace.tsx` (2,459 lines, 10 tabs), `assess-queue.tsx`, `server/assess.ts`, `lib/live/assess.ts`, routes `/care/assessments/[id]`, `/therapist/assessments/[id]`, API `/api/care/assessments` | Templates, domains, observations, measures and scores, evidence, visits, report, approval and sharing. Stored as an extension (`assessExt`) of the base `assessments` document. |
-| Clinical assessment | `assessment-editor.tsx` (724 lines), `server/clinical.ts`, `lib/live/clinical.ts` (`AssessmentDto`, `templateFor`, `assessmentGaps`), API `/api/clinical/assessments` | Consent, per-section entries, activities, findings, limitations, recommendation. Same base `assessments` document. |
-| Visit "Assessment" tab | `session-workspace.tsx` (9 tabs), `intake/assessment-choice.tsx` | Chooses brief / prior / formal / assessment-only. Starts nothing on its own. |
-| Therapist app visit flow | `therapist-app.tsx` (`brief` then `checkin`), `POST /api/visits/[id]/checkin` | Check-in with attendees and safety, mobile. |
+| Today                    | Where                                                                                                                                                                                                    | What it is                                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Module 12 assessment     | `assess-workspace.tsx` (2,459 lines, 10 tabs), `assess-queue.tsx`, `server/assess.ts`, `lib/live/assess.ts`, routes `/care/assessments/[id]`, `/therapist/assessments/[id]`, API `/api/care/assessments` | Templates, domains, observations, measures and scores, evidence, visits, report, approval and sharing. Stored as an extension (`assessExt`) of the base `assessments` document. |
+| Clinical assessment      | `assessment-editor.tsx` (724 lines), `server/clinical.ts`, `lib/live/clinical.ts` (`AssessmentDto`, `templateFor`, `assessmentGaps`), API `/api/clinical/assessments`                                    | Consent, per-section entries, activities, findings, limitations, recommendation. Same base `assessments` document.                                                              |
+| Visit "Assessment" tab   | `session-workspace.tsx` (9 tabs), `intake/assessment-choice.tsx`                                                                                                                                         | Chooses brief / prior / formal / assessment-only. Starts nothing on its own.                                                                                                    |
+| Therapist app visit flow | `therapist-app.tsx` (`brief` then `checkin`), `POST /api/visits/[id]/checkin`                                                                                                                            | Check-in with attendees and safety, mobile.                                                                                                                                     |
 
-| Patient pages today | File | Used by |
-| --- | --- | --- |
-| Admin patient page | `client-detail.tsx`, `/care/[clientId]` | Office staff |
-| Therapist patient page | `therapist-patient.tsx`, `/therapist/patients/[id]` | Therapists |
-| Clinical record | `record-page.tsx`, `/care/records/[id]`, `/therapist/records/[id]` (11 tabs) | Clinical |
-| Booking snapshot | `participant-profile.tsx`, `patient-brief.tsx` | Booking wizard, quick glance |
+| Patient pages today    | File                                                                         | Used by                      |
+| ---------------------- | ---------------------------------------------------------------------------- | ---------------------------- |
+| Admin patient page     | `client-detail.tsx`, `/care/[clientId]`                                      | Office staff                 |
+| Therapist patient page | `therapist-patient.tsx`, `/therapist/patients/[id]`                          | Therapists                   |
+| Clinical record        | `record-page.tsx`, `/care/records/[id]`, `/therapist/records/[id]` (11 tabs) | Clinical                     |
+| Booking snapshot       | `participant-profile.tsx`, `patient-brief.tsx`                               | Booking wizard, quick glance |
 
 Both assessment systems already share one stored document. So this is mostly a **front-end and flow consolidation**, plus three new things: the guided flow, check-in tied to starting an assessment, and voice recording.
 
@@ -60,17 +60,17 @@ Keep `?tab=` in the URL (the shared `Tabs` and `useTab` already do this).
 
 ### 4.2 Tabs and who sees them
 
-| Tab | Content (reuse, do not rewrite) | Visible to |
-| --- | --- | --- |
-| Overview | Header, intake status, next visit, open tasks, clinical review panel, quick actions (`PatientQuickActions`) | everyone with patient view |
-| Visits and notes | `therapist-patient` visits list and note status, `visit-list` | clinical, office |
-| Assessments | List of this patient's assessments with status; **Start assessment** button | clinical; office sees status only |
-| Plan | Treatment plans (`plan-list`, `plan-editor`) | clinical, office read |
-| Progress and reports | `progress-hub` pieces for one patient | clinical |
-| Clinical record | `record-clinical` content: history, conditions and medicines, risks, entries, timeline, care team, reconciliation | clinical |
-| Consent and documents | Consent states, documents, app access | office, clinical |
-| Funding | Funding plan, budget, agreement | only people with the funding view permission |
-| History and access | Audit and access log | people with the audit permission |
+| Tab                   | Content (reuse, do not rewrite)                                                                                   | Visible to                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Overview              | Header, intake status, next visit, open tasks, clinical review panel, quick actions (`PatientQuickActions`)       | everyone with patient view                   |
+| Visits and notes      | `therapist-patient` visits list and note status, `visit-list`                                                     | clinical, office                             |
+| Assessments           | List of this patient's assessments with status; **Start assessment** button                                       | clinical; office sees status only            |
+| Plan                  | Treatment plans (`plan-list`, `plan-editor`)                                                                      | clinical, office read                        |
+| Progress and reports  | `progress-hub` pieces for one patient                                                                             | clinical                                     |
+| Clinical record       | `record-clinical` content: history, conditions and medicines, risks, entries, timeline, care team, reconciliation | clinical                                     |
+| Consent and documents | Consent states, documents, app access                                                                             | office, clinical                             |
+| Funding               | Funding plan, budget, agreement                                                                                   | only people with the funding view permission |
+| History and access    | Audit and access log                                                                                              | people with the audit permission             |
 
 Move each existing tab body into `src/features/live/profile/<tab>.tsx` by extracting, not copying: `client-detail.tsx` and `therapist-patient.tsx` already have most of these as inner functions. Delete duplicates once both pages render `PatientProfile`.
 
@@ -140,18 +140,18 @@ Mobile (therapist app): one card at a time, footer buttons pinned, the recording
 
 ### 5.4 Old tabs to new steps
 
-| Old Module 12 tab | Goes to |
-| --- | --- |
-| Overview | Patient strip and step status |
-| Plan and template | Automatic; admin settings keep the builder |
-| Workspace | Step 2 |
-| Measures and scores | Step 2 |
-| Evidence | Step 2 |
-| Visits | Step 2 (a small "this assessment across visits" list) |
-| Review and missing | Step 3 panel |
-| Report | Step 4 |
-| Approval and sharing | Step 4 |
-| History | Patient profile, History tab (and a link from Step 4) |
+| Old Module 12 tab    | Goes to                                               |
+| -------------------- | ----------------------------------------------------- |
+| Overview             | Patient strip and step status                         |
+| Plan and template    | Automatic; admin settings keep the builder            |
+| Workspace            | Step 2                                                |
+| Measures and scores  | Step 2                                                |
+| Evidence             | Step 2                                                |
+| Visits               | Step 2 (a small "this assessment across visits" list) |
+| Review and missing   | Step 3 panel                                          |
+| Report               | Step 4                                                |
+| Approval and sharing | Step 4                                                |
+| History              | Patient profile, History tab (and a link from Step 4) |
 
 The clinical editor's consent, sections, activities, findings and recommendation fields all exist in the base document and in Module 12's extension, so nothing is lost.
 
@@ -195,15 +195,15 @@ A telehealth assessment already has recording consent and audio media in the roo
 
 ## 7. Permissions summary
 
-| Action | Needs |
-| --- | --- |
-| See the profile | existing patient view permission |
-| Funding tab and chip | existing funding view permission |
+| Action                               | Needs                                                      |
+| ------------------------------------ | ---------------------------------------------------------- |
+| See the profile                      | existing patient view permission                           |
+| Funding tab and chip                 | existing funding view permission                           |
 | Start, check in, record, sign, amend | the assessing or treating therapist (`always-enforced.ts`) |
-| Co-sign | `assessments.cosign` |
-| Review a reported risk | `records.review-risks` |
-| Play a recording | `assessments.recording.play` |
-| Delete a recording | Clinical Lead, with a reason |
+| Co-sign                              | `assessments.cosign`                                       |
+| Review a reported risk               | `records.review-risks`                                     |
+| Play a recording                     | `assessments.recording.play`                               |
+| Delete a recording                   | Clinical Lead, with a reason                               |
 
 Pages stay registered in `src/lib/permissions/pages.ts`. Do not add page rules by role name.
 
@@ -253,4 +253,57 @@ Each step ends in a working, committed product. Do not start the next step befor
 
 ## Audit results
 
-(Step 1 fills this in.)
+Done in step 1 (8 Dec 2026). Facts only; later steps rely on them.
+
+**There is really one assessment workspace, not two.**
+
+- The Module 12 `AssessWorkspace` is the only screen that ever opens an assessment. All four
+  "start assessment" buttons end at `/therapist/assessments/[id]` (or `/care/assessments/[id]`), which
+  renders it.
+- `AssessmentEditor` (the clinical editor) had **no importer**. It was dead UI and has been deleted.
+  Its server side is still there and now unused by any screen: `GET/PUT/POST
+/api/clinical/assessments/[id]`, and `saveAssessment`, `signAssessment`, `amendAssessment`,
+  `releaseAssessment`, `getAssessment`, `aiAssessmentCheck` and friends in `server/clinical.ts`
+  (signing and amending now live in `assessAction` in `server/assess.ts`). Delete these in step 9
+  after confirming `clinical.ts` helpers used elsewhere (`templateFor`, `assessmentGaps`) are kept.
+- Two server paths created the base `assessments` document: `startAssessment` (`POST
+/api/clinical/assessments`) and `createAssess` (`POST /api/care/assessments`). The first made no
+  Module 12 extension, no `ASM-` reference and no history entry; the extension was made lazily on
+  first open by `extFor`. **All UI creators now call `POST /api/care/assessments`** (clinical-panel x2,
+  therapist-patient x2, workspace-hub). `startAssessment` and its route are unused; delete in step 9.
+  One difference to keep in mind: `createAssess` does not require the service status to be
+  `assigned` or `completed`, only that the service is assigned to this therapist.
+
+**Entry points that start or open an assessment today** (all must keep working; step 3 points them at
+`AssessmentFlow`): `clinical-panel.tsx` (admin and therapist patient pages), `therapist-patient.tsx`
+(start, continue, reassess), `workspace-hub.tsx` (therapist workspace "continue assessment"),
+`therapist-app.tsx` (mobile list at ~2492, start at ~2856, screen at ~3188), `session-workspace.tsx`
+(link at ~1387 and the `AssessmentChoiceCard`), `patient-actions.tsx` and `patient-brief.tsx` (links
+to `/care/assessments/[id]`), `assess-queue.tsx` (rows), `clinical-hub.tsx` (queue tab).
+
+**A third surface: the therapist mobile app.** `app-assessment.tsx` (`AssessmentAppScreen`, views
+visits, report, sign) is rendered by `therapist-app.tsx` and calls the same `/api/care/assessments/[id]`
+actions. The responsive `AssessmentFlow` replaces it in step 3; do not keep a mobile-only copy.
+
+**Patient pages and who links to them.**
+
+| Page                                            | Component                                                                                                           | Linked from (files)                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `/care/[clientId]`                              | `ClientDetail` (tabs: services, profile, contacts, consent, visits, assessments, plans, clinical, details, history) | care board, patient lists, notifications and many more                          |
+| `/therapist/patients/[id]`                      | `TherapistPatient` (tabs: overview, visits, assessments, plans, progress, clinical, details)                        | 20 files (schedule, messages, plan editor, assessment workspace, patient lists) |
+| `/care/records/[id]`, `/therapist/records/[id]` | `RecordPage` (11 tabs)                                                                                              | 13 and 5 files                                                                  |
+| embedded app view                               | `PatientBrief`, rendered by `ClientDetail` when inside the phone frame                                              | n/a                                                                             |
+
+`ClientDetail` already reuses `ProfileTab`, `ContactsTab`, `ConsentTab` (from `participant-profile.tsx`),
+`PatientHistory`, `ClinicalPanel`, `PlansTab`/`PatientQuickActions`/`usePatientWork`
+(`patient-actions.tsx`), `VisitList`, `AssessmentsTab`. `TherapistPatient` reuses `ClinicalPanel`,
+`PlansTab` and its own visits and overview code. So the shared-tab extraction in step 2 is mostly
+re-composition, not rewriting.
+
+**Recording today.** Only telehealth records: `models.ts` `recording` (status, segments, `media.audio`
+and `media.video`, retention, deletion, access log) and `server/telehealth.ts`. No in-person audio
+exists. `evidenceTypes` already lists "Audio with consent" as a manual evidence type.
+
+**Check-in today.** `POST /api/visits/[id]/checkin` (`checkIn` in `server/clinical.ts`) stores
+`{ at, attendees, safe, notes, byName }` on the visit. The therapist app asks it after a brief;
+`session-workspace.tsx` has a "Check-in and safety" tab. Step 4 reuses it.

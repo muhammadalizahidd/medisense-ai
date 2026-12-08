@@ -904,7 +904,7 @@ function StartAssessments({
   async function start(needId: string) {
     setBusy(needId);
     try {
-      const r = await api<{ id: string }>("/api/clinical/assessments", {
+      const r = await api<{ id: string }>("/api/care/assessments", {
         body: { clientId, needId, kind: "Initial" },
       });
       router.push(`/therapist/assessments/${r.id}`);
@@ -978,7 +978,7 @@ function AssessButton({
       onClick={async () => {
         setBusy(true);
         try {
-          const r = await api<{ id: string }>("/api/clinical/assessments", {
+          const r = await api<{ id: string }>("/api/care/assessments", {
             body: { clientId, needId: need.id, kind: "Initial" },
           });
           router.push(`/therapist/assessments/${r.id}`);

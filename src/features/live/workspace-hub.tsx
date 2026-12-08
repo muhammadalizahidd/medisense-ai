@@ -1560,7 +1560,7 @@ function VisitsTab({
     setBusy(true);
     try {
       // AT-19: the server returns the open draft for this service instead of starting another.
-      const res = await api<{ id: string }>("/api/clinical/assessments", {
+      const res = await api<{ id: string }>("/api/care/assessments", {
         body: { clientId: v.clientId, needId: v.needId, kind: "Initial" },
       });
       router.push(`/therapist/assessments/${res.id}`);
