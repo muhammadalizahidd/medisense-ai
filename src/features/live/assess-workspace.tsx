@@ -52,6 +52,7 @@ import {
   type AssessDto,
 } from "@/lib/live/assess";
 import { cn } from "@/lib/cn";
+import { DictateButton } from "@/features/ask/dictate-button";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard, th, td } from "./funding-bits";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
@@ -2104,7 +2105,9 @@ export function Report({
         {a.canEdit && (
           <FCard
             icon={FileText}
-            title="Clinician-controlled final narrative"
+            title="Visit notes and final narrative"
+            sub="Type or dictate. This is your own wording; you sign what you write."
+            action={<DictateButton size="sm" value={text} onChange={setText} />}
             footer={
               <>
                 <Button

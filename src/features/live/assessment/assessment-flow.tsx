@@ -19,6 +19,7 @@ import {
 } from "../assess-workspace";
 import { AssessStep, sectionsOf } from "./assess-step";
 import { FindingsStep, type Jump } from "./findings-step";
+import { WhatNext } from "./what-next";
 import { RecordingBar, RecordingPanel } from "./recording-bar";
 import { useAssessmentRecorder } from "./use-assessment-recorder";
 import { CheckInStep, checkInIssues } from "./check-in-step";
@@ -288,20 +289,22 @@ export function AssessmentFlow({
         )}
         {step === 3 && (
           <>
+            {a.canEdit &&
+              (a.recording?.status === "recording" || a.recording?.status === "paused") && (
+                <div className="flex flex-wrap items-center gap-3 rounded-card border border-over bg-over-bg px-5 py-3">
+                  <p className="min-w-0 flex-1 text-small text-ink-900">
+                    <span className="font-semibold">The recording is still running.</span> End it
+                    when the assessment with the patient is finished.
+                  </p>
+                  <Button size="sm" disabled={rec.busy} onClick={rec.stop}>
+                    End recording
+                  </Button>
+                </div>
+              )}
             <RecordingPanel a={a} canDelete={Boolean(a.recording?.canDelete)} />
             <Report key={a.report?.at ?? "none"} a={a} post={post} />
             <Approval a={a} post={post} showOutcome={false} />
-            {a.signed && a.outcome === "Treatment recommendation" && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent bg-accent-tint px-5 py-4">
-                <p className="text-small text-ink-900">
-                  <span className="font-semibold">Next: the treatment plan.</span> A draft plan was
-                  started from this assessment.
-                </p>
-                <ButtonLink variant="primary" href={`/therapist/patients/${a.clientId}?tab=plans`}>
-                  Open the treatment plan
-                </ButtonLink>
-              </div>
-            )}
+            <WhatNext a={a} therapist={base === "/therapist/assessments"} />
             <HistoryTab a={a} />
           </>
         )}
