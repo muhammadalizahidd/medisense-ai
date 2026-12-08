@@ -62,7 +62,7 @@ export function recordedSeconds(r: AssessRecording, now = new Date()) {
   );
 }
 
-function recordingDto(
+export function recordingDto(
   r: AssessRecording | null | undefined,
   canPlay: boolean,
   canDelete: boolean,
@@ -265,6 +265,9 @@ export function viewOf(
 
 /* ------------------------------------------------------------------ derived state */
 
+/** The sections of step 1 are always part of an assessment; every section after them is optional. */
+const isStepOne = (key: string) => ["identity", "consent", "safety"].includes(key);
+
 function domainsOf(e: AssessExtDoc): Domain[] {
   const tpl = templateById(e.templateId);
   const ctx = contextDomains.filter((c) => c.when === e.mode);
@@ -308,11 +311,6 @@ function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
     out.push(`Consent is ${e.consent.toLowerCase()}: record it before finalising.`);
   if (e.risk === "Unknown") out.push("Complete the risk and safety review.");
   if (e.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
-  const included = domainsOf(e).filter((d) => d.essential || !e.excluded.includes(d.key));
-  for (const d of included) {
-    if (domainState(e, d.key) === "Not started")
-      out.push(`${d.title}: record findings or mark Unable to assess with a reason.`);
-  }
   if (e.observations.some((o) => o.aiSuggested && !o.accepted))
     out.push("Review the AI-suggested observations: accept or discard each one.");
   if (!e.outcome) out.push("Choose the assessment outcome.");
@@ -361,7 +359,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
   const status = statusOf(a, e, cs);
   const domains = domainsOf(e).map((d) => ({
     ...d,
-    included: Boolean(d.essential) || !e.excluded.includes(d.key),
+    included: !isStepOne(d.key) || !e.excluded.includes(d.key),
     state: domainState(e, d.key),
     reason: e.unable[d.key]
       ? `${e.unable[d.key]!.reason}${e.unable[d.key]!.note ? `: ${e.unable[d.key]!.note}` : ""}`
@@ -678,17 +676,15 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         break;
       }
       case "consent": {
-        if (action.state === "Obtained" && action.givenBy.length < 2)
-          throw new UserFacingError("Say who gave the consent.");
         const log = { ...(e.consentLog ?? {}) };
-        if (action.state === "Obtained") log[action.key] = { by: action.givenBy, at: now };
+        // Recorded as given or not given: the entry names who recorded it, not who gave it.
+        if (action.state === "Obtained") log[action.key] = { by: u.name, at: now };
         else delete log[action.key];
         set.consentLog = log;
         if (action.key === "assessment") set.consent = action.state;
         else if (action.key === "sharing") set.shareConsent = action.state;
         else set.recordingConsent = action.state;
         note = `${consentTitles[action.key]} consent: ${action.state.toLowerCase()}`;
-        reason = action.state === "Obtained" ? `Given by ${action.givenBy}` : "";
         break;
       }
       case "checkin":
@@ -701,15 +697,11 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         note = `Check-in: identity ${action.identityConfirmed ? "confirmed" : "not confirmed"}, ${action.safeToProceed ? "safe to go ahead" : "not yet safe to go ahead"}`;
         break;
       case "start": {
-        const issues = startIssues({
-          respondents: e.respondents.length,
-          consent: e.consent,
-          risk: e.risk,
-          identityConfirmed: Boolean(e.checkIn?.identityConfirmed),
-          safeToProceed: Boolean(e.checkIn?.safeToProceed),
-        });
+        const issues = startIssues({ consent: e.consent, risk: e.risk });
         if (issues.length) throw new UserFacingError(issues[0]!, 409);
         if (!e.startedAt) set.startedAt = now;
+        if (!e.checkIn)
+          set.checkIn = { at: now, identityConfirmed: false, safeToProceed: false, by: u.name };
         note = "Assessment started";
         break;
       }
@@ -730,13 +722,28 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         ];
         note = `Respondent added: ${action.name} (${action.role})`;
         break;
+      case "respondent-update": {
+        if (!e.respondents.some((r) => r.id === action.id))
+          throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.map((r) =>
+          r.id === action.id
+            ? { ...r, name: action.name, role: action.role, permission: action.permission }
+            : r,
+        );
+        note = `Present: updated ${action.name} (${action.role})`;
+        break;
+      }
+      case "respondent-remove": {
+        const gone = e.respondents.find((r) => r.id === action.id);
+        if (!gone) throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.filter((r) => r.id !== action.id);
+        note = `Present: removed ${gone.name} (${gone.role})`;
+        break;
+      }
       case "domain": {
         const d = domainsOf(e).find((x) => x.key === action.key);
-        if (d?.essential && !action.included)
-          throw new UserFacingError(
-            "Identity, consent, safety and the clinical summary can't be removed.",
-            409,
-          );
+        if (isStepOne(action.key) && !action.included)
+          throw new UserFacingError("Who is here, consent and safety can't be left out.", 409);
         set.excluded = action.included
           ? e.excluded.filter((k) => k !== action.key)
           : [...new Set([...e.excluded, action.key])];
@@ -1021,6 +1028,16 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           reviewedBy: u.name,
         };
         note = "Report reviewed and edited by the clinician";
+        break;
+      case "report-draft":
+        // The clinician's own wording, kept as it is typed. Editing after a review asks for a new one.
+        set.report = {
+          ...(e.report ?? { sections: [], aiDrafted: false, aiDisclosure: false }),
+          text: action.text,
+          at: e.report?.at ?? now,
+          reviewedBy: null,
+        };
+        note = "Report narrative saved as a draft";
         break;
       case "outcome":
         set.outcome = action.outcome;

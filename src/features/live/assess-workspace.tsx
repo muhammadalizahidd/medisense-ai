@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { useAutosave, usePersistedState } from "./assessment/use-autosave";
 import { AiChip, AiDraft, AiIcon, RuleMark, Signature } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -210,14 +211,8 @@ export function guideTodo(a: AssessDto): string[][] {
   if (a.risk === "Unknown") setup.push("Complete the risk and safety review.");
   if (a.risk === "Concern") setup.push("Escalate or review the open safety concern.");
 
-  const findings = a.domains
-    .filter(
-      (d) =>
-        d.included &&
-        d.state === "Not started" &&
-        !["identity", "consent", "safety"].includes(d.key),
-    )
-    .map((d) => `${d.title}: record findings or mark "Unable to assess".`);
+  // Sections after step 1 are optional, so none of them is listed as still needed.
+  const findings: string[] = [];
   if (a.observations.some((o) => o.aiSuggested && !o.accepted))
     findings.push("Accept or discard the AI-suggested observations.");
 
@@ -697,7 +692,7 @@ export function Capture({
     focus ?? included.find((d) => d.state !== "Complete")?.key ?? included[0]?.key ?? "",
   );
   const d = included.find((x) => x.key === key) ?? included[0];
-  const [v, setV] = useState({
+  const [v, setV] = usePersistedState(`assessment:${a.id}:finding`, {
     item: "",
     source: "Direct observation",
     performance: "Independent",
@@ -708,9 +703,15 @@ export function Capture({
     notes: "",
     reason: "",
   });
-  const [unable, setUnable] = useState({ reason: "Not applicable", note: "" });
-  const [quick, setQuick] = useState("");
-  const [ability, setAbility] = useState<(typeof quickAbility)[number][1] | null>(null);
+  const [unable, setUnable] = usePersistedState(`assessment:${a.id}:unable`, {
+    reason: "Not applicable",
+    note: "",
+  });
+  const [quick, setQuick] = usePersistedState(`assessment:${a.id}:quick`, "");
+  const [ability, setAbility] = usePersistedState<(typeof quickAbility)[number][1] | null>(
+    `assessment:${a.id}:ability`,
+    null,
+  );
   const [detailed, setDetailed] = useState(false);
   if (!d) return null;
   const nextOpen = (() => {
@@ -1115,7 +1116,7 @@ export function Capture({
 /* ------------------------------------------------------------------ measures and instruments */
 
 export function Measures({ a, post }: { a: AssessDto; post: Post }) {
-  const [m, setM] = useState({
+  const [m, setM] = usePersistedState(`assessment:${a.id}:measure`, {
     parameter: "",
     value: "",
     unit: "",
@@ -1125,7 +1126,7 @@ export function Measures({ a, post }: { a: AssessDto; post: Post }) {
     conditions: "",
     reported: false,
   });
-  const [s, setS] = useState({
+  const [s, setS] = usePersistedState(`assessment:${a.id}:score`, {
     instrument: instruments[0]?.id ?? "",
     version: "",
     score: "",
@@ -1329,7 +1330,7 @@ export function Measures({ a, post }: { a: AssessDto; post: Post }) {
 /* ------------------------------------------------------------------ evidence */
 
 export function Evidence({ a, post }: { a: AssessDto; post: Post }) {
-  const [v, setV] = useState(() => ({
+  const [v, setV] = usePersistedState(`assessment:${a.id}:evidence`, () => ({
     evidenceType: "PDF",
     caption: "",
     date: new Date().toISOString().slice(0, 10),
@@ -1672,6 +1673,12 @@ export function Report({
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState(a.report?.text ?? "");
   const label = useAiText();
+  useAutosave({
+    value: text,
+    saved: a.report?.text ?? "",
+    enabled: a.canEdit && text.trim().length > 0,
+    save: (v) => post({ type: "report-draft", text: v }, ""),
+  });
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
       <div className="flex flex-col gap-6 xl:col-span-8 [&>*:last-child]:flex-1">
@@ -1810,6 +1817,13 @@ export function OutcomeCard({ a, post }: { a: AssessDto; post: Post }) {
   // No outcome is chosen for the clinician: closing a service by accident is too easy otherwise.
   const [outcome, setOutcome] = useState<string>(a.outcome || "");
   const [note, setNote] = useState(a.outcomeNote);
+  // Saved as you choose and type; nothing to press, and it is still there after a refresh.
+  useAutosave({
+    value: { outcome, note },
+    saved: { outcome: a.outcome || "", note: a.outcomeNote },
+    enabled: a.canEdit && Boolean(outcome),
+    save: (v) => post({ type: "outcome", outcome: v.outcome, note: v.note }, ""),
+  });
   return (
     <FCard
       icon={ClipboardList}
@@ -1851,14 +1865,13 @@ export function OutcomeCard({ a, post }: { a: AssessDto; post: Post }) {
         placeholder="Rationale and next step"
       />
       {a.canEdit && (
-        <Button
-          className="mt-3"
-          size="sm"
-          disabled={!outcome}
-          onClick={() => post({ type: "outcome", outcome, note }, "Outcome saved")}
-        >
-          Save outcome
-        </Button>
+        <p className="mt-3 text-caption text-ink-500" role="status">
+          {!outcome
+            ? "Choose an outcome. It saves as you go."
+            : outcome === a.outcome && note === a.outcomeNote
+              ? "Saved"
+              : "Saving…"}
+        </p>
       )}
       <p className="mt-3 text-caption text-ink-500">
         Treatment recommendation proposes a draft plan for approval · Further assessment books a

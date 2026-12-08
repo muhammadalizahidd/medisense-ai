@@ -2,6 +2,7 @@
 
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { Switch } from "@/components/ui/switch";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import type { AssessDto } from "@/lib/live/assess";
@@ -12,6 +13,9 @@ const stepOneKeys = ["identity", "consent", "safety"];
 
 export const sectionsOf = (a: AssessDto) =>
   a.domains.filter((d) => d.included && !stepOneKeys.includes(d.key));
+
+/** Every section after step 1, including ones the therapist has left out, so each can be switched back on. */
+const allSectionsOf = (a: AssessDto) => a.domains.filter((d) => !stepOneKeys.includes(d.key));
 
 export const extraSections = [
   {
@@ -31,6 +35,7 @@ function Card({
   summary,
   open,
   onToggle,
+  include,
   children,
 }: {
   id: string;
@@ -40,6 +45,8 @@ function Card({
   summary?: string;
   open: boolean;
   onToggle: () => void;
+  /** Every section is optional: when given, a switch leaves it out of this assessment or brings it back. */
+  include?: { on: boolean; disabled: boolean; onChange: () => void };
   children: ReactNode;
 }) {
   return (
@@ -47,31 +54,44 @@ function Card({
       id={`section-${id}`}
       className="scroll-mt-24 overflow-hidden rounded-card border border-border bg-surface"
     >
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex w-full cursor-pointer items-center gap-3 px-5 py-4 text-left hover:bg-sunken"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-section text-ink-900">{title}</span>
-            {(open ? sub : summary) && (
-              <span className="block truncate text-caption text-ink-500">
-                {open ? sub : summary}
-              </span>
-            )}
+      <div className="flex items-center">
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="flex w-full cursor-pointer items-center gap-3 px-5 py-4 text-left hover:bg-sunken"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-section text-ink-900">{title}</span>
+              {(open ? sub : summary) && (
+                <span className="block truncate text-caption text-ink-500">
+                  {open ? sub : summary}
+                </span>
+              )}
+            </span>
+            {tag}
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 flex-none text-ink-500 transition-transform duration-(--duration-fast)",
+                open && "rotate-180",
+              )}
+            />
+          </button>
+        </h3>
+        {include && (
+          <span className="flex flex-none items-center gap-2 pr-5 text-caption text-ink-500">
+            {include.on ? "Included" : "Left out"}
+            <Switch
+              on={include.on}
+              label={`Include ${title}`}
+              disabled={include.disabled}
+              onToggle={include.onChange}
+            />
           </span>
-          {tag}
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "size-4 flex-none text-ink-500 transition-transform duration-(--duration-fast)",
-              open && "rotate-180",
-            )}
-          />
-        </button>
-      </h3>
+        )}
+      </div>
       {open && <div className="border-t border-border p-5">{children}</div>}
     </section>
   );
@@ -93,7 +113,7 @@ export function AssessStep({
   open: string | null;
   onOpen: (key: string | null) => void;
 }) {
-  const sections = sectionsOf(a);
+  const sections = allSectionsOf(a);
   // Another step can ask for a card to open; bring it into view once it has rendered.
   useEffect(() => {
     if (!open) return;
@@ -115,6 +135,7 @@ export function AssessStep({
       {sections.map((d) => {
         const n = a.observations.filter((o) => o.domain === d.key).length;
         const done = d.state === "Complete" || d.state === "Unable to assess";
+        const shown = d.included && open === d.key;
         return (
           <Card
             key={d.key}
@@ -122,24 +143,37 @@ export function AssessStep({
             title={d.title}
             sub={d.hint || "Record each finding with its source, context and assistance"}
             summary={
-              d.state === "Unable to assess"
-                ? `Not assessed: ${d.reason || "no reason given"}`
-                : n
-                  ? `${n} recorded`
-                  : "Nothing recorded yet"
+              !d.included
+                ? "Left out of this assessment"
+                : d.state === "Unable to assess"
+                  ? `Not assessed: ${d.reason || "no reason given"}`
+                  : n
+                    ? `${n} recorded`
+                    : "Optional. Nothing recorded yet"
             }
+            include={{
+              on: d.included,
+              disabled: !a.canEdit || Boolean(a.signed),
+              onChange: () =>
+                post(
+                  { type: "domain", key: d.key, included: !d.included },
+                  d.included ? `${d.title} left out` : `${d.title} included`,
+                ),
+            }}
             tag={
-              done ? (
+              !d.included ? (
+                <Tag tone="outline">Left out</Tag>
+              ) : done ? (
                 <Tag tone={d.state === "Complete" ? "healthy" : "neutral"}>
                   {d.state === "Complete" && <CheckCircle2 className="size-3" aria-hidden="true" />}
                   {d.state}
                 </Tag>
               ) : (
-                <Tag tone="watch">{d.state}</Tag>
+                <Tag tone="outline">{d.state === "Not started" ? "Optional" : d.state}</Tag>
               )
             }
-            open={open === d.key}
-            onToggle={() => toggle(d.key)}
+            open={shown}
+            onToggle={() => d.included && toggle(d.key)}
           >
             <Capture a={a} post={post} focus={d.key} onNext={(k) => onOpen(k)} />
           </Card>

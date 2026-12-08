@@ -45,22 +45,13 @@ export const consentTitles: Record<ConsentKey, string> = {
  * What still stops an assessment from starting. The same rules run in the browser (to show the
  * list) and on the server (to refuse), so the two can never disagree.
  */
-export function startIssues(s: {
-  respondents: number;
-  consent: string;
-  risk: string;
-  identityConfirmed: boolean;
-  safeToProceed: boolean;
-}): string[] {
+export function startIssues(s: { consent: string; risk: string }): string[] {
   const out: string[] = [];
-  if (!s.respondents) out.push("Add who is present.");
-  if (!s.identityConfirmed) out.push("Confirm who you are seeing.");
   if (s.consent === "Declined") out.push("Consent was declined, so the assessment can't start.");
   else if (s.consent !== "Obtained" && s.consent !== "Not applicable")
-    out.push("Record the assessment consent.");
+    out.push("Switch on the assessment consent.");
   if (s.risk === "Unknown") out.push("Complete the safety screen.");
   if (s.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
-  if (!s.safeToProceed) out.push("Confirm it is safe to go ahead.");
   return out;
 }
 
@@ -1053,7 +1044,7 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     type: z.literal("consent"),
     key: z.enum(consentKeys),
     state: z.enum(consentStates),
-    givenBy: t(120),
+    givenBy: t(120).optional(),
   }),
   z.object({
     type: z.literal("checkin"),
@@ -1068,6 +1059,14 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     role: z.enum(respondentRoles),
     permission: t(200),
   }),
+  z.object({
+    type: z.literal("respondent-update"),
+    id: t(64),
+    name: t(120).min(2),
+    role: z.enum(respondentRoles),
+    permission: t(200),
+  }),
+  z.object({ type: z.literal("respondent-remove"), id: t(64) }),
   z.object({ type: z.literal("domain"), key: t(60), included: z.boolean() }),
   z.object({
     type: z.literal("unable"),
@@ -1154,8 +1153,10 @@ export const assessActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("outcome"),
     outcome: z.enum(outcomes),
-    note: t(1500).min(5, "Explain the outcome"),
+    // The rationale is optional so the choice can be saved the moment it is made.
+    note: t(1500),
   }),
+  z.object({ type: z.literal("report-draft"), text: t(20000) }),
   z.object({ type: z.literal("submit") }),
   z.object({ type: z.literal("sign") }),
   z.object({ type: z.literal("co-sign"), note: t(600) }),

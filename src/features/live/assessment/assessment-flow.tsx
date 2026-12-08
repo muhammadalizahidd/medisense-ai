@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
@@ -113,7 +113,10 @@ export function AssessmentFlow({
   const a = data.assessment;
   const post: Post = async (body, ok, detail) => {
     const res = await ops(url, body, ok, detail);
-    if (res) reload();
+    if (res) {
+      reload();
+      setSaved(new Date().toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" }));
+    }
     return Boolean(res);
   };
   const statusOnly = a.view === "status";
@@ -134,10 +137,6 @@ export function AssessmentFlow({
     if (step === 0 && !guard.check(0, left)) return;
     guard.clear();
     setStep(step + 1);
-  };
-  const saveDraft = () => {
-    reload();
-    setSaved(new Date().toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" }));
   };
 
   const header = (
@@ -306,7 +305,7 @@ export function AssessmentFlow({
                 </div>
               )}
             <RecordingPanel a={a} canDelete={Boolean(a.recording?.canDelete)} post={post} />
-            <Report key={a.report?.at ?? "none"} a={a} post={post} />
+            <Report a={a} post={post} />
             <Approval a={a} post={post} showOutcome={false} />
             <WhatNext a={a} therapist={base === "/therapist/assessments"} />
             <HistoryTab a={a} />
@@ -325,13 +324,12 @@ export function AssessmentFlow({
           <ArrowLeft className="size-4" aria-hidden="true" /> Back
         </Button>
         <span className="text-caption text-ink-500" role="status">
-          {saved ? `Saved · ${saved}` : `Step ${step + 1} of ${steps.length}`}
+          {saved
+            ? `Step ${step + 1} of ${steps.length} · All changes saved ${saved}`
+            : `Step ${step + 1} of ${steps.length} · Changes save as you make them`}
           {a.nextVisit ? ` · next visit ${when(a.nextVisit)}` : ""}
         </span>
         <span className="flex items-center gap-2">
-          <Button variant="ghost" onClick={saveDraft}>
-            <Save className="size-4" aria-hidden="true" /> Save draft
-          </Button>
           {!last && (
             <Button variant="primary" onClick={next}>
               Next: {steps[step + 1]?.short} <ArrowRight className="size-4" aria-hidden="true" />

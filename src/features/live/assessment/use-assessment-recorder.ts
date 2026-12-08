@@ -59,13 +59,16 @@ export function useAssessmentRecorder({
   id,
   recording,
   onChange,
+  endpoint,
 }: {
   id: string;
   recording: RecordingDto | null;
+  /** The recording route; assessments by default, a session passes its own. */
+  endpoint?: string;
   /** Called after the server's recording state changes, so the page can reload. */
   onChange: () => void;
 }) {
-  const url = `/api/care/assessments/${id}/recording`;
+  const url = endpoint ?? `/api/care/assessments/${id}/recording`;
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const seq = useRef(0);
@@ -108,15 +111,17 @@ export function useAssessmentRecorder({
           },
           body: part.blob,
         });
-        // A refusal is final (for example the recording was deleted); only network trouble retries.
-        if (!res.ok && res.status !== 503) {
+        // A refusal is final (for example the recording was deleted); network and server trouble,
+        // an expired sign-in and a busy server are tried again so no part of the audio is lost.
+        const retry = res.status >= 500 || [401, 408, 429].includes(res.status);
+        if (!res.ok && !retry) {
           queue.current.shift();
           await drop(part.key);
         } else if (res.ok) {
           queue.current.shift();
           await drop(part.key);
           delay = 1500;
-        } else throw new Error("busy");
+        } else throw new Error("retry");
       } catch {
         await keep(part);
         setWaiting(queue.current.length);
@@ -243,7 +248,22 @@ export function useAssessmentRecorder({
     [control, onChange],
   );
 
+  /** The session ended on the server: hand over the last part and let the upload finish. */
+  const finish = useCallback(async () => {
+    if (rec.current && rec.current.state !== "inactive") {
+      await new Promise<void>((resolve) => {
+        rec.current!.addEventListener("stop", () => resolve(), { once: true });
+        rec.current!.stop();
+      });
+    }
+    release();
+    for (let i = 0; i < 40 && queue.current.length; i++)
+      await new Promise((r) => setTimeout(r, 500));
+    onChange();
+  }, [onChange]);
+
   return {
+    finish,
     status,
     /** True when this browser is the one capturing the audio right now. */
     capturing: local,

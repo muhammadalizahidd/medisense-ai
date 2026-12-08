@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { requireUser } from "@/server/auth";
 import {
   deleteRecording,
@@ -9,6 +8,7 @@ import {
   recordingControlSchema,
   recordingDeleteSchema,
 } from "@/server/assess-recording";
+import { audioResponse } from "@/server/audio-response";
 import { handle, parseId, readJson, UserFacingError } from "@/server/http";
 
 type Params = { params: Promise<{ id: string }> };
@@ -46,9 +46,7 @@ export async function GET(request: Request, { params }: Params) {
     const user = await requireUser("admin", "therapist");
     const purpose = new URL(request.url).searchParams.get("purpose")?.slice(0, 200) || "Review";
     const { bytes, mime } = await readAudio(user, parseId((await params).id), purpose);
-    return new NextResponse(new Uint8Array(bytes), {
-      headers: { "content-type": mime, "cache-control": "private, no-store" },
-    });
+    return audioResponse(request, bytes, mime);
   } catch (error) {
     // The shared wrapper builds JSON errors, which is right for a failed fetch here too.
     return handle(async () => {

@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import { assessActionSchema, recordingTransition, startIssues } from "./assess";
 
 const ready = {
-  respondents: 1,
   consent: "Obtained",
   risk: "Reviewed",
-  identityConfirmed: true,
-  safeToProceed: true,
 };
 
 describe("startIssues", () => {
@@ -19,14 +16,8 @@ describe("startIssues", () => {
   });
 
   it("asks for each missing step in plain words", () => {
-    const issues = startIssues({
-      respondents: 0,
-      consent: "Pending",
-      risk: "Unknown",
-      identityConfirmed: false,
-      safeToProceed: false,
-    });
-    expect(issues).toHaveLength(5);
+    const issues = startIssues({ consent: "Pending", risk: "Unknown" });
+    expect(issues).toHaveLength(2);
   });
 
   it("says plainly when consent was declined", () => {

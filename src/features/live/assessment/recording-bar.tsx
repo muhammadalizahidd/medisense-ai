@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import type { AssessDto } from "@/lib/live/assess";
+import { AudioPlayer } from "../audio-player";
 import { when } from "../ops-bits";
 import type { Post } from "../assess-workspace";
 import type { AssessmentRecorder } from "./use-assessment-recorder";
@@ -139,7 +140,6 @@ export function RecordingPanel({
   const [reason, setReason] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
   if (a.mode === "Telehealth" && a.room)
     return (
       <section className="rounded-card border border-border bg-surface p-5">
@@ -171,15 +171,7 @@ export function RecordingPanel({
         <p className="mt-2 text-small text-ink-700">End the recording to play it back.</p>
       ) : r.canPlay ? (
         <div className="mt-3 flex flex-col gap-3">
-          {playing ? (
-            <audio controls autoPlay src={src} className="w-full">
-              <track kind="captions" />
-            </audio>
-          ) : (
-            <Button className="self-start" size="sm" onClick={() => setPlaying(true)}>
-              <Play className="size-3.5" aria-hidden="true" /> Play recording
-            </Button>
-          )}
+          <AudioPlayer src={src} label="Play recording" />
           {r.accessLog.length > 0 && (
             <ul className="divide-y divide-border rounded-control border border-border text-caption">
               {r.accessLog.map((l, i) => (

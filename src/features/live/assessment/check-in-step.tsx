@@ -1,6 +1,14 @@
 "use client";
 
-import { ClipboardCheck, FlaskConical, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import {
+  ClipboardCheck,
+  FlaskConical,
+  Pencil,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -9,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tag } from "@/components/ui/tag";
 import {
   consentKeys,
-  consentStates,
+  type consentStates,
   consentTitles,
   modes,
   purposes,
@@ -21,7 +29,7 @@ import {
   type ConsentKey,
 } from "@/lib/live/assess";
 import { FCard } from "../funding-bits";
-import { dayOnly, when } from "../ops-bits";
+import { when } from "../ops-bits";
 import type { Post } from "../assess-workspace";
 import { RoomCard } from "./recording-bar";
 
@@ -60,13 +68,7 @@ export const hasStarted = (a: AssessDto) =>
 /** What still stops this assessment starting; empty once it has started. */
 export function checkInIssues(a: AssessDto): string[] {
   if (hasStarted(a)) return [];
-  return startIssues({
-    respondents: a.respondents.length,
-    consent: a.consent,
-    risk: a.risk,
-    identityConfirmed: Boolean(a.checkIn?.identityConfirmed),
-    safeToProceed: Boolean(a.checkIn?.safeToProceed),
-  });
+  return startIssues({ consent: a.consent, risk: a.risk });
 }
 
 /**
@@ -95,54 +97,103 @@ export function CheckInStep({
     mode: a.mode,
     modeOther: a.modeOther,
   });
-  const [consent, setConsent] = useState<Record<ConsentKey, { state: string; by: string }>>(
-    () =>
-      Object.fromEntries(
-        consentKeys.map((k) => [k, { state: consentValue(a, k), by: a.consentLog[k]?.by ?? "" }]),
-      ) as Record<ConsentKey, { state: string; by: string }>,
-  );
-  const checkIn = (patch: { identityConfirmed?: boolean; safeToProceed?: boolean }) =>
-    post(
-      {
-        type: "checkin",
-        identityConfirmed: a.checkIn?.identityConfirmed ?? false,
-        safeToProceed: a.checkIn?.safeToProceed ?? false,
-        ...patch,
-      },
-      "Check-in saved",
-    );
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ name: "", role: "Guardian", permission: "" });
+  // Everything stays editable until the assessment is signed; a signed one changes only by amendment.
+  const locked =
+    Boolean(a.signed) || ["Finalised", "Amended", "Cancelled", "Pending Review"].includes(a.status);
   const templates = templatesFor(a.discipline, a.support);
 
   return (
     <div className="flex flex-col gap-5">
       <FCard
         icon={Users}
-        title="Arrival check-in"
+        title="Who is here"
         sub={
           a.checkIn
-            ? `Checked in ${when(a.checkIn.at)} by ${a.checkIn.by}`
-            : "Who is here, and that it is safe to go ahead"
+            ? `Started ${when(a.checkIn.at)} by ${a.checkIn.by}`
+            : "The patient is added for you. Add anyone else who is present."
         }
         flush
       >
         <ul className="divide-y divide-border">
-          {a.respondents.length === 0 && (
-            <li className="px-5 py-3 text-small text-ink-500">Nobody recorded yet.</li>
+          <li className="px-5 py-2.5 text-small">
+            <span className="font-semibold text-ink-900">{a.participant}</span> · Patient
+          </li>
+          {a.respondents.map((r) =>
+            editing === r.id ? (
+              <li key={r.id} className="flex flex-wrap gap-2 px-5 py-3">
+                <input
+                  aria-label="Name"
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  className="h-9 min-w-40 flex-1 rounded-control border border-border-strong px-2 text-small"
+                />
+                <div className="w-40">
+                  <Select
+                    aria-label="Role"
+                    className="h-9"
+                    value={draft.role}
+                    onChange={(e) => setDraft({ ...draft, role: e.target.value })}
+                  >
+                    {opts(respondentRoles)}
+                  </Select>
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={draft.name.trim().length < 2}
+                  onClick={async () => {
+                    if (await post({ type: "respondent-update", id: r.id, ...draft }, "Saved"))
+                      setEditing(null);
+                  }}
+                >
+                  Save
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </li>
+            ) : (
+              <li key={r.id} className="flex items-center gap-3 px-5 py-2.5 text-small">
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold text-ink-900">{r.name}</span> · {r.role}
+                  {r.permission && (
+                    <span className="block text-caption text-ink-500">{r.permission}</span>
+                  )}
+                </span>
+                {edit && !locked && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Edit ${r.name}`}
+                      onClick={() => {
+                        setDraft({ name: r.name, role: r.role, permission: r.permission });
+                        setEditing(r.id);
+                      }}
+                    >
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove ${r.name}`}
+                      onClick={() => post({ type: "respondent-remove", id: r.id }, "Removed")}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </>
+                )}
+              </li>
+            ),
           )}
-          {a.respondents.map((r) => (
-            <li key={r.id} className="px-5 py-2.5 text-small">
-              <span className="font-semibold text-ink-900">{r.name}</span> · {r.role}
-              <span className="block text-caption text-ink-500">
-                {r.permission || "Permission not recorded"}
-              </span>
-            </li>
-          ))}
         </ul>
-        {edit && !started && (
+        {edit && !locked && (
           <div className="flex flex-wrap gap-2 border-t border-border p-4">
             <input
               aria-label="Name"
-              placeholder="Name"
+              placeholder="Add someone else who is present"
               value={resp.name}
               onChange={(e) => setResp({ ...resp, name: e.target.value })}
               className="h-9 min-w-40 flex-1 rounded-control border border-border-strong px-2 text-small"
@@ -154,16 +205,9 @@ export function CheckInStep({
                 value={resp.role}
                 onChange={(e) => setResp({ ...resp, role: e.target.value })}
               >
-                {opts(respondentRoles)}
+                {opts(respondentRoles.filter((r) => r !== "Participant"))}
               </Select>
             </div>
-            <input
-              aria-label="Permission"
-              placeholder="Permission or authority (optional)"
-              value={resp.permission}
-              onChange={(e) => setResp({ ...resp, permission: e.target.value })}
-              className="h-9 w-full rounded-control border border-border-strong px-2 text-small"
-            />
             <Button
               size="sm"
               disabled={resp.name.trim().length < 2}
@@ -176,85 +220,36 @@ export function CheckInStep({
             </Button>
           </div>
         )}
-        <div className="flex flex-col gap-3 border-t border-border p-5">
-          <label className="flex items-center justify-between gap-4 text-small text-ink-900">
-            I have confirmed who I am seeing
-            <Switch
-              on={Boolean(a.checkIn?.identityConfirmed)}
-              label="Identity confirmed"
-              disabled={!edit || started}
-              onToggle={() => checkIn({ identityConfirmed: !a.checkIn?.identityConfirmed })}
-            />
-          </label>
-          <label className="flex items-center justify-between gap-4 text-small text-ink-900">
-            It is safe to go ahead
-            <Switch
-              on={Boolean(a.checkIn?.safeToProceed)}
-              label="Safe to go ahead"
-              disabled={!edit || started}
-              onToggle={() => checkIn({ safeToProceed: !a.checkIn?.safeToProceed })}
-            />
-          </label>
-        </div>
       </FCard>
 
       <FCard
         icon={ClipboardCheck}
         title="Consent"
-        sub="Three separate answers. Only the first one is needed to go ahead."
+        sub="Given or not given. Only the first one is needed to go ahead. Changes save as you make them."
       >
         <ul className="flex flex-col gap-5">
           {consentKeys.map((k) => {
-            const c = consent[k];
-            const log = a.consentLog[k];
-            const dirty =
-              c.state !== consentValue(a, k) ||
-              (c.state === "Obtained" && c.by !== (log?.by ?? ""));
+            const given = consentValue(a, k) === "Obtained";
             return (
-              <li key={k} className="grid gap-3 sm:grid-cols-[1fr_11rem_1fr_auto] sm:items-end">
+              <li key={k} className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-small font-semibold text-ink-900">{consentTitles[k]}</p>
                   <p className="text-caption text-ink-500">{consentNote[k]}</p>
-                  {log && c.state === "Obtained" && !dirty && (
-                    <p className="text-caption text-ink-500">
-                      Given by {log.by}, {dayOnly(log.at)}
-                    </p>
-                  )}
                 </div>
-                <Select
-                  aria-label={`${consentTitles[k]} consent`}
-                  disabled={!edit || started}
-                  value={c.state}
-                  onChange={(e) => setConsent({ ...consent, [k]: { ...c, state: e.target.value } })}
-                >
-                  {opts(consentStates)}
-                </Select>
-                {c.state === "Obtained" ? (
-                  <input
-                    aria-label={`Who gave the ${consentTitles[k].toLowerCase()} consent`}
-                    placeholder="Given by"
-                    disabled={!edit || started}
-                    value={c.by}
-                    onChange={(e) => setConsent({ ...consent, [k]: { ...c, by: e.target.value } })}
-                    className={inputClass}
+                <span className="flex items-center gap-3 text-small text-ink-700">
+                  {given ? "Given" : "Not given"}
+                  <Switch
+                    on={given}
+                    label={`${consentTitles[k]} consent`}
+                    disabled={!edit || locked}
+                    onToggle={() =>
+                      post(
+                        { type: "consent", key: k, state: given ? "Pending" : "Obtained" },
+                        `${consentTitles[k]} ${given ? "not given" : "given"}`,
+                      )
+                    }
                   />
-                ) : (
-                  <span />
-                )}
-                <Button
-                  size="sm"
-                  disabled={
-                    !edit || started || !dirty || (c.state === "Obtained" && c.by.trim().length < 2)
-                  }
-                  onClick={() =>
-                    post(
-                      { type: "consent", key: k, state: c.state, givenBy: c.by },
-                      "Consent saved",
-                    )
-                  }
-                >
-                  Save
-                </Button>
+                </span>
               </li>
             );
           })}
@@ -264,34 +259,24 @@ export function CheckInStep({
       <FCard
         icon={ShieldAlert}
         title="Safety screen"
-        sub="A concern goes to the Clinical Lead to review. It is an operational flag, not a diagnosis."
-        footer={
-          edit &&
-          !started && (
-            <Button
-              variant="primary"
-              onClick={() =>
-                post(
-                  { ...planOf(a), ...risk },
-                  "Safety screen saved",
-                  risk.risk === "Concern" || risk.risk === "Escalated"
-                    ? "A Clinical Lead review task was raised"
-                    : undefined,
-                )
-              }
-            >
-              Save safety screen
-            </Button>
-          )
-        }
+        sub="A concern goes to the Clinical Lead to review. It is an operational flag, not a diagnosis. Saves as you change it."
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Outcome of the screen">
             <Select
               aria-label="Safety screen"
-              disabled={!edit || started}
+              disabled={!edit || locked}
               value={risk.risk}
-              onChange={(e) => setRisk({ ...risk, risk: e.target.value })}
+              onChange={(e) => {
+                setRisk({ ...risk, risk: e.target.value });
+                void post(
+                  { ...planOf(a), ...risk, risk: e.target.value },
+                  "Safety screen saved",
+                  e.target.value === "Concern" || e.target.value === "Escalated"
+                    ? "A Clinical Lead review task was raised"
+                    : undefined,
+                );
+              }}
             >
               {opts(riskReviews)}
             </Select>
@@ -299,9 +284,13 @@ export function CheckInStep({
           <Field label="Note">
             <input
               className={inputClass}
-              disabled={!edit || started}
+              disabled={!edit || locked}
               value={risk.riskNote}
               onChange={(e) => setRisk({ ...risk, riskNote: e.target.value })}
+              onBlur={() => {
+                if (risk.riskNote !== a.riskNote)
+                  void post({ ...planOf(a), ...risk }, "Note saved");
+              }}
             />
           </Field>
         </div>
@@ -310,21 +299,19 @@ export function CheckInStep({
       <FCard
         icon={FlaskConical}
         title="Purpose and template"
-        sub="Chosen from the discipline and setting. Change it only if it is wrong."
-        footer={
-          edit &&
-          !started && (
-            <Button onClick={() => post({ ...planOf(a), ...plan }, "Plan saved")}>Save</Button>
-          )
-        }
+        sub="Chosen from the discipline and setting. Change it only if it is wrong. Saves as you change it."
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Purpose">
             <Select
               aria-label="Purpose"
-              disabled={!edit || started}
+              disabled={!edit || locked}
               value={plan.purpose}
-              onChange={(e) => setPlan({ ...plan, purpose: e.target.value })}
+              onChange={(e) => {
+                const next = { ...plan, purpose: e.target.value };
+                setPlan(next);
+                void post({ ...planOf(a), ...next }, "Saved");
+              }}
             >
               {opts(purposes)}
             </Select>
@@ -332,9 +319,13 @@ export function CheckInStep({
           <Field label="Where">
             <Select
               aria-label="Where"
-              disabled={!edit || started}
+              disabled={!edit || locked}
               value={plan.mode}
-              onChange={(e) => setPlan({ ...plan, mode: e.target.value })}
+              onChange={(e) => {
+                const next = { ...plan, mode: e.target.value };
+                setPlan(next);
+                void post({ ...planOf(a), ...next }, "Saved");
+              }}
             >
               {opts(modes)}
             </Select>
@@ -342,9 +333,13 @@ export function CheckInStep({
           <Field label="Template">
             <Select
               aria-label="Template"
-              disabled={!edit || started}
+              disabled={!edit || locked}
               value={plan.templateId}
-              onChange={(e) => setPlan({ ...plan, templateId: e.target.value })}
+              onChange={(e) => {
+                const next = { ...plan, templateId: e.target.value };
+                setPlan(next);
+                void post({ ...planOf(a), ...next }, "Saved");
+              }}
             >
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
