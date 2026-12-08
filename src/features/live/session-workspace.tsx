@@ -15,6 +15,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mic,
   RefreshCcw,
   ShieldAlert,
   ShieldCheck,
@@ -57,6 +58,7 @@ import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { FCard } from "./funding-bits";
 import { AssessmentChoiceCard } from "./intake/assessment-choice";
 import { VisitBooking } from "./intake/visit-booking";
+import { SessionRecorder } from "./session-recorder";
 import { VisitClosure } from "./intake/visit-closure";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
 import { nowInput } from "@/lib/live/time";
@@ -198,6 +200,7 @@ export function SessionWorkspace({
             : "Status view: attendance, times and next steps. Clinical content isn't shown to your role."}
         </p>
       )}
+      {clinical && <SessionRecorder p={p} reload={reload} />}
       {editable && (
         <div className="mt-2 flex justify-end">
           <div
@@ -881,6 +884,7 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
     safety: "Clear",
     safetyDetail: "",
     notes: "",
+    record: true,
   });
   const [s, setS] = useState({
     status: p.safety.status as string,
@@ -996,6 +1000,25 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
                   onChange={(e) => setC({ ...c, safetyDetail: e.target.value })}
                 />
               </Field>
+            )}
+            {p.mode !== "Telehealth" && (
+              <label className="flex items-start gap-2 rounded-control border border-border bg-sunken px-3 py-2 text-small">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={c.record}
+                  onChange={(e) => setC({ ...c, record: e.target.checked })}
+                />
+                <span>
+                  <span className="flex items-center gap-1.5 font-semibold text-ink-900">
+                    <Mic className="size-3.5" aria-hidden="true" /> Record this session (voice only)
+                  </span>
+                  <span className="text-ink-700">
+                    Tell everyone present. Untick it if anyone says no: nothing is recorded. The
+                    recording ends with the session and is kept in Progress.
+                  </span>
+                </span>
+              </label>
             )}
             <Field label="Arrival notes (optional)">
               <input

@@ -7,6 +7,7 @@ import {
   type VisitBookingDto,
 } from "./intake";
 import { z } from "zod";
+import type { RecordingDto } from "./assess";
 
 /* Module 14: Therapy Session Management. Shared by the server, the API and the screens. */
 
@@ -312,6 +313,10 @@ export type SessionFull = {
   canEdit: boolean;
   canVerify: boolean;
   therapistId: string;
+  /** The session's voice recording (audio only); telehealth visits use the room's recording instead. */
+  recording: RecordingDto | null;
+  /** Who agreed to the recording at check-in and when, or null when none was agreed. */
+  recordingConsent: { by: string; at: string } | null;
   /** What reception recorded when booking the visit. */
   booking: VisitBookingDto;
   serviceDelivered: ServiceDelivered | null;
@@ -399,6 +404,8 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     safety: z.enum(safetyStates),
     safetyDetail: t(800),
     notes: t(800),
+    /** The voice recording is on by default; switching it off at check-in means nothing is recorded. */
+    record: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("safety"),
