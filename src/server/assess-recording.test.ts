@@ -76,6 +76,12 @@ describe("starting a recording", () => {
     await expect(recordingControl(user, id, "start")).rejects.toThrow(/assessing therapist/);
   });
 
+  it("is refused on a telehealth visit, where the room already records", async () => {
+    ext.mode = "Telehealth";
+    await expect(recordingControl(user, id, "start")).rejects.toThrow(/room records it/);
+    expect(extUpdates).toHaveLength(0);
+  });
+
   it("starts when consent is obtained", async () => {
     await expect(recordingControl(user, id, "start")).resolves.toMatchObject({
       status: "recording",

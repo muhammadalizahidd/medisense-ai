@@ -279,7 +279,11 @@ export function AssessmentFlow({
             onStarted={async () => {
               setStep(1);
               // Recording begins with the assessment, but only if the patient agreed to it.
-              if (a.recordingConsent === "Obtained") await rec.start();
+              // A telehealth visit is recorded by its room, so tie that recording in instead.
+              if (a.mode === "Telehealth") {
+                if (a.room && !a.room.linked)
+                  await post({ type: "linkroom" }, "Room recording linked");
+              } else if (a.recordingConsent === "Obtained") await rec.start();
             }}
           />
         )}
@@ -301,7 +305,7 @@ export function AssessmentFlow({
                   </Button>
                 </div>
               )}
-            <RecordingPanel a={a} canDelete={Boolean(a.recording?.canDelete)} />
+            <RecordingPanel a={a} canDelete={Boolean(a.recording?.canDelete)} post={post} />
             <Report key={a.report?.at ?? "none"} a={a} post={post} />
             <Approval a={a} post={post} showOutcome={false} />
             <WhatNext a={a} therapist={base === "/therapist/assessments"} />

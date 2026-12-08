@@ -110,6 +110,18 @@ export type RecordingDto = {
   accessLog: { byName: string; purpose: string; action: string; at: string }[];
 };
 
+/** The telehealth room that holds this visit's recording, so a telehealth assessment never records twice. */
+export type RoomDto = {
+  sessionId: string;
+  /** True once the clinician has tied this room to the assessment. */
+  linked: boolean;
+  state: string;
+  consentGiven: boolean;
+  recordingStatus: string;
+  durationSec: number;
+  at: string;
+};
+
 export const riskReviews = ["Reviewed", "Concern", "Unknown", "Escalated"] as const;
 export const statuses = [
   "Requested",
@@ -950,6 +962,8 @@ export type AssessDto = {
   checkIn: { at: string; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
   startedAt: string | null;
   recording: RecordingDto | null;
+  /** Telehealth visits only: the room's own recording, shown instead of the voice recorder. */
+  room: RoomDto | null;
   risk: string;
   riskNote: string;
   domains: (Domain & {
@@ -1047,6 +1061,7 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     safeToProceed: z.boolean(),
   }),
   z.object({ type: z.literal("start") }),
+  z.object({ type: z.literal("linkroom") }),
   z.object({
     type: z.literal("respondent"),
     name: t(120).min(2),

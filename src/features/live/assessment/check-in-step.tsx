@@ -23,6 +23,7 @@ import {
 import { FCard } from "../funding-bits";
 import { dayOnly, when } from "../ops-bits";
 import type { Post } from "../assess-workspace";
+import { RoomCard } from "./recording-bar";
 
 const opts = (list: readonly string[]) => list.map((o) => <option key={o}>{o}</option>);
 
@@ -355,6 +356,12 @@ export function CheckInStep({
         </div>
       </FCard>
 
+      {a.mode === "Telehealth" && (
+        <section className="rounded-card border border-border bg-surface px-5 py-4">
+          <RoomCard a={a} post={post} />
+        </section>
+      )}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface px-5 py-4">
         <div className="min-w-0 flex-1">
           {started ? (
@@ -374,7 +381,9 @@ export function CheckInStep({
           ) : (
             <p className="text-small text-ink-900">
               Everything is in place.{" "}
-              {a.recordingConsent === "Obtained" ? (
+              {a.mode === "Telehealth" ? (
+                <Tag tone="outline">Recorded by the video room</Tag>
+              ) : a.recordingConsent === "Obtained" ? (
                 <Tag tone="outline">Voice recording agreed</Tag>
               ) : (
                 <Tag tone="outline">Not recording</Tag>

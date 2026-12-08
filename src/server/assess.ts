@@ -15,6 +15,7 @@ import {
   type ConsentKey,
   type RecordingDto,
   type RecordingStatus,
+  type RoomDto,
   type AssessAction,
   type AssessDto,
   type AssessRow,
@@ -81,6 +82,28 @@ function recordingDto(
   };
 }
 
+/** The room for a telehealth assessment: the linked one, else the patient's latest with this therapist. */
+async function roomOf(a: AssessmentDoc, e: AssessExtDoc): Promise<RoomDto | null> {
+  const { telehealth } = await collections();
+  const doc = e.roomId
+    ? await telehealth.findOne({ _id: e.roomId })
+    : await telehealth.findOne(
+        { clientId: a.clientId, therapistId: a.therapistId, state: { $ne: "Not started" } },
+        { sort: { _id: -1 } },
+      );
+  if (!doc) return null;
+  const r = doc.recording;
+  return {
+    sessionId: doc._id.toHexString(),
+    linked: Boolean(e.roomId),
+    state: doc.state,
+    consentGiven: Boolean(doc.consents.recording?.given),
+    recordingStatus: r.deleted ? "Deleted per policy" : r.status,
+    durationSec: r.durationSec,
+    at: (doc.admittedAt ?? doc.waitingSince ?? doc._id.getTimestamp()).toISOString(),
+  };
+}
+
 export interface AssessExtDoc {
   _id: ObjectId;
   ref: string;
@@ -101,6 +124,8 @@ export interface AssessExtDoc {
   startedAt?: Date | null;
   /** The voice recording of the assessment; the audio itself lives in `assessAudio`. */
   recording?: AssessRecording | null;
+  /** The telehealth room whose recording belongs to this assessment. */
+  roomId?: ObjectId | null;
   risk: string;
   riskNote: string;
   excluded: string[];
@@ -391,6 +416,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
       : {},
     checkIn: clinical && e.checkIn ? { ...e.checkIn, at: e.checkIn.at.toISOString() } : null,
     startedAt: e.startedAt ? e.startedAt.toISOString() : null,
+    room: clinical && e.mode === "Telehealth" ? await roomOf(a, e) : null,
     recording: clinical
       ? recordingDto(
           e.recording,
@@ -685,6 +711,16 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         if (issues.length) throw new UserFacingError(issues[0]!, 409);
         if (!e.startedAt) set.startedAt = now;
         note = "Assessment started";
+        break;
+      }
+      case "linkroom": {
+        if (e.mode !== "Telehealth")
+          throw new UserFacingError("Only telehealth assessments use the room recording.", 409);
+        const room = await roomOf(a, e);
+        if (!room)
+          throw new UserFacingError("There is no telehealth room for this patient yet.", 409);
+        set.roomId = new ObjectId(room.sessionId);
+        note = `Telehealth room recording linked (${room.recordingStatus})`;
         break;
       }
       case "respondent":

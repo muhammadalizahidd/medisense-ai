@@ -55,6 +55,11 @@ export async function recordingControl(
   if (!access.edit)
     throw new UserFacingError("Only the assessing therapist can record this assessment.", 409);
   const e = await extFor(a);
+  if (control === "start" && e.mode === "Telehealth")
+    throw new UserFacingError(
+      "This is a telehealth visit: the room records it, so there is no second recording.",
+      409,
+    );
   const current = e.recording && !e.recording.deleted ? e.recording : null;
   const next = recordingTransition(current?.status ?? null, control, {
     consent: e.recordingConsent ?? "Pending",

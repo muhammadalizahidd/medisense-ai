@@ -71,6 +71,7 @@ describe("check-in actions", () => {
       }).success,
     ).toBe(true);
     expect(assessActionSchema.safeParse({ type: "start" }).success).toBe(true);
+    expect(assessActionSchema.safeParse({ type: "linkroom" }).success).toBe(true);
   });
 });
 

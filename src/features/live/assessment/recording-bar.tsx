@@ -27,6 +27,15 @@ export function RecordingBar({ a, rec }: { a: AssessDto; rec: AssessmentRecorder
   const live = r?.status === "recording" || r?.status === "paused";
   // Recording was left running when the page was closed: only ending it makes sense now.
   const orphaned = live && !rec.capturing;
+  if (a.mode === "Telehealth")
+    return a.canEdit && started ? (
+      <section
+        aria-label="Telehealth recording"
+        className="rounded-card border border-border bg-surface px-4 py-2.5"
+      >
+        <RoomCard a={a} compact />
+      </section>
+    ) : null;
   if (!a.canEdit && !live) return null;
   if (!started && !r && !a.canEdit) return null;
 
@@ -120,6 +129,7 @@ export function RecordingBar({ a, rec }: { a: AssessDto; rec: AssessmentRecorder
 export function RecordingPanel({
   a,
   canDelete,
+  post,
 }: {
   a: AssessDto;
   canDelete: boolean;
@@ -130,6 +140,12 @@ export function RecordingPanel({
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  if (a.mode === "Telehealth" && a.room)
+    return (
+      <section className="rounded-card border border-border bg-surface p-5">
+        <RoomCard a={a} post={post} />
+      </section>
+    );
   if (!r) return null;
   if (r.deleted)
     return (
@@ -226,5 +242,52 @@ export function RecordingPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Telehealth visits are recorded by the room, so the assessment shows that recording's status
+ * instead of starting a second one. Linking ties the room's recording to this assessment.
+ */
+export function RoomCard({ a, post, compact }: { a: AssessDto; post?: Post; compact?: boolean }) {
+  const room = a.room;
+  const href = "/telehealth/recordings";
+  if (!room)
+    return (
+      <p className="text-small text-ink-700">
+        This is a telehealth visit, so the video room records it, with the patient&apos;s agreement.
+        No room has been opened for this patient yet; the voice recorder is not used.
+      </p>
+    );
+  const recorded = room.recordingStatus === "Available" || room.recordingStatus === "Processing";
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Mic className="size-4 text-ink-500" aria-hidden="true" />
+      <div className="min-w-0 flex-1 text-small text-ink-700">
+        <p className="font-semibold text-ink-900">Recorded in the telehealth room</p>
+        <p>
+          Room {room.state.toLowerCase()} since {when(room.at)}.{" "}
+          {room.consentGiven
+            ? recorded
+              ? `Recording ${room.recordingStatus.toLowerCase()}, ${clock(room.durationSec)}.`
+              : `Recording: ${room.recordingStatus.toLowerCase()}.`
+            : "The patient has not agreed to recording in the room, so nothing is recorded."}
+        </p>
+      </div>
+      {room.linked ? (
+        <Tag tone="outline">Linked to this assessment</Tag>
+      ) : (
+        a.canEdit &&
+        post &&
+        !compact && (
+          <Button size="sm" onClick={() => post({ type: "linkroom" }, "Room recording linked")}>
+            Link this recording
+          </Button>
+        )
+      )}
+      <a href={href} className="text-small font-semibold text-accent hover:underline">
+        Open recordings
+      </a>
+    </div>
   );
 }
