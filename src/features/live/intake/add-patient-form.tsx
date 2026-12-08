@@ -5,15 +5,12 @@ import {
   ArrowRight,
   CalendarCheck2,
   Check,
-  Circle,
-  CircleCheck,
   Search,
   UserRound,
   UserRoundPlus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { RuleMark } from "@/components/ai/provenance";
 import { Avatar } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/ui/sheet";
@@ -745,7 +742,6 @@ export function AddPatientForm({
     );
   }
 
-  const pendingNow = outcome?.pending ?? [];
   const sectionValues = Object.fromEntries(
     toggleSections.map((s) => [s, sections[s].values]),
   ) as AllSectionValues;
@@ -753,8 +749,6 @@ export function AddPatientForm({
   const hasValues = (s: ToggleSection) =>
     JSON.stringify(sections[s].values) !== JSON.stringify(emptySection(s));
   const errorCount = Object.keys(errors).length;
-  // The rail lists what is still missing as it happens, built from the same rules the server uses.
-  const checklist = [...new Set(Object.values(errors))];
   // Errors whose field has no place on screen are listed by the button, so a click never looks dead.
   const unplaced = Object.entries(errors)
     .filter(
@@ -844,8 +838,8 @@ export function AddPatientForm({
 
   return (
     <div className="@container" data-add-patient>
-      <div className="grid gap-6 @4xl:grid-cols-12 @4xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6 @4xl:col-span-8">
+      <div className="grid gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <Stepper
             steps={steps.map((id) => ({
               id,
@@ -1296,126 +1290,90 @@ export function AddPatientForm({
           </div>
         </div>
 
-        <aside
-          aria-label={withVisit ? "Before booking" : "Before adding"}
-          className="sticky bottom-0 -mx-1 flex flex-col gap-2 border-t border-border bg-canvas px-1 pt-4 pb-1 @4xl:top-0 @4xl:bottom-auto @4xl:col-span-4 @4xl:mx-0 @4xl:gap-3 @4xl:rounded-card @4xl:border @4xl:bg-surface @4xl:p-4"
-        >
-          <div className="hidden flex-col gap-3 @4xl:flex">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="label-caps text-ink-500">
-                {withVisit ? "Before booking" : "Before adding"}
-              </h3>
-              <RuleMark />
-            </div>
-            {checklist.length === 0 ? (
-              <p className="flex items-center gap-2 text-small text-healthy">
-                <CircleCheck className="size-4 flex-none" aria-hidden="true" />
-                Everything needed is filled in.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1.5">
-                {checklist.map((m) => (
-                  <li key={m} className="flex items-start gap-2 text-small text-ink-700">
-                    <Circle className="mt-0.5 size-3.5 flex-none text-ink-400" aria-hidden="true" />
-                    {m}
-                  </li>
-                ))}
-              </ul>
+        {current === steps[steps.length - 1] && (
+          <div className="flex flex-col gap-3">
+            {tried && errorCount > 0 && (
+              <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
+                <p className="font-medium">
+                  {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
+                  before {withVisit ? "booking" : "adding the patient"}.
+                </p>
+                {unplaced.length > 0 && (
+                  <ul className="mt-1 list-disc pl-5">
+                    {unplaced.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
-            {!existing && (
+            {serverError && (
+              <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
+                {serverError}
+              </p>
+            )}
+            {withVisit && taken && options.data && (
+              <SlotAlternatives
+                clinicians={options.data.clinicians}
+                therapistId={taken}
+                discipline={core.discipline}
+                onPick={(therapistId, start) => {
+                  up({ therapistId, start });
+                  setTaken(null);
+                  setServerError(null);
+                }}
+              />
+            )}
+            {withVisit && chosen && core.start && (
+              <p className="text-small text-ink-700">
+                {existing
+                  ? (patient?.name ?? "The patient")
+                  : `${core.firstName} ${core.lastName}`.trim() || "The patient"}{" "}
+                with {chosen.name}, {slotLabel(core.start)}, {core.minutes} min,{" "}
+                {visitSettingLabel[core.setting].toLowerCase()}.
+              </p>
+            )}
+            <Button
+              variant="primary"
+              className="w-full"
+              disabled={busy || !settings}
+              onClick={() => void book()}
+            >
+              {withVisit ? (
+                <CalendarCheck2 className="size-4" aria-hidden="true" />
+              ) : (
+                <UserRoundPlus className="size-4" aria-hidden="true" />
+              )}
+              {!withVisit
+                ? busy
+                  ? "Adding…"
+                  : "Add patient"
+                : busy
+                  ? "Booking…"
+                  : existing
+                    ? "Book visit"
+                    : "Add patient and book"}
+            </Button>
+            {!settings && (
               <p className="text-caption text-ink-500">
-                {dupes.length
-                  ? `Possible match: ${dupes.map((d) => d.name).join(", ")}.`
-                  : "No possible match found with the details so far."}
+                {options.error ? (
+                  <>
+                    Couldn&apos;t load clinicians and free times.{" "}
+                    <button
+                      type="button"
+                      className="cursor-pointer font-semibold text-accent underline"
+                      onClick={options.reload}
+                    >
+                      Retry
+                    </button>
+                  </>
+                ) : (
+                  "Loading clinicians and free times. Booking opens when they're ready."
+                )}
               </p>
             )}
           </div>
-          {pendingNow.length > 0 && (
-            <p className="text-caption text-ink-500">
-              Saved as pending for intake: {pendingSummary(pendingNow).toLowerCase()}.
-            </p>
-          )}
-          {tried && errorCount > 0 && (
-            <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
-              <p className="font-medium">
-                {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
-                before {withVisit ? "booking" : "adding the patient"}.
-              </p>
-              {unplaced.length > 0 && (
-                <ul className="mt-1 list-disc pl-5">
-                  {unplaced.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {serverError && (
-            <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
-              {serverError}
-            </p>
-          )}
-          {withVisit && taken && options.data && (
-            <SlotAlternatives
-              clinicians={options.data.clinicians}
-              therapistId={taken}
-              discipline={core.discipline}
-              onPick={(therapistId, start) => {
-                up({ therapistId, start });
-                setTaken(null);
-                setServerError(null);
-              }}
-            />
-          )}
-          {withVisit && chosen && core.start && (
-            <p className="text-small text-ink-700">
-              {existing
-                ? (patient?.name ?? "The patient")
-                : `${core.firstName} ${core.lastName}`.trim() || "The patient"}{" "}
-              with {chosen.name}, {slotLabel(core.start)}, {core.minutes} min,{" "}
-              {visitSettingLabel[core.setting].toLowerCase()}.
-            </p>
-          )}
-          <Button
-            variant="primary"
-            className="w-full"
-            disabled={busy || !settings}
-            onClick={() => void book()}
-          >
-            {withVisit ? (
-              <CalendarCheck2 className="size-4" aria-hidden="true" />
-            ) : (
-              <UserRoundPlus className="size-4" aria-hidden="true" />
-            )}
-            {!withVisit
-              ? busy
-                ? "Adding…"
-                : "Add patient"
-              : busy
-                ? "Booking…"
-                : existing
-                  ? "Book visit"
-                  : "Add patient and book"}
-          </Button>
-          {!settings && (
-            <p className="text-caption text-ink-500">
-              {options.error ? (
-                <>
-                  Couldn&apos;t load clinicians and free times.{" "}
-                  <button
-                    type="button"
-                    className="cursor-pointer font-semibold text-accent underline"
-                    onClick={options.reload}
-                  >
-                    Retry
-                  </button>
-                </>
-              ) : (
-                "Loading clinicians and free times. Booking opens when they're ready."
-              )}
-            </p>
-          )}
-        </aside>
+        )}
       </div>
     </div>
   );
