@@ -29,12 +29,14 @@ export const OVERLAY_FRAME =
  * or a short form, `lg` (the default) for a record with work beside its history. Every popup is
  * only as tall as what it holds, up to 90% of the screen, and fills the screen on a phone.
  */
-export type OverlaySize = "sm" | "md" | "lg";
+export type OverlaySize = "sm" | "md" | "lg" | "xl";
 
 const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   sm: "sm:max-w-xl",
   md: "sm:max-w-3xl",
   lg: "sm:max-w-295",
+  /** Side-by-side comparisons that need nearly the whole screen. */
+  xl: "sm:max-w-[min(96vw,92rem)]",
 };
 
 export const overlayPanel = (size: OverlaySize = "lg") =>

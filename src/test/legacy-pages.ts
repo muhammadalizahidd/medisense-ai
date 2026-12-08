@@ -47,6 +47,7 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/ai-oversight": CARE,
   "/care/policies": CARE,
   "/care/audits": [OPS],
+  "/care/system-stats": [OPS],
   "/care/system-audit": [OPS],
   "/care/daily-audit": [OPS],
   "/care/daily-audit/areas": [OPS],

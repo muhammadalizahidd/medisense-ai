@@ -73,6 +73,20 @@ export type OpsTherapist = {
   places: Partial<Record<Place, number>>;
 };
 
+/** One therapist's sessions in the period and in the period it is compared with. */
+export type OpsStaffChange = {
+  id: string;
+  name: string;
+  therapy: string;
+  visits: number;
+  done: number;
+  beforeVisits: number;
+  beforeDone: number;
+};
+
+/** The patient who sent the most messages to their care team in a period. */
+export type OpsQueryLeader = { id: string; name: string; count: number; total: number };
+
 export type OpsNewPatient = {
   id: string;
   name: string;
@@ -147,6 +161,9 @@ export type OperationalReport = {
   purposes: OpsPurpose[];
   therapies: OpsTherapy[];
   therapists: OpsTherapist[];
+  staffChange: OpsStaffChange[];
+  /** Who asked the most, in each period: messages patients and families sent. */
+  queries: { now: OpsQueryLeader | null; then: OpsQueryLeader | null };
   newPatients: OpsNewPatient[];
   waiting: OpsWaiting[];
   attention: OpsAttention[];

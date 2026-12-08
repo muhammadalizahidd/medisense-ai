@@ -9,6 +9,8 @@ import {
   type OpsNewPatient,
   type OpsPlace,
   type OpsPurpose,
+  type OpsQueryLeader,
+  type OpsStaffChange,
   type OpsTherapist,
   type OpsTherapy,
   type OpsTotals,
@@ -109,6 +111,80 @@ function window(from: string, to: string, cfrom: string, cto: string) {
 }
 
 /**
+ * The patient whose side (the patient or their family) sent the most messages in each period.
+ * Only care conversations count; staff messages and admin chats are left out.
+ */
+async function queryLeaders(
+  c: Awaited<ReturnType<typeof collections>>,
+  w: { start: Date; end: Date; beforeStart: Date; beforeEnd: Date },
+): Promise<{ now: OpsQueryLeader | null; then: OpsQueryLeader | null }> {
+  const sent = await c.messages
+    .find(
+      {
+        $or: [
+          { createdAt: { $gte: w.start, $lt: w.end } },
+          { createdAt: { $gte: w.beforeStart, $lt: w.beforeEnd } },
+        ],
+      },
+      { projection: { conversationId: 1, senderId: 1, createdAt: 1 } },
+    )
+    .toArray();
+  if (!sent.length) return { now: null, then: null };
+  const [askers, threads] = await Promise.all([
+    c.users
+      .find(
+        {
+          _id: {
+            $in: [...new Set(sent.map((m) => hex(m.senderId)))].map((id) => new ObjectId(id)),
+          },
+          clientId: { $ne: null },
+        },
+        { projection: { _id: 1 } },
+      )
+      .toArray(),
+    c.conversations
+      .find(
+        {
+          _id: {
+            $in: [...new Set(sent.map((m) => hex(m.conversationId)))].map((id) => new ObjectId(id)),
+          },
+        },
+        { projection: { clientId: 1 } },
+      )
+      .toArray(),
+  ]);
+  const asker = new Set(askers.map((u) => hex(u._id)));
+  const patientOf = new Map(threads.map((t) => [hex(t._id), hex(t.clientId)]));
+  const tally = (from: Date, to: Date) => {
+    const count = new Map<string, number>();
+    for (const m of sent) {
+      const who = patientOf.get(hex(m.conversationId));
+      if (!who || !asker.has(hex(m.senderId)) || m.createdAt < from || m.createdAt >= to) continue;
+      count.set(who, (count.get(who) ?? 0) + 1);
+    }
+    return count;
+  };
+  const nowCount = tally(w.start, w.end);
+  const thenCount = tally(w.beforeStart, w.beforeEnd);
+  const ids = [...new Set([...nowCount.keys(), ...thenCount.keys()])];
+  const names = new Map(
+    (
+      await c.clients
+        .find({ _id: { $in: ids.map((id) => new ObjectId(id)) } }, { projection: { name: 1 } })
+        .toArray()
+    ).map((p) => [hex(p._id), p.name]),
+  );
+  const lead = (count: Map<string, number>): OpsQueryLeader | null => {
+    const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (!top) return null;
+    let total = 0;
+    for (const n of count.values()) total += n;
+    return { id: top[0], name: names.get(top[0]) ?? "Patient", count: top[1], total };
+  };
+  return { now: lead(nowCount), then: lead(thenCount) };
+}
+
+/**
  * The operational report for a date range (Brisbane days, both ends included), compared with the
  * same number of days just before. Read only: it counts what is in the records.
  */
@@ -123,6 +199,8 @@ export async function operationalReport(
     throw new UserFacingError("You don't have access to the operational report.", 400);
   const w = window(from, to, cfrom, cto);
   const c = await collections();
+  // Runs alongside the visit queries below.
+  const queriesP = queryLeaders(c, w).catch(() => ({ now: null, then: null }));
   const projection = {
     clientId: 1,
     therapistId: 1,
@@ -181,7 +259,7 @@ export async function operationalReport(
   ]);
 
   const people = [...new Set([...visits, ...earlier].map((v) => hex(v.clientId)))];
-  const staffIds = [...new Set(visits.map((v) => hex(v.therapistId)))];
+  const staffIds = [...new Set([...visits, ...earlier].map((v) => hex(v.therapistId)))];
   const [patients, staff] = await Promise.all([
     c.clients
       .find(
@@ -310,6 +388,35 @@ export async function operationalReport(
     placeMap.set(place, p);
   }
 
+  // Each therapist's sessions in both periods, so the comparison can name who did the most and
+  // whose work dropped the most, including someone who worked only in the earlier period.
+  const shift = new Map<string, OpsStaffChange>();
+  const shiftRow = (v: Visit) => {
+    const id = hex(v.therapistId);
+    const info = staffInfo.get(id);
+    const row = shift.get(id) ?? {
+      id,
+      name: info?.name ?? "Therapist",
+      therapy: info?.discipline ?? v.discipline,
+      visits: 0,
+      done: 0,
+      beforeVisits: 0,
+      beforeDone: 0,
+    };
+    shift.set(id, row);
+    return row;
+  };
+  for (const v of visits) {
+    const row = shiftRow(v);
+    row.visits += 1;
+    if (statusOf(v.status) === "done") row.done += 1;
+  }
+  for (const v of earlier) {
+    const row = shiftRow(v);
+    row.beforeVisits += 1;
+    if (statusOf(v.status) === "done") row.beforeDone += 1;
+  }
+
   const newPatients: OpsNewPatient[] = joined.map((p) => {
     const needs = p.needs ?? [];
     return {
@@ -416,6 +523,7 @@ export async function operationalReport(
             : "none",
   }));
 
+  const queries = await queriesP;
   const now_ = totals(visits, joined.length);
   const then_ = totals(earlier, joinedBefore);
   const system = await systemModules(
@@ -464,6 +572,8 @@ export async function operationalReport(
     therapists: [...staffMap.values()]
       .map(({ patientSet, ...t }) => ({ ...t, patients: patientSet.size }))
       .sort((a, b) => b.done - a.done || b.visits - a.visits),
+    queries,
+    staffChange: [...shift.values()].sort((a, b) => b.done - a.done || b.visits - a.visits),
     newPatients,
     waiting,
     attention,

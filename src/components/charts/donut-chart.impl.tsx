@@ -20,10 +20,11 @@ export function DonutChart({
   selected,
   onSelect,
   stacked = false,
+  pie = false,
 }: {
   slices: DonutSlice[];
-  centre: ReactNode;
-  centreCaption: ReactNode;
+  centre?: ReactNode;
+  centreCaption?: ReactNode;
   label: string;
   size?: number;
   format?: (value: number) => string;
@@ -31,6 +32,8 @@ export function DonutChart({
   onSelect?: (id: string | null) => void;
   /** Puts the legend under the ring, for narrow cards. */
   stacked?: boolean;
+  /** A full pie rather than a ring; the centre figure is left out. */
+  pie?: boolean;
 }) {
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const share = (v: number) => (total ? Math.round((v / total) * 100) : 0);
@@ -66,7 +69,7 @@ export function DonutChart({
               data={slices}
               dataKey="value"
               nameKey="label"
-              innerRadius="76%"
+              innerRadius={pie ? 0 : "76%"}
               outerRadius="100%"
               paddingAngle={1.5}
               startAngle={90}
@@ -94,10 +97,12 @@ export function DonutChart({
             </Pie>
           </PieChart>
         </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="type-display text-h1-compact font-normal">{centre}</span>
-          <span className="text-caption font-medium text-ink-500">{centreCaption}</span>
-        </div>
+        {!pie && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="type-display text-h1-compact font-normal">{centre}</span>
+            <span className="text-caption font-medium text-ink-500">{centreCaption}</span>
+          </div>
+        )}
       </div>
       <ul className={`flex min-w-40 flex-col gap-0.5 ${stacked ? "w-full" : "flex-1"}`}>
         {slices.map((s) => {

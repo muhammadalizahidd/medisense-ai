@@ -1,8 +1,17 @@
-import { Text } from "@react-pdf/renderer";
+import { Text, View } from "@react-pdf/renderer";
+import {
+  comparison,
+  spotlight,
+  verdicts,
+  type Figure,
+  type FigureGroup,
+} from "@/lib/ops-audit/compare";
 import { placeLabel, visitStatusLabel } from "@/lib/ops-audit/daily";
 import { type OperationalReport } from "@/lib/ops-audit/operational";
 import { pdfColour } from "../theme";
 import {
+  Block,
+  Callout,
   DataTable,
   Doc,
   DocPage,
@@ -10,9 +19,11 @@ import {
   LANDSCAPE_TABLE_WIDTH,
   LogoHeader,
   Section,
+  TileRows,
   TitleBlock,
   space,
   type TableColumn,
+  type Tile,
 } from "../components";
 
 const made = (iso: string) =>
@@ -44,22 +55,6 @@ const changeText = (now: number, then: number) => {
 
 const W = LANDSCAPE_TABLE_WIDTH;
 
-const HEADLINES: [keyof OperationalReport["now"], string][] = [
-  ["visits", "Visits planned"],
-  ["done", "Sessions done"],
-  ["cancelled", "Cancelled"],
-  ["didNotAttend", "Did not attend"],
-  ["booked", "Still booked"],
-  ["home", "Home visits"],
-  ["school", "School visits"],
-  ["telehealth", "Telehealth visits"],
-  ["otherPlaces", "Other places"],
-  ["newPatients", "New patients"],
-  ["patientsSeen", "Patients seen"],
-  ["therapistsWorking", "Therapists working"],
-  ["notesSigned", "Notes signed"],
-];
-
 const attentionLabel = {
   safety: "Safety",
   "did-not-attend": "Did not attend",
@@ -75,8 +70,8 @@ const newStateLabel = {
 } as const;
 
 /**
- * The system audit as a PDF: the same live figures as the page for the chosen days, each beside the
- * days just before. Counts and tables only, landscape so every column fits.
+ * The system comparison as a PDF, laid out like the stats audit: numbered sections in the page's
+ * order, each with its cards and then every figure before and after. Landscape so every column fits.
  */
 export function SystemAuditDocument({
   report: r,
@@ -85,54 +80,36 @@ export function SystemAuditDocument({
   report: OperationalReport;
   preparedBy: string;
 }) {
-  const title = `System audit · ${r.label}`;
+  const title = `System comparison · ${r.label}`;
   const footer = `${title} · Made ${made(r.generatedAt)} · Confidential`;
 
-  const compareCols: TableColumn[] = [
+  const cmp = comparison(r);
+  const by = verdicts(cmp.all);
+  const figureCount = cmp.all.length || 1;
+  const { top, drop } = spotlight(r.staffChange);
+  const showFig = (f: Figure, n: number) => (f.money ? money.format(n) : String(n));
+  const figureRows = (list: Figure[]) =>
+    list.map((f) => ({
+      what: f.label,
+      then: showFig(f, f.before),
+      now: showFig(f, f.after),
+      change: changeText(f.after, f.before),
+    }));
+  const figureCols: TableColumn[] = [
     { key: "what", label: "What", align: "left", bold: true, flex: 3 },
-    { key: "now", label: r.label, align: "right", flex: 1.4 },
-    { key: "then", label: r.before.label, align: "right", flex: 1.4 },
-    { key: "change", label: "Change", align: "right", flex: 1.4 },
+    { key: "then", label: `Before · ${r.before.label}`, align: "right", flex: 1.6 },
+    { key: "now", label: `After · ${r.label}`, align: "right", flex: 1.6 },
+    { key: "change", label: "Change", align: "right", flex: 1 },
   ];
-  const placeCols: TableColumn[] = [
-    { key: "place", label: "Where", align: "left", bold: true, flex: 1.6 },
-    { key: "visits", label: "Visits", align: "right" },
-    { key: "done", label: "Done", align: "right" },
-    { key: "before", label: "Before", align: "right" },
-    { key: "change", label: "Change", align: "right", flex: 1.2 },
-    { key: "therapies", label: "Therapies", align: "left", flex: 5 },
-  ];
-  const purposeCols: TableColumn[] = [
-    { key: "purpose", label: "Visit for", align: "left", bold: true, flex: 2.4 },
-    { key: "visits", label: "Visits", align: "right" },
-    { key: "done", label: "Done", align: "right" },
-    { key: "before", label: "Before", align: "right" },
-    { key: "change", label: "Change", align: "right", flex: 1.2 },
-  ];
+  const personLine = (row: (typeof r.staffChange)[number] | undefined) =>
+    row
+      ? `${row.name} (${row.therapy}): sessions done ${row.beforeDone} to ${row.done}, ${changeText(row.done, row.beforeDone)}.`
+      : "No therapist worked in either period.";
+
   const systemCols: TableColumn[] = [
     { key: "area", label: "Part of the system", align: "left", bold: true, flex: 2 },
     { key: "happened", label: "In this period", align: "left", flex: 4 },
     { key: "waiting", label: "Waiting right now", align: "left", flex: 4 },
-  ];
-  const therapyCols: TableColumn[] = [
-    { key: "therapy", label: "Therapy", align: "left", bold: true, flex: 2.4 },
-    { key: "visits", label: "Visits", align: "right" },
-    { key: "done", label: "Done", align: "right" },
-    { key: "cancelled", label: "Cancelled", align: "right" },
-    { key: "dna", label: "Did not attend", align: "right" },
-    { key: "patients", label: "Patients", align: "right" },
-    { key: "where", label: "Where", align: "left", flex: 3 },
-    { key: "before", label: "Visits before", align: "right", flex: 1.2 },
-    { key: "change", label: "Change", align: "right" },
-  ];
-  const therapistCols: TableColumn[] = [
-    { key: "rank", label: "#", align: "right", flex: 0.4 },
-    { key: "name", label: "Therapist", align: "left", bold: true, flex: 2.2 },
-    { key: "therapy", label: "Therapy type", align: "left", flex: 2.2 },
-    { key: "visits", label: "Visits", align: "right" },
-    { key: "done", label: "Sessions done", align: "right" },
-    { key: "patients", label: "Patients", align: "right" },
-    { key: "where", label: "Where", align: "left", flex: 3 },
   ];
   const sessionCols: TableColumn[] = [
     { key: "when", label: "When", align: "left", flex: 1.6 },
@@ -144,24 +121,62 @@ export function SystemAuditDocument({
     { key: "purpose", label: "Visit for", align: "left", flex: 1.8 },
     { key: "status", label: "Status", align: "left", flex: 1.2 },
   ];
-  const wherePlaces = (places: Partial<Record<string, number>>) =>
-    Object.entries(places)
-      .filter(([, n]) => n)
-      .map(([p, n]) => `${p} ${n}`)
-      .join(" · ");
+
+  const tile = (f: Figure | undefined): Tile[] =>
+    f
+      ? [
+          {
+            label: f.label,
+            value: showFig(f, f.after),
+            note: `Was ${showFig(f, f.before)} · ${changeText(f.after, f.before)}`,
+          },
+        ]
+      : [];
+  const pick = (groups: FigureGroup[], key: string) =>
+    groups.flatMap((g) => g.items).find((f) => f.key === key);
+  const groupTables = (groups: FigureGroup[], first: string) =>
+    groups.map((g, i) => (
+      <Block key={g.title ?? i} rows={g.items.length}>
+        {g.items.length ? (
+          <DataTable
+            columns={[
+              { ...figureCols[0], label: g.title ?? first } as TableColumn,
+              ...figureCols.slice(1),
+            ]}
+            rows={figureRows(g.items)}
+            striped={false}
+            width={W}
+          />
+        ) : (
+          <EmptyNote>{`${g.title ?? first}: nothing recorded.`}</EmptyNote>
+        )}
+      </Block>
+    ));
+  const leader = (
+    name: string | undefined,
+    detail: string,
+    count: number | undefined,
+    unit: string,
+  ) => (name && count ? `${name} · ${detail}${count} ${unit}${count === 1 ? "" : "s"}` : "—");
+  const topBy = <T,>(rows: T[], key: (x: T) => number) =>
+    [...rows].sort((a, b) => key(b) - key(a))[0];
+  const tNow = topBy(r.staffChange, (x) => x.done);
+  const tThen = topBy(r.staffChange, (x) => x.beforeDone);
+  const thNow = topBy(r.therapies, (x) => x.visits);
+  const thThen = topBy(r.therapies, (x) => x.before);
 
   return (
     <Doc title={title} author={preparedBy}>
-      <DocPage kind="System audit" footer={footer} orientation="landscape" band={false}>
+      <DocPage kind="System comparison" footer={footer} orientation="landscape" band={false}>
         <LogoHeader orientation="landscape" />
         <TitleBlock
           title={title}
-          subtitle={`${r.days === 1 ? "One day" : `${r.days} days`}, compared with ${r.before.label} · Brisbane time`}
+          subtitle={`${r.days === 1 ? "One day" : `${r.days} days`} against ${r.before.label} (${r.before.days === 1 ? "one day" : `${r.before.days} days`}) · Brisbane time`}
         />
         <DataTable
           columns={[
-            { key: "period", label: "Period", align: "left", flex: 2 },
-            { key: "compared", label: "Compared with", align: "left", flex: 2 },
+            { key: "period", label: "After · new", align: "left", flex: 2 },
+            { key: "compared", label: "Before · earlier", align: "left", flex: 2 },
             { key: "made", label: "Made", align: "left", flex: 2 },
             { key: "by", label: "Made by", align: "left", flex: 2 },
           ]}
@@ -177,193 +192,280 @@ export function SystemAuditDocument({
           width={W}
         />
 
-        <Section title="In numbers">
-          <DataTable
-            columns={compareCols}
-            rows={HEADLINES.map(([key, what]) => ({
-              what,
-              now: String(r.now[key]),
-              then: String(r.then[key]),
-              change: changeText(r.now[key], r.then[key]),
-            }))}
-            striped={false}
-            width={W}
+        <Section title="Overall summary">
+          <TileRows
+            tiles={[
+              {
+                label: "Got better",
+                value: String(by.good.length),
+                note: `${by.good.length} of ${cmp.all.length} figures`,
+              },
+              {
+                label: "Got worse",
+                value: String(by.bad.length),
+                note: `${by.bad.length} of ${cmp.all.length} figures`,
+              },
+              {
+                label: "Stayed the same",
+                value: String(by.same.length),
+                note: `${by.same.length} of ${cmp.all.length} figures`,
+              },
+              {
+                label: "Figures compared",
+                value: String(cmp.all.length),
+                note: `${r.label} against ${r.before.label}`,
+              },
+            ]}
           />
-        </Section>
-
-        <Section title="Visit types: where">
-          {r.places.length ? (
-            <DataTable
-              columns={placeCols}
-              rows={r.places.map((p) => ({
-                place: placeLabel[p.place],
-                visits: String(p.visits),
-                done: String(p.done),
-                before: String(p.before),
-                change: changeText(p.visits, p.before),
-                therapies: p.therapies.map((t) => `${t.therapy} ${t.count}`).join(" · ") || "—",
-              }))}
-              striped={false}
-              width={W}
+          <View
+            style={{
+              flexDirection: "row",
+              height: 8,
+              width: W,
+              marginTop: space.md,
+              borderRadius: 4,
+              overflow: "hidden",
+              backgroundColor: pdfColour.border,
+            }}
+          >
+            <View
+              style={{
+                width: (W * by.good.length) / figureCount,
+                backgroundColor: pdfColour.healthy,
+              }}
             />
-          ) : (
-            <EmptyNote>No visits in this period.</EmptyNote>
-          )}
-        </Section>
-
-        <Section title="Visit types: what for">
-          {r.purposes.length ? (
-            <DataTable
-              columns={purposeCols}
-              rows={r.purposes.map((p) => ({
-                purpose: p.purpose === "Not given" ? "Not given on the booking" : p.purpose,
-                visits: String(p.visits),
-                done: String(p.done),
-                before: String(p.before),
-                change: changeText(p.visits, p.before),
-              }))}
-              striped={false}
-              width={W}
+            <View
+              style={{ width: (W * by.bad.length) / figureCount, backgroundColor: pdfColour.over }}
             />
-          ) : (
-            <EmptyNote>No visits in this period.</EmptyNote>
-          )}
+          </View>
+          <View style={{ marginTop: space.md }} wrap={false}>
+            <Callout title="Did the most work">{personLine(top)}</Callout>
+            <View style={{ marginTop: space.sm }}>
+              <Callout
+                tone={drop && drop.done < drop.beforeDone ? "alert" : "watch"}
+                title={
+                  drop && drop.done < drop.beforeDone ? "Went down the most" : "Least progress"
+                }
+              >
+                {personLine(drop)}
+              </Callout>
+            </View>
+          </View>
         </Section>
 
-        <Section title="Every part of the system">
-          <DataTable
-            columns={systemCols}
-            rows={r.system.map((m) => ({
-              area: m.name,
-              happened: m.metrics
-                .map(
-                  (x) =>
-                    `${x.label}: ${x.money ? money.format(x.now) : x.now} (was ${x.money ? money.format(x.then) : x.then})`,
-                )
-                .join(" · "),
-              waiting: m.open.length
-                ? m.open.map((o) => `${o.label}: ${o.count}`).join(" · ")
-                : "—",
-            }))}
-            striped={false}
-            width={W}
+        <Section title="01 · Visits">
+          <TileRows
+            tiles={[
+              ...tile(pick(cmp.visits, "visits")),
+              ...tile(pick(cmp.visits, "cancelled")),
+              ...tile(pick(cmp.visits, "didNotAttend")),
+              {
+                label: "Still booked",
+                value: String(r.now.booked),
+                note: `Was ${r.then.booked} · ${changeText(r.now.booked, r.then.booked)}`,
+              },
+            ]}
           />
+          {groupTables(cmp.visits, "Visits")}
         </Section>
 
-        <Section title="Therapy types">
-          {r.therapies.length ? (
-            <DataTable
-              columns={therapyCols}
-              rows={r.therapies.map((t) => ({
-                therapy: t.therapy,
-                visits: String(t.visits),
-                done: String(t.done),
-                cancelled: String(t.cancelled),
-                dna: String(t.didNotAttend),
-                patients: String(t.patients),
-                where: wherePlaces(t.places),
-                before: String(t.before),
-                change: changeText(t.visits, t.before),
-              }))}
-              striped={false}
-              width={W}
-            />
-          ) : (
-            <EmptyNote>No therapies in this period.</EmptyNote>
+        <Section title="02 · Patients">
+          <TileRows
+            tiles={cmp.patients
+              .flatMap((g) => g.items)
+              .slice(0, 8)
+              .flatMap(tile)}
+          />
+          {groupTables(cmp.patients, "Patients")}
+          <Block rows={r.newPatients.length}>
+            {r.newPatients.length ? (
+              <DataTable
+                columns={[
+                  { key: "name", label: "New patient · after", align: "left", bold: true, flex: 2 },
+                  { key: "joined", label: "Joined", align: "left", flex: 1.6 },
+                  { key: "therapies", label: "Therapies asked for", align: "left", flex: 3 },
+                  { key: "state", label: "Therapist", align: "left", flex: 1.8 },
+                ]}
+                rows={r.newPatients.map((p) => ({
+                  name: p.name,
+                  joined: dayTime(p.joined),
+                  therapies: p.therapies.join(", ") || "—",
+                  state: newStateLabel[p.state],
+                }))}
+                striped={false}
+                width={W}
+              />
+            ) : (
+              <EmptyNote>No new patients joined in the new period.</EmptyNote>
+            )}
+          </Block>
+          {r.waiting.length > 0 && (
+            <Block rows={r.waiting.length}>
+              <DataTable
+                columns={[
+                  { key: "name", label: "Needs a therapist", align: "left", bold: true, flex: 2 },
+                  { key: "therapy", label: "Therapy needed", align: "left", flex: 2 },
+                  { key: "place", label: "Where", align: "left", flex: 1.4 },
+                  { key: "days", label: "Days waiting", align: "right" },
+                ]}
+                rows={r.waiting.map((w) => ({
+                  name: w.name,
+                  therapy: w.therapy,
+                  place: placeLabel[w.place],
+                  days: String(w.days),
+                }))}
+                striped={false}
+                width={W}
+              />
+            </Block>
+          )}
+          {r.attention.length > 0 && (
+            <Block rows={r.attention.length}>
+              <DataTable
+                columns={[
+                  { key: "kind", label: "Needs attention", align: "left", bold: true, flex: 1.6 },
+                  { key: "name", label: "Patient", align: "left", flex: 2 },
+                  { key: "reason", label: "What happened", align: "left", flex: 4 },
+                  { key: "at", label: "When", align: "left", flex: 1.6 },
+                ]}
+                rows={r.attention.map((a) => ({
+                  kind: attentionLabel[a.kind],
+                  name: a.name,
+                  reason: a.reason,
+                  at: a.at ? dayTime(a.at) : "—",
+                }))}
+                striped={false}
+                width={W}
+              />
+            </Block>
           )}
         </Section>
 
-        <Section title="Therapists, most sessions first">
-          {r.therapists.length ? (
-            <DataTable
-              columns={therapistCols}
-              rows={r.therapists.map((t, i) => ({
-                rank: String(i + 1),
-                name: t.name,
-                therapy: t.therapy,
-                visits: String(t.visits),
-                done: String(t.done),
-                patients: String(t.patients),
-                where: wherePlaces(t.places),
-              }))}
-              striped={false}
-              width={W}
-            />
-          ) : (
-            <EmptyNote>No therapists had visits in this period.</EmptyNote>
+        <Section title="03 · Sessions and notes">
+          <TileRows tiles={(cmp.sessions[0]?.items ?? []).flatMap(tile)} />
+          {groupTables(cmp.sessions, "Sessions")}
+          {r.staffChange.length > 0 && (
+            <Block rows={r.staffChange.length}>
+              <DataTable
+                columns={[
+                  { key: "name", label: "Therapist", align: "left", bold: true, flex: 2.2 },
+                  { key: "therapy", label: "Therapy type", align: "left", flex: 2.2 },
+                  { key: "then", label: `Sessions done · before`, align: "right", flex: 1.4 },
+                  { key: "now", label: `Sessions done · after`, align: "right", flex: 1.4 },
+                  { key: "change", label: "Change", align: "right" },
+                ]}
+                rows={r.staffChange.map((t) => ({
+                  name: t.name,
+                  therapy: t.therapy,
+                  then: String(t.beforeDone),
+                  now: String(t.done),
+                  change: changeText(t.done, t.beforeDone),
+                }))}
+                striped={false}
+                width={W}
+              />
+            </Block>
           )}
         </Section>
 
-        <Section title={`New patients (${r.newPatients.length})`}>
-          {r.newPatients.length ? (
+        <Section title="04 · Assessments and plans">
+          <TileRows tiles={cmp.assessments.flatMap((g) => g.items).flatMap(tile)} />
+          {groupTables(cmp.assessments, "Assessments and plans")}
+        </Section>
+
+        <Section title="05 · Top therapist, top therapy and most questions">
+          <Block rows={3}>
             <DataTable
               columns={[
-                { key: "name", label: "Patient", align: "left", bold: true, flex: 2 },
-                { key: "joined", label: "Joined", align: "left", flex: 1.6 },
-                { key: "therapies", label: "Therapies asked for", align: "left", flex: 3 },
-                { key: "state", label: "Therapist", align: "left", flex: 1.8 },
+                { key: "what", label: "Who led", align: "left", bold: true, flex: 1.6 },
+                { key: "then", label: `Before · ${r.before.label}`, align: "left", flex: 3 },
+                { key: "now", label: `After · ${r.label}`, align: "left", flex: 3 },
               ]}
-              rows={r.newPatients.map((p) => ({
-                name: p.name,
-                joined: dayTime(p.joined),
-                therapies: p.therapies.join(", ") || "—",
-                state: newStateLabel[p.state],
-              }))}
+              rows={[
+                {
+                  what: "Top therapist",
+                  then: leader(
+                    tThen?.name,
+                    `${tThen?.therapy ?? ""} · `,
+                    tThen?.beforeDone,
+                    "session",
+                  ),
+                  now: leader(tNow?.name, `${tNow?.therapy ?? ""} · `, tNow?.done, "session"),
+                },
+                {
+                  what: "Top therapy",
+                  then: leader(thThen?.therapy, "", thThen?.before, "visit"),
+                  now: leader(thNow?.therapy, "", thNow?.visits, "visit"),
+                },
+                {
+                  what: "Most questions",
+                  then: leader(r.queries.then?.name, "", r.queries.then?.count, "message"),
+                  now: leader(r.queries.now?.name, "", r.queries.now?.count, "message"),
+                },
+              ]}
               striped={false}
               width={W}
             />
-          ) : (
-            <EmptyNote>No new patients joined in this period.</EmptyNote>
-          )}
+          </Block>
         </Section>
 
-        <Section title={`Patients who need a therapist (${r.waiting.length})`}>
-          {r.waiting.length ? (
+        <Section title="06 · The rest of the system">
+          {groupTables(cmp.rest, "The rest of the system")}
+          <Block rows={r.system.length}>
             <DataTable
-              columns={[
-                { key: "name", label: "Patient", align: "left", bold: true, flex: 2 },
-                { key: "therapy", label: "Therapy needed", align: "left", flex: 2 },
-                { key: "place", label: "Where", align: "left", flex: 1.4 },
-                { key: "days", label: "Days waiting", align: "right" },
-              ]}
-              rows={r.waiting.map((w) => ({
-                name: w.name,
-                therapy: w.therapy,
-                place: placeLabel[w.place],
-                days: String(w.days),
+              columns={systemCols}
+              rows={r.system.map((m) => ({
+                area: m.name,
+                happened: m.metrics
+                  .map(
+                    (x) =>
+                      `${x.label}: ${x.money ? money.format(x.now) : x.now} (was ${x.money ? money.format(x.then) : x.then})`,
+                  )
+                  .join(" · "),
+                waiting: m.open.length
+                  ? m.open.map((o) => `${o.label}: ${o.count}`).join(" · ")
+                  : "—",
               }))}
               striped={false}
               width={W}
             />
-          ) : (
-            <EmptyNote>Every patient has a therapist.</EmptyNote>
-          )}
+          </Block>
         </Section>
 
-        <Section title={`Patients who need attention (${r.attention.length})`}>
-          {r.attention.length ? (
-            <DataTable
-              columns={[
-                { key: "kind", label: "Why", align: "left", bold: true, flex: 1.4 },
-                { key: "name", label: "Patient", align: "left", flex: 2 },
-                { key: "reason", label: "What happened", align: "left", flex: 4 },
-                { key: "at", label: "When", align: "left", flex: 1.6 },
-              ]}
-              rows={r.attention.map((a) => ({
-                kind: attentionLabel[a.kind],
-                name: a.name,
-                reason: a.reason,
-                at: a.at ? dayTime(a.at) : "—",
-              }))}
-              striped={false}
-              width={W}
-            />
-          ) : (
-            <EmptyNote>No patients need attention in this period.</EmptyNote>
-          )}
+        <Section title={`07 · What got better (${by.good.length}) and worse (${by.bad.length})`}>
+          <Block rows={by.good.length} breakable>
+            {by.good.length ? (
+              <DataTable
+                columns={[
+                  { ...figureCols[0], label: "Got better" } as TableColumn,
+                  ...figureCols.slice(1),
+                ]}
+                rows={figureRows(by.good)}
+                striped={false}
+                width={W}
+              />
+            ) : (
+              <EmptyNote>Nothing got better.</EmptyNote>
+            )}
+          </Block>
+          <Block rows={by.bad.length}>
+            {by.bad.length ? (
+              <DataTable
+                columns={[
+                  { ...figureCols[0], label: "Got worse" } as TableColumn,
+                  ...figureCols.slice(1),
+                ]}
+                rows={figureRows(by.bad)}
+                striped={false}
+                width={W}
+              />
+            ) : (
+              <EmptyNote>Nothing got worse.</EmptyNote>
+            )}
+          </Block>
         </Section>
 
-        <Section title={`Every session (${r.visits.length})`}>
+        <Section title={`Every session in the new period (${r.visits.length})`}>
           {r.visits.length ? (
             <DataTable
               columns={sessionCols}
