@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, ExternalLink, Plus, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import type { PendingIntakeDto } from "@/lib/live/intake";
@@ -64,14 +64,17 @@ export function PatientsHub() {
   const [adding, setAdding] = useState<AddKind | null>(null);
   const [fill, setFill] = useState<ReferralInput | null>(null);
   // A link such as /care?add=referral opens the same modal as the buttons below.
-  const [seen, setSeen] = useState<string | null>(null);
-  if (query.add !== seen) {
-    setSeen(query.add);
-    if (query.add) {
-      setAdding(query.add);
-      setFill(query.fromAi ? readFill() : null);
-    }
-  }
+  const wanted = query.add;
+  const fromAi = query.fromAi;
+  // Opened on the next tick so the modal only ever renders in the browser, never on the server.
+  useEffect(() => {
+    if (!wanted) return undefined;
+    const timer = setTimeout(() => {
+      setAdding(wanted);
+      setFill(fromAi ? readFill() : null);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [wanted, fromAi]);
   const closeAdd = () => {
     clearFill();
     setAdding(null);
