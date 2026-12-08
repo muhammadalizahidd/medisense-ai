@@ -33,6 +33,37 @@ export const respondentRoles = [
   "Other",
 ] as const;
 export const consentStates = ["Obtained", "Declined", "Pending", "Not applicable"] as const;
+export const consentKeys = ["assessment", "sharing", "recording"] as const;
+export type ConsentKey = (typeof consentKeys)[number];
+export const consentTitles: Record<ConsentKey, string> = {
+  assessment: "Assessment",
+  sharing: "Sharing information",
+  recording: "Voice recording",
+};
+
+/**
+ * What still stops an assessment from starting. The same rules run in the browser (to show the
+ * list) and on the server (to refuse), so the two can never disagree.
+ */
+export function startIssues(s: {
+  respondents: number;
+  consent: string;
+  risk: string;
+  identityConfirmed: boolean;
+  safeToProceed: boolean;
+}): string[] {
+  const out: string[] = [];
+  if (!s.respondents) out.push("Add who is present.");
+  if (!s.identityConfirmed) out.push("Confirm who you are seeing.");
+  if (s.consent === "Declined") out.push("Consent was declined, so the assessment can't start.");
+  else if (s.consent !== "Obtained" && s.consent !== "Not applicable")
+    out.push("Record the assessment consent.");
+  if (s.risk === "Unknown") out.push("Complete the safety screen.");
+  if (s.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
+  if (!s.safeToProceed) out.push("Confirm it is safe to go ahead.");
+  return out;
+}
+
 export const riskReviews = ["Reviewed", "Concern", "Unknown", "Escalated"] as const;
 export const statuses = [
   "Requested",
@@ -866,6 +897,12 @@ export type AssessDto = {
   respondents: { id: string; name: string; role: string; permission: string }[];
   consent: string;
   photoConsent: string;
+  shareConsent: string;
+  recordingConsent: string;
+  /** Who gave each consent and when, for the ones that are Obtained. */
+  consentLog: Partial<Record<ConsentKey, { by: string; at: string }>>;
+  checkIn: { at: string; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
+  startedAt: string | null;
   risk: string;
   riskNote: string;
   domains: (Domain & {
@@ -951,6 +988,18 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     risk: z.enum(riskReviews),
     riskNote: t(800),
   }),
+  z.object({
+    type: z.literal("consent"),
+    key: z.enum(consentKeys),
+    state: z.enum(consentStates),
+    givenBy: t(120),
+  }),
+  z.object({
+    type: z.literal("checkin"),
+    identityConfirmed: z.boolean(),
+    safeToProceed: z.boolean(),
+  }),
+  z.object({ type: z.literal("start") }),
   z.object({
     type: z.literal("respondent"),
     name: t(120).min(2),

@@ -17,13 +17,13 @@ import {
   HistoryTab,
   Measures,
   Overview,
-  Plan,
   Report,
   Review,
   Visits,
   type Post,
   type T,
 } from "../assess-workspace";
+import { CheckInStep, checkInIssues } from "./check-in-step";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
 import { ops, when } from "../ops-bits";
 
@@ -36,8 +36,8 @@ const steps = [
 
 /** What each of the four steps still needs, in plain words; empty means the step is done. */
 function stepTodo(a: AssessDto): string[][] {
-  const [setup, findings, report, sign] = guideTodo(a);
-  return [setup ?? [], findings ?? [], a.blockers, [...(report ?? []), ...(sign ?? [])]];
+  const [, findings, report, sign] = guideTodo(a);
+  return [checkInIssues(a), findings ?? [], a.blockers, [...(report ?? []), ...(sign ?? [])]];
 }
 
 /**
@@ -251,7 +251,7 @@ export function AssessmentFlow({
           </p>
         )}
 
-        {step === 0 && <Plan a={a} post={post} />}
+        {step === 0 && <CheckInStep a={a} post={post} onStarted={() => setStep(1)} />}
         {step === 1 && (
           <>
             {a.canEdit && <AiNotesBar a={a} post={post} />}

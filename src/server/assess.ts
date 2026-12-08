@@ -10,6 +10,9 @@ import {
   instruments,
   templateById,
   templatesFor,
+  consentTitles,
+  startIssues,
+  type ConsentKey,
   type AssessAction,
   type AssessDto,
   type AssessRow,
@@ -48,6 +51,12 @@ export interface AssessExtDoc {
   respondents: { id: string; name: string; role: string; permission: string }[];
   consent: string;
   photoConsent: string;
+  /** Added with the check-in step; older documents lack these, so readers default them. */
+  shareConsent?: string;
+  recordingConsent?: string;
+  consentLog?: Partial<Record<ConsentKey, { by: string; at: Date }>>;
+  checkIn?: { at: Date; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
+  startedAt?: Date | null;
   risk: string;
   riskNote: string;
   excluded: string[];
@@ -131,6 +140,11 @@ export function blankExt(
     respondents: [],
     consent: a.consent.obtained ? "Obtained" : "Pending",
     photoConsent: "Pending",
+    shareConsent: "Pending",
+    recordingConsent: "Pending",
+    consentLog: {},
+    checkIn: null,
+    startedAt: null,
     risk: "Unknown",
     riskNote: "",
     excluded: [],
@@ -213,8 +227,9 @@ function statusOf(a: AssessmentDoc, e: AssessExtDoc, coSignRequired: boolean): A
   if (a.status === "Signed") return coSignRequired && !e.coSign ? "Pending Review" : "Finalised";
   if (e.submitted) return "Pending Signature";
   if (e.visits.at(-1)?.paused) return "Paused";
+  if (e.startedAt) return "In Progress";
   if (e.observations.length || e.measurements.length || e.scores.length) return "In Progress";
-  if (e.respondents.length || e.risk !== "Unknown") return "Ready";
+  if (e.respondents.length || e.risk !== "Unknown" || e.checkIn) return "Ready";
   return "Requested";
 }
 
@@ -320,6 +335,18 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     respondents: clinical ? e.respondents : [],
     consent: e.consent,
     photoConsent: e.photoConsent,
+    shareConsent: e.shareConsent ?? "Pending",
+    recordingConsent: e.recordingConsent ?? "Pending",
+    consentLog: clinical
+      ? Object.fromEntries(
+          Object.entries(e.consentLog ?? {}).map(([k, v]) => [
+            k,
+            { by: v.by, at: v.at.toISOString() },
+          ]),
+        )
+      : {},
+    checkIn: clinical && e.checkIn ? { ...e.checkIn, at: e.checkIn.at.toISOString() } : null,
+    startedAt: e.startedAt ? e.startedAt.toISOString() : null,
     risk: clinical ? e.risk : e.risk === "Unknown" ? "Unknown" : "Reviewed",
     riskNote: clinical ? e.riskNote : "",
     domains: clinical ? domains : domains.map((d) => ({ ...d, items: [], reason: "" })),
@@ -571,6 +598,42 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
             a,
             action.riskNote || "Safety concern recorded during assessment",
           );
+        break;
+      }
+      case "consent": {
+        if (action.state === "Obtained" && action.givenBy.length < 2)
+          throw new UserFacingError("Say who gave the consent.");
+        const log = { ...(e.consentLog ?? {}) };
+        if (action.state === "Obtained") log[action.key] = { by: action.givenBy, at: now };
+        else delete log[action.key];
+        set.consentLog = log;
+        if (action.key === "assessment") set.consent = action.state;
+        else if (action.key === "sharing") set.shareConsent = action.state;
+        else set.recordingConsent = action.state;
+        note = `${consentTitles[action.key]} consent: ${action.state.toLowerCase()}`;
+        reason = action.state === "Obtained" ? `Given by ${action.givenBy}` : "";
+        break;
+      }
+      case "checkin":
+        set.checkIn = {
+          at: e.checkIn?.at ?? now,
+          identityConfirmed: action.identityConfirmed,
+          safeToProceed: action.safeToProceed,
+          by: u.name,
+        };
+        note = `Check-in: identity ${action.identityConfirmed ? "confirmed" : "not confirmed"}, ${action.safeToProceed ? "safe to go ahead" : "not yet safe to go ahead"}`;
+        break;
+      case "start": {
+        const issues = startIssues({
+          respondents: e.respondents.length,
+          consent: e.consent,
+          risk: e.risk,
+          identityConfirmed: Boolean(e.checkIn?.identityConfirmed),
+          safeToProceed: Boolean(e.checkIn?.safeToProceed),
+        });
+        if (issues.length) throw new UserFacingError(issues[0]!, 409);
+        if (!e.startedAt) set.startedAt = now;
+        note = "Assessment started";
         break;
       }
       case "respondent":
