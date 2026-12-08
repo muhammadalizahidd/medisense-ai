@@ -95,14 +95,14 @@ export function slotsFrom(t: TherapistDoc, appointments: AppointmentDoc[], at: D
   return slots;
 }
 
-/** Open first-visit times from tomorrow, at most `perDay` a day so the choice spans the week. */
+/** Open first-visit times from today (what is left of it), at most `perDay` a day so the choice spans the week. */
 export function openSlots(
   t: TherapistDoc,
   appointments: AppointmentDoc[],
   { limit = 8, perDay = 2, from = new Date() } = {},
 ) {
   const slots: Date[] = [];
-  const first = addDays(brisbaneDay(from), 1);
+  const first = brisbaneDay(from);
   for (let d = 0; d < SEARCH_DAYS && slots.length < limit; d += 1) {
     const day = addDays(first, d);
     let today = 0;

@@ -30,6 +30,7 @@ import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { DateInput } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
@@ -373,6 +374,16 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
                       >
                         <ChevronRight className="size-4" aria-hidden="true" />
                       </button>
+                      <DateInput
+                        aria-label="Jump to date"
+                        value={keyOf(anchor)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (/^d{4}-d{2}-d{2}$/.test(v))
+                            setAnchor(dayStart(Date.parse(`${v}T12:00:00+10:00`)));
+                        }}
+                        className="ml-1 h-9 w-40"
+                      />
                     </div>
                   </div>
                   <h2 className="type-display text-h2 text-ink-900">{label}</h2>
