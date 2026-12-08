@@ -70,8 +70,8 @@ const tabs = [
   { id: "approval", label: "Approval & sharing" },
   { id: "history", label: "History" },
 ] as const;
-type T = (typeof tabs)[number]["id"];
-type Post = (body: unknown, ok: string, detail?: string) => Promise<boolean>;
+export type T = (typeof tabs)[number]["id"];
+export type Post = (body: unknown, ok: string, detail?: string) => Promise<boolean>;
 
 const lifecycle = ["Requested", "Ready", "In Progress", "Pending Signature", "Finalised"];
 
@@ -293,7 +293,7 @@ const quickAbility = [
  * AI writes the quick notes from what's already on record (referral, record, signed visit notes);
  * the clinician reads them and accepts, one by one or all at once.
  */
-function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
+export function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
   const [busy, setBusy] = useState<"draft" | "accept" | null>(null);
   const [said, setSaid] = useState("");
   const pending = a.observations.filter((o) => o.aiSuggested && !o.accepted);
@@ -426,7 +426,7 @@ const guideSteps = [
 ] as const;
 
 /** What each step still needs, in plain words; an empty list means the step is done. */
-function guideTodo(a: AssessDto): string[][] {
+export function guideTodo(a: AssessDto): string[][] {
   const setup: string[] = [];
   if (!a.respondents.length) setup.push("Add who was at the assessment.");
   if (a.consent !== "Obtained" && a.consent !== "Not applicable")
@@ -612,7 +612,7 @@ function Guided({ a, post, onFull }: { a: AssessDto; post: Post; onFull: () => v
 
 /* ------------------------------------------------------------------ overview */
 
-function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
+export function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
   const included = a.domains.filter((d) => d.included);
   const done = included.filter(
     (d) => d.state === "Complete" || d.state === "Unable to assess",
@@ -706,7 +706,7 @@ function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
 
 /* ------------------------------------------------------------------ plan (Choose Template) */
 
-function Plan({ a, post }: { a: AssessDto; post: Post }) {
+export function Plan({ a, post }: { a: AssessDto; post: Post }) {
   const options = templatesFor(a.discipline, a.support);
   const [v, setV] = useState({
     purpose: a.purpose,
@@ -1061,7 +1061,7 @@ function Plan({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ workspace */
 
-function Capture({ a, post }: { a: AssessDto; post: Post }) {
+export function Capture({ a, post }: { a: AssessDto; post: Post }) {
   const included = a.domains.filter((d) => d.included);
   const [key, setKey] = useState(
     included.find((d) => d.state !== "Complete")?.key ?? included[0]?.key ?? "",
@@ -1480,7 +1480,7 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ measures and instruments */
 
-function Measures({ a, post }: { a: AssessDto; post: Post }) {
+export function Measures({ a, post }: { a: AssessDto; post: Post }) {
   const [m, setM] = useState({
     parameter: "",
     value: "",
@@ -1694,7 +1694,7 @@ function Measures({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ evidence */
 
-function Evidence({ a, post }: { a: AssessDto; post: Post }) {
+export function Evidence({ a, post }: { a: AssessDto; post: Post }) {
   const [v, setV] = useState(() => ({
     evidenceType: "PDF",
     caption: "",
@@ -1803,7 +1803,7 @@ function Evidence({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ visits */
 
-function Visits({ a, post }: { a: AssessDto; post: Post }) {
+export function Visits({ a, post }: { a: AssessDto; post: Post }) {
   const [v, setV] = useState({ location: a.mode, summary: "", paused: "", outstanding: "" });
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
@@ -1915,7 +1915,7 @@ function Visits({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ review */
 
-function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void }) {
+export function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void }) {
   const suggested = a.observations.filter((o) => o.aiSuggested && !o.accepted);
   const observed = a.observations.filter((o) => o.source === "Direct observation").length;
   const reported = a.observations.length - observed;
@@ -2007,7 +2007,7 @@ function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void 
 
 /* ------------------------------------------------------------------ report */
 
-function Report({
+export function Report({
   a,
   post,
   onSaved,
@@ -2151,7 +2151,7 @@ function Report({
 
 /* ------------------------------------------------------------------ approval and sharing */
 
-function Approval({ a, post }: { a: AssessDto; post: Post }) {
+export function Approval({ a, post }: { a: AssessDto; post: Post }) {
   // No outcome is chosen for the clinician: closing a service by accident is too easy otherwise.
   const [outcome, setOutcome] = useState<string>(a.outcome || "");
   const [note, setNote] = useState(a.outcomeNote);
@@ -2432,7 +2432,7 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
   );
 }
 
-function HistoryTab({ a }: { a: AssessDto }) {
+export function HistoryTab({ a }: { a: AssessDto }) {
   return (
     <FCard
       icon={History}
