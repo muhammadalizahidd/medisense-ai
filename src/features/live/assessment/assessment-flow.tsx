@@ -10,19 +10,15 @@ import { cn } from "@/lib/cn";
 import { PatientStrip } from "../profile/patient-strip";
 import {
   Approval,
-  AiNotesBar,
-  Capture,
-  Evidence,
   guideTodo,
   HistoryTab,
-  Measures,
   Overview,
   Report,
-  Review,
   Visits,
   type Post,
-  type T,
 } from "../assess-workspace";
+import { AssessStep, sectionsOf } from "./assess-step";
+import { FindingsStep, type Jump } from "./findings-step";
 import { CheckInStep, checkInIssues } from "./check-in-step";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
 import { ops, when } from "../ops-bits";
@@ -78,6 +74,7 @@ export function AssessmentFlow({
     (e) => e.type === "care",
   );
   const [step, setStepState] = useState(0);
+  const [openSection, setOpenSection] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const guard = useStepGuard();
   const asked = useRef(false);
@@ -96,6 +93,10 @@ export function AssessmentFlow({
     asked.current = true;
     const wanted = Number(new URLSearchParams(window.location.search).get("step"));
     const open = stepTodo(data.assessment).findIndex((t) => t.length > 0);
+    const firstOpen = sectionsOf(data.assessment).find(
+      (d) => d.state !== "Complete" && d.state !== "Unable to assess",
+    );
+    setOpenSection(firstOpen?.key ?? null);
     setStepState(wanted >= 1 && wanted <= steps.length ? wanted - 1 : open === -1 ? 3 : open);
   }, [data]);
 
@@ -111,8 +112,16 @@ export function AssessmentFlow({
   const todo = stepTodo(a);
   const left = todo[step] ?? [];
   const last = step === steps.length - 1;
-  // Jump links inside the older panels point at the step that now holds that content.
-  const go = (t: T) => setStep(t === "capture" ? 1 : t === "report" || t === "approval" ? 3 : 2);
+  const jump = (to: Jump) => {
+    if (to.section) setOpenSection(to.section);
+    setStep(to.step);
+    if (to.focus)
+      setTimeout(() => {
+        const el = document.getElementById(to.focus!);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus({ preventScroll: true });
+      }, 80);
+  };
   const next = () => {
     if (step === 0 && !guard.check(0, left)) return;
     guard.clear();
@@ -252,24 +261,14 @@ export function AssessmentFlow({
         )}
 
         {step === 0 && <CheckInStep a={a} post={post} onStarted={() => setStep(1)} />}
-        {step === 1 && (
-          <>
-            {a.canEdit && <AiNotesBar a={a} post={post} />}
-            <Capture a={a} post={post} />
-            <Measures a={a} post={post} />
-            <Evidence a={a} post={post} />
-            <Visits a={a} post={post} />
-          </>
-        )}
+        {step === 1 && <AssessStep a={a} post={post} open={openSection} onOpen={setOpenSection} />}
         {step === 2 && (
-          <div id={missingId} tabIndex={-1} className="outline-none">
-            <Review a={a} post={post} go={go} />
-          </div>
+          <FindingsStep a={a} post={post} onJump={jump} panelId={missingId} tried={false} />
         )}
         {step === 3 && (
           <>
             <Report key={a.report?.at ?? "none"} a={a} post={post} />
-            <Approval a={a} post={post} />
+            <Approval a={a} post={post} showOutcome={false} />
             {a.signed && a.outcome === "Treatment recommendation" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent bg-accent-tint px-5 py-4">
                 <p className="text-small text-ink-900">
