@@ -39,13 +39,13 @@ export const productTopics: ProductTopic[] = [
       {
         label: "3. Intake review",
         detail:
-          "The Intake Officer checks gaps, requests information through the tracking link, sets the region and sends it to triage.",
+          "The Intake Officer opens the referral in the one intake form, checks gaps, requests information through the tracking link, sets the region and sends it to clinical review.",
         href: "/care/referrals",
       },
       {
         label: "4. Clinical triage",
         detail:
-          "A Clinical Lead accepts, waitlists, declines or asks for more. A reported risk (Yes or Unknown) must be managed and given a precaution before acceptance.",
+          "A Clinical Lead records the clinical review in the same intake form: accept, waitlist, decline or ask for more. A reported risk (Yes or Unknown) must be managed and given a precaution before acceptance.",
         href: "/care/referrals",
       },
       {
@@ -107,7 +107,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /referral|refer\b|intake|tracking link|reference|msr-|needs information|waitlist|duplicate|completeness/,
     summary:
-      "Referrals arrive through the public form (/refer) or are entered by staff (Enter a referral). Each gets a reference and a private tracking link that shows progress only, never personal details. The referral moves through: Submitted → Under Admin Review → Needs Information (if asked) → Clinical Triage → Funding Review → Accepted, or Waitlisted, Declined or Withdrawn. Closed after discharge.",
+      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Adding a patient directly uses the same form, and a risk reported there goes to a Clinical Lead before any visit is booked. Each gets a reference and a private tracking link that shows progress only, never personal details. The referral moves through: Submitted → Under Admin Review → Needs Information (if asked) → Clinical Triage → Funding Review → Accepted, or Waitlisted, Declined or Withdrawn. Closed after discharge.",
     steps: [
       {
         label: "Form",

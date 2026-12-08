@@ -44,7 +44,7 @@ async function knownPatient(): Promise<KnownPatient | null> {
 }
 
 async function AppForm() {
-  return <ReferralForm mode="public" embedded known={await knownPatient()} />;
+  return <ReferralForm embedded known={await knownPatient()} />;
 }
 
 /** The referral form as it appears inside the patient app: phone-first, no page chrome. */

@@ -13,7 +13,7 @@ export default function ReferPage() {
       description="For participants, families, support coordinators and other referrers. No account needed: you'll get a reference number and a private link to follow the referral."
     >
       <VisitorAssistant />
-      <ReferralForm mode="public" />
+      <ReferralForm />
     </PublicShell>
   );
 }

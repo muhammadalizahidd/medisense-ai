@@ -18,18 +18,18 @@ Routes below come from reading `src/app`; a few screens may be labelled slightly
 
 Screens you will use:
 
-| Who       | Screen                       | Address                                                             |
-| --------- | ---------------------------- | ------------------------------------------------------------------- |
-| Reception | Add patient or book visit    | `+ New` menu in the top bar                                         |
-| Reception | Schedule                     | `/care/schedule`                                                    |
-| Reception | Patient record               | `/care/<patient id>`                                                |
-| Reception | Referrals                    | `/care/referrals`, new referral at `/care/new`                      |
-| Reception | Documentation queue          | `/care/documentation`                                               |
-| Reception | Reports                      | `/care/reports`                                                     |
-| Therapist | Schedule / Today             | `/therapist/schedule`, `/therapist/today`                           |
-| Therapist | Visit and note               | `/therapist/sessions` then open a visit                             |
-| Therapist | Documentation queue          | `/therapist/documentation`                                          |
-| Therapist | Plans, assessments, progress | `/therapist/plans`, `/therapist/assessments`, `/therapist/progress` |
+| Who       | Screen                       | Address                                                                                                           |
+| --------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Reception | Add patient or book visit    | `+ New` menu in the top bar                                                                                       |
+| Reception | Schedule                     | `/care/schedule`                                                                                                  |
+| Reception | Patient record               | `/care/<patient id>`                                                                                              |
+| Reception | Referrals                    | `/care/referrals`, new referral from Add referral on Patients (`/care?add=referral`; `/care/new` redirects there) |
+| Reception | Documentation queue          | `/care/documentation`                                                                                             |
+| Reception | Reports                      | `/care/reports`                                                                                                   |
+| Therapist | Schedule / Today             | `/therapist/schedule`, `/therapist/today`                                                                         |
+| Therapist | Visit and note               | `/therapist/sessions` then open a visit                                                                           |
+| Therapist | Documentation queue          | `/therapist/documentation`                                                                                        |
+| Therapist | Plans, assessments, progress | `/therapist/plans`, `/therapist/assessments`, `/therapist/progress`                                               |
 
 ---
 
@@ -63,7 +63,7 @@ Window B (Sarah): 7. Open `/therapist/schedule`. **Check:** the booking appears 
 
 ### A4. Referral
 
-1. Window A: `/care/new` (Enter a referral). Fill the form, leave a required document out.
+1. Window A: `/care?add=referral` (Add referral opens the intake form). Fill the form, leave a required document out.
 2. **Check:** the completeness check lists the missing item and who owns it.
 3. Open `/care/referrals`, open the referral, supply the item, complete the review, then book the visit.
 4. **Check:** the referral link shows on the schedule entry and in the patient history.

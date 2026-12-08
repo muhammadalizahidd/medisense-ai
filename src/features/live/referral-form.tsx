@@ -21,7 +21,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { PhotoPicker } from "@/components/ui/photo-picker";
+import {} from "@/components/ui/photo-picker";
 import { Select } from "@/components/ui/select";
 import { useNow, useToday } from "@/lib/live/client";
 import {
@@ -117,8 +117,6 @@ type Sent = {
 };
 
 type Props = {
-  mode: "public" | "staff";
-  staffName?: string;
   /** Inside the patient app: tells the app when it's sent, and offers a way back. */
   embedded?: boolean;
   /** A signed-in patient: their verified details start the form, and stay editable. */
@@ -136,8 +134,8 @@ function setIn<T>(obj: T, path: string, value: unknown): T {
 }
 
 /**
- * The participant referral (requirements phases 1–2). Works without an account; staff use the same
- * form to enter a referral they received by phone or email. A draft stays on this device.
+ * The participant referral (requirements phases 1–2). Works without an account; a draft stays on
+ * this device. Staff enter referrals they receive in the intake form, not here.
  */
 export function ReferralForm(props: Props) {
   // The draft lives in this browser, so the form is drawn once the page is running there.
@@ -169,8 +167,8 @@ function readDraft(key: string): Draft | null {
   }
 }
 
-function ReferralFormBody({ mode, staffName, embedded = false, known = null }: Props) {
-  const draftKey = `medisense-referral-draft-${known ? `app-${known.mrn}` : embedded ? "app" : mode}`;
+function ReferralFormBody({ embedded = false, known = null }: Props) {
+  const draftKey = `medisense-referral-draft-${known ? `app-${known.mrn}` : embedded ? "app" : "public"}`;
   const [draft] = useState(() => readDraft(draftKey));
   const [form, setForm] = useState<ReferralInput>(() => {
     if (draft) return draft.form;
@@ -201,15 +199,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
         planType: known.planType,
       };
     }
-    if (mode === "staff") {
-      blank.submitter = {
-        ...blank.submitter,
-        role: "Other referrer",
-        name: staffName ?? "",
-        organisation: "Medisense intake",
-        authorityConfirmed: true,
-      };
-    }
     return blank;
   });
   const restored = draft !== null;
@@ -218,7 +207,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   const [reached, setReached] = useState(draft?.step ?? 0);
   /** Set by Edit on the review, so Continue goes straight back to it. */
   const [reviewing, setReviewing] = useState(false);
-  const [editSubmitter, setEditSubmitter] = useState(false);
   const [hasCoordinator, setHasCoordinator] = useState<YesNoUnsure | "">(() => {
     const c = form.supportCoordinator;
     return c.name || c.email || c.phone ? "Yes" : "";
@@ -228,8 +216,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   const resolved = useMemo(() => resolveContacts(form, bookingSame), [form, bookingSame]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Attached[]>([]);
-  /** Staff only: the participant's photo, moved to their record when the referral is accepted. */
-  const [photo, setPhoto] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -365,12 +351,11 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
     try {
       const body = new FormData();
       body.set("referral", JSON.stringify(resolved));
-      if (mode === "staff" && photo) body.set("photo", photo);
       for (const f of files) {
         body.append("files", f.file);
         body.append("kinds", f.kind);
       }
-      const response = await fetch(mode === "staff" ? "/api/care/referrals" : "/api/referrals", {
+      const response = await fetch("/api/referrals", {
         method: "POST",
         body,
       });
@@ -407,18 +392,11 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
   );
 
   if (sent) {
-    return (
-      <ReferralSent sent={sent} mode={mode} embedded={embedded} name={form.participant.firstName} />
-    );
+    return <ReferralSent sent={sent} embedded={embedded} name={form.participant.firstName} />;
   }
 
   const current = steps[step]!;
   const shows = (section: string) => current.sections.includes(section);
-  /** Staff are known, so "About you" is one line unless it needs changing. */
-  const submitterOpen =
-    mode !== "staff" ||
-    editSubmitter ||
-    Object.keys(errors).some((k) => k.startsWith("submitter."));
   const contactProps = { form, set, err, onEditParticipant: () => goTo(0) };
   /** Edit on the review: open that step, and come back to the review on Continue. */
   const editStep = (target: number) => {
@@ -461,22 +439,7 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
           )}
         </p>
       )}
-      {shows("you") && !submitterOpen && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-sunken px-3 py-2.5 text-small text-ink-700">
-          <span>
-            Entered by <span className="font-semibold text-ink-900">{form.submitter.name}</span>
-            {form.submitter.organisation && ` · ${form.submitter.organisation}`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setEditSubmitter(true)}
-            className="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
-          >
-            Change
-          </button>
-        </p>
-      )}
-      {shows("you") && submitterOpen && (
+      {shows("you") && (
         <FormGroup
           title="Who is making this referral?"
           description="You don't need an account. We'll give you a private link to follow the referral."
@@ -557,17 +520,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
       {shows("participant") && (
         <>
           <FormGroup title="Participant">
-            {mode === "staff" && (
-              <div className="md:col-span-2">
-                <PhotoPicker
-                  name={`${form.participant.firstName} ${form.participant.lastName}`.trim()}
-                  value={photo}
-                  onChange={setPhoto}
-                  kind="patient"
-                  label="Participant photo"
-                />
-              </div>
-            )}
             <TextField
               label="First name"
               required
@@ -924,11 +876,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
               <ReviewRow label="Referred by">
                 {form.submitter.name || "Not given"} ({form.submitter.role.toLowerCase()})
               </ReviewRow>
-              {mode === "staff" && (
-                <ReviewRow label="Photo">
-                  {photo ? "Added; it moves to their record when accepted" : "None"}
-                </ReviewRow>
-              )}
             </ReviewCard>
             <ReviewCard title="Funding" onEdit={() => editStep(1)}>
               <ReviewRow label="Funding">
@@ -1167,8 +1114,6 @@ function ReferralFormBody({ mode, staffName, embedded = false, known = null }: P
               <ArrowLeft className="size-4" aria-hidden="true" />
               Back
             </Button>
-          ) : mode === "staff" ? (
-            <ButtonLink href="/care/referrals">Cancel</ButtonLink>
           ) : (
             <span />
           )}
@@ -1320,17 +1265,7 @@ function ReviewRow({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-function ReferralSent({
-  sent,
-  mode,
-  name,
-  embedded,
-}: {
-  sent: Sent;
-  mode: "public" | "staff";
-  name: string;
-  embedded: boolean;
-}) {
+function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embedded: boolean }) {
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const link =
@@ -1354,9 +1289,7 @@ function ReferralSent({
         </p>
         <p className="my-3 font-mono text-h1 tracking-widest">{sent.reference}</p>
         <div className="mt-5 rounded-card border-2 border-accent bg-accent-tint p-4 text-left">
-          <p className="text-small font-semibold">
-            {mode === "staff" ? "The participant's MRN" : "Your MRN (medical record number)"}
-          </p>
+          <p className="text-small font-semibold">Your MRN (medical record number)</p>
           <div className="mt-2 flex items-center gap-2">
             <span className="flex-1 font-mono text-section font-semibold tracking-wide">
               {sent.appCode}
@@ -1377,9 +1310,9 @@ function ReferralSent({
             </Button>
           </div>
           <p className="mt-2 text-caption text-ink-700">
-            {mode === "staff" ? "Give this to the family. They" : "Keep this MRN. You"} open the
-            Medisense patient app, choose <strong>I have an MRN</strong> and enter it. Until the
-            referral is accepted it shows progress; once accepted, the same MRN opens the app.
+            Keep this MRN. You open the Medisense patient app, choose <strong>I have an MRN</strong>{" "}
+            and enter it. Until the referral is accepted it shows progress; once accepted, the same
+            MRN opens the app.
           </p>
         </div>
         <div className="mt-5 rounded-control border border-border bg-canvas p-4 text-left">
@@ -1421,21 +1354,17 @@ function ReferralSent({
             >
               Back to the app
             </Button>
-          ) : mode === "staff" ? (
-            <ButtonLink href={`/care/referrals/${sent.id}`} variant="primary">
-              Open in intake
-            </ButtonLink>
           ) : (
             <ButtonLink href={`/refer/track/${sent.trackingToken}`} variant="primary">
               Track this referral
             </ButtonLink>
           )}
           <Link
-            href={mode === "staff" ? "/care/referrals" : "/refer"}
+            href="/refer"
             className="self-center px-3 text-small font-semibold text-accent"
-            onClick={() => mode === "public" && window.location.reload()}
+            onClick={() => window.location.reload()}
           >
-            {mode === "staff" ? "Back to referrals" : "Make another referral"}
+            Make another referral
           </Link>
         </div>
       </div>
