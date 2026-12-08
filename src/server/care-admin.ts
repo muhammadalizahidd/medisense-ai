@@ -377,10 +377,11 @@ export async function withdrawRequest(admin: UserDoc, assignmentId: ObjectId) {
     { _id: assignment.appointmentId },
     { $set: { status: "cancelled", holdsSlot: false } },
   );
-  await db.clients.updateOne(
-    { _id: assignment.clientId, "needs.id": assignment.needId },
-    { $set: { "needs.$.status": "needs-therapist", "needs.$.therapistId": null } },
-  );
+  if (assignment.kind !== "visit")
+    await db.clients.updateOne(
+      { _id: assignment.clientId, "needs.id": assignment.needId },
+      { $set: { "needs.$.status": "needs-therapist", "needs.$.therapistId": null } },
+    );
   if (therapist) {
     await notify([therapist.userId], {
       title: `Request withdrawn: ${client.name}`,

@@ -39,6 +39,7 @@ import type {
 import { initialRecord } from "./participants";
 import { can } from "./permissions";
 import { carryReferralPhoto } from "./photos";
+import { releaseHeldVisits } from "./held-visits";
 import {
   emailAccepted,
   fundingDetailsOf,
@@ -465,11 +466,8 @@ export async function acceptFromIntake(
     `Accepted referral ${r.reference}: ${needs.map((n) => n.support).join(", ")}${appointment ? `; booked ${appointment.ref ?? "a visit"} ${slotLabel(appointment.start)}` : ""}`,
     clientId,
   );
-  // Visits held while this referral was reviewed are confirmed now.
-  await db.appointments.updateMany(
-    { referralId: r._id, status: "tentative" },
-    { $set: { status: "booked" } },
-  );
+  // Visits held while this referral was reviewed are confirmed, or sent to the clinician to accept.
+  await releaseHeldVisits(r._id, admin);
   if (r.referredBy) {
     await linkReferredPatient(r.referredBy.userId, clientId, fullName(data), {
       id: admin._id,

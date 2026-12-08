@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
+import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
@@ -1684,6 +1685,7 @@ export function ClinicianPicker({
   onStart: (s: string) => void;
   error?: string;
 }) {
+  const [q, setQ] = useState("");
   if (loading) return <div className="h-40 animate-pulse rounded-card bg-sunken" />;
   if (!discipline) {
     return (
@@ -1697,16 +1699,37 @@ export function ClinicianPicker({
       </p>
     );
   }
+  // The chosen clinician stays on screen while the search narrows the rest.
+  const needle = q.trim().toLowerCase();
+  const shown = needle
+    ? clinicians.filter(
+        (c) =>
+          c.id === therapistId ||
+          `${c.name} ${c.region} ${c.discipline}`.toLowerCase().includes(needle),
+      )
+    : clinicians;
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-caption font-semibold text-ink-700">Clinician and time</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-caption font-semibold text-ink-700">Clinician and time</span>
+        <span className="text-caption text-ink-500" aria-live="polite">
+          {shown.length} of {clinicians.length} {discipline.toLowerCase()} clinicians
+        </span>
+      </div>
+      <SearchField
+        label="Search clinicians"
+        placeholder="Search by name or region"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        className="w-full"
+      />
       <div
-        className="grid gap-1.5"
+        className="grid max-h-[26rem] gap-1.5 overflow-y-auto overscroll-contain pr-1"
         role="radiogroup"
         aria-label="Clinician"
         aria-invalid={Boolean(error)}
       >
-        {clinicians.map((c) => (
+        {shown.map((c) => (
           <div key={c.id}>
             <button
               type="button"
@@ -1777,6 +1800,11 @@ export function ClinicianPicker({
         {clinicians.length === 0 && (
           <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
             No {discipline} clinician is working at the moment.
+          </p>
+        )}
+        {clinicians.length > 0 && shown.length === 0 && (
+          <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+            No clinician matches &quot;{q.trim()}&quot;.
           </p>
         )}
       </div>

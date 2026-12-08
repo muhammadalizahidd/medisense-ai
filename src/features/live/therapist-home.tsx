@@ -284,7 +284,11 @@ export function RequestCard({
       label: "Where",
       value: r.location === "Home" ? `Home visit · ${r.suburb}` : `${r.location} · ${r.suburb}`,
     },
-    { icon: CalendarDays, label: "First visit", value: slotLabel(r.firstVisit) },
+    {
+      icon: CalendarDays,
+      label: r.kind === "visit" ? "Visit" : "First visit",
+      value: slotLabel(r.firstVisit),
+    },
     { icon: Wallet, label: "Funding", value: r.funding },
     { icon: Repeat, label: "How often", value: r.frequency },
   ];
@@ -309,7 +313,8 @@ export function RequestCard({
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-caption font-semibold text-accent">
-          <BellRing className="size-3.5" aria-hidden="true" /> New request ·{" "}
+          <BellRing className="size-3.5" aria-hidden="true" />{" "}
+          {r.kind === "visit" ? "Visit request" : "New patient request"} ·{" "}
           {relativeTime(r.createdAt)}
         </span>
       </div>

@@ -47,6 +47,8 @@ import {
 } from "@/lib/live/referral";
 import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
 import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
+import { acceptanceKind, type AcceptanceKind } from "@/lib/live/acceptance";
+import { acceptanceRequest } from "./held-visits";
 import { collections } from "./db";
 import { findPatientDuplicates } from "./duplicates";
 import { UserFacingError } from "./http";
@@ -56,6 +58,7 @@ import { staffWithPermission } from "./permissions";
 import { isSlotFree, isVerified, openSlots, slotsFrom } from "./matching";
 import type {
   AppointmentDoc,
+  AssignmentDoc,
   ClientDoc,
   ClientNeed,
   ConsentDoc,
@@ -1031,7 +1034,7 @@ export async function addPatientAndBook(
   admin: UserDoc,
   input: AddPatientInput,
   canClinical: boolean,
-  { emailOptional = false }: { emailOptional?: boolean } = {},
+  { emailOptional = false, bySelf = false }: { emailOptional?: boolean; bySelf?: boolean } = {},
 ): Promise<AddPatientResult> {
   const earlier = await replay(input.idempotencyKey);
   if (earlier) return earlier;
@@ -1084,6 +1087,9 @@ export async function addPatientAndBook(
   const now = new Date();
   const appointmentId = new ObjectId();
   let onHold = false;
+  // Whether the clinician has to accept before this is confirmed (lib/live/acceptance.ts).
+  let kind: AcceptanceKind | null = null;
+  let request: AssignmentDoc | null = null;
   const ref = await nextAptRef();
   // A referral recorded while booking goes through the usual intake review as its own record.
   const referralId = input.sections.referral ? new ObjectId() : null;
@@ -1137,7 +1143,14 @@ export async function addPatientAndBook(
         referralId,
       });
       const referral = await referralFor(clientId, mrn);
+      kind = bySelf ? null : "case";
+      if (kind) {
+        visit.status = "tentative";
+        visit.needsAcceptance = kind;
+        for (const n of client.needs) n.status = "waiting";
+      }
       onHold = holdsForReferral(visit, referral);
+      if (kind && !onHold) request = acceptanceRequest(visit, kind, admin._id, now);
       await session.withTransaction(async () => {
         await db.users.insertOne(
           {
@@ -1157,6 +1170,7 @@ export async function addPatientAndBook(
         await db.clients.insertOne(client, { session });
         if (referral) await db.referrals.insertOne(referral, { session });
         await db.appointments.insertOne(visit, { session });
+        if (request) await db.assignments.insertOne(request, { session });
       });
     } else {
       if (!existing) throw new UserFacingError("Patient not found.", 404);
@@ -1176,13 +1190,21 @@ export async function addPatientAndBook(
             .filter(([, s]) => s.state === "pending")
             .map(([k]) => k) as typeof pending)
         : [];
+      kind = acceptanceKind({
+        bySelf,
+        need: open
+          ? { therapistId: open.therapistId?.toHexString() ?? null, frequency: open.frequency }
+          : null,
+        therapistId: t._id.toHexString(),
+        visitPurpose: input.core.visitPurpose,
+      });
+      // A service that takes a clinician on waits for their yes; one that is theirs already stays as it is.
+      const taken = kind === "case" ? ("waiting" as const) : ("assigned" as const);
       const needs = open
         ? c.needs.map((n) =>
-            n.id === open.id && !n.therapistId
-              ? { ...n, therapistId: t._id, status: "assigned" as const }
-              : n,
+            n.id === open.id && !n.therapistId ? { ...n, therapistId: t._id, status: taken } : n,
           )
-        : [...c.needs, newNeed(input, needId, t._id, now, referralId)];
+        : [...c.needs, { ...newNeed(input, needId, t._id, now, referralId), status: taken }];
       const visit: AppointmentDoc = visitRecord(input, {
         appointmentId,
         clientId,
@@ -1193,11 +1215,17 @@ export async function addPatientAndBook(
         referralId,
       });
       const referral = await referralFor(clientId, mrn);
+      if (kind) {
+        visit.status = "tentative";
+        visit.needsAcceptance = kind;
+      }
       onHold = holdsForReferral(visit, referral);
+      if (kind && !onHold) request = acceptanceRequest(visit, kind, admin._id, now);
       await session.withTransaction(async () => {
         await db.clients.updateOne({ _id: clientId }, { $set: { ...set, needs } }, { session });
         if (referral) await db.referrals.insertOne(referral, { session });
         await db.appointments.insertOne(visit, { session });
+        if (request) await db.assignments.insertOne(request, { session });
       });
     }
   } catch (e) {
@@ -1225,12 +1253,16 @@ export async function addPatientAndBook(
   const tu = await db.users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
   if (tu) {
     await notify([tu._id], {
-      title: `New visit: ${slotLabel(start)}`,
-      body: `${name} (${how}). "${input.core.reason}"${waiting}`,
-      href: therapistVisitLink(appointmentId.toHexString(), start),
+      title: request
+        ? `${kind === "case" ? "New patient" : "Visit"} request: ${slotLabel(start)}`
+        : `New visit: ${slotLabel(start)}`,
+      body: request
+        ? `${name} (${how}). "${input.core.reason}" Accept or decline it from your requests.`
+        : `${name} (${how}). "${input.core.reason}"${waiting}`,
+      href: request ? "/therapist" : therapistVisitLink(appointmentId.toHexString(), start),
     });
   }
-  if (patientUserId) {
+  if (patientUserId && !kind) {
     await notify([patientUserId], {
       title: `Visit booked: ${slotLabel(start)}`,
       body: `${input.core.discipline} with ${t.name}. Booked by ${admin.name}.`,
@@ -1239,7 +1271,7 @@ export async function addPatientAndBook(
   }
   await audit(
     admin,
-    `${input.mode === "new" ? `Added patient ${mrn} and booked` : "Booked"} ${ref} for ${name} with ${t.name}, ${slotLabel(start)} (${how}).${waiting}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
+    `${input.mode === "new" ? `Added patient ${mrn} ${kind ? "and requested" : "and booked"}` : kind ? "Requested" : "Booked"} ${ref} for ${name} with ${t.name}, ${slotLabel(start)} (${how}).${waiting}${input.duplicateNote ? ` Possible duplicate kept apart: ${input.duplicateNote}.` : ""}`,
     clientId,
   );
   if (input.mode === "new") {
@@ -1263,8 +1295,10 @@ export async function addPatientAndBook(
     clientId: clientId.toHexString(),
     appointmentId: appointmentId.toHexString(),
     summary: onHold
-      ? `${ref} held for ${name} with ${t.name}, ${slotLabel(start)}. It is confirmed when the referral is accepted.`
-      : `${ref} booked for ${name} with ${t.name}, ${slotLabel(start)}.`,
+      ? `${ref} held for ${name} with ${t.name}, ${slotLabel(start)}. ${t.name} is asked once the referral is accepted.`
+      : kind
+        ? `${ref} requested for ${name} with ${t.name}, ${slotLabel(start)}. The time is held until ${t.name} accepts.`
+        : `${ref} booked for ${name} with ${t.name}, ${slotLabel(start)}.`,
     pending,
     replayed: false,
   };

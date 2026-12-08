@@ -438,6 +438,8 @@ export interface AssignmentDoc {
   createdBy: ObjectId;
   createdAt: Date;
   respondedAt: Date | null;
+  /** "case" takes the patient on; "visit" confirms one visit. Older requests are cases. */
+  kind?: "case" | "visit";
 }
 
 export type AppointmentStatus =
@@ -490,6 +492,8 @@ export interface Cancellation {
 
 export interface AppointmentDoc {
   _id: ObjectId;
+  /** Held until the clinician accepts: what accepting does (see lib/live/acceptance.ts). */
+  needsAcceptance?: "case" | "visit" | null;
   therapistId: ObjectId;
   clientId: ObjectId;
   discipline: Discipline;

@@ -48,6 +48,7 @@ import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { UserFacingError } from "./http";
 import { adminIds, notify, publish } from "./live";
+import { releaseHeldVisits } from "./held-visits";
 import type {
   ClientDoc,
   ClientNeed,
@@ -1368,16 +1369,13 @@ async function accept(
     at: new Date(),
   });
   // Visits held while this referral was reviewed are confirmed now (it was recorded at booking).
-  const confirmed = await db.appointments.updateMany(
-    { referralId: r._id, status: "tentative" },
-    { $set: { status: "booked" } },
-  );
-  if (confirmed.modifiedCount) {
+  const released = await releaseHeldVisits(r._id, admin);
+  if (released.confirmed + released.requested) {
     await db.audit.insertOne({
       _id: new ObjectId(),
       actorId: admin._id,
       actorName: admin.name,
-      action: `Confirmed ${plural(confirmed.modifiedCount, "held visit")} after accepting referral ${r.reference}`,
+      action: `Released ${plural(released.confirmed + released.requested, "held visit")} after accepting referral ${r.reference}${released.requested ? ` (${released.requested} sent to the clinician to accept)` : ""}`,
       clientId,
       referralId: r._id,
       at: new Date(),

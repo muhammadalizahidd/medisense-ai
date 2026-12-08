@@ -788,7 +788,7 @@ function TodayTab({
         <AppRow
           leading={<SquarePhoto name={r.clientName} size={48} />}
           title={r.clientName}
-          subtitle={`${r.support} · ${r.suburb}`}
+          subtitle={`${r.kind === "visit" ? "Visit request" : r.support} · ${r.suburb}`}
           status={<Tag tone="outline">Reply</Tag>}
           onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
         />
@@ -1828,7 +1828,7 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
       <AppFacts
         className="mt-4"
         rows={[
-          ["First visit", slotLabel(r.firstVisit)],
+          [r.kind === "visit" ? "Visit" : "First visit", slotLabel(r.firstVisit)],
           ["How often", r.frequency],
           ["Where", r.location === "Home" ? `Home visit · ${r.suburb}` : r.location],
           ["Funding", r.funding],

@@ -161,6 +161,8 @@ export type AssignmentDto = {
   firstVisit: string;
   declineReason: string | null;
   createdAt: string;
+  /** A visit request confirms one visit; a case request takes the patient on. */
+  kind: "case" | "visit";
 };
 
 export type DocumentDto = {

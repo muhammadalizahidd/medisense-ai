@@ -49,5 +49,5 @@ export async function bookOwnPatient(
     { projection: { _id: 1 } },
   );
   if (!mine) throw new UserFacingError("That patient isn't on your caseload.", 409);
-  return addPatientAndBook(user, input, false);
+  return addPatientAndBook(user, input, false, { bySelf: true });
 }

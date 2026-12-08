@@ -3,6 +3,7 @@
 import { Check, CircleAlert, Lock, Sparkle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
 import { Field, Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
@@ -62,6 +63,7 @@ export function BookingWizard({
   const [profile, setProfile] = useState<ParticipantProfileDto | null>(null);
   const [matches, setMatches] = useState<MatchDto[] | null>(null);
   const [therapistId, setTherapistId] = useState("");
+  const [search, setSearch] = useState("");
   const [start, setStart] = useState("");
   const [override, setOverride] = useState("");
   const [series, setSeries] = useState<Occurrence[] | null>(null);
@@ -137,6 +139,14 @@ export function BookingWizard({
   const eligible = (matches ?? []).filter((m) => m.eligible);
   const ordered =
     mode === "Manual" ? [...eligible].sort((a, b) => a.name.localeCompare(b.name)) : eligible;
+  const needle = search.trim().toLowerCase();
+  const shownOrdered = needle
+    ? ordered.filter(
+        (m) =>
+          m.therapistId === therapistId ||
+          `${m.name} ${m.region} ${m.seniority}`.toLowerCase().includes(needle),
+      )
+    : ordered;
   const top = mode === "Manual" ? [] : eligible.slice(0, 3).map((m) => m.therapistId);
   const needsReason = mode === "AI Assisted" && therapistId !== "" && !top.includes(therapistId);
   const chosen = (matches ?? []).find((m) => m.therapistId === therapistId);
@@ -418,97 +428,118 @@ export function BookingWizard({
               pathway.
             </p>
           ) : (
-            ordered.map((m) => {
-              const rank = top.indexOf(m.therapistId);
-              const picked = m.therapistId === therapistId;
-              return (
-                <div
-                  key={m.therapistId}
-                  className={cn(
-                    "rounded-card border p-4 transition-all duration-(--duration-fast)",
-                    picked
-                      ? "border-accent-fill bg-accent-tint/50 shadow-lift"
-                      : "border-border hover:border-accent/50",
-                  )}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-small font-semibold text-ink-900">
-                      {m.name}{" "}
-                      <span className="font-normal text-ink-500">
-                        · {m.seniority} · {m.region} · {m.activeClients}/{m.capacity}
-                      </span>
-                    </p>
-                    {rank >= 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-label font-semibold text-on-accent">
-                        <Sparkle className="size-3" aria-hidden="true" /> Suggestion {rank + 1}
-                      </span>
-                    )}
-                  </div>
-                  {mode !== "Manual" && (
-                    <p className="mt-1.5 flex flex-wrap gap-1">
-                      {m.reasons.slice(0, 5).map((r) => (
-                        <span
-                          key={r.label}
-                          className={cn(
-                            "rounded-tag px-1.5 py-0.5 text-label",
-                            r.tone === "good"
-                              ? "bg-healthy-bg text-healthy"
-                              : r.tone === "warn"
-                                ? "bg-watch-bg text-watch"
-                                : "bg-sunken text-ink-700",
-                          )}
-                        >
-                          {r.label}
-                        </span>
-                      ))}
-                    </p>
-                  )}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {m.slots.length === 0 ? (
-                      <span className="text-caption text-ink-500">
-                        No times in the next two weeks
-                      </span>
-                    ) : (
-                      m.slots.map((s) => {
-                        const on = picked && start === s;
-                        return (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => {
-                              setTherapistId(m.therapistId);
-                              setStart(s);
-                              setSeries(null);
-                            }}
-                            className={cn(
-                              "inline-flex h-8 cursor-pointer items-center gap-1 rounded-control border px-2.5 text-caption font-semibold transition-all active:scale-95",
-                              on
-                                ? "border-accent-fill bg-accent-fill text-on-accent"
-                                : "border-border-strong bg-surface hover:-translate-y-px hover:border-accent hover:text-accent",
-                            )}
-                          >
-                            {on && <Check className="size-3" aria-hidden="true" />}
-                            {slotText(s)}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                  {m.eligible && (
-                    <AllTimes
-                      therapistId={m.therapistId}
-                      therapistName={m.name}
-                      selected={picked ? start : null}
-                      onPick={(s) => {
-                        setTherapistId(m.therapistId);
-                        setStart(s);
-                        setSeries(null);
-                      }}
-                    />
-                  )}
-                </div>
-              );
-            })
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <SearchField
+                  label="Search clinicians"
+                  placeholder="Search by name, region or seniority"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full sm:w-80"
+                />
+                <p className="text-caption text-ink-500" aria-live="polite">
+                  {shownOrdered.length} of {ordered.length} clinicians
+                </p>
+              </div>
+              <div className="flex max-h-[36rem] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+                {shownOrdered.length === 0 && (
+                  <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+                    No clinician matches &quot;{search.trim()}&quot;.
+                  </p>
+                )}
+                {shownOrdered.map((m) => {
+                  const rank = top.indexOf(m.therapistId);
+                  const picked = m.therapistId === therapistId;
+                  return (
+                    <div
+                      key={m.therapistId}
+                      className={cn(
+                        "rounded-card border p-4 transition-all duration-(--duration-fast)",
+                        picked
+                          ? "border-accent-fill bg-accent-tint/50 shadow-lift"
+                          : "border-border hover:border-accent/50",
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-small font-semibold text-ink-900">
+                          {m.name}{" "}
+                          <span className="font-normal text-ink-500">
+                            · {m.seniority} · {m.region} · {m.activeClients}/{m.capacity}
+                          </span>
+                        </p>
+                        {rank >= 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-label font-semibold text-on-accent">
+                            <Sparkle className="size-3" aria-hidden="true" /> Suggestion {rank + 1}
+                          </span>
+                        )}
+                      </div>
+                      {mode !== "Manual" && (
+                        <p className="mt-1.5 flex flex-wrap gap-1">
+                          {m.reasons.slice(0, 5).map((r) => (
+                            <span
+                              key={r.label}
+                              className={cn(
+                                "rounded-tag px-1.5 py-0.5 text-label",
+                                r.tone === "good"
+                                  ? "bg-healthy-bg text-healthy"
+                                  : r.tone === "warn"
+                                    ? "bg-watch-bg text-watch"
+                                    : "bg-sunken text-ink-700",
+                              )}
+                            >
+                              {r.label}
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {m.slots.length === 0 ? (
+                          <span className="text-caption text-ink-500">
+                            No times in the next two weeks
+                          </span>
+                        ) : (
+                          m.slots.map((s) => {
+                            const on = picked && start === s;
+                            return (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => {
+                                  setTherapistId(m.therapistId);
+                                  setStart(s);
+                                  setSeries(null);
+                                }}
+                                className={cn(
+                                  "inline-flex h-8 cursor-pointer items-center gap-1 rounded-control border px-2.5 text-caption font-semibold transition-all active:scale-95",
+                                  on
+                                    ? "border-accent-fill bg-accent-fill text-on-accent"
+                                    : "border-border-strong bg-surface hover:-translate-y-px hover:border-accent hover:text-accent",
+                                )}
+                              >
+                                {on && <Check className="size-3" aria-hidden="true" />}
+                                {slotText(s)}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                      {m.eligible && (
+                        <AllTimes
+                          therapistId={m.therapistId}
+                          therapistName={m.name}
+                          selected={picked ? start : null}
+                          onPick={(s) => {
+                            setTherapistId(m.therapistId);
+                            setStart(s);
+                            setSeries(null);
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
           {(matches ?? []).some((m) => !m.eligible) && (
             <details className="rounded-card border border-border p-3">
