@@ -536,9 +536,13 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
     throw new UserFacingError("Only a booked visit can be checked in.", 409);
   if (visit.checkIn) throw new UserFacingError("Already checked in.", 409);
   const at = input.at ? new Date(input.at) : new Date();
-  if (Math.abs(at.getTime() - visit.start.getTime()) > 12 * 3_600_000) {
-    throw new UserFacingError("Check in on the day of the visit.", 409);
-  }
+  // The therapist may start a session whenever they choose, even before its booked day (decided
+  // 11 Dec 2026). An early start moves the visit to now, keeping its length, so the record and the
+  // schedule show when it really happened.
+  const early = visit.start.getTime() - at.getTime() > 12 * 3_600_000;
+  const moved = early
+    ? { start: at, end: new Date(at.getTime() + (visit.end.getTime() - visit.start.getTime())) }
+    : {};
   if (!input.safe)
     throw new UserFacingError(
       "If it isn't safe to continue, end the visit as incomplete and record why.",
@@ -548,6 +552,7 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
     { _id: id },
     {
       $set: {
+        ...moved,
         checkIn: {
           at,
           attendees: input.attendees,
@@ -559,7 +564,13 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
     },
   );
   const { client } = await partiesOf(visit);
-  await audit(user, `Checked in for the visit on ${slotLabel(visit.start)}`, client._id);
+  await audit(
+    user,
+    early
+      ? `Started early: the visit booked for ${slotLabel(visit.start)} moved to ${slotLabel(at)}`
+      : `Checked in for the visit on ${slotLabel(visit.start)}`,
+    client._id,
+  );
   await changed(client);
 }
 
