@@ -670,8 +670,8 @@ export async function checkOut(user: UserDoc, id: ObjectId, input: z.infer<typeo
   if (visit.status !== "booked") throw new UserFacingError("Already checked out.", 409);
   const at = input.at ? new Date(input.at) : new Date();
   const minutes = Math.round((at.getTime() - visit.checkIn.at.getTime()) / 60_000);
-  if (minutes < 5)
-    throw new UserFacingError("Check-out must be at least 5 minutes after check-in.", 409);
+  // No minimum length (decided 11 Dec 2026): a session can end as soon as the therapist wants.
+  if (minutes < 0) throw new UserFacingError("Check-out can't be before check-in.", 409);
   if (minutes > 8 * 60)
     throw new UserFacingError("Check the check-out time: that's over 8 hours.", 409);
   await appointments.updateOne(
