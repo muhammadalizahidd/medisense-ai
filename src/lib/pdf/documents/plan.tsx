@@ -1,7 +1,9 @@
 import { Text, View } from "@react-pdf/renderer";
 import { gasLevels } from "@/lib/live/ot-flow";
+import { planPaper } from "@/lib/live/plan-paper";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { pdfColour as c } from "../theme";
+import { PaperDocument } from "./sample-report";
 import {
   BulletList,
   Callout,
@@ -173,5 +175,64 @@ export function PlanDocument({ p, sessions }: { p: PlanFullDto; sessions: PlanSe
         </View>
       </DocPage>
     </Doc>
+  );
+}
+
+/**
+ * The treatment plan in the assessment report's paper layout (the sample report's), drawn from
+ * the same `planPaper` as the plan tab, so the page and the PDF always match.
+ */
+export function PlanPaperDocument({
+  p,
+  dateOfBirth,
+}: {
+  p: PlanFullDto;
+  dateOfBirth: string | null;
+}) {
+  const paper = planPaper(p, dateOfBirth);
+  const goals = paper.goals.length ? (
+    <View>
+      {paper.goals.map((g) => (
+        <View key={g.n} style={{ marginBottom: space.md }} wrap={false}>
+          <Text style={{ fontSize: 10, fontWeight: 700, color: c.ink900, marginBottom: 4 }}>
+            Goal {g.n}: {g.title}
+          </Text>
+          <DataTable
+            columns={goalColumns}
+            striped={false}
+            rows={[
+              { k: "Goal", v: g.description },
+              ...(g.change ? [{ k: "Baseline and target", v: g.change }] : []),
+              ...(g.timeframe ? [{ k: "Timeframe", v: `Within ${g.timeframe}` }] : []),
+              ...g.levels.map((l) => ({ k: `Level ${l.level}`, v: l.text })),
+              { k: "Interventions", v: g.interventions.join(", ") || "Not chosen yet" },
+            ]}
+          />
+        </View>
+      ))}
+    </View>
+  ) : null;
+  return (
+    <PaperDocument
+      title={`Treatment plan · ${p.participant}`}
+      author={p.clinician}
+      footer={`${p.ref} v${p.version} · Confidential health information`}
+      sample={paper.sample}
+      values={paper.values}
+      prompting={paper.prompting}
+      sections={paper.sections}
+      tables={goals ? { goals } : {}}
+    >
+      <View wrap={false} style={{ marginTop: 28 }}>
+        <Text style={{ fontSize: 9, color: c.ink500, marginBottom: 2 }}>
+          {p.signed ? "Signed by" : "Not signed yet"}
+        </Text>
+        {p.signed && (
+          <Text style={para}>
+            {p.signed.by} · {p.discipline} · {day(p.signed.at)}
+          </Text>
+        )}
+      </View>
+    </PaperDocument>
   );
 }

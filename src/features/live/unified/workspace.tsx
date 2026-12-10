@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, CloudOff, FileText, Lock, ShieldAlert } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
@@ -26,6 +26,7 @@ import { dayOnly, ops, when } from "../ops-bits";
 import { AssessTab, ScenarioTab } from "./assess-tabs";
 import { CheckList } from "./bits";
 import { UnifiedProvider, useFlowState, type TabId } from "./context";
+import { applyPlanAction } from "./plan-optimistic";
 import { PlanTab, schedule } from "./plan-tab";
 import { ProgressTab } from "./progress-tab";
 import { FindingsTab, RemarksTab, ReportTab } from "./report-tabs";
@@ -65,7 +66,20 @@ export function UnifiedWorkspace({
     a.planId ? `${planUrl}/sessions` : null,
     (e) => e.type === "care",
   );
-  const plan = planRes.data?.plan ?? null;
+  const serverPlan = planRes.data?.plan ?? null;
+  // Plan changes show at once and are sent in order; each drops out once the server's copy
+  // (fetched after it was saved) arrives, so nothing flickers back while it's on its way.
+  const [pending, setPending] = useState<{ id: number; body: unknown; done: boolean }[]>([]);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const seq = useRef(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server copy now holds them
+    setPending((x) => (x.some((y) => y.done) ? x.filter((y) => !y.done) : x));
+  }, [planRes.data]);
+  const plan = useMemo(
+    () => (serverPlan ? pending.reduce((p, x) => applyPlanAction(p, x.body), serverPlan) : null),
+    [serverPlan, pending],
+  );
   const sessions = useMemo(() => sessRes.data?.sessions ?? [], [sessRes.data]);
   const [tab, setTab] = useTab(tabDefs);
   const locked = Boolean(a.signed) || !a.canEdit;
@@ -107,7 +121,16 @@ export function UnifiedWorkspace({
   const planAct = useCallback(
     async (body: unknown, ok?: string) => {
       if (!planUrl) return null;
-      const res = await ops(planUrl, body, ok ?? "Saved");
+      const id = ++seq.current;
+      setPending((x) => [...x, { id, body, done: false }]);
+      // The change is already on screen, so a routine save is quiet; failures still show.
+      const run = queue.current.then(() => ops(planUrl, body, !ok || ok === "Saved" ? "" : ok));
+      queue.current = run.catch(() => undefined);
+      const res = await run.catch(() => undefined);
+      // A refused change goes straight away; a saved one waits for the fresh copy.
+      setPending((x) =>
+        res ? x.map((y) => (y.id === id ? { ...y, done: true } : y)) : x.filter((y) => y.id !== id),
+      );
       reloadPlan();
       if (body && typeof body === "object" && "type" in body && body.type === "sign") reload();
       return res ?? null;
@@ -488,7 +511,7 @@ function Rail({
           <ButtonLink
             size="sm"
             variant="secondary"
-            href={`/api/care/plans/${plan.id}/pdf`}
+            href={`/api/care/plans/${plan.id}/pdf?layout=paper`}
             target="_blank"
             rel="noopener"
           >

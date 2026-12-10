@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, ExternalLink, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/live/client";
+import { planPaper } from "@/lib/live/plan-paper";
 import { cn } from "@/lib/cn";
 import {
   actionOwners,
@@ -40,6 +41,7 @@ import {
   note,
 } from "./bits";
 import { useUnified } from "./context";
+import { PaperView } from "./report-document";
 
 const timeframes = ["4 weeks", "6 weeks", "8 weeks", "12 weeks"] as const;
 const lengths = [30, 45, 60, 90] as const;
@@ -86,7 +88,16 @@ function goalBody(g: GoalDto, change: Partial<Record<string, string>>) {
   };
 }
 
+/** The plan's buttons keep the Navy rail green in every theme (globals.css, data-plan-green). */
 export function PlanTab() {
+  return (
+    <div data-plan-green>
+      <PlanBody />
+    </div>
+  );
+}
+
+function PlanBody() {
   const { a, plan, planLoading, reload, go } = useUnified();
   const [busy, setBusy] = useState(false);
   if (!a.signed)
@@ -137,23 +148,139 @@ export function PlanTab() {
   return isDraft(plan) ? <PlanEditor p={plan} /> : <PlanSummary p={plan} />;
 }
 
-function PlanHead({ p }: { p: PlanFullDto }) {
+/** The plan as the finished document, in the report's paper layout. */
+function PlanPaper({ p }: { p: PlanFullDto }) {
+  const { a } = useUnified();
+  const paper = planPaper(p, a.profile.dateOfBirth);
+  const cell = "border border-ink-700 px-1.5 py-1 align-top";
+  const goals =
+    paper.goals.length > 0 ? (
+      <div className="flex flex-col gap-4">
+        {paper.goals.map((g) => (
+          <table key={g.n} className="w-full border-collapse text-small">
+            <thead>
+              <tr>
+                <th colSpan={2} className={cn(cell, "bg-sunken text-left font-semibold")}>
+                  Goal {g.n}: {g.title}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className={cn(cell, "w-1/4 text-left font-normal")}>
+                  Goal
+                </th>
+                <td className={cn(cell, "font-semibold")}>{g.description}</td>
+              </tr>
+              {g.change && (
+                <tr>
+                  <th scope="row" className={cn(cell, "text-left font-normal")}>
+                    Baseline and target
+                  </th>
+                  <td className={cn(cell, "font-semibold")}>{g.change}</td>
+                </tr>
+              )}
+              {g.timeframe && (
+                <tr>
+                  <th scope="row" className={cn(cell, "text-left font-normal")}>
+                    Timeframe
+                  </th>
+                  <td className={cn(cell, "font-semibold")}>Within {g.timeframe}</td>
+                </tr>
+              )}
+              {g.levels.length > 0 && (
+                <tr>
+                  <th scope="row" className={cn(cell, "text-left font-normal")}>
+                    Goal attainment levels
+                  </th>
+                  <td className={cn(cell, "font-semibold")}>
+                    {g.levels.map((l) => (
+                      <span key={l.level} className="block">
+                        <span className="inline-block w-8 tabular-nums">{l.level}</span> {l.text}
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <th scope="row" className={cn(cell, "text-left font-normal")}>
+                  Interventions
+                </th>
+                <td className={cn(cell, "font-semibold")}>
+                  {g.interventions.join(", ") || (
+                    <span className="font-normal text-over">Choose the interventions</span>
+                  )}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        ))}
+      </div>
+    ) : undefined;
+  return (
+    <PaperView paper={paper} tables={goals ? { goals } : {}}>
+      {p.signed && (
+        <div className="mt-10">
+          <Signature
+            name={p.signed.by}
+            role={p.discipline}
+            when={when(p.signed.at)}
+            label="Plan signed"
+          />
+        </div>
+      )}
+    </PaperView>
+  );
+}
+
+function PlanHead({
+  p,
+  editing,
+  onToggle,
+  editLabel = "Edit plan",
+}: {
+  p: PlanFullDto;
+  editing?: boolean;
+  onToggle?: () => void;
+  editLabel?: string;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="flex flex-wrap items-center gap-2 text-small text-ink-700">
         <span className="font-mono">{p.ref}</span> v{p.version}
         <Tag tone={stateTone[p.state]}>{p.state}</Tag>
+        <span>
+          {editing
+            ? "Changes show in the plan straight away."
+            : isDraft(p)
+              ? "Your plan, built from the assessment. Red text shows what is still to set."
+              : "The signed plan."}
+        </span>
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {onToggle && (
+          <Button size="sm" variant={editing ? "secondary" : "primary"} onClick={onToggle}>
+            {editing ? (
+              <>
+                <FileText className="size-3.5" aria-hidden="true" /> View plan
+              </>
+            ) : (
+              <>
+                <Pencil className="size-3.5" aria-hidden="true" /> {editLabel}
+              </>
+            )}
+          </Button>
+        )}
         <ButtonLink
           size="sm"
           variant="secondary"
-          href={`/api/care/plans/${p.id}/pdf`}
+          href={`/api/care/plans/${p.id}/pdf?layout=paper`}
           target="_blank"
           rel="noopener"
         >
-          <FileText className="size-3.5" aria-hidden="true" />{" "}
-          {p.signed ? "Plan PDF" : "Preview PDF"}
+          <FileText className="size-3.5" aria-hidden="true" />
+          {p.signed ? "Open PDF" : "Preview PDF"}
+          <ExternalLink className="size-3" aria-hidden="true" />
         </ButtonLink>
         <ButtonLink size="sm" variant="ghost" href={`/therapist/plans/${p.id}`}>
           Full plan <ExternalLink className="size-3" aria-hidden="true" />
@@ -173,6 +300,8 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
   const { dates, review } = schedule(p);
   const [own, setOwn] = useState("");
   const [signing, setSigning] = useState(false);
+  // The finished plan shows first, like the report; the fields open with Edit plan.
+  const [editing, setEditing] = useState(false);
 
   const header = (change: Record<string, unknown>) => {
     const next = {
@@ -271,157 +400,166 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PlanHead p={p} />
-      <UCard title="Why this plan" sub="From your clinical interpretation. Edit it for the plan.">
-        <SaveText
-          label="Plan rationale"
-          rows={3}
-          value={p.rationale || f.interpretation}
-          onSave={(t) => header({ rationale: t })}
-        />
-      </UCard>
+      <PlanHead p={p} editing={editing} onToggle={() => setEditing((e) => !e)} />
+      {!editing && <PlanPaper p={p} />}
+      {editing && (
+        <>
+          <UCard
+            title="Why this plan"
+            sub="From your clinical interpretation. Edit it for the plan."
+          >
+            <SaveText
+              label="Plan rationale"
+              rows={3}
+              value={p.rationale || f.interpretation}
+              onSave={(t) => header({ rationale: t })}
+            />
+          </UCard>
 
-      <UCard
-        id="pl-goals"
-        title={
-          <>
-            Goals
-            <Required />
-          </>
-        }
-        sub="Set with the patient. Each goal has its own goal attainment levels."
-      >
-        {copm.length > 0 && (
-          <div className="mb-4">
-            <Lab>From the COPM priorities</Lab>
-            <div className="flex flex-wrap gap-2">
-              {copm.map((r) => (
-                <AddPill
-                  key={r.activity}
-                  onClick={() => addGoal(r.activity, r.performance, r.importance)}
-                >
-                  <Plus className="size-3" aria-hidden="true" /> {r.activity} ({r.performance}/10)
-                </AddPill>
+          <UCard
+            id="pl-goals"
+            title={
+              <>
+                Goals
+                <Required />
+              </>
+            }
+            sub="Set with the patient. Each goal has its own goal attainment levels."
+          >
+            {copm.length > 0 && (
+              <div className="mb-4">
+                <Lab>From the COPM priorities</Lab>
+                <div className="flex flex-wrap gap-2">
+                  {copm.map((r) => (
+                    <AddPill
+                      key={r.activity}
+                      onClick={() => addGoal(r.activity, r.performance, r.importance)}
+                    >
+                      <Plus className="size-3" aria-hidden="true" /> {r.activity} ({r.performance}
+                      /10)
+                    </AddPill>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="flex flex-col gap-4">
+              {live.map((g, i) => (
+                <GoalCard key={g.id} p={p} g={g} n={i + 1} />
               ))}
             </div>
-          </div>
-        )}
-        <div className="flex flex-col gap-4">
-          {live.map((g, i) => (
-            <GoalCard key={g.id} p={p} g={g} n={i + 1} />
-          ))}
-        </div>
-        <div className="mt-4 flex gap-2">
-          <input
-            className={inputClass}
-            aria-label="Your own goal"
-            placeholder="Or write your own goal"
-            value={own}
-            onChange={(e) => setOwn(e.target.value)}
-          />
-          <Button
-            variant="secondary"
-            disabled={own.trim().length < 3}
-            onClick={async () => {
-              await addGoal(own.trim(), null, null);
-              setOwn("");
-            }}
+            <div className="mt-4 flex gap-2">
+              <input
+                className={inputClass}
+                aria-label="Your own goal"
+                placeholder="Or write your own goal"
+                value={own}
+                onChange={(e) => setOwn(e.target.value)}
+              />
+              <Button
+                variant="secondary"
+                disabled={own.trim().length < 3}
+                onClick={async () => {
+                  await addGoal(own.trim(), null, null);
+                  setOwn("");
+                }}
+              >
+                Add goal
+              </Button>
+            </div>
+          </UCard>
+
+          <UCard
+            id="pl-sessions"
+            title={
+              <>
+                Sessions
+                <Required />
+              </>
+            }
+            sub="How many sessions you recommend, and how often. They're booked once the plan is signed."
           >
-            Add goal
-          </Button>
-        </div>
-      </UCard>
-
-      <UCard
-        id="pl-sessions"
-        title={
-          <>
-            Sessions
-            <Required />
-          </>
-        }
-        sub="How many sessions you recommend, and how often. They're booked once the plan is signed."
-      >
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <Lab>Number of sessions</Lab>
-            <SaveText
-              single
-              type="number"
-              label="Number of sessions"
-              value={p.ot.sessions ? String(p.ot.sessions) : ""}
-              placeholder="For example 6"
-              onSave={(t) => {
-                const n = Math.round(Number(t));
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <Lab>Number of sessions</Lab>
+                <SaveText
+                  single
+                  type="number"
+                  label="Number of sessions"
+                  value={p.ot.sessions ? String(p.ot.sessions) : ""}
+                  placeholder="For example 6"
+                  onSave={(t) => {
+                    const n = Math.round(Number(t));
+                    planAct(
+                      { type: "ot-plan", sessions: t.trim() && n >= 1 && n <= 60 ? n : null },
+                      "Saved",
+                    );
+                  }}
+                />
+              </div>
+              <div>
+                <Lab>First session</Lab>
+                <DateInput
+                  aria-label="First session"
+                  value={p.startDate}
+                  min={todayInput()}
+                  onChange={(e) => header({ startDate: e.target.value })}
+                />
+              </div>
+            </div>
+            <Lab>How often</Lab>
+            <Pills
+              label="How often"
+              options={Object.keys(intervals)}
+              value={p.ot.interval}
+              onChange={(v) => planAct({ type: "ot-plan", interval: v as string }, "Saved")}
+            />
+            <Lab>Session length</Lab>
+            <Pills
+              label="Session length"
+              options={lengths.map((m) => `${m} minutes`)}
+              value={p.ot.minutes ? `${p.ot.minutes} minutes` : ""}
+              onChange={(v) =>
                 planAct(
-                  { type: "ot-plan", sessions: t.trim() && n >= 1 && n <= 60 ? n : null },
+                  { type: "ot-plan", minutes: v ? Number(String(v).split(" ")[0]) : null },
                   "Saved",
-                );
-              }}
+                )
+              }
             />
-          </div>
-          <div>
-            <Lab>First session</Lab>
-            <DateInput
-              aria-label="First session"
-              value={p.startDate}
-              min={todayInput()}
-              onChange={(e) => header({ startDate: e.target.value })}
+            <Lab>Delivered by</Lab>
+            <Pills
+              multi
+              label="Delivered by"
+              options={deliveredByOptions}
+              value={p.ot.deliveredBy}
+              onChange={(v) => planAct({ type: "ot-plan", deliveredBy: v as string[] }, "Saved")}
             />
-          </div>
-        </div>
-        <Lab>How often</Lab>
-        <Pills
-          label="How often"
-          options={Object.keys(intervals)}
-          value={p.ot.interval}
-          onChange={(v) => planAct({ type: "ot-plan", interval: v as string }, "Saved")}
-        />
-        <Lab>Session length</Lab>
-        <Pills
-          label="Session length"
-          options={lengths.map((m) => `${m} minutes`)}
-          value={p.ot.minutes ? `${p.ot.minutes} minutes` : ""}
-          onChange={(v) =>
-            planAct(
-              { type: "ot-plan", minutes: v ? Number(String(v).split(" ")[0]) : null },
-              "Saved",
-            )
-          }
-        />
-        <Lab>Delivered by</Lab>
-        <Pills
-          multi
-          label="Delivered by"
-          options={deliveredByOptions}
-          value={p.ot.deliveredBy}
-          onChange={(v) => planAct({ type: "ot-plan", deliveredBy: v as string[] }, "Saved")}
-        />
-        {dates.length > 0 && (
-          <div className={cn(note, "mt-4")}>
-            <p className="mb-2 font-semibold text-ink-900">
-              {dates.length} sessions, {p.ot.interval.toLowerCase() || "weekly"}
-              {p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}
-            </p>
-            <p className="flex flex-wrap gap-1.5">
-              {dates.map((d, i) => (
-                <span
-                  key={d}
-                  className="rounded-tag border border-border bg-surface px-2 py-0.5 text-caption tabular-nums"
-                >
-                  {i + 1}. {dayOnly(`${d}T00:00:00+10:00`)}
-                </span>
-              ))}
-            </p>
-            <p className="mt-2 text-caption">
-              Review: {review ? dayOnly(`${review}T00:00:00+10:00`) : "–"}, a week after the last
-              session.
-            </p>
-          </div>
-        )}
-      </UCard>
+            {dates.length > 0 && (
+              <div className={cn(note, "mt-4")}>
+                <p className="mb-2 font-semibold text-ink-900">
+                  {dates.length} sessions, {p.ot.interval.toLowerCase() || "weekly"}
+                  {p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}
+                </p>
+                <p className="flex flex-wrap gap-1.5">
+                  {dates.map((d, i) => (
+                    <span
+                      key={d}
+                      className="rounded-tag border border-border bg-surface px-2 py-0.5 text-caption tabular-nums"
+                    >
+                      {i + 1}. {dayOnly(`${d}T00:00:00+10:00`)}
+                    </span>
+                  ))}
+                </p>
+                <p className="mt-2 text-caption">
+                  Review: {review ? dayOnly(`${review}T00:00:00+10:00`) : "–"}, a week after the
+                  last session.
+                </p>
+              </div>
+            )}
+          </UCard>
 
-      <ActionsCard p={p} />
+          <ActionsCard p={p} />
+        </>
+      )}
 
       <UCard id="pl-agree" title="Agreement">
         <Tick
@@ -772,24 +910,22 @@ function ActionsCard({ p }: { p: PlanFullDto }) {
 function PlanSummary({ p }: { p: PlanFullDto }) {
   const { planAct, go, sessions } = useUnified();
   const { dates } = schedule(p);
-  const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
   const left = Math.max(0, (p.ot.sessions ?? 0) - p.booked);
   const [start, setStart] = useState(() => dates.find((d) => d >= todayInput()) ?? todayInput());
   const [time, setTime] = useState("10:00");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ booked: number; skipped: string[] } | null>(null);
+  // Actions and the home program stay editable after signing; the rest is the signed document.
+  const [editing, setEditing] = useState(false);
   const bookable = ["Active", "Under Review"].includes(p.state);
   return (
     <div className="flex flex-col gap-4">
-      <PlanHead p={p} />
-      {p.signed && (
-        <Signature
-          name={p.signed.by}
-          role={p.discipline}
-          when={when(p.signed.at)}
-          label="Plan signed"
-        />
-      )}
+      <PlanHead
+        p={p}
+        editing={editing}
+        onToggle={() => setEditing((e) => !e)}
+        editLabel="Edit actions"
+      />
       <UCard
         id="pl-book"
         title="Book the sessions"
@@ -865,42 +1001,7 @@ function PlanSummary({ p }: { p: PlanFullDto }) {
           </p>
         )}
       </UCard>
-      <UCard title="Goals">
-        <div className="flex flex-col gap-3">
-          {live.map((g, i) => (
-            <article key={g.id} className="rounded-card border border-border p-4">
-              <p className="text-caption text-ink-500">
-                Goal {i + 1}
-                {g.timeframe ? ` · within ${g.timeframe}` : ""}
-              </p>
-              <h3 className="text-section font-semibold text-ink-900">{g.title}</h3>
-              <p className="text-small text-ink-700">
-                Baseline {g.baseline || "–"}
-                {g.unit} · target {g.target || "–"}
-                {g.unit}
-              </p>
-              <dl className="mt-2 grid gap-x-3 gap-y-1 text-small md:grid-cols-[40px_1fr]">
-                {[...gasLevels]
-                  .reverse()
-                  .filter((v) => g.gas[gasKey(v)])
-                  .map((v) => (
-                    <div key={v} className="contents">
-                      <dt className="font-semibold text-ink-700 tabular-nums">{gasLabel(v)}</dt>
-                      <dd className="text-ink-900">{g.gas[gasKey(v)]}</dd>
-                    </div>
-                  ))}
-              </dl>
-              <p className="mt-2 text-caption text-ink-500">
-                {p.interventions
-                  .filter((x) => x.goalIds.includes(g.id))
-                  .map((x) => x.name)
-                  .join(", ")}
-              </p>
-            </article>
-          ))}
-        </div>
-      </UCard>
-      <ActionsCard p={p} />
+      {editing ? <ActionsCard p={p} /> : <PlanPaper p={p} />}
     </div>
   );
 }

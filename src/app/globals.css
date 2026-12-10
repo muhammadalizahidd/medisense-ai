@@ -2780,3 +2780,12 @@ html[data-embedded] *::-webkit-scrollbar {
 [data-app-kind] [data-quick-link] button > svg:not(.animate-spin) {
   display: none;
 }
+
+/* The treatment plan's buttons and choices keep the Navy rail green in every theme (decided
+ * 11 Dec 2026). White on #0d7a43 is 5.4:1, so it passes AA on light and dark surfaces alike. */
+[data-plan-green] {
+  --color-accent-fill: #0d7a43;
+  --color-accent-fill-hover: #0b6a3a;
+  --color-accent-fill-pressed: #095a31;
+  --color-on-accent: #ffffff;
+}

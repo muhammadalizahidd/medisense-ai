@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MedisenseLogo } from "@/components/ui/brand";
 import type { AssessDto } from "@/lib/live/assess";
-import { reportPaper } from "@/lib/live/report-paper";
+import { reportPaper, type ReportPaper } from "@/lib/live/report-paper";
 
 type Section = { key: string; heading: string; body: string; included: boolean; custom?: boolean };
 
@@ -20,9 +20,26 @@ export function ReportDocument({
   /** Tables drawn under a section (the COPM ratings, the answers), by section key. */
   tables: Partial<Record<string, ReactNode>>;
 }) {
-  const paper = reportPaper(a, sections, new Set(Object.keys(tables)));
-  const { sample } = paper;
+  return (
+    <PaperView paper={reportPaper(a, sections, new Set(Object.keys(tables)))} tables={tables} />
+  );
+}
 
+/**
+ * The paper layout itself (the sample report's): header, details table, the standing paragraphs,
+ * then each section. The treatment plan uses it too, so the two documents look the same.
+ */
+export function PaperView({
+  paper,
+  tables = {},
+  children,
+}: {
+  paper: Pick<ReportPaper, "sample" | "values" | "prompting" | "sections">;
+  tables?: Partial<Record<string, ReactNode>>;
+  /** Shown after the last section (a signature, for one). */
+  children?: ReactNode;
+}) {
+  const { sample } = paper;
   return (
     <article className="w-full rounded-card border border-border bg-surface px-8 py-10 text-ink-900 md:px-14">
       <div className="flex items-start justify-between gap-6">
@@ -108,6 +125,7 @@ export function ReportDocument({
           )}
         </section>
       ))}
+      {children}
     </article>
   );
 }
