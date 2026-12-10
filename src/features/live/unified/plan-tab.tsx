@@ -1,9 +1,19 @@
 "use client";
 
-import { CalendarPlus, ExternalLink, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  CalendarPlus,
+  ExternalLink,
+  FileText,
+  GitBranch,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DateInput } from "@/components/ui/date-picker";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
@@ -41,6 +51,7 @@ import {
   note,
 } from "./bits";
 import { useUnified } from "./context";
+import { ActionsVisual, GoalVisual, PlanSnapshot, SessionLine } from "./plan-visual";
 import { PaperView } from "./report-document";
 
 const timeframes = ["4 weeks", "6 weeks", "8 weeks", "12 weeks"] as const;
@@ -82,7 +93,7 @@ function goalBody(g: GoalDto, change: Partial<Record<string, string>>) {
       context: g.context,
       reviewFrequency: g.reviewFrequency,
       targetDate: g.targetDate,
-      baselineAlternative: "",
+      baselineAlternative: g.baseline ? "" : "Rated at the first session",
       ...change,
     },
   };
@@ -233,16 +244,26 @@ function PlanPaper({ p }: { p: PlanFullDto }) {
   );
 }
 
+/**
+ * The plan opens as a visual summary. The report (the plan as a finished document) is one tap
+ * away, so the screen shows the plan itself, not paperwork, by default.
+ */
 function PlanHead({
   p,
+  report,
+  onReport,
   editing,
-  onToggle,
-  editLabel = "Edit plan",
+  onEdit,
+  editLabel = "Edit actions",
+  onRevise,
 }: {
   p: PlanFullDto;
+  report: boolean;
+  onReport: () => void;
   editing?: boolean;
-  onToggle?: () => void;
+  onEdit?: () => void;
   editLabel?: string;
+  onRevise?: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,27 +271,36 @@ function PlanHead({
         <span className="font-mono">{p.ref}</span> v{p.version}
         <Tag tone={stateTone[p.state]}>{p.state}</Tag>
         <span>
-          {editing
-            ? "Changes show in the plan straight away."
+          {report
+            ? "The plan as a document."
             : isDraft(p)
-              ? "Your plan, built from the assessment. Red text shows what is still to set."
+              ? "Everything here saves as you go. Red shows what is still to set."
               : "The signed plan."}
         </span>
       </p>
       <div className="flex flex-wrap gap-2">
-        {onToggle && (
-          <Button size="sm" variant={editing ? "secondary" : "primary"} onClick={onToggle}>
-            {editing ? (
-              <>
-                <FileText className="size-3.5" aria-hidden="true" /> View plan
-              </>
-            ) : (
-              <>
-                <Pencil className="size-3.5" aria-hidden="true" /> {editLabel}
-              </>
-            )}
+        {onEdit && !report && (
+          <Button size="sm" variant={editing ? "secondary" : "primary"} onClick={onEdit}>
+            <Pencil className="size-3.5" aria-hidden="true" />{" "}
+            {editing ? "Done editing" : editLabel}
           </Button>
         )}
+        {onRevise && !report && (
+          <Button size="sm" variant="secondary" onClick={onRevise}>
+            <GitBranch className="size-3.5" aria-hidden="true" /> Revise plan
+          </Button>
+        )}
+        <Button size="sm" variant={report ? "primary" : "secondary"} onClick={onReport}>
+          {report ? (
+            <>
+              <LayoutGrid className="size-3.5" aria-hidden="true" /> Back to plan
+            </>
+          ) : (
+            <>
+              <FileText className="size-3.5" aria-hidden="true" /> View report
+            </>
+          )}
+        </Button>
         <ButtonLink
           size="sm"
           variant="secondary"
@@ -290,6 +320,75 @@ function PlanHead({
   );
 }
 
+/** Starts a new draft version of a signed plan; the signed one stays current until it is signed. */
+function ReviseDialog({ onClose }: { onClose: () => void }) {
+  const { planAct, reload } = useUnified();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <ConfirmDialog
+      title="Revise this plan?"
+      confirmLabel="Start new version"
+      busy={busy}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (reason.trim().length < 5) {
+          toast("Say why the plan is changing", {
+            tone: "error",
+            detail: "A few words is enough.",
+          });
+          return;
+        }
+        setBusy(true);
+        const r = await planAct({ type: "revise", reason: reason.trim() }, "New version drafted");
+        setBusy(false);
+        if (r) {
+          reload();
+          onClose();
+        }
+      }}
+    >
+      <p className="text-small text-ink-700">
+        A signed plan isn&apos;t edited directly. This makes a new draft you can change, add goals
+        to and sign again. The signed version stays current until then.
+      </p>
+      <label className="mt-3 block text-small font-semibold text-ink-900">
+        Why is it changing?
+        <input
+          className={cn(inputClass, "mt-1 font-normal")}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="For example: new goal after the review"
+        />
+      </label>
+    </ConfirmDialog>
+  );
+}
+
+/** What the plan says it is for, before the goals. */
+function WhyCard({
+  text,
+  onSave,
+}: {
+  text: string;
+  /** Present while the plan is a draft; a signed plan just shows the words. */
+  onSave?: (next: string) => void;
+}) {
+  if (!onSave && !text) return null;
+  return (
+    <UCard
+      title="Why this plan"
+      sub={onSave ? "From your clinical interpretation. Edit it for the plan." : undefined}
+    >
+      {onSave ? (
+        <SaveText label="Plan rationale" rows={3} value={text} onSave={onSave} />
+      ) : (
+        <p className="text-body text-ink-900">{text}</p>
+      )}
+    </UCard>
+  );
+}
+
 /* ------------------------------------------------------------------ draft */
 
 function PlanEditor({ p }: { p: PlanFullDto }) {
@@ -300,8 +399,9 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
   const { dates, review } = schedule(p);
   const [own, setOwn] = useState("");
   const [signing, setSigning] = useState(false);
-  // The finished plan shows first, like the report; the fields open with Edit plan.
-  const [editing, setEditing] = useState(false);
+  // The plan itself shows first; the report (the plan as a document) is one tap away.
+  const [report, setReport] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const header = (change: Record<string, unknown>) => {
     const next = {
@@ -357,16 +457,18 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
       },
       "Goal added",
     );
-    if (ok)
-      await planAct(
-        {
-          type: "goal-gas",
-          goalId: id,
-          gas: gasFromScores(baseline, target),
-          timeframe: "6 weeks",
-        },
-        "Goal attainment levels drafted",
-      );
+    if (!ok) return;
+    await planAct(
+      {
+        type: "goal-gas",
+        goalId: id,
+        gas: gasFromScores(baseline, target),
+        timeframe: "6 weeks",
+      },
+      "Goal attainment levels drafted",
+    );
+    // A new goal opens straight away, so its words can be set.
+    setOpenId(id);
   };
 
   const sign = async () => {
@@ -400,21 +502,18 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PlanHead p={p} editing={editing} onToggle={() => setEditing((e) => !e)} />
-      {!editing && <PlanPaper p={p} />}
-      {editing && (
+      <PlanHead p={p} report={report} onReport={() => setReport((r) => !r)} />
+      {report ? (
+        <PlanPaper p={p} />
+      ) : (
         <>
-          <UCard
-            title="Why this plan"
-            sub="From your clinical interpretation. Edit it for the plan."
-          >
-            <SaveText
-              label="Plan rationale"
-              rows={3}
-              value={p.rationale || f.interpretation}
-              onSave={(t) => header({ rationale: t })}
-            />
-          </UCard>
+          <PlanSnapshot p={p} review={review} live={live} />
+          <WhyCard
+            text={p.rationale || f.interpretation}
+            onSave={(t) => {
+              void header({ rationale: t });
+            }}
+          />
 
           <UCard
             id="pl-goals"
@@ -424,7 +523,7 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
                 <Required />
               </>
             }
-            sub="Set with the patient. Each goal has its own goal attainment levels."
+            sub="Set with the patient. Open a goal to change its words, target, levels and interventions."
           >
             {copm.length > 0 && (
               <div className="mb-4">
@@ -442,11 +541,33 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
                 </div>
               </div>
             )}
-            <div className="flex flex-col gap-4">
-              {live.map((g, i) => (
-                <GoalCard key={g.id} p={p} g={g} n={i + 1} />
-              ))}
-            </div>
+            {live.length > 0 ? (
+              <div className="grid items-start gap-4 xl:grid-cols-2">
+                {live.map((g, i) => (
+                  <GoalVisual
+                    key={g.id}
+                    g={g}
+                    n={i + 1}
+                    editable
+                    open={openId === g.id}
+                    onToggle={() => setOpenId((x) => (x === g.id ? null : g.id))}
+                    onRemove={() => {
+                      void planAct({ type: "goal-remove", goalId: g.id }, "Goal removed");
+                    }}
+                    interventions={p.interventions
+                      .filter((x) => x.goalIds.includes(g.id))
+                      .map((x) => x.name)}
+                  >
+                    <GoalEditor p={p} g={g} />
+                  </GoalVisual>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-card border border-dashed border-border-strong px-4 py-6 text-center text-small text-ink-500">
+                No goals yet. Pick one from the patient&apos;s priorities above, or write your own
+                below.
+              </p>
+            )}
             <div className="mt-4 flex gap-2">
               <input
                 className={inputClass}
@@ -478,6 +599,11 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
             }
             sub="How many sessions you recommend, and how often. They're booked once the plan is signed."
           >
+            {dates.length > 0 && (
+              <div className="mb-5">
+                <SessionLine dates={dates} booked={p.booked} review={review} />
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <Lab>Number of sessions</Lab>
@@ -533,28 +659,6 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
               value={p.ot.deliveredBy}
               onChange={(v) => planAct({ type: "ot-plan", deliveredBy: v as string[] }, "Saved")}
             />
-            {dates.length > 0 && (
-              <div className={cn(note, "mt-4")}>
-                <p className="mb-2 font-semibold text-ink-900">
-                  {dates.length} sessions, {p.ot.interval.toLowerCase() || "weekly"}
-                  {p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}
-                </p>
-                <p className="flex flex-wrap gap-1.5">
-                  {dates.map((d, i) => (
-                    <span
-                      key={d}
-                      className="rounded-tag border border-border bg-surface px-2 py-0.5 text-caption tabular-nums"
-                    >
-                      {i + 1}. {dayOnly(`${d}T00:00:00+10:00`)}
-                    </span>
-                  ))}
-                </p>
-                <p className="mt-2 text-caption">
-                  Review: {review ? dayOnly(`${review}T00:00:00+10:00`) : "–"}, a week after the
-                  last session.
-                </p>
-              </div>
-            )}
           </UCard>
 
           <ActionsCard p={p} />
@@ -623,7 +727,8 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
   );
 }
 
-function GoalCard({ p, g, n }: { p: PlanFullDto; g: GoalDto; n: number }) {
+/** Everything about one goal that the therapist can change while the plan is a draft. */
+function GoalEditor({ p, g }: { p: PlanFullDto; g: GoalDto }) {
   const { planAct } = useUnified();
   const draft = isDraft(p);
   const mine = p.interventions.filter((i) => i.goalIds.includes(g.id));
@@ -676,26 +781,61 @@ function GoalCard({ p, g, n }: { p: PlanFullDto; g: GoalDto; n: number }) {
     );
   };
   return (
-    <article className="rounded-card border border-border p-4">
-      <header className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-caption text-ink-500">Goal {n}</p>
-          <h3 className="text-section font-semibold text-ink-900">{g.title}</h3>
-          <p className="text-small text-ink-700">{g.description}</p>
-        </div>
-        {draft && (
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Remove goal ${g.title}`}
-            onClick={() => planAct({ type: "goal-remove", goalId: g.id }, "Goal removed")}
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-          </Button>
-        )}
-      </header>
+    <div>
+      <Lab>Goal</Lab>
+      <SaveText
+        single
+        label={`Goal title ${g.title}`}
+        value={g.title}
+        disabled={!draft}
+        onSave={(t) => {
+          if (t.trim().length >= 3)
+            void planAct(goalBody(g, { title: t.trim().slice(0, 120) }), "Saved");
+        }}
+      />
+      <Lab>In words</Lab>
+      <SaveText
+        label={`Goal description ${g.title}`}
+        rows={2}
+        value={g.description}
+        disabled={!draft}
+        onSave={(t) => {
+          if (t.trim()) void planAct(goalBody(g, { description: t.trim() }), "Saved");
+        }}
+      />
+      <Lab>Priority</Lab>
+      <Pills
+        label="Priority"
+        options={["High", "Medium", "Low"]}
+        value={g.priority}
+        disabled={!draft}
+        onChange={(v) => {
+          if (v) void planAct(goalBody(g, { priority: v as string }), "Saved");
+        }}
+      />
       {g.unit === "/10" && (
-        <div className="grid items-center gap-2 md:grid-cols-[140px_1fr]">
+        <div className="mt-4 grid items-center gap-2 md:grid-cols-[140px_1fr]">
+          <span className="text-caption text-ink-700">Where they are now</span>
+          <Scale
+            label={`${g.title} baseline`}
+            values={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+            value={g.baseline ? Number(g.baseline) : null}
+            disabled={!draft}
+            onChange={async (v) => {
+              if (v === null) return;
+              const tgt = g.target ? Number(g.target) : null;
+              if (await planAct(goalBody(g, { baseline: String(v) }), "Saved"))
+                await planAct(
+                  {
+                    type: "goal-gas",
+                    goalId: g.id,
+                    gas: gasFromScores(v, tgt),
+                    timeframe: g.timeframe,
+                  },
+                  "Goal attainment levels updated",
+                );
+            }}
+          />
           <span className="text-caption text-ink-700">Target (baseline {g.baseline || "–"})</span>
           <Scale
             label={`${g.title} target`}
@@ -787,7 +927,7 @@ function GoalCard({ p, g, n }: { p: PlanFullDto; g: GoalDto; n: number }) {
       ) : (
         <p className="text-small text-ink-900">{mine.map((x) => x.name).join(", ") || "None"}</p>
       )}
-    </article>
+    </div>
   );
 }
 
@@ -909,99 +1049,163 @@ function ActionsCard({ p }: { p: PlanFullDto }) {
 
 function PlanSummary({ p }: { p: PlanFullDto }) {
   const { planAct, go, sessions } = useUnified();
-  const { dates } = schedule(p);
+  const { dates, review } = schedule(p);
+  const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
   const left = Math.max(0, (p.ot.sessions ?? 0) - p.booked);
   const [start, setStart] = useState(() => dates.find((d) => d >= todayInput()) ?? todayInput());
   const [time, setTime] = useState("10:00");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ booked: number; skipped: string[] } | null>(null);
-  // Actions and the home program stay editable after signing; the rest is the signed document.
+  // Actions and the home program stay editable after signing; goals change by revising the plan.
   const [editing, setEditing] = useState(false);
+  const [report, setReport] = useState(false);
+  const [revising, setRevising] = useState(false);
   const bookable = ["Active", "Under Review"].includes(p.state);
+  const revisable = p.canEdit && ["Active", "Under Review", "Paused"].includes(p.state);
   return (
     <div className="flex flex-col gap-4">
       <PlanHead
         p={p}
+        report={report}
+        onReport={() => setReport((r) => !r)}
         editing={editing}
-        onToggle={() => setEditing((e) => !e)}
+        onEdit={() => setEditing((e) => !e)}
         editLabel="Edit actions"
+        onRevise={revisable ? () => setRevising(true) : undefined}
       />
-      <UCard
-        id="pl-book"
-        title="Book the sessions"
-        sub={`${p.ot.sessions ?? 0} planned · ${p.booked} booked${p.ot.interval ? ` · ${p.ot.interval.toLowerCase()}` : ""}${p.ot.minutes ? ` · ${p.ot.minutes} minutes` : ""}`}
-      >
-        {left > 0 && bookable ? (
-          <>
-            <div className="grid gap-3 md:grid-cols-[1fr_160px_auto] md:items-end">
-              <div>
-                <Lab>First session</Lab>
-                <DateInput
-                  aria-label="First session date"
-                  value={start}
-                  min={todayInput()}
-                  onChange={(e) => setStart(e.target.value)}
-                />
+      {report ? (
+        <PlanPaper p={p} />
+      ) : (
+        <>
+          <UCard
+            id="pl-book"
+            title="Book the sessions"
+            sub={`${p.ot.sessions ?? 0} planned · ${p.booked} booked${p.ot.interval ? ` · ${p.ot.interval.toLowerCase()}` : ""}${p.ot.minutes ? ` · ${p.ot.minutes} minutes` : ""}`}
+          >
+            {left > 0 && bookable ? (
+              <>
+                <div className="grid gap-3 md:grid-cols-[1fr_160px_auto] md:items-end">
+                  <div>
+                    <Lab>First session</Lab>
+                    <DateInput
+                      aria-label="First session date"
+                      value={start}
+                      min={todayInput()}
+                      onChange={(e) => setStart(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Lab>Time</Lab>
+                    <input
+                      type="time"
+                      className={inputClass}
+                      aria-label="Start time"
+                      value={time}
+                      step={900}
+                      onChange={(e) => setTime(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    disabled={busy || !start || !time}
+                    onClick={async () => {
+                      setBusy(true);
+                      const r = await planAct(
+                        { type: "book-sessions", start, time },
+                        "Sessions booked",
+                      );
+                      setBusy(false);
+                      if (r)
+                        setResult({
+                          booked: Array.isArray(r.booked) ? r.booked.length : 0,
+                          skipped: Array.isArray(r.skipped) ? (r.skipped as string[]) : [],
+                        });
+                    }}
+                  >
+                    <CalendarPlus className="size-4" aria-hidden="true" /> Book {left} session
+                    {left === 1 ? "" : "s"}
+                  </Button>
+                </div>
+                <p className="mt-2 text-caption text-ink-500">
+                  Same day and time {p.ot.interval.toLowerCase() || "each week"}; where you&apos;re
+                  busy, the nearest free time. Clashes are never double-booked.
+                </p>
+              </>
+            ) : (
+              <p className={goodNote}>
+                {left === 0
+                  ? "All planned sessions are booked."
+                  : "Booking opens once the plan is active."}{" "}
+                <button
+                  type="button"
+                  className="cursor-pointer font-semibold text-accent hover:underline"
+                  onClick={() => go("sessions")}
+                >
+                  See sessions ({sessions.length})
+                </button>
+              </p>
+            )}
+            {result && result.skipped.length > 0 && (
+              <p className={cn(alertNote, "mt-3")}>
+                {result.skipped.length} session{result.skipped.length === 1 ? "" : "s"}{" "}
+                couldn&apos;t be placed near {result.skipped.map((d) => dayOnly(d)).join(", ")}.
+                Book {result.skipped.length === 1 ? "it" : "them"} from the Schedule.
+              </p>
+            )}
+          </UCard>
+          <PlanSnapshot p={p} review={review} live={live} />
+          <WhyCard text={p.rationale} />
+          <UCard
+            id="pl-goals"
+            title="Goals"
+            sub={
+              revisable
+                ? "To add or change a goal, revise the plan. That starts a new version you sign again."
+                : undefined
+            }
+            action={
+              revisable ? (
+                <Button size="sm" variant="secondary" onClick={() => setRevising(true)}>
+                  <Plus className="size-3.5" aria-hidden="true" /> Add or change goals
+                </Button>
+              ) : undefined
+            }
+          >
+            {live.length > 0 ? (
+              <div className="grid items-start gap-4 xl:grid-cols-2">
+                {live.map((g, i) => (
+                  <GoalVisual
+                    key={g.id}
+                    g={g}
+                    n={i + 1}
+                    editable={false}
+                    open={false}
+                    onToggle={() => undefined}
+                    onRemove={() => undefined}
+                    interventions={p.interventions
+                      .filter((x) => x.goalIds.includes(g.id))
+                      .map((x) => x.name)}
+                  />
+                ))}
               </div>
-              <div>
-                <Lab>Time</Lab>
-                <input
-                  type="time"
-                  className={inputClass}
-                  aria-label="Start time"
-                  value={time}
-                  step={900}
-                  onChange={(e) => setTime(e.target.value)}
-                />
-              </div>
-              <Button
-                disabled={busy || !start || !time}
-                onClick={async () => {
-                  setBusy(true);
-                  const r = await planAct(
-                    { type: "book-sessions", start, time },
-                    "Sessions booked",
-                  );
-                  setBusy(false);
-                  if (r)
-                    setResult({
-                      booked: Array.isArray(r.booked) ? r.booked.length : 0,
-                      skipped: Array.isArray(r.skipped) ? (r.skipped as string[]) : [],
-                    });
-                }}
-              >
-                <CalendarPlus className="size-4" aria-hidden="true" /> Book {left} session
-                {left === 1 ? "" : "s"}
-              </Button>
-            </div>
-            <p className="mt-2 text-caption text-ink-500">
-              Same day and time {p.ot.interval.toLowerCase() || "each week"}; where you&apos;re
-              busy, the nearest free time. Clashes are never double-booked.
-            </p>
-          </>
-        ) : (
-          <p className={goodNote}>
-            {left === 0
-              ? "All planned sessions are booked."
-              : "Booking opens once the plan is active."}{" "}
-            <button
-              type="button"
-              className="cursor-pointer font-semibold text-accent hover:underline"
-              onClick={() => go("sessions")}
-            >
-              See sessions ({sessions.length})
-            </button>
-          </p>
-        )}
-        {result && result.skipped.length > 0 && (
-          <p className={cn(alertNote, "mt-3")}>
-            {result.skipped.length} session{result.skipped.length === 1 ? "" : "s"} couldn&apos;t be
-            placed near {result.skipped.map((d) => dayOnly(d)).join(", ")}. Book{" "}
-            {result.skipped.length === 1 ? "it" : "them"} from the Schedule.
-          </p>
-        )}
-      </UCard>
-      {editing ? <ActionsCard p={p} /> : <PlanPaper p={p} />}
+            ) : (
+              <p className="text-small text-ink-500">This plan has no goals.</p>
+            )}
+          </UCard>
+          {dates.length > 0 && (
+            <UCard title="Sessions" sub="Booked sessions are filled in.">
+              <SessionLine dates={dates} booked={p.booked} review={review} />
+            </UCard>
+          )}
+          {editing ? (
+            <ActionsCard p={p} />
+          ) : (
+            <UCard title="Actions and home program" sub="Stays editable after signing.">
+              <ActionsVisual p={p} />
+            </UCard>
+          )}
+        </>
+      )}
+      {revising && <ReviseDialog onClose={() => setRevising(false)} />}
     </div>
   );
 }
