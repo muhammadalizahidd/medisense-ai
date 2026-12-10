@@ -800,3 +800,69 @@ export function visitBookingOf(
       : null,
   };
 }
+
+/* ------------------------------------------------------------------ patient referral */
+
+/** The sections a referral can carry. The referrer is asked for separately, so "referral" is left out. */
+export const referralSections = toggleSections.filter((s) => s !== "referral");
+export type ReferralSection = Exclude<ToggleSection, "referral">;
+
+/**
+ * Referring a new patient: the same questions as adding one, without a visit to book, plus the
+ * person making the referral. Admin review accepts it before any patient record exists.
+ */
+export const patientReferralSchema = z.object({
+  referrer: sectionSchemas.referral,
+  core: z.object({
+    firstName: coreSchema.shape.firstName,
+    lastName: coreSchema.shape.lastName,
+    dateOfBirth: day,
+    phone,
+    email: optionalEmail,
+    contactMethod: z.enum(contactMethods),
+    caller: z.enum(["patient", "someone-else"]),
+    discipline: z.enum(disciplines),
+    reason: coreSchema.shape.reason,
+  }),
+  sections: z.object({
+    address: sectionSchemas.address.optional(),
+    representative: sectionSchemas.representative.optional(),
+    funding: sectionSchemas.funding.optional(),
+    clinical: sectionSchemas.clinical.optional(),
+    communication: sectionSchemas.communication.optional(),
+    consents: sectionSchemas.consents.optional(),
+    emergency: sectionSchemas.emergency.optional(),
+  }),
+  declaration: z.literal(true, "Confirm you're allowed to make this referral"),
+});
+export type PatientReferralInput = z.infer<typeof patientReferralSchema>;
+
+/** Answers that depend on other answers; the form and the server both run them. */
+export function patientReferralRules(d: PatientReferralInput, today: string): RuleIssue[] {
+  const out: RuleIssue[] = [];
+  const block = (path: (string | number)[], message: string) => out.push({ path, message });
+  const blank = (v: string) => v.trim() === "";
+  const dob = d.core.dateOfBirth;
+  if (!dob) block(["core", "dateOfBirth"], "Enter the date of birth");
+  else if (today && dob > today) {
+    block(["core", "dateOfBirth"], "The date of birth can't be in the future");
+  } else if (dob < "1900-01-01") block(["core", "dateOfBirth"], "Check the year of birth");
+  if (blank(d.core.phone) && blank(d.core.email)) {
+    block(["core", "phone"], "Give a phone number or an email");
+  }
+  if (!d.sections.address) block(["sections", "address"], "A referral needs the patient's address");
+  if (
+    blank(d.core.email) &&
+    blank(d.sections.representative?.email ?? "") &&
+    blank(d.referrer.email)
+  ) {
+    block(["referrer", "email"], "Give an email for the patient, their representative or you");
+  }
+  if (d.sections.funding) {
+    for (const i of fundingRules(d.sections.funding, ["sections", "funding"])) out.push(i);
+  }
+  if (d.sections.clinical) {
+    for (const i of clinicalRules(d.sections.clinical, ["sections", "clinical"])) out.push(i);
+  }
+  return out;
+}

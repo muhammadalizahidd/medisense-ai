@@ -117,7 +117,7 @@ const blankSections = (): Sections => ({
 });
 
 /** Sets a value at a dotted path inside a plain object, copying along the way. */
-function setPath<T>(obj: T, path: string, value: unknown): T {
+export function setPath<T>(obj: T, path: string, value: unknown): T {
   const [head, ...rest] = path.split(".");
   if (head === undefined) return obj;
   const current = obj as Record<string, unknown>;
@@ -960,7 +960,7 @@ function onSections(all: Sections, on: Set<ToggleSection>) {
   return out;
 }
 
-function Group({
+export function Group({
   title,
   description,
   children,
@@ -981,7 +981,7 @@ function Group({
 }
 
 /** One answer from a short list, as pills. */
-function Pills<T extends string>({
+export function Pills<T extends string>({
   label,
   options,
   value,
