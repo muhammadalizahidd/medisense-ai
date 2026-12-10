@@ -1,0 +1,354 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
+import { inputClass } from "@/components/ui/sheet";
+import { textArea } from "../ops-bits";
+
+/** A white panel on the page; no shadow at rest. */
+export function UCard({
+  id,
+  title,
+  sub,
+  action,
+  children,
+  className,
+}: {
+  id?: string;
+  title?: ReactNode;
+  sub?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      id={id}
+      className={cn("scroll-mt-40 rounded-card border border-border bg-surface p-5", className)}
+    >
+      {(title || action) && (
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            {title && <h2 className="text-section font-semibold text-ink-900">{title}</h2>}
+            {sub && <p className="mt-0.5 text-small text-ink-500">{sub}</p>}
+          </div>
+          {action}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** A small caps label over a group of controls. */
+export function Lab({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="mt-4 mb-2 flex flex-wrap items-center gap-2 first:mt-0">
+      <span className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
+        {children}
+      </span>
+      {aside && <span className="text-caption text-ink-500">{aside}</span>}
+    </div>
+  );
+}
+
+export function Required() {
+  return (
+    <span className="ml-2 inline-flex h-5 items-center rounded-tag bg-over-bg px-1.5 align-middle text-label font-semibold tracking-[0.06em] text-over uppercase">
+      Required
+    </span>
+  );
+}
+
+const pill =
+  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-small font-medium transition-colors duration-(--duration-fast) active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+const pillOn = "border-accent-fill bg-accent-fill text-on-accent";
+const pillOff = "border-border-strong bg-surface text-ink-900 hover:bg-sunken";
+
+/** Choice pills: one answer (radio) or several (checkbox). Nothing is chosen until tapped. */
+export function Pills({
+  options,
+  value,
+  onChange,
+  multi = false,
+  label,
+  disabled = false,
+}: {
+  options: readonly string[];
+  value: string | string[];
+  onChange: (next: string | string[]) => void;
+  multi?: boolean;
+  label: string;
+  disabled?: boolean;
+}) {
+  const chosen = Array.isArray(value) ? value : value ? [value] : [];
+  return (
+    <div role={multi ? "group" : "radiogroup"} aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((o) => {
+        const on = chosen.includes(o);
+        return (
+          <button
+            key={o}
+            type="button"
+            disabled={disabled}
+            role={multi ? undefined : "radio"}
+            aria-checked={multi ? undefined : on}
+            aria-pressed={multi ? on : undefined}
+            onClick={() => {
+              if (!multi) return onChange(on ? "" : o);
+              if (on) return onChange(chosen.filter((x) => x !== o));
+              // "None" stands alone.
+              if (o === "None") return onChange(["None"]);
+              return onChange([...chosen.filter((x) => x !== "None"), o]);
+            }}
+            className={cn(pill, on ? pillOn : pillOff)}
+          >
+            {on && multi && <Check className="size-3.5" aria-hidden="true" />}
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** An add-something pill, dashed so it reads as an action rather than a choice. */
+export function AddPill({
+  children,
+  onClick,
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        pill,
+        "border-dashed border-border-strong bg-surface text-accent hover:bg-accent-tint",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A tick card for declarations and consents. */
+export function Tick({
+  on,
+  onChange,
+  children,
+  disabled = false,
+}: {
+  on: boolean;
+  onChange: (next: boolean) => void;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={cn(
+        "mb-2 flex w-full cursor-pointer items-start gap-3 rounded-control border p-3.5 text-left text-small text-ink-900 transition-colors duration-(--duration-fast) last:mb-0 disabled:cursor-not-allowed disabled:opacity-70",
+        on ? "border-accent bg-accent-tint" : "border-border-strong bg-surface hover:bg-sunken",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-0.5 flex size-5 flex-none items-center justify-center rounded-[5px] border",
+          on
+            ? "border-accent-fill bg-accent-fill text-on-accent"
+            : "border-border-strong bg-surface",
+        )}
+      >
+        {on && <Check className="size-3.5" />}
+      </span>
+      <span className="min-w-0">{children}</span>
+    </button>
+  );
+}
+
+/** A 0 to 10 scale, or any list of numbers, as a row of buttons. */
+export function Scale({
+  value,
+  onChange,
+  label,
+  values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  format = (n) => String(n),
+  disabled = false,
+}: {
+  value: number | null | undefined;
+  onChange: (next: number | null) => void;
+  label: string;
+  values?: readonly number[];
+  format?: (n: number) => string;
+  disabled?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid gap-1.5"
+      style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }}
+    >
+      {values.map((n) => {
+        const on = value === n;
+        return (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => onChange(on ? null : n)}
+            className={cn(
+              "h-10 cursor-pointer rounded-control border text-small font-semibold tabular-nums transition-colors duration-(--duration-fast) disabled:cursor-not-allowed",
+              on ? pillOn : pillOff,
+            )}
+          >
+            {format(n)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A text box that saves itself: after a pause in typing and when it loses focus. While it has
+ * focus, a fresh copy from the server never overwrites what is being typed.
+ */
+export function SaveText({
+  value,
+  onSave,
+  placeholder,
+  rows = 3,
+  label,
+  single = false,
+  disabled = false,
+  type = "text",
+  id,
+}: {
+  value: string;
+  onSave: (next: string) => void;
+  placeholder?: string;
+  rows?: number;
+  label: string;
+  single?: boolean;
+  disabled?: boolean;
+  type?: "text" | "number";
+  id?: string;
+}) {
+  const [text, setText] = useState(value);
+  const [focused, setFocused] = useState(false);
+  // A change made while the box isn't focused (Dictate, Write with AI) that the saved value hasn't
+  // caught up with yet. It stays on screen until it has, so the next dictated phrase is added after
+  // it instead of replacing it.
+  const [local, setLocal] = useState<string | null>(null);
+  if (local !== null && value === local) setLocal(null);
+  const last = useRef(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shown = focused ? text : (local ?? value);
+  const commit = (next: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    if (next === last.current) return;
+    last.current = next;
+    onSave(next);
+  };
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const common = {
+    id,
+    "aria-label": label,
+    placeholder,
+    disabled,
+    value: shown,
+    onFocus: () => {
+      setText(local ?? value);
+      if (local === null) last.current = value;
+      setFocused(true);
+    },
+    onBlur: () => {
+      setFocused(false);
+      commit(text);
+    },
+    onChange: (e: { target: { value: string } }) => {
+      // A number field takes digits only; a plain text field never changes on scroll.
+      const v = type === "number" ? e.target.value.replace(/\D/g, "") : e.target.value;
+      setText(v);
+      if (!focused) setLocal(v);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => commit(v), 900);
+    },
+  };
+  return single ? (
+    <input
+      {...common}
+      type="text"
+      inputMode={type === "number" ? "numeric" : undefined}
+      pattern={type === "number" ? "[0-9]*" : undefined}
+      className={inputClass}
+    />
+  ) : (
+    <textarea {...common} rows={rows} className={cn(textArea, "min-h-0")} />
+  );
+}
+
+/** The items a signature still needs, each a link to where it's done. */
+export function CheckList({
+  items,
+  onGo,
+  muted = false,
+}: {
+  items: { label: string; tab: string; anchor: string }[];
+  onGo: (tab: string, anchor: string) => void;
+  muted?: boolean;
+}) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {items.map((x) => (
+        <li key={x.label}>
+          <button
+            type="button"
+            onClick={() => onGo(x.tab, x.anchor)}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-2 rounded-control px-2.5 py-2 text-left text-small transition-colors duration-(--duration-fast)",
+              muted
+                ? "text-ink-700 hover:bg-sunken"
+                : "border border-watch-dot/40 bg-watch-bg text-ink-900 hover:border-watch-dot",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-1.5 flex-none rounded-full",
+                muted ? "bg-ink-400" : "bg-watch-dot",
+              )}
+            />
+            {x.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export const note = "rounded-card border border-border bg-sunken px-4 py-3 text-small text-ink-700";
+export const alertNote =
+  "rounded-card border border-over/40 bg-over-bg px-4 py-3 text-small text-ink-900";
+export const goodNote =
+  "rounded-card border border-healthy-dot/40 bg-healthy-bg px-4 py-3 text-small text-ink-900";

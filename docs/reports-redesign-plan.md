@@ -53,13 +53,13 @@ Every area tab uses the same template, so nothing has to be relearned:
 
 Tab count: **eight area tabs and Overview**, down from twelve. The three tools move out of the tab strip:
 
-| Today | Becomes |
-|---|---|
-| Builder | **Create a report** button in the header, opens a guided dialog |
-| Scheduled reports | **Schedules** in the header menu and on Overview, opens a dialog |
-| Exports and audit | **Downloads** in the header menu and on Overview, opens a dialog |
-| Telehealth | Folded into **Visits** as a section. It still honours its own permission, so someone without it never sees it. |
-| Participants / Capacity | Shown as **Patients** / **Clinicians** |
+| Today                   | Becomes                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Builder                 | **Create a report** button in the header, opens a guided dialog                                                |
+| Scheduled reports       | **Schedules** in the header menu and on Overview, opens a dialog                                               |
+| Exports and audit       | **Downloads** in the header menu and on Overview, opens a dialog                                               |
+| Telehealth              | Folded into **Visits** as a section. It still honours its own permission, so someone without it never sees it. |
+| Participants / Capacity | Shown as **Patients** / **Clinicians**                                                                         |
 
 ### The full-report dialog
 
@@ -97,15 +97,15 @@ One **Download** button, one small dialog: **What** (this summary, the full data
 
 The data layer does not change: `ReportsHubDto`, `useReportCtx`, the report and metric catalogue, scopes, suppression and exports stay as they are and keep their tests. This is a presentation refactor.
 
-| Phase | Work | Files |
-|---|---|---|
-| 1. Shell | New header (period, compare, filters, Download, menu); eight-tab strip; filter chips | `reports-hub.tsx`, `reports-bits.tsx` |
-| 2. Overview | Headline tiles, activity chart, needs attention, area cards, recent lists | new `reports-overview.tsx` (replaces `HomeTab`) |
-| 3. Area template | One summary component driven by a small config per area (tiles, chart, ranked list) | new `reports-summary.tsx`, `reports-areas.ts` |
-| 4. Full-report dialog | Dialog with report switcher, toolbar, table, record dialog | new `reports-dialog.tsx`; reuses `ReportTable`, `DrillSheet` |
-| 5. Tools as dialogs | Create a report, Schedules, Downloads, About these numbers | `reports-builder.tsx`, `reports-admin.tsx` split into dialogs |
-| 6. Download dialog | One plain dialog over the existing export code | `ExportSheet` rewrite |
-| 7. Clean-up and verify | Remove the old tabs and stacked layouts; check 1440, 1024, 768, 390; keyboard and focus; each role's scope | |
+| Phase                  | Work                                                                                                       | Files                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 1. Shell               | New header (period, compare, filters, Download, menu); eight-tab strip; filter chips                       | `reports-hub.tsx`, `reports-bits.tsx`                         |
+| 2. Overview            | Headline tiles, activity chart, needs attention, area cards, recent lists                                  | new `reports-overview.tsx` (replaces `HomeTab`)               |
+| 3. Area template       | One summary component driven by a small config per area (tiles, chart, ranked list)                        | new `reports-summary.tsx`, `reports-areas.ts`                 |
+| 4. Full-report dialog  | Dialog with report switcher, toolbar, table, record dialog                                                 | new `reports-dialog.tsx`; reuses `ReportTable`, `DrillSheet`  |
+| 5. Tools as dialogs    | Create a report, Schedules, Downloads, About these numbers                                                 | `reports-builder.tsx`, `reports-admin.tsx` split into dialogs |
+| 6. Download dialog     | One plain dialog over the existing export code                                                             | `ExportSheet` rewrite                                         |
+| 7. Clean-up and verify | Remove the old tabs and stacked layouts; check 1440, 1024, 768, 390; keyboard and focus; each role's scope |                                                               |
 
 ## 6. Risks and how they are handled
 

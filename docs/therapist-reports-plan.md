@@ -6,7 +6,7 @@ Status: built, except the therapist PDF report (CSV of the patient list only) an
 
 - **A therapist already has two pages**, and neither answers "how is my caseload doing?":
   - `/therapist/progress` is the clinical progress module: episodes, the report centre and the approval queue (`progress-hub.tsx`). It is documents, not figures.
-  - `/therapist/reports` renders the *organisation* reports hub with a fixed scope (staff, scheduling, clinical operations, telehealth) filtered to the therapist's own appointments, assessments and plans (`loadFacts` in `src/server/reports.ts`). It is not in the therapist's menu.
+  - `/therapist/reports` renders the _organisation_ reports hub with a fixed scope (staff, scheduling, clinical operations, telehealth) filtered to the therapist's own appointments, assessments and plans (`loadFacts` in `src/server/reports.ts`). It is not in the therapist's menu.
 - **There is no patient view of the figures.** The therapist scope has no participants domain, so the patient and service facts are never loaded for them. "How many patients do I have?" can't be answered, and nothing can be filtered by patient.
 - **The Super Admin has no per-therapist report.** The therapist profile (`/care/therapists/[id]`) shows the person and their caseload score, not their reports.
 - **Pieces we can reuse:** `ReportFacts` (appointments, assessments, goal reviews, plans, participants, services, tasks), the metric catalogue, the redesigned area/overview/dialog components, the PDF library, and the permission system.
@@ -15,22 +15,23 @@ Status: built, except the therapist PDF report (CSV of the patient list only) an
 
 Written for a clinician, in plain words, about their own work.
 
-| Area (tab) | Headline figures | Needs attention |
-|---|---|---|
-| **Overview** | Active patients, sessions delivered, attendance rate, notes to sign, goals on track, utilisation | The five things to do first |
-| **My patients** | Active, new this period, discharged, seen in the period; by funding type | Patients not seen in 30 days; patients with no next visit |
-| **Sessions** | Delivered, cancelled (by the patient, by us), did not attend, late cancellations, average per patient, telehealth share | Sessions without a note |
-| **Notes and documentation** | Notes to sign, overdue, signed on time; reports due | Overdue notes, oldest first |
-| **Goals and progress** | Goals on track, achieved, reviews due; progress by patient | Reviews overdue; no progress recorded |
-| **Assessments and plans** | Open assessments, turnaround, plans due for review, plans active | Reviews due this fortnight |
-| **Time and travel** | Utilisation, booked and delivered hours, travel booked vs recorded | Weeks over capacity |
-| **Clinical reports** | The existing episodes, reports and approvals, as a dialog | Reports awaiting your sign-off |
+| Area (tab)                  | Headline figures                                                                                                        | Needs attention                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Overview**                | Active patients, sessions delivered, attendance rate, notes to sign, goals on track, utilisation                        | The five things to do first                               |
+| **My patients**             | Active, new this period, discharged, seen in the period; by funding type                                                | Patients not seen in 30 days; patients with no next visit |
+| **Sessions**                | Delivered, cancelled (by the patient, by us), did not attend, late cancellations, average per patient, telehealth share | Sessions without a note                                   |
+| **Notes and documentation** | Notes to sign, overdue, signed on time; reports due                                                                     | Overdue notes, oldest first                               |
+| **Goals and progress**      | Goals on track, achieved, reviews due; progress by patient                                                              | Reviews overdue; no progress recorded                     |
+| **Assessments and plans**   | Open assessments, turnaround, plans due for review, plans active                                                        | Reviews due this fortnight                                |
+| **Time and travel**         | Utilisation, booked and delivered hours, travel booked vs recorded                                                      | Weeks over capacity                                       |
+| **Clinical reports**        | The existing episodes, reports and approvals, as a dialog                                                               | Reports awaiting your sign-off                            |
 
 Money is never shown to a therapist. Only their own patients appear.
 
 ## 3. Filtering by patient
 
 A **Patient** filter in the Filters dialog, shown as a chip in the header. Choosing a patient:
+
 - narrows every tile, chart and table to that patient;
 - opens a **Patient summary** dialog from any patient row: sessions and attendance, goals and progress, notes status, next appointment, documents, with a link to the real record.
 
@@ -58,17 +59,17 @@ A **Therapists** entry in Reports (and a **Reports** button on each therapist pr
 
 The calculation stays in pure, tested code; the screens reuse the redesigned reports components.
 
-| Phase | Work | Files |
-|---|---|---|
-| 1. Scope and permission | Add the `reports.therapist` permission; a `subject` therapist for the report load; therapist viewers can only ever load themselves | `src/lib/permissions/catalogue.ts`, `src/server/therapist-reports.ts` |
-| 2. Caseload facts | Load participants and services for the subject therapist **at query level**, never all clients then filter; keep patient names only where the viewer may see them | `src/server/reports.ts` or the new server file |
-| 3. Measures | The therapist metrics and `patientRows()` / `patientSummary()` as pure functions over `ReportFacts` | `src/lib/live/therapist-reports.ts` + tests |
-| 4. Patient filter | Add `patient` to `ReportFilters` and `scoped()`, to the Filters dialog and the summary chips | `src/lib/live/reports.ts`, `reports-bits.tsx` |
-| 5. API | `GET /api/care/reports/therapist` (the therapist's own) and `/therapist/[id]` (permission checked, audited) | `src/app/api/care/reports/therapist/` |
-| 6. Screens | Make the area, overview and dialog components take their areas as data, then add the therapist areas, Overview, Patients table and Patient summary | `reports-areas.tsx`, new `therapist-reports-hub.tsx`, `patient-summary-dialog.tsx` |
-| 7. Super Admin | The Therapists picker page, the viewer banner, the profile button | `src/app/care/reports/therapists/`, `staff-profile.tsx` |
-| 8. Downloads | A therapist report PDF (title with the therapist's name, tiles, patients table) and CSV of the patients table, using the PDF library | `src/lib/pdf/documents/therapist-report.tsx` |
-| 9. Menus and checks | Therapist menu entry, permission wiring and route tests, browser pass at desktop and phone | `navigation.ts`, tests |
+| Phase                   | Work                                                                                                                                                              | Files                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1. Scope and permission | Add the `reports.therapist` permission; a `subject` therapist for the report load; therapist viewers can only ever load themselves                                | `src/lib/permissions/catalogue.ts`, `src/server/therapist-reports.ts`              |
+| 2. Caseload facts       | Load participants and services for the subject therapist **at query level**, never all clients then filter; keep patient names only where the viewer may see them | `src/server/reports.ts` or the new server file                                     |
+| 3. Measures             | The therapist metrics and `patientRows()` / `patientSummary()` as pure functions over `ReportFacts`                                                               | `src/lib/live/therapist-reports.ts` + tests                                        |
+| 4. Patient filter       | Add `patient` to `ReportFilters` and `scoped()`, to the Filters dialog and the summary chips                                                                      | `src/lib/live/reports.ts`, `reports-bits.tsx`                                      |
+| 5. API                  | `GET /api/care/reports/therapist` (the therapist's own) and `/therapist/[id]` (permission checked, audited)                                                       | `src/app/api/care/reports/therapist/`                                              |
+| 6. Screens              | Make the area, overview and dialog components take their areas as data, then add the therapist areas, Overview, Patients table and Patient summary                | `reports-areas.tsx`, new `therapist-reports-hub.tsx`, `patient-summary-dialog.tsx` |
+| 7. Super Admin          | The Therapists picker page, the viewer banner, the profile button                                                                                                 | `src/app/care/reports/therapists/`, `staff-profile.tsx`                            |
+| 8. Downloads            | A therapist report PDF (title with the therapist's name, tiles, patients table) and CSV of the patients table, using the PDF library                              | `src/lib/pdf/documents/therapist-report.tsx`                                       |
+| 9. Menus and checks     | Therapist menu entry, permission wiring and route tests, browser pass at desktop and phone                                                                        | `navigation.ts`, tests                                                             |
 
 ## 7. Testing
 

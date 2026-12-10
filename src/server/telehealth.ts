@@ -25,6 +25,11 @@ const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const LINK_OPENS_MIN = 60;
 const LINK_CLOSES_MIN = 60;
 
+/** The call record for a visit, created when first needed; in-person recordings use it too. */
+export async function callFor(visit: AppointmentDoc) {
+  return load(visit);
+}
+
 async function load(visit: AppointmentDoc) {
   const { telehealth } = await collections();
   const existing = await telehealth.findOne({ appointmentId: visit._id });
@@ -836,6 +841,8 @@ export async function recordingAction(
         },
       },
     );
+    // An in-person session's audio is stored apart from the call record; delete it too.
+    await db.db.collection("recordingChunks").deleteMany({ appointmentId: doc.appointmentId });
     await audit(user, `Deleted a telehealth recording per policy: ${input.reason}`, doc.clientId);
   }
   return {};

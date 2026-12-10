@@ -1,3 +1,4 @@
+import { cached, cacheKey } from "@/server/cache";
 import { requireUser } from "@/server/auth";
 import { mustCan, mustCanAny } from "@/server/permissions";
 import { handle, parseId, readJson } from "@/server/http";
@@ -5,12 +6,14 @@ import { referralAction, referralActionSchema, referralDetail } from "@/server/r
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, { params }: Params) {
-  return handle(async () => {
-    const admin = await requireUser("admin");
-    mustCanAny(admin, ["referrals.process", "referrals.triage"]);
-    return { referral: await referralDetail(parseId((await params).id), admin) };
-  });
+export async function GET(request: Request, { params }: Params) {
+  return handle(() =>
+    cached(cacheKey(request), 60_000, async () => {
+      const admin = await requireUser("admin");
+      mustCanAny(admin, ["referrals.process", "referrals.triage"]);
+      return { referral: await referralDetail(parseId((await params).id), admin) };
+    }),
+  );
 }
 
 export async function POST(request: Request, { params }: Params) {

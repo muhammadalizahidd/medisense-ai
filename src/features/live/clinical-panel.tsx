@@ -111,7 +111,7 @@ export function ClinicalPanel({
                           disabled={busy}
                           onClick={() =>
                             start(
-                              "/api/clinical/assessments",
+                              "/api/care/assessments",
                               { clientId, needId: n.id, kind: "Initial" },
                               (id) => `/therapist/assessments/${id}`,
                             )
@@ -126,7 +126,7 @@ export function ClinicalPanel({
                           disabled={busy}
                           onClick={() =>
                             start(
-                              "/api/clinical/assessments",
+                              "/api/care/assessments",
                               { clientId, needId: n.id, kind: "Reassessment" },
                               (id) => `/therapist/assessments/${id}`,
                             )

@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
@@ -26,8 +26,9 @@ import { isFinal, type ReferralStatus } from "@/lib/live/referral";
 import { relativeTime } from "@/lib/live/time";
 import type { ReferralSummaryDto } from "@/lib/live/types";
 import { TableFrame } from "@/components/ui/table-frame";
-import { useRowLink } from "@/components/ui/row-link";
+import { Sheet } from "@/components/ui/sheet";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { ReferralIntake } from "./intake/referral-intake";
 
 export const referralTone: Record<ReferralStatus, TagTone> = {
   Submitted: "available",
@@ -72,7 +73,18 @@ export function ReferralQueue({
   const [filter, setFilter] = useState<Filter>("open");
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
-  const rowLink = useRowLink();
+  const [opened, setOpened] = useState<string | null>(null);
+  /** A plain click opens the intake modal; a modified click keeps the link's own behaviour. */
+  const openIntake = (id: string) => ({
+    "data-row-link": "",
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      if ((event.target as HTMLElement).closest("button, input, select, textarea, label")) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      if (window.getSelection()?.toString()) return;
+      event.preventDefault();
+      setOpened(id);
+    },
+  });
   /** A figure filters the list to its stage; choosing it again goes back to every open referral. */
   const pick = (f: Filter) => ({
     selected: filter === f,
@@ -113,9 +125,9 @@ export function ReferralQueue({
                 <ExternalLink className="size-3.5" aria-hidden="true" />
                 Public form
               </ButtonLink>
-              <ButtonLink href="/care/new" variant="primary">
+              <ButtonLink href="/care?add=referral" variant="primary">
                 <Plus className="size-4" aria-hidden="true" />
-                Enter a referral
+                Add referral
               </ButtonLink>
             </div>
           }
@@ -224,7 +236,7 @@ export function ReferralQueue({
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((r) => (
-                <tr key={r.id} {...rowLink(`/care/referrals/${r.id}`)}>
+                <tr key={r.id} {...openIntake(r.id)}>
                   <td className="px-4 py-3">
                     <Link
                       href={`/care/referrals/${r.id}`}
@@ -306,6 +318,20 @@ export function ReferralQueue({
           </table>
         )}
       </TableFrame>
+      {opened && (
+        <Sheet
+          title="Referral intake"
+          description="Check the details, make the clinical and funding decisions, and accept. Nothing is applied until you accept."
+          size="lg"
+          fluid
+          onClose={() => {
+            setOpened(null);
+            reload();
+          }}
+        >
+          <ReferralIntake id={opened} onDone={reload} />
+        </Sheet>
+      )}
     </>
   );
 }

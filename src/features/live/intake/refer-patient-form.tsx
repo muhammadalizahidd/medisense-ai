@@ -1,24 +1,37 @@
-"use client";
+﻿"use client";
 
-import { CheckCircle2, Send } from "lucide-react";
+import { Check, CheckCircle2, Send } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { Field } from "@/components/ui/sheet";
-import { disciplines, contactMethods, type Discipline } from "@/lib/live/catalogue";
-import { api, useSession, useToday } from "@/lib/live/client";
+import { cn } from "@/lib/cn";
+import { planTypes, submitterRoles } from "@/lib/live/catalogue";
+import { api, useToday } from "@/lib/live/client";
 import {
-  emptySection,
-  intakeSectionInfo,
-  patientReferralRules,
-  patientReferralSchema,
-  referralSections,
-  type ReferralSection,
-  type SectionValues,
+  reasonCodes,
+  reasonLabel,
+  safetyAlertLabel,
+  safetyAlerts,
+  urgencies,
+  urgencyLabel,
 } from "@/lib/live/intake";
-import { Tick, TextField, DateField } from "../form-bits";
-import { Group, Pills, setPath } from "./add-patient-form";
-import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
+import {
+  blankIntakeForm,
+  formFunding,
+  formFundingLabel,
+  formSettingLabel,
+  intakeTherapies,
+  quickSuburbs,
+  therapyLabel,
+  type IntakeForm,
+} from "@/lib/live/intake-form";
+import {
+  patientReferralErrors,
+  type NdisDetails,
+  type PatientReferrer,
+} from "@/lib/live/patient-referral";
+import type { KnownPatient } from "@/lib/live/referral";
+import { DateField, TextField, Tick } from "../form-bits";
+import { Group } from "./form-parts";
 
 type Sent = {
   id: string;
@@ -28,90 +41,55 @@ type Sent = {
   appEmail: string;
 };
 
-type Sections = { [K in ReferralSection]: { on: boolean; values: SectionValues[K] } };
-
-const blankSections = (): Sections =>
-  Object.fromEntries(
-    referralSections.map((s) => [s, { on: s === "address", values: emptySection(s) }]),
-  ) as Sections;
+const settings = ["home", "telehealth"] as const;
+const relationships = submitterRoles.filter((r) => r !== "Participant");
 
 /**
- * Refer a new patient. The questions are the ones add-patient asks, minus the visit: the
- * referrer's details are what link the referral to them, and admin review accepts it.
+ * Refer a new patient from the patient app. It asks what the intake form asks, without a visit,
+ * plus who is referring. The referral stays linked to them, and admin review accepts it.
  */
-export function ReferPatientForm({ embedded = false }: { embedded?: boolean }) {
+export function ReferPatientForm({
+  embedded = false,
+  known = null,
+}: {
+  embedded?: boolean;
+  known?: KnownPatient | null;
+}) {
   const today = useToday() ?? "";
-  const { user } = useSession();
-  const [referrer, setReferrer] = useState<
-    Omit<ReturnType<typeof emptySection<"referral">>, "name" | "email"> & {
-      name?: string;
-      email?: string;
-    }
-  >(emptySection("referral"));
-  const [core, setCore] = useState({
-    firstName: "",
-    lastName: "",
-    dateOfBirth: "",
-    phone: "",
-    email: "",
-    contactMethod: "Phone" as (typeof contactMethods)[number],
-    caller: "someone-else" as "patient" | "someone-else",
-    discipline: "" as Discipline | "",
-    reason: "",
+  const [referrer, setReferrer] = useState<PatientReferrer>({
+    role: "Parent or guardian",
+    name: known ? `${known.firstName} ${known.lastName}`.trim() : "",
+    phone: known?.phone ?? "",
+    email: known?.email ?? "",
+    organisation: "",
   });
-  const [sections, setSections] = useState<Sections>(blankSections);
-  const [declaration, setDeclaration] = useState(false);
+  const [f, setF] = useState<IntakeForm>(blankIntakeForm);
+  const [ndis, setNdis] = useState<NdisDetails>({ number: "", planType: "", planEndDate: "" });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
 
-  // A signed-in patient is the referrer: their details are the starting point, kept as the link.
-  const who = {
-    ...referrer,
-    name: referrer.name ?? user?.name ?? "",
-    email: referrer.email ?? user?.email ?? "",
-  };
-
-  const up = (patch: Partial<typeof core>) => setCore((c) => ({ ...c, ...patch }));
-
-  const payload = {
-    referrer: who,
-    core: { ...core, discipline: core.discipline },
-    sections: Object.fromEntries(
-      referralSections.filter((s) => sections[s].on).map((s) => [s, sections[s].values]),
-    ),
-    declaration,
-  };
-
-  const errors = ((): Record<string, string> => {
-    const found: Record<string, string> = {};
-    const parsed = patientReferralSchema.safeParse(payload);
-    const rules = patientReferralRules(payload as never, today);
-    for (const issue of [...(parsed.success ? [] : parsed.error.issues), ...rules]) {
-      const path = issue.path.map(String).join(".");
-      found[path] ??= path === "core.discipline" ? "Choose the kind of help needed" : issue.message;
-    }
-    return found;
-  })();
-  const err = (path: string) => (tried ? errors[path] : undefined);
-  const problemsIn = (s: ReferralSection) =>
-    tried ? Object.keys(errors).filter((k) => k.startsWith(`sections.${s}`)).length : 0;
+  const up = (patch: Partial<IntakeForm>) => setF((c) => ({ ...c, ...patch }));
+  const request = { referrer, form: f, ndis };
+  const errors = patientReferralErrors(request, today, new Date());
+  const err = (key: string) => (tried ? errors[key] : undefined);
+  const errorCount = Object.keys(errors).length;
 
   async function send() {
     setTried(true);
     setError(null);
-    if (Object.keys(errors).length) {
+    if (errorCount) {
       requestAnimationFrame(() =>
         document
-          .querySelector<HTMLElement>('[data-refer-patient] [aria-invalid="true"], [data-problem]')
+          .querySelector<HTMLElement>('[data-refer-patient] [aria-invalid="true"]')
           ?.scrollIntoView({ block: "center", behavior: "smooth" }),
       );
       return;
     }
     setBusy(true);
     try {
-      const r = await api<Sent>("/api/referrals/patient", { body: payload });
+      const r = await api<Sent>("/api/referrals/patient", { body: request });
       setSent(r);
       if (embedded) {
         window.parent.postMessage(
@@ -140,7 +118,7 @@ export function ReferPatientForm({ embedded = false }: { embedded?: boolean }) {
         </span>
         <p className="text-section font-semibold text-ink-900">Referral sent</p>
         <p className="text-small text-ink-700">
-          {core.firstName}&apos;s referral is with our admin team for review. Reference{" "}
+          {f.firstName}&apos;s referral is with our admin team for review. Reference{" "}
           <span className="font-mono">{sent.reference}</span>. It is linked to you, and you can
           follow it from your app.
         </p>
@@ -161,187 +139,274 @@ export function ReferPatientForm({ embedded = false }: { embedded?: boolean }) {
     );
   }
 
-  const values = Object.fromEntries(
-    referralSections.map((s) => [s, sections[s].values]),
-  ) as unknown as AllSectionValues;
-  const errorCount = Object.keys(errors).length;
-
   return (
-    <div className="flex flex-col gap-6 px-5 py-6" data-refer-patient>
+    <div className="@container flex flex-col gap-4 px-5 py-6" data-refer-patient>
       <Group
         title="Referred by"
         description="You, the person making this referral. It stays linked to you so you can follow it."
       >
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
-            <Pills
-              label="Your relationship to the patient"
-              options={[
-                ["Parent or guardian", "Parent or guardian"],
-                ["Authorised representative", "Representative"],
-                ["Support coordinator", "Support coordinator"],
-                ["Other referrer", "Other"],
-              ]}
-              value={referrer.role === "Participant" ? "Other referrer" : referrer.role}
-              onChange={(v) => setReferrer({ ...who, role: v })}
-            />
-          </div>
+        <PillGroup
+          label="Your relationship to the patient"
+          options={relationships.map((r) => [r, r] as const)}
+          value={referrer.role}
+          onChange={(role) => setReferrer({ ...referrer, role })}
+        />
+        <div className="grid gap-4 @lg:grid-cols-2">
           <TextField
             label="Your name"
             required
-            value={who.name}
-            onChange={(v) => setReferrer({ ...who, name: v })}
-            error={err("referrer.name")}
+            value={referrer.name}
+            onChange={(name) => setReferrer({ ...referrer, name })}
+            error={err("referrerName")}
           />
           <TextField
-            label="Your phone"
+            label="Your mobile"
             type="tel"
             value={referrer.phone}
-            onChange={(v) => setReferrer({ ...who, phone: v })}
-            error={err("referrer.phone")}
+            onChange={(phone) => setReferrer({ ...referrer, phone })}
+            error={err("referrerPhone")}
+            placeholder="04xx xxx xxx"
           />
           <TextField
             label="Your email"
             type="email"
-            value={who.email}
-            onChange={(v) => setReferrer({ ...who, email: v })}
-            error={err("referrer.email")}
+            value={referrer.email}
+            onChange={(email) => setReferrer({ ...referrer, email })}
+            error={err("referrerEmail")}
           />
           <TextField
-            label="Organisation"
+            label="Practice or organisation"
             value={referrer.organisation}
-            onChange={(v) => setReferrer({ ...who, organisation: v })}
+            onChange={(organisation) => setReferrer({ ...referrer, organisation })}
           />
         </div>
       </Group>
 
       <Group title="Patient">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 @lg:grid-cols-2">
           <TextField
             label="First name"
             required
-            value={core.firstName}
+            value={f.firstName}
             onChange={(v) => up({ firstName: v })}
-            error={err("core.firstName")}
+            error={err("firstName")}
           />
           <TextField
             label="Last name"
             required
-            value={core.lastName}
+            value={f.lastName}
             onChange={(v) => up({ lastName: v })}
-            error={err("core.lastName")}
+            error={err("lastName")}
           />
           <DateField
             label="Date of birth"
             required
-            value={core.dateOfBirth}
+            value={f.dateOfBirth}
             onChange={(v) => up({ dateOfBirth: v })}
-            error={err("core.dateOfBirth")}
+            error={err("dateOfBirth")}
           />
-          <div />
           <TextField
-            label="Phone"
+            label="Mobile"
             type="tel"
-            value={core.phone}
-            onChange={(v) => up({ phone: v })}
-            error={err("core.phone")}
-            hint="A phone or an email is needed"
+            required
+            value={f.mobile}
+            onChange={(v) => up({ mobile: v })}
+            error={err("mobile")}
+            placeholder="04xx xxx xxx"
           />
-          <TextField
-            label="Email"
-            type="email"
-            value={core.email}
-            onChange={(v) => up({ email: v })}
-            error={err("core.email")}
-          />
-          <Pills
-            label="Best way to reach them"
-            options={contactMethods.map((m) => [m, m] as const)}
-            value={core.contactMethod}
-            onChange={(v) => up({ contactMethod: v })}
-          />
-          <Pills
-            label="Who's calling"
-            options={[
-              ["patient", "The patient"],
-              ["someone-else", "Someone for them"],
-            ]}
-            value={core.caller}
-            onChange={(v) => up({ caller: v })}
-          />
-          <Field label="Kind of help needed" error={err("core.discipline")}>
-            <Select
-              aria-label="Kind of help needed"
-              value={core.discipline}
-              onChange={(e) => up({ discipline: e.target.value as Discipline | "" })}
-            >
-              <option value="">Choose a discipline</option>
-              {disciplines.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </Field>
-          <div className="md:col-span-2">
+          <div className="@lg:col-span-2">
             <TextField
-              label="Reason, in the patient's words"
-              required
-              value={core.reason}
-              onChange={(v) => up({ reason: v })}
-              error={err("core.reason")}
-              placeholder="Getting dressed has become hard since the fall"
+              label="Email"
+              type="email"
+              value={f.email}
+              onChange={(v) => up({ email: v })}
+              error={err("email")}
             />
           </div>
         </div>
       </Group>
 
-      <Group
-        title="More details"
-        description="Switch on what you have now. Anything left off, intake completes with the family later."
-      >
-        <div className="flex flex-col gap-3">
-          {referralSections.map((s) => {
-            const locked = s === "address" ? "A referral needs the patient's address" : undefined;
-            const on = sections[s].on || Boolean(locked);
-            return (
-              <div key={s} data-problem={problemsIn(s) ? "" : undefined} tabIndex={-1}>
-                <IntakeToggle
-                  title={intakeSectionInfo[s].title}
-                  on={on}
-                  onToggle={() =>
-                    setSections((all) => ({ ...all, [s]: { ...all[s], on: !all[s].on } }))
+      <Group title="Funding and contact">
+        <PillGroup
+          label="Funding"
+          options={formFunding.map((x) => [x, formFundingLabel[x]] as const)}
+          value={f.funding}
+          onChange={(funding) => up({ funding })}
+          error={err("funding")}
+        />
+        {f.funding === "NDIS" && (
+          <div className="grid gap-4 @lg:grid-cols-2">
+            <TextField
+              label="NDIS number"
+              required
+              value={ndis.number}
+              onChange={(number) => setNdis({ ...ndis, number })}
+              error={err("ndisNumber")}
+            />
+            <DateField
+              label="Plan end date"
+              required
+              value={ndis.planEndDate}
+              onChange={(planEndDate) => setNdis({ ...ndis, planEndDate })}
+              error={err("planEndDate")}
+            />
+            <div className="@lg:col-span-2">
+              <PillGroup
+                label="Plan type"
+                options={planTypes.map((p) => [p, p] as const)}
+                value={ndis.planType}
+                onChange={(planType) => setNdis({ ...ndis, planType })}
+                error={err("planType")}
+              />
+            </div>
+          </div>
+        )}
+        <fieldset className="grid gap-4 @lg:grid-cols-2">
+          <legend className="mb-1.5 text-caption font-semibold text-ink-700">
+            Emergency contact
+          </legend>
+          <TextField
+            label="Name"
+            value={f.emergencyName}
+            onChange={(v) => up({ emergencyName: v })}
+            error={err("emergencyName")}
+          />
+          <TextField
+            label="Mobile"
+            type="tel"
+            value={f.emergencyMobile}
+            onChange={(v) => up({ emergencyMobile: v })}
+            error={err("emergencyMobile")}
+            placeholder="04xx xxx xxx"
+          />
+        </fieldset>
+      </Group>
+
+      <Group title="What they need">
+        <PillGroup
+          label="Therapy"
+          options={intakeTherapies.map((d) => [d, therapyLabel(d)] as const)}
+          value={f.discipline}
+          onChange={(discipline) => up({ discipline })}
+          error={err("discipline")}
+        />
+        <PillGroup
+          label="Where"
+          options={settings.map((s) => [s, formSettingLabel[s]] as const)}
+          value={f.setting === "clinic" ? "" : f.setting}
+          onChange={(setting) => up({ setting })}
+          error={err("setting")}
+        />
+        <PillGroup
+          label="How soon"
+          options={urgencies.map((u) => [u, urgencyLabel[u]] as const)}
+          value={f.urgency}
+          onChange={(urgency) => up({ urgency })}
+          error={err("urgency")}
+        />
+        <PillGroup
+          label="Reason"
+          options={reasonCodes.map((r) => [r, reasonLabel[r]] as const)}
+          value={f.reasonCode}
+          onChange={(reasonCode) => up({ reasonCode })}
+          error={err("reasonCode")}
+        />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-caption font-semibold text-ink-700">Safety alerts (optional)</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Safety alerts">
+            {safetyAlerts.map((a) => {
+              const on = f.alerts.includes(a);
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    up({ alerts: on ? f.alerts.filter((x) => x !== a) : [...f.alerts, a] })
                   }
-                  summary={on ? "Sent with the referral" : "Left off: intake completes it later"}
-                  problems={problemsIn(s)}
-                  {...(locked ? { locked } : {})}
+                  className={cn(
+                    "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors duration-140 active:scale-[0.98]",
+                    on
+                      ? "border-over bg-over-bg font-semibold text-over"
+                      : "border-border-strong bg-surface text-ink-900 hover:border-over",
+                  )}
                 >
-                  <SectionBody
-                    section={s}
-                    values={values}
-                    set={(path, value) =>
-                      setSections((all) => ({
-                        ...all,
-                        [s]: { ...all[s], values: setPath(all[s].values, path, value) },
-                      }))
-                    }
-                    err={(path) => err(`sections.${s}.${path}`)}
-                    today={today}
-                  />
-                </IntakeToggle>
-                {tried && errors[`sections.${s}`] && (
-                  <p className="mt-1 text-caption font-medium text-over">
-                    {errors[`sections.${s}`]}
-                  </p>
-                )}
-              </div>
-            );
-          })}
+                  {on && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
+                  {safetyAlertLabel[a]}
+                </button>
+              );
+            })}
+          </div>
+          {f.alerts.includes("allergies") && (
+            <TextField
+              label="What they're allergic to"
+              required
+              value={f.allergyNote}
+              onChange={(v) => up({ allergyNote: v })}
+              error={err("allergyNote")}
+            />
+          )}
         </div>
       </Group>
 
-      <Tick checked={declaration} onChange={setDeclaration} error={err("declaration")}>
-        I&apos;m allowed to make this referral, and the patient (or their guardian) agrees we can
-        share it with the clinicians involved.
-      </Tick>
+      <Group title="Address">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Common suburbs">
+          {quickSuburbs.map(([suburb, postcode]) => (
+            <button
+              key={suburb}
+              type="button"
+              onClick={() => up({ suburb, postcode })}
+              className="h-8 cursor-pointer rounded-full border border-border-strong bg-surface px-3 text-caption text-ink-900 hover:border-accent hover:bg-accent-tint"
+            >
+              {suburb}
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-4 @lg:grid-cols-2">
+          <div className="@lg:col-span-2">
+            <TextField
+              label="Street address"
+              required
+              value={f.street}
+              onChange={(v) => up({ street: v })}
+              error={err("street")}
+            />
+          </div>
+          <TextField
+            label="Suburb"
+            required
+            value={f.suburb}
+            onChange={(v) => up({ suburb: v })}
+            error={err("suburb")}
+          />
+          <TextField
+            label="Postcode"
+            required
+            value={f.postcode}
+            onChange={(v) => up({ postcode: v })}
+            error={err("postcode")}
+          />
+        </div>
+      </Group>
+
+      <Group title="Consent">
+        <Tick
+          checked={f.consentCare}
+          onChange={(v) => up({ consentCare: v })}
+          error={err("consentCare")}
+        >
+          The patient (or their guardian) agrees to care and a clinical record, and I&apos;m allowed
+          to make this referral.
+        </Tick>
+        <Tick
+          checked={f.consentShare}
+          onChange={(v) => up({ consentShare: v })}
+          error={err("consentShare")}
+        >
+          The patient (or their guardian) agrees we can share their details with the clinicians
+          involved.
+        </Tick>
+      </Group>
 
       <div className="sticky bottom-0 -mx-1 flex flex-col gap-2 border-t border-border bg-surface px-1 pt-4 pb-1">
         {tried && errorCount > 0 && (
@@ -357,12 +422,61 @@ export function ReferPatientForm({ embedded = false }: { embedded?: boolean }) {
         )}
         <Button variant="primary" className="w-full" disabled={busy} onClick={() => void send()}>
           <Send className="size-4" aria-hidden="true" />
-          {busy ? "Sending…" : "Send referral"}
+          {busy ? "Sendingâ€¦" : "Send referral"}
         </Button>
         <p className="text-caption text-ink-500">
           Our admin team reviews every referral before the patient is added. Nothing is booked yet.
         </p>
       </div>
+    </div>
+  );
+}
+
+/** One answer from a short list, as pills, with its error under it. */
+function PillGroup<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T | "";
+  onChange: (value: T) => void;
+  error?: string | undefined;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-caption font-semibold text-ink-700">{label}</span>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-invalid={Boolean(error)}
+        className="flex flex-wrap gap-1.5"
+      >
+        {options.map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={value === id}
+            onClick={() => onChange(id)}
+            className={cn(
+              "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors duration-140 active:scale-[0.98]",
+              value === id
+                ? "border-accent-fill bg-accent-fill font-semibold text-on-accent"
+                : error
+                  ? "border-over bg-surface text-ink-900 hover:bg-accent-tint"
+                  : "border-border-strong bg-surface text-ink-900 hover:border-accent hover:bg-accent-tint",
+            )}
+          >
+            {value === id && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
+            {text}
+          </button>
+        ))}
+      </div>
+      {error && <span className="text-caption font-medium text-over">{error}</span>}
     </div>
   );
 }

@@ -43,7 +43,7 @@ function nearestFreeOnDay(t: TherapistDoc, wanted: Date, held: AppointmentDoc[])
 const SLIDE_DAYS = 2;
 
 /** The usual day first, then the next working days, so a full day moves the visit rather than drops it. */
-function nextFreeNear(t: TherapistDoc, wanted: Date, held: AppointmentDoc[]) {
+export function nextFreeNear(t: TherapistDoc, wanted: Date, held: AppointmentDoc[]) {
   for (let slide = 0, moved = 0; moved <= SLIDE_DAYS && slide < 7; slide += 1) {
     const candidate = addDays(wanted, slide);
     const weekday = isoWeekday(brisbaneDay(candidate));

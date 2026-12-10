@@ -71,7 +71,7 @@ const authorityFor = (role: ContactRole03) =>
         : ("None" as const);
 
 /** The record built from the referral the first time it's needed: every value names its source. */
-function initialRecord(client: ClientDoc, referral: ReferralDoc | null) {
+export function initialRecord(client: ClientDoc, referral: ReferralDoc | null) {
   const now = new Date();
   const source = referral ? `Referral ${referral.reference}` : "Patient record";
   const input = referral?.data;

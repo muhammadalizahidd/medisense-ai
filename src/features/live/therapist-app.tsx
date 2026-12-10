@@ -8,7 +8,7 @@ import { isAiOnlyRoute } from "@/lib/ai/routes";
 import { PatientAiTab, useTherapistInbox, VisitCheckin } from "./enhance-therapist";
 import { AskMedisenseScreen } from "./ask-medisense";
 import { AssessmentAppScreen } from "./app-assessment";
-import { BookingAgent } from "./booking-agent";
+import { AddPatientForm } from "./intake/add-patient-form";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiChip, AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
@@ -788,7 +788,7 @@ function TodayTab({
         <AppRow
           leading={<SquarePhoto name={r.clientName} size={48} />}
           title={r.clientName}
-          subtitle={`${r.support} · ${r.suburb}`}
+          subtitle={`${r.kind === "visit" ? "Visit request" : r.support} · ${r.suburb}`}
           status={<Tag tone="outline">Reply</Tag>}
           onClick={() => ctx.open(<RequestSheet r={r} ctx={ctx} />)}
         />
@@ -821,8 +821,8 @@ function TodayTab({
     );
   const book = () =>
     ctx.open(
-      <AppSheet size="large" title="Booking Agent" onClose={ctx.close}>
-        <BookingAgent compact />
+      <AppSheet size="large" title="Book a visit" onClose={ctx.close}>
+        <AddPatientForm mode="book" scope="therapist" />
       </AppSheet>,
     );
   const quick = (
@@ -1828,7 +1828,7 @@ function RequestSheet({ r, ctx }: { r: TherapistHomeDto["requests"][number]; ctx
       <AppFacts
         className="mt-4"
         rows={[
-          ["First visit", slotLabel(r.firstVisit)],
+          [r.kind === "visit" ? "Visit" : "First visit", slotLabel(r.firstVisit)],
           ["How often", r.frequency],
           ["Where", r.location === "Home" ? `Home visit · ${r.suburb}` : r.location],
           ["Funding", r.funding],

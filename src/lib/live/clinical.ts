@@ -338,6 +338,7 @@ export const hourlyRates: Record<Discipline, number> = {
   Dietetics: 193.99,
   Podiatry: 193.99,
   Nursing: 150.0,
+  "Social Work": 193.99,
 };
 
 /** The share of a visit charged for a late cancellation or non-attendance. PROPOSED. */

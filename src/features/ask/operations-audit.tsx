@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   SquarePlus,
   UserRound,
+  ChartColumnBig,
 } from "lucide-react";
 import Link from "next/link";
 import { AuditRulesDialog } from "./audit-rules-dialog";
@@ -59,9 +60,9 @@ const sevTone: Record<Finding["severity"], TagTone> = {
   low: "neutral",
 };
 const sevLabel: Record<Finding["severity"], string> = {
-  high: "High",
-  medium: "Medium",
-  low: "Review",
+  high: "Urgent",
+  medium: "Soon",
+  low: "When you can",
 };
 const sevOrder: Record<Finding["severity"], number> = { high: 0, medium: 1, low: 2 };
 const PAGE = 20;
@@ -74,9 +75,9 @@ const runTone: Record<AuditRunDto["status"], TagTone> = {
   failed: "over",
 };
 const runLabel: Record<AuditRunDto["status"], string> = {
-  complete: "Complete",
-  partial: "Partial",
-  failed: "Failed",
+  complete: "Every check ran",
+  partial: "Some checks missed",
+  failed: "Couldn't check",
 };
 
 /**
@@ -129,12 +130,14 @@ export function OperationsAudit() {
     setShowRunning(true);
     try {
       const out = await api<{ run: AuditRunDto }>("/api/care/audits", { body: {} });
-      toast(`Audit finished: ${out.run.counts.total} findings, ${out.run.counts.new} new`);
+      toast(`Checked: ${out.run.counts.total} things need attention, ${out.run.counts.new} new`);
       paged.reset();
       router.push("/care/audits");
       r.reload();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "The audit couldn't run.", { tone: "error" });
+      toast(e instanceof ApiError ? e.message : "The check couldn't run. Try again in a minute.", {
+        tone: "error",
+      });
     } finally {
       setBusy(false);
       setShowRunning(false);
@@ -160,14 +163,20 @@ export function OperationsAudit() {
 
   const actions = (
     <div className="flex gap-2">
+      <Link
+        href="/care/system-stats"
+        className="inline-flex h-10 items-center gap-2 rounded-control border border-kind-orange/40 bg-kind-orange/12 px-3.5 text-small font-semibold text-kind-orange hover:bg-kind-orange/20 hover:no-underline active:scale-[0.98]"
+      >
+        <ChartColumnBig className="size-4" aria-hidden="true" /> System stats audit
+      </Link>
       <Button onClick={() => setRulesOpen(true)}>
-        <SlidersHorizontal className="size-4" aria-hidden="true" /> Manage rules
+        <SlidersHorizontal className="size-4" aria-hidden="true" /> What we check
       </Button>
       <Button onClick={() => setHistoryOpen(true)} disabled={!history.length}>
-        <History className="size-4" aria-hidden="true" /> Run history
+        <History className="size-4" aria-hidden="true" /> Past checks
       </Button>
       <Button variant="primary" loading={busy} onClick={runNow}>
-        <Play className="size-4" aria-hidden="true" /> {busy ? "Running…" : "Run now"}
+        <Play className="size-4" aria-hidden="true" /> {busy ? "Checking…" : "Check now"}
       </Button>
     </div>
   );
@@ -175,16 +184,16 @@ export function OperationsAudit() {
   if (!run)
     return (
       <>
-        <PageHeader eyebrow="Operations" title="Operations audit" actions={actions} />
+        <PageHeader eyebrow="Operations and audits" title="Live check" actions={actions} />
         <EmptyNote
-          title="No audit has run yet"
+          title="Nothing checked yet"
           action={
             <Button variant="primary" loading={busy} onClick={runNow}>
-              Run the first audit
+              Check now
             </Button>
           }
         >
-          It runs every morning at 6 am. Run it now to see today&apos;s findings.
+          It checks by itself every morning at 6 am. Check now to see what needs attention today.
         </EmptyNote>
         {running}
         {rulesDialog}
@@ -214,14 +223,14 @@ export function OperationsAudit() {
   return (
     <>
       <PageHeader
-        eyebrow="Operations"
-        title="Operations audit"
+        eyebrow="Operations and audits"
+        title="Live check"
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Tag tone={runTone[run.status]}>{runLabel[run.status]}</Tag>
             <span>
               {stamp(run.startedAt)} ·{" "}
-              {run.trigger === "schedule" ? "daily schedule" : `run by ${run.byName}`}
+              {run.trigger === "schedule" ? "checked automatically" : `checked by ${run.byName}`}
             </span>
           </span>
         }
@@ -232,7 +241,7 @@ export function OperationsAudit() {
         <p className="flex items-start gap-2 rounded-card border border-over bg-over-bg px-4 py-3 text-small text-ink-900">
           <AlertTriangle className="mt-0.5 size-4 flex-none text-over" aria-hidden="true" />
           {run.coverage.filter((c) => !c.ran).length} of {run.coverage.length} checks didn&apos;t
-          run, so this run is partial. Their earlier findings stay open, not resolved.
+          run this time, so their earlier items stay open instead of counting as fixed.
         </p>
       )}
 
@@ -240,24 +249,24 @@ export function OperationsAudit() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-section font-semibold text-ink-900">
-              Checks
+              What we look for
               <Tag tone="outline">Rule</Tag>
             </h2>
             <p className="text-caption text-ink-500">
-              Every morning at 6 am, these {run.coverage.length} checks look through Medisense
-              records for work that has slipped. Select one to see its list below.
+              Every morning at 6 am, and whenever you press Check now, these {run.coverage.length}{" "}
+              checks look through Medisense for work that has slipped. Tap one to see its list.
             </p>
           </div>
           <span className="flex items-center gap-1.5 text-caption text-ink-500">
             <ShieldCheck className="size-4 text-accent" aria-hidden="true" />
-            Open a finding to act on it in its record
+            Open an item to fix it in its record
           </span>
         </div>
         <ul className="mt-4 grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
           {[
             {
               check: "all",
-              title: "All checks",
+              title: "Everything",
               ran: run.coverage.every((c) => c.ran),
               count: inView.length,
             },
@@ -291,12 +300,12 @@ export function OperationsAudit() {
                         />
                       )}
                       <span className="line-clamp-2">
-                        {c.check === "all" ? "All checks" : shortName(c.check)}
+                        {c.check === "all" ? "Everything" : shortName(c.check)}
                       </span>
                     </span>
                     <span className="line-clamp-2 min-h-8 text-caption text-ink-500">
                       {c.check === "all"
-                        ? "Every open finding from this run."
+                        ? "Everything the latest check found."
                         : (infoFor(c.check)?.hint ?? c.title)}
                     </span>
                   </span>
@@ -322,13 +331,13 @@ export function OperationsAudit() {
         <section className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
-              <h2 className="text-section font-semibold text-ink-900">Open findings</h2>
+              <h2 className="text-section font-semibold text-ink-900">Needs attention</h2>
               <p className="text-caption text-ink-500">
-                Highest priority first. Open a finding to act on it in its record.
+                Most urgent first. Open an item to fix it in its record.
               </p>
             </div>
             <SearchField
-              label="Search findings"
+              label="Search"
               placeholder="Search patient, therapist, detail"
               value={query}
               onChange={(e) => refilter(setQuery)(e.target.value)}
@@ -344,9 +353,9 @@ export function OperationsAudit() {
                 onChange={refilter(setSev)}
                 options={[
                   { id: "all", label: `All ${bySev("all")}` },
-                  { id: "high", label: `High ${bySev("high")}` },
-                  { id: "medium", label: `Medium ${bySev("medium")}` },
-                  { id: "low", label: `Review ${bySev("low")}` },
+                  { id: "high", label: `Urgent ${bySev("high")}` },
+                  { id: "medium", label: `Soon ${bySev("medium")}` },
+                  { id: "low", label: `When you can ${bySev("low")}` },
                 ]}
               />
               <span className="flex items-center gap-2 text-small text-ink-700">
@@ -413,7 +422,7 @@ export function OperationsAudit() {
             <div className="p-5">
               <EmptyNote title="Nothing here">
                 {check === "all" && sev === "all" && !q
-                  ? "Every check passed."
+                  ? "All clear. Every check passed."
                   : "Try another filter."}
               </EmptyNote>
             </div>
@@ -423,7 +432,7 @@ export function OperationsAudit() {
                 role="row"
                 className="hidden grid-cols-[6.5rem_minmax(0,1fr)_11rem_10rem_6.5rem_1.5rem] items-center gap-3 border-b border-border bg-sunken px-5 py-2 md:grid"
               >
-                {["Priority", "Finding", "Owner", "Check", "Status", ""].map((h) => (
+                {["Priority", "What needs doing", "Who", "Found by", "Seen", ""].map((h) => (
                   <span key={h} role="columnheader" className="label-caps text-ink-500">
                     {h}
                   </span>
@@ -460,7 +469,7 @@ export function OperationsAudit() {
                       </span>
                       <span className="hidden md:block">
                         {f.state && (
-                          <Tag tone="outline">{f.state === "new" ? "New" : "Recurring"}</Tag>
+                          <Tag tone="outline">{f.state === "new" ? "New" : "Seen before"}</Tag>
                         )}
                       </span>
                       <ArrowRight
@@ -472,7 +481,7 @@ export function OperationsAudit() {
                 ))}
               </ul>
               <div className="border-t border-border bg-sunken px-4 py-3">
-                <TablePager {...paged.pager} noun="findings" sizes={[20, 50, 100]} />
+                <TablePager {...paged.pager} noun="items" sizes={[20, 50, 100]} />
               </div>
             </>
           )}
@@ -484,8 +493,8 @@ export function OperationsAudit() {
 
       {historyOpen && (
         <Modal
-          title="Run history"
-          description="The last 30 audits."
+          title="Past checks"
+          description="The last 30 checks, newest first."
           onClose={() => setHistoryOpen(false)}
         >
           <ul className="divide-y divide-border">
@@ -503,10 +512,10 @@ export function OperationsAudit() {
                     {stamp(h.startedAt)}
                   </span>
                   <span className="text-caption text-ink-500">
-                    {h.trigger === "schedule" ? "Daily" : "Run now"}
+                    {h.trigger === "schedule" ? "Automatic" : "Checked by hand"}
                   </span>
                   <span className="w-20 text-right text-caption text-ink-700 tabular-nums">
-                    {h.total} findings
+                    {h.total} items
                   </span>
                   <Tag tone={runTone[h.status]}>{runLabel[h.status]}</Tag>
                 </Link>
@@ -531,8 +540,8 @@ function RunningDialog({ checks, onHide }: { checks: string[]; onHide: () => voi
   }, []);
   return (
     <Dialog
-      title="Running the audit"
-      description="Checking today's live records against each rule."
+      title="Checking now"
+      description="Looking through today's records, one check at a time."
       onRequestClose={onHide}
       size="sm"
     >

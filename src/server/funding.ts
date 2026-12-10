@@ -1,4 +1,5 @@
 import "server-only";
+import { clinicalReviewOpen } from "@/lib/live/intake";
 import { can } from "./permissions";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Binary, ObjectId, type Db } from "mongodb";
@@ -2077,9 +2078,14 @@ export function readinessFor(client: ClientDoc, ctx: Ctx): ReadinessDto[] {
         ? "Not Cleared"
         : service?.decision === "Declined"
           ? "Not Cleared"
-          : triage === "Accepted" || !ctx.referral
-            ? "Cleared"
-            : "Pending";
+          : ctx.referral
+            ? triage === "Accepted"
+              ? "Cleared"
+              : "Pending"
+            : // A patient added directly is cleared unless a reported risk is still waiting for review.
+              clinicalReviewOpen(client)
+              ? "Pending"
+              : "Cleared";
       const gates: GateDto[] = [];
       gates.push(
         gate(

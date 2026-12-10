@@ -46,6 +46,18 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/reports/system/therapists": ["reports.detail.staff", "reports.detail.scheduling"],
   "/care/reports/system/visits": ["reports.detail.scheduling"],
   "/care/reports/results": ["reports.detail.scheduling"],
+  // A blank template: open to anyone who can open the reports.
+  "/care/reports/sample": [
+    "reports.read.referrals",
+    "reports.read.participants",
+    "reports.read.staff",
+    "reports.read.scheduling",
+    "reports.read.clinical-operations",
+    "reports.read.telehealth",
+    "reports.read.automation",
+    "reports.read.audit",
+    "reports.schedule",
+  ],
   "/care/reports": [
     "reports.read.referrals",
     "reports.read.participants",
@@ -65,6 +77,9 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/ai-oversight": CARE_OFFICE,
   "/care/policies": CARE_OFFICE,
   "/care/audits": ["operations.team.operations", "reports.read.audit"],
+  "/care/system-stats": ["operations.team.operations", "reports.read.audit"],
+  "/care/system-audit": ["operations.team.operations", "reports.read.audit"],
+  "/care/daily-audit": ["operations.team.operations", "reports.read.audit"],
   "/care/referrals/automation": ["schedule.assign"],
   // No permission opens the dashboard: it belongs to the Super Admin. Role managers open User
   // control for the roles tab; the account actions there stay with the Super Admin.

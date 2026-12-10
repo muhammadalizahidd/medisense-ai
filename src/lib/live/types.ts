@@ -161,6 +161,8 @@ export type AssignmentDto = {
   firstVisit: string;
   declineReason: string | null;
   createdAt: string;
+  /** A visit request confirms one visit; a case request takes the patient on. */
+  kind: "case" | "visit";
 };
 
 export type DocumentDto = {
@@ -200,6 +202,17 @@ export type ClientDetailDto = ClientSummaryDto & {
   account: "Invited" | "Active" | "Invite expired";
   /** Intake items still to complete, when intake is tracked for this patient. */
   intakePending: IntakeSection[];
+  /** A risk reported when the patient was added, waiting for (or past) a Clinical Lead's review. */
+  clinicalReview: {
+    state: "pending" | "complete";
+    requestedAt: string;
+    decision: "Accepted" | "Waitlisted" | "Declined" | "More information" | null;
+    notes: string;
+    riskAction: string;
+    precaution: string;
+    byName: string | null;
+    at: string | null;
+  } | null;
   assignments: AssignmentDto[];
   appointments: AppointmentDto[];
   activity: { id: string; action: string; actor: string; at: string }[];

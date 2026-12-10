@@ -240,7 +240,15 @@ export async function runCustomReport(user: UserDoc, raw: unknown): Promise<Cust
       minutes: minutesOf(r.a),
     };
   });
-  const title = `Visits by ${q.groupBy.map((d) => dimensionLabels[d].toLowerCase()).join(" and ")}`;
+  const titleWord: Record<string, string> = {
+    setting: "place",
+    status: "whether they went ahead",
+    discipline: "therapy",
+    purpose: "what they were for",
+    therapist: "therapist",
+    date: "date",
+  };
+  const title = `Visits by ${q.groupBy.map((d) => titleWord[d] ?? d).join(" and ")}`;
   const doc: ResultDoc = {
     _id: new ObjectId(),
     userId: user._id,

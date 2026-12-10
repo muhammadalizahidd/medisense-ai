@@ -1,5 +1,18 @@
 import { Text, View } from "@react-pdf/renderer";
 import type { AssessDto } from "@/lib/live/assess";
+import {
+  activeSections,
+  answerRows,
+  ratedCopm,
+  reportSections,
+  sectionName,
+  type OtFlow,
+} from "@/lib/live/ot-flow";
+import { otContext } from "@/lib/live/ot-report";
+import { practitioner, type Discipline } from "@/lib/live/catalogue";
+import { reportPaper } from "@/lib/live/report-paper";
+import type { ReactNode } from "react";
+import { PaperDocument, paperStyles } from "./sample-report";
 import { pdfColour as c } from "../theme";
 import {
   Callout,
@@ -20,6 +33,13 @@ const day = (iso: string) =>
     year: "numeric",
     timeZone: "Australia/Brisbane",
   }).format(new Date(iso));
+
+/** "Occupational therapist" for the signature line, from the assessment's discipline. */
+const practitionerOf = (d: string) =>
+  (practitioner[d as Discipline] ?? "Therapist").replace(
+    /^(\w)(.*)$/,
+    (_, f: string, r: string) => f + r.toLowerCase(),
+  );
 
 const para = { fontSize: 10, lineHeight: 1.55, color: c.ink900, marginBottom: space.sm } as const;
 
@@ -43,6 +63,7 @@ const ability = (p: string) =>
  * them; it is the report the clinician reviewed.
  */
 export function AssessmentDocument({ a }: { a: AssessDto }) {
+  if (a.ot) return <OtDocument a={a} f={a.ot} />;
   const sections = new Map(a.domains.map((d) => [d.key, d.title]));
   const rows = a.observations
     .filter((o) => o.accepted)
@@ -135,5 +156,98 @@ export function AssessmentDocument({ a }: { a: AssessDto }) {
         </View>
       </DocPage>
     </Doc>
+  );
+}
+
+const copmColumns: TableColumn[] = [
+  { key: "activity", label: "Activity", align: "left", flex: 2.4, bold: true },
+  { key: "area", label: "Area", align: "left", flex: 1.4 },
+  { key: "i", label: "Importance", align: "right", flex: 1 },
+  { key: "p", label: "Performance", align: "right", flex: 1 },
+  { key: "s", label: "Satisfaction", align: "right", flex: 1 },
+];
+const answerColumns: TableColumn[] = [
+  { key: "q", label: "Question", align: "left", flex: 3 },
+  { key: "a", label: "Answer", align: "left", flex: 2.2 },
+];
+
+/**
+ * The unified OT report in the sample report's paper layout, matching the Report tab: the details
+ * table from the record, each included section with its standing paragraph and what the therapist
+ * wrote (bold), the COPM and answers tables, then amendments and the signature. Until it is signed,
+ * empty sections show their prompts in red. Funding never appears in it.
+ */
+function OtDocument({ a, f }: { a: AssessDto; f: OtFlow }) {
+  const ctx = otContext(a);
+  const copm = ratedCopm(f);
+  const answers = activeSections(f)
+    .map((id) => ({ id, rows: answerRows(id, f) }))
+    .filter((x) => x.rows.length);
+  const list = reportSections(f, ctx);
+  const tables: Record<string, ReactNode> = {};
+  for (const sec of list) {
+    if (sec.table === "copm" && copm.length) {
+      tables[sec.key] = (
+        <DataTable
+          columns={copmColumns}
+          rows={copm.map((r) => ({
+            activity: r.activity,
+            area: r.area,
+            i: r.importance === null ? "–" : String(r.importance),
+            p: r.performance === null ? "–" : String(r.performance),
+            s: r.satisfaction === null ? "–" : String(r.satisfaction),
+          }))}
+        />
+      );
+    }
+    if (sec.table === "answers" && answers.length) {
+      tables[sec.key] = answers.map((x) => (
+        <View key={x.id} style={{ marginBottom: space.md }}>
+          <Text style={{ fontSize: 9, fontWeight: 600, color: c.ink700, marginBottom: 4 }}>
+            {sectionName(x.id)}
+          </Text>
+          <DataTable columns={answerColumns} rows={x.rows.map(([q, ans]) => ({ q, a: ans }))} />
+        </View>
+      ));
+    }
+  }
+  const paper = reportPaper(a, list, new Set(Object.keys(tables)));
+  return (
+    <PaperDocument
+      title={`${a.discipline} assessment · ${a.participant}`}
+      author={a.clinician}
+      footer={`${a.ref} · Confidential health information`}
+      sample={paper.sample}
+      values={paper.values}
+      prompting={paper.prompting}
+      sections={paper.sections}
+      tables={tables}
+    >
+      {a.amendments.length > 0 && (
+        <View>
+          <View />
+          <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
+            Amendments
+          </Text>
+          {a.amendments.map((m, i) => (
+            <Text key={i} style={paperStyles.body}>
+              {day(m.at)} · {m.by}: {m.reason}. {m.text}
+            </Text>
+          ))}
+        </View>
+      )}
+      <View wrap={false} style={{ marginTop: 28 }}>
+        <Text style={{ fontSize: 9, color: c.ink500, marginBottom: 2 }}>
+          {a.signed ? "Electronically signed" : "To be signed by"}
+        </Text>
+        <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 12, color: c.ink900 }}>
+          {a.clinician}
+        </Text>
+        <Text style={{ fontSize: 9, color: c.ink700 }}>
+          {practitionerOf(a.discipline)}
+          {a.signed ? ` · ${day(a.signed.at)}` : " · Draft, not signed"}
+        </Text>
+      </View>
+    </PaperDocument>
   );
 }

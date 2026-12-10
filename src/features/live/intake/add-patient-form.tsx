@@ -1,352 +1,306 @@
 "use client";
 
-import { CalendarCheck2, Search, UserRound, UserRoundPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CalendarCheck2, Check, ShieldAlert, UserRound, UserRoundPlus } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
-import { Select } from "@/components/ui/select";
-import { Field, inputClass } from "@/components/ui/sheet";
+import { SearchField } from "@/components/ui/search-field";
+import { Switch } from "@/components/ui/switch";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { contactMethods, type ContactMethod, type Discipline } from "@/lib/live/catalogue";
+import type { Discipline } from "@/lib/live/catalogue";
 import { api, ApiError, useResource, useToday } from "@/lib/live/client";
 import {
-  addPatientSchema,
-  emptySection,
-  intakeRules,
-  intakeSectionInfo,
   pendingSummary,
-  toggleSections,
-  visitPurposeLabel,
-  visitPurposes,
-  visitSettingLabel,
+  reasonCodes,
+  reasonLabel,
+  safetyAlertLabel,
+  safetyAlerts,
+  urgencies,
+  urgencyLabel,
+  type AddPatientOnlyResult,
   type AddPatientResult,
-  type BookingClinicianDto,
   type BookingOptionsDto,
   type DuplicateDto,
   type PatientMatchDto,
-  type SectionValues,
+  type ReasonCode,
+  type SafetyAlert,
   type ToggleSection,
   type VisitPurpose,
-  type VisitSetting,
 } from "@/lib/live/intake";
+import {
+  addressNeeded,
+  blankIntakeForm,
+  consentNeeded,
+  formFromReferral,
+  formFunding,
+  formFundingLabel,
+  formSettingLabel,
+  formSettings,
+  hasAddress,
+  intakeFormErrors,
+  intakeTherapies,
+  quickSuburbs,
+  rankClinicians,
+  regionForPostcode,
+  therapyLabel,
+  toAddRequest,
+  toBookRequest,
+  visitLate,
+  type FormContext,
+  type IntakeForm,
+  type IntakeIntent,
+} from "@/lib/live/intake-form";
+import type { ReferralInput } from "@/lib/live/referral";
+import { testPatients, type TestPatient } from "@/lib/live/test-patients";
 import { slotLabel } from "@/lib/live/time";
 import { AllTimes } from "../all-times";
-import { DateField, TextField } from "../form-bits";
-import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
+import { DateField, TextField, Tick } from "../form-bits";
+import { PatientFinder, SlotAlternatives } from "./form-parts";
 
-const ENDPOINT = "/api/care/patients/book";
+/** Staff book through the care routes; a clinician through their own, limited to their patients. */
+const PATHS = {
+  admin: {
+    book: "/api/care/patients/book",
+    search: "/api/care/patients/search",
+    openTimes: (id: string) => `/api/care/therapists/${id}/open-times?days=120`,
+  },
+  therapist: {
+    book: "/api/me/book",
+    search: "/api/me/book/patients",
+    openTimes: () => "/api/me/book/open-times?days=120",
+  },
+} as const;
+type Scope = keyof typeof PATHS;
+const ADD_ENDPOINT = "/api/care/patients/add";
+/** Free times are offered for an hour; the clinician's own length is set when they accept. */
+const MINUTES = 60;
 
-/** Error paths that have a field on screen to show them; anything else is listed by the button. */
-const shownErrorPaths = new Set([
-  "clientId",
-  "core.firstName",
-  "core.lastName",
-  "core.dobSkipReason",
-  "core.dateOfBirth",
-  "core.phone",
-  "core.email",
-  "duplicates",
-  "duplicateNote",
-  "core.discipline",
-  "core.place.name",
-  "core.place.address",
-  "core.reason",
-  "core.therapistId",
-  "core.start",
-]);
+export type IntakeMode = "add" | "book";
 
-/** Clinic visits wait for a clinic site to be set up; these are the settings offered now. */
-const offeredSettings: VisitSetting[] = ["home", "telehealth", "community"];
-const lengths = ["30 min", "45 min", "60 min", "90 min"] as const;
-
-type Core = {
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string;
-  dobUnknown: boolean;
-  dobSkipReason: string;
-  phone: string;
-  email: string;
-  contactMethod: ContactMethod;
-  caller: "patient" | "someone-else";
-  discipline: Discipline | "";
-  visitPurpose: VisitPurpose;
-  setting: VisitSetting;
-  therapistId: string;
-  start: string;
-  minutes: number;
-  reason: string;
-  placeName: string;
-  placeAddress: string;
+/** The fields each numbered section holds, so the index can show where the problems are. */
+const sectionFields: Record<SectionId, readonly string[]> = {
+  patient: ["firstName", "lastName", "dateOfBirth", "mobile", "email", "clientId", "duplicates"],
+  funding: ["funding", "emergencyName", "emergencyMobile", "referrerName"],
+  need: ["discipline", "setting", "urgency", "reasonCode", "allergyNote"],
+  address: ["street", "suburb", "postcode"],
+  therapist: ["therapistId"],
+  time: ["start", "urgencyNote"],
+  consent: ["consentCare", "consentShare"],
+};
+type SectionId = "patient" | "funding" | "need" | "address" | "therapist" | "time" | "consent";
+const sectionTitle: Record<SectionId, string> = {
+  patient: "Patient",
+  funding: "Funding and contact",
+  need: "What they need",
+  address: "Address",
+  therapist: "Therapist",
+  time: "Time",
+  consent: "Consent",
 };
 
-const blankCore = (): Core => ({
-  firstName: "",
-  lastName: "",
-  dateOfBirth: "",
-  dobUnknown: false,
-  dobSkipReason: "",
-  phone: "",
-  email: "",
-  contactMethod: "Phone",
-  caller: "patient",
-  discipline: "",
-  visitPurpose: "first-visit",
-  setting: "home",
-  therapistId: "",
-  start: "",
-  minutes: 60,
-  reason: "",
-  placeName: "",
-  placeAddress: "",
-});
-
-type Sections = { [K in ToggleSection]: { on: boolean; values: SectionValues[K] } };
-
-const blankSections = (): Sections => ({
-  address: { on: false, values: emptySection("address") },
-  representative: { on: false, values: emptySection("representative") },
-  funding: { on: false, values: emptySection("funding") },
-  referral: { on: false, values: emptySection("referral") },
-  clinical: { on: false, values: emptySection("clinical") },
-  communication: { on: false, values: emptySection("communication") },
-  consents: { on: false, values: emptySection("consents") },
-  emergency: { on: false, values: emptySection("emergency") },
-});
-
-/** Sets a value at a dotted path inside a plain object, copying along the way. */
-export function setPath<T>(obj: T, path: string, value: unknown): T {
-  const [head, ...rest] = path.split(".");
-  if (head === undefined) return obj;
-  const current = obj as Record<string, unknown>;
+const startForm = (fill: ReferralInput | undefined, prefill: Prefill | undefined): IntakeForm => {
+  const base = blankIntakeForm();
+  if (fill) return { ...base, ...formFromReferral(fill) };
+  if (!prefill) return base;
+  const discipline = intakeTherapies.find((d) => d === prefill.discipline);
   return {
-    ...current,
-    [head]: rest.length ? setPath(current[head], rest.join("."), value) : value,
-  } as T;
-}
+    ...base,
+    ...(discipline ? { discipline } : {}),
+    ...(prefill.therapistId ? { therapistId: prefill.therapistId } : {}),
+    ...(prefill.visitPurpose === "follow-up"
+      ? { reasonCode: "follow-up" as const, urgency: "routine" as const }
+      : {}),
+  };
+};
 
-/** Plainer words for the schema's messages about missing choices. */
-const friendly: Record<string, string> = {
-  "core.therapistId": "Choose a clinician",
-  "core.start": "Choose a time",
-  "core.discipline": "Choose the discipline",
+type Prefill = {
+  discipline?: string;
+  therapistId?: string;
+  visitPurpose?: VisitPurpose;
+  reason?: string;
+  followUpOf?: string;
+  after?: string;
 };
 
 /**
- * Finds or adds a patient and books their visit in one form. The core is always shown; every
- * other part of intake is a section behind a switch, saved as pending when it's left off.
+ * The one patient intake form: add a referral, add a patient, or book a visit. The same seven
+ * sections each time (docs/intake-fields-plan.md). Anything intake doesn't ask here is saved as
+ * pending, and finished later from Complete intake on the patient record.
  */
 export function AddPatientForm({
-  initialMode = "new",
+  mode: openedAs,
+  startWith = "existing",
   patient: given,
-  modeTabs = true,
+  scope = "admin",
   prefill,
+  sectionsOn,
+  fill,
   onDone,
+  onAdded,
 }: {
-  initialMode?: "new" | "existing";
+  /** `add`: a new patient, with an optional visit. `book`: a visit, for someone new or known. */
+  mode: IntakeMode;
+  /** When booking, which tab opens first. */
+  startWith?: "new" | "existing";
   /** Opened from a patient's record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
-  /** Hidden where the surrounding screen already chose between new and existing. */
-  modeTabs?: boolean;
-  /**
-   * Opened from a sign-off (the follow-up keeps the discipline and clinician) or from the Calendar
-   * (a clinician and a moment: the first free time in the next 12 hours is chosen).
-   */
-  prefill?: {
-    discipline?: string;
-    therapistId?: string;
-    visitPurpose?: VisitPurpose;
-    reason?: string;
-    followUpOf?: string;
-    after?: string;
-  };
+  /** A clinician booking for their own patient uses their own routes and sees only themselves. */
+  scope?: Scope;
+  /** From a sign-off (the follow-up keeps therapy and clinician) or a Calendar free time. */
+  prefill?: Prefill;
+  /** "referral" here opens the form as Add referral, where the referrer is required. */
+  sectionsOn?: ToggleSection[];
+  /** A referral read by the reader: the form opens filled with it, for staff to check. */
+  fill?: ReferralInput;
   onDone?: (r: AddPatientResult) => void;
+  /** Called instead of onDone when only a patient was added. */
+  onAdded?: (r: AddPatientOnlyResult) => void;
 }) {
+  const intent: IntakeIntent =
+    openedAs === "book"
+      ? "book"
+      : sectionsOn?.includes("referral") || fill
+        ? "referral"
+        : "patient";
+  const paths = PATHS[scope];
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const [mode, setMode] = useState<"new" | "existing">(given ? "existing" : initialMode);
+  const [mode, setMode] = useState<"new" | "existing">(
+    given || scope === "therapist" ? "existing" : intent === "book" ? startWith : "new",
+  );
+  const modeTabs = intent === "book" && !given && scope === "admin";
+  const [bookNow, setBookNow] = useState(intent === "book");
+  const book = intent === "book" || bookNow;
   const [patient, setPatient] = useState<PatientMatchDto | null>(null);
-  const givenId = given?.id;
-  const givenQuery = given ? given.mrn || given.name : "";
-  // A patient handed in from their record is loaded in full, for what the record already holds.
-  useEffect(() => {
-    if (!givenId) return;
-    api<PatientMatchDto[]>(`/api/care/patients/search?q=${encodeURIComponent(givenQuery)}`)
-      .then((found) => setPatient(found.find((p) => p.id === givenId) ?? null))
-      .catch(() => setPatient(null));
-  }, [givenId, givenQuery]);
-  const startCore = (): Core =>
-    prefill
-      ? {
-          ...blankCore(),
-          ...(prefill.discipline ? { discipline: prefill.discipline as Discipline } : {}),
-          ...(prefill.therapistId ? { therapistId: prefill.therapistId } : {}),
-          ...(prefill.visitPurpose ? { visitPurpose: prefill.visitPurpose } : {}),
-          ...(prefill.reason ? { reason: prefill.reason } : {}),
-        }
-      : blankCore();
-  const [core, setCore] = useState<Core>(startCore);
-  const [sections, setSections] = useState<Sections>(blankSections);
-  const [na, setNa] = useState<Partial<Record<ToggleSection, string>>>({});
+  const [f, setF] = useState<IntakeForm>(() => startForm(fill, prefill));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
   const [done, setDone] = useState<AddPatientResult | null>(null);
+  const [added, setAdded] = useState<AddPatientOnlyResult | null>(null);
   const [dupes, setDupes] = useState<DuplicateDto[]>([]);
   const [dupeChoice, setDupeChoice] = useState<"open" | "different">("open");
   const [dupeNote, setDupeNote] = useState("");
+  const [showAddress, setShowAddress] = useState(false);
   const today = useToday() ?? "";
   const options = useResource<BookingOptionsDto>(
-    `${ENDPOINT}?minutes=${core.minutes}${
+    `${paths.book}?minutes=${MINUTES}${
       prefill?.after && prefill.therapistId
         ? `&therapistId=${prefill.therapistId}&after=${encodeURIComponent(prefill.after)}`
         : ""
     }`,
   );
-  const settings = options.data?.settings;
+  const existing = mode === "existing";
+  const up = (patch: Partial<IntakeForm>) => setF((x) => ({ ...x, ...patch }));
+  // Test patients not yet added; office staff only, and only while test accounts are shown.
+  const unused = useResource<{ ids: string[] }>(
+    scope === "admin" ? "/api/care/patients/test-patients" : null,
+  );
+  const freeTests = testPatients.filter((t) => unused.data?.ids.includes(t.id));
+  const [testId, setTestId] = useState("");
+  function fillTest(id: string) {
+    const t = testPatients.find((x) => x.id === id);
+    if (!t) return;
+    setTestId(id);
+    setF((x) => ({
+      ...x,
+      firstName: t.firstName,
+      lastName: t.lastName,
+      dateOfBirth: t.dateOfBirth,
+      mobile: t.mobile,
+      email: t.email,
+      funding: t.funding,
+      emergencyName: t.emergencyName,
+      emergencyMobile: t.emergencyMobile,
+      referrerName: t.referrerName,
+      referrerPractice: t.referrerPractice,
+      discipline: t.discipline,
+      setting: t.setting,
+      urgency: t.urgency,
+      reasonCode: t.reasonCode,
+      alerts: [...t.alerts],
+      allergyNote: t.allergyNote,
+      street: t.street,
+      suburb: t.suburb,
+      postcode: t.postcode,
+      therapistId: "",
+      start: "",
+    }));
+    setDupes([]);
+    setDupeChoice("open");
+    setDupeNote("");
+    setTried(false);
+  }
+
+  // A patient handed in from their record is loaded in full, for what the record already holds.
+  const givenId = given?.id;
+  const givenQuery = given ? given.mrn || given.name : "";
+  useEffect(() => {
+    if (!givenId) return;
+    api<PatientMatchDto[]>(`${paths.search}?q=${encodeURIComponent(givenQuery)}`)
+      .then((found) => setPatient(found.find((p) => p.id === givenId) ?? null))
+      .catch(() => setPatient(null));
+  }, [givenId, givenQuery, paths.search]);
+
   // From the Calendar: once the free times load, take the clinician's first one from that moment.
   const [afterDone, setAfterDone] = useState(!prefill?.after);
   const [afterMissed, setAfterMissed] = useState(false);
   if (!afterDone && options.data) {
     setAfterDone(true);
     const after = prefill?.after ?? "";
-    const slot = options.data.clinicians
-      .find((c) => c.id === prefill?.therapistId)
-      ?.slots.find((x) => {
-        const gap = Date.parse(x) - Date.parse(after);
-        return gap >= 0 && gap < 12 * 3_600_000;
-      });
-    if (slot) setCore((c) => ({ ...c, start: slot }));
-    else setAfterMissed(true);
-  }
-  const canClinical = options.data?.canClinical ?? false;
-  const existing = mode === "existing";
-
-  const up = (patch: Partial<Core>) => setCore((c) => ({ ...c, ...patch }));
-
-  const identity =
-    existing && patient
-      ? {
-          firstName: patient.firstName,
-          lastName: patient.lastName,
-          dateOfBirth: patient.dateOfBirth ?? "",
-          dobSkipReason: patient.dateOfBirth ? "" : "Not on the patient record yet",
-          phone: patient.phone || core.phone,
-          email: patient.email || core.email,
-        }
-      : {
-          firstName: core.firstName,
-          lastName: core.lastName,
-          dateOfBirth: core.dobUnknown ? "" : core.dateOfBirth,
-          dobSkipReason: core.dobUnknown ? core.dobSkipReason : "",
-          phone: core.phone,
-          email: core.email,
-        };
-
-  const onRecord = existing ? (patient?.onRecord ?? []) : [];
-  const baseDraft = {
-    core: {
-      ...identity,
-      caller: core.caller,
-      discipline: core.discipline || "Occupational Therapy",
-      setting: core.setting,
-      place: { name: core.placeName, address: core.placeAddress },
-    },
-    sections: {},
-    notApplicable: {},
-    onRecord,
-  } as const;
-  // Locks come from the core and the sections switched on (NDIS funding locks consent on).
-  const forced = settings
-    ? intakeRules(
-        {
-          ...baseDraft,
-          sections: onSections(sections, new Set(toggleSections.filter((s) => sections[s].on))),
-        },
-        settings,
-        today,
-      ).forced.filter((f) => !onRecord.includes(f.section))
-    : [];
-  const locked = new Map(forced.map((f) => [f.section, f.reason]));
-  const isOn = (s: ToggleSection) => sections[s].on || locked.has(s);
-  const sent = onSections(sections, new Set(toggleSections.filter(isOn)));
-  const notApplicable = Object.fromEntries(
-    Object.entries(na).filter(([s]) => !isOn(s as ToggleSection)),
-  ) as Partial<Record<ToggleSection, string>>;
-
-  const payload = {
-    mode,
-    ...(existing && patient ? { clientId: patient.id } : {}),
-    idempotencyKey: key,
-    core: {
-      ...identity,
-      contactMethod: core.contactMethod,
-      caller: core.caller,
-      discipline: core.discipline,
-      visitPurpose: core.visitPurpose,
-      setting: core.setting,
-      therapistId: core.therapistId,
-      start: core.start,
-      minutes: core.minutes,
-      reason: core.reason,
-      place: { name: core.placeName, address: core.placeAddress },
-      ...(prefill?.followUpOf ? { followUpOf: prefill.followUpOf } : {}),
-    },
-    sections: sent,
-    notApplicable,
-    duplicateNote: dupeChoice === "different" ? dupeNote : "",
-  };
-
-  const outcome = settings
-    ? intakeRules(
-        {
-          ...payload,
-          core: { ...payload.core, discipline: core.discipline || "Occupational Therapy" },
-          onRecord,
-        },
-        settings,
-        today,
-      )
-    : null;
-
-  const errors = ((): Record<string, string> => {
-    const found: Record<string, string> = {};
-    const parsed = addPatientSchema.safeParse(payload);
-    const issues = [...(parsed.success ? [] : parsed.error.issues), ...(outcome?.blockers ?? [])];
-    for (const issue of issues) {
-      const path = issue.path.map(String).join(".");
-      found[path] ??= friendly[path] ?? issue.message;
+    const c = options.data.clinicians.find((x) => x.id === prefill?.therapistId);
+    const slot = c?.slots.find((x) => {
+      const gap = Date.parse(x) - Date.parse(after);
+      return gap >= 0 && gap < 12 * 3_600_000;
+    });
+    if (c) {
+      const discipline = intakeTherapies.find((d) => d === c.discipline);
+      setF((x) => ({ ...x, ...(discipline ? { discipline } : {}), start: slot ?? "" }));
     }
+    if (!slot) setAfterMissed(true);
+  }
+  // A clinician booking for themselves is the only clinician offered, so they are already chosen.
+  const only = scope === "therapist" ? options.data?.clinicians[0] : undefined;
+  if (only && f.therapistId !== only.id) {
+    setF((x) => ({ ...x, therapistId: only.id, discipline: only.discipline }));
+  }
+
+  const ctx: FormContext = {
+    intent,
+    mode,
+    book,
+    today,
+    now: new Date(),
+    onRecord: existing ? (patient?.onRecord ?? []) : [],
+    clinicSite: Boolean(options.data?.settings.clinicSite?.name.trim()),
+  };
+  const errors = ((): Record<string, string> => {
+    const found = intakeFormErrors(f, ctx);
     if (existing && !patient) found.clientId = "Choose the patient";
     if (!existing && dupes.length && dupeChoice === "open") {
       found.duplicates = "Check the possible match before adding a new patient";
     }
     if (!existing && dupes.length && dupeChoice === "different" && !dupeNote.trim()) {
-      found.duplicateNote = "Say how you know they're a different person";
+      found.duplicates = "Say how you know they're a different person";
     }
     return found;
   })();
-
-  const err = (path: string) => (tried ? errors[path] : undefined);
-  const problemsIn = (s: ToggleSection) =>
-    tried
-      ? Object.keys(errors).filter((k) => k === `sections.${s}` || k.startsWith(`sections.${s}.`))
-          .length
-      : 0;
+  const err = (k: string) => (tried ? errors[k] : undefined);
 
   // Possible duplicates are checked once enough of the identity is typed.
   const probe =
     !existing &&
-    core.lastName.trim().length >= 2 &&
-    (identity.dateOfBirth || core.phone.replace(/\D/g, "").length >= 8 || core.email.includes("@"))
+    f.lastName.trim().length >= 2 &&
+    (f.dateOfBirth || f.mobile.replace(/\D/g, "").length >= 8 || f.email.includes("@"))
       ? JSON.stringify({
-          firstName: core.firstName,
-          lastName: core.lastName,
-          dateOfBirth: identity.dateOfBirth,
-          email: core.email,
-          phone: core.phone,
+          firstName: f.firstName,
+          lastName: f.lastName,
+          dateOfBirth: f.dateOfBirth,
+          email: f.email,
+          phone: f.mobile,
         })
       : null;
   useEffect(() => {
@@ -362,949 +316,1255 @@ export function AddPatientForm({
     return () => clearTimeout(timer);
   }, [probe]);
 
-  const clinicians = (options.data?.clinicians ?? []).filter(
-    (c) => !core.discipline || c.discipline === core.discipline,
-  );
-  const disciplines = [
-    ...new Set((options.data?.clinicians ?? []).map((c) => c.discipline)),
-  ].sort();
-  const chosen = clinicians.find((c) => c.id === core.therapistId) ?? null;
-
-  async function pickDuplicate(d: DuplicateDto) {
-    const found = await api<PatientMatchDto[]>(
-      `/api/care/patients/search?q=${encodeURIComponent(d.name)}`,
-    ).catch(() => []);
-    const match = found.find((p) => p.id === d.id);
+  async function choosePatient(id: string, q: string) {
+    const found = await api<PatientMatchDto[]>(`${paths.search}?q=${encodeURIComponent(q)}`).catch(
+      () => [],
+    );
+    const match = found.find((p) => p.id === id);
     if (!match) {
       toast("Couldn't open that patient", { tone: "error", detail: "Find them by name instead." });
-      setMode("existing");
-      return;
     }
     setMode("existing");
-    setPatient(match);
+    setPatient(match ?? null);
     setDupes([]);
-  }
-
-  function setSection<K extends ToggleSection>(s: K, path: string, value: unknown) {
-    setSections((all) => ({
-      ...all,
-      [s]: { ...all[s], values: setPath(all[s].values, path, value) },
-    }));
   }
 
   function reset() {
     setKey(crypto.randomUUID());
-    setCore(startCore());
-    setSections(blankSections());
-    setNa({});
+    setF(startForm(undefined, prefill));
     if (!given) setPatient(null);
     setTried(false);
     setDone(null);
+    setAdded(null);
     setDupes([]);
     setDupeChoice("open");
     setDupeNote("");
+    setShowAddress(false);
+    setTestId("");
     options.reload();
+    unused.reload();
   }
 
-  async function book() {
+  /** After adding with no visit: book one for the same patient, keeping what they need. */
+  async function bookForAdded(a: AddPatientOnlyResult) {
+    setAdded(null);
+    setKey(crypto.randomUUID());
+    setBookNow(true);
+    setTried(false);
+    await choosePatient(a.clientId, a.mrn);
+  }
+
+  const chosenOf = () => options.data?.clinicians.find((c) => c.id === f.therapistId) ?? null;
+
+  async function save() {
     setTried(true);
     setServerError(null);
     if (Object.keys(errors).length) {
       requestAnimationFrame(() => {
-        const first = document.querySelector<HTMLElement>(
+        const el = document.querySelector<HTMLElement>(
           '[data-add-patient] [aria-invalid="true"], [data-add-patient] [data-problem]',
         );
-        const target =
-          first ?? document.querySelector<HTMLElement>("[data-add-patient] [data-book-alert]");
-        target?.scrollIntoView({ block: "center", behavior: "smooth" });
-        target?.focus({ preventScroll: true });
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+        el?.focus({ preventScroll: true });
       });
       return;
     }
     setBusy(true);
+    const duplicateNote = dupeChoice === "different" ? dupeNote.trim() : "";
     try {
-      const r = await api<AddPatientResult>(ENDPOINT, { body: payload });
+      if (!book) {
+        const a = await api<AddPatientOnlyResult>(ADD_ENDPOINT, {
+          body: toAddRequest(f, ctx, duplicateNote),
+        });
+        setAdded(a);
+        toast(intent === "referral" ? "Referral added" : "Patient added", {
+          tone: "success",
+          detail: a.summary,
+        });
+        onAdded?.(a);
+        unused.reload();
+        return;
+      }
+      const r = await api<AddPatientResult>(paths.book, {
+        body: toBookRequest(f, ctx, {
+          idempotencyKey: key,
+          duplicateNote,
+          minutes: MINUTES,
+          ...(existing && patient
+            ? {
+                clientId: patient.id,
+                patient: { firstName: patient.firstName, lastName: patient.lastName },
+              }
+            : {}),
+          ...(prefill?.followUpOf ? { followUpOf: prefill.followUpOf } : {}),
+        }),
+      });
       setDone(r);
       toast(r.replayed ? "Already booked" : "Visit booked", { tone: "success", detail: r.summary });
       onDone?.(r);
+      unused.reload();
     } catch (e) {
-      setServerError(e instanceof Error ? e.message : "That didn't book. Try another time.");
+      setServerError(e instanceof Error ? e.message : "That didn't save. Try again.");
       // A time taken meanwhile offers the next free ones, once the fresh times have loaded.
-      setTaken(
-        e instanceof ApiError && e.status === 409 && /just taken/.test(e.message)
-          ? core.therapistId
-          : null,
-      );
-      up({ start: "" });
-      options.reload();
+      if (e instanceof ApiError && e.status === 409 && /just taken/.test(e.message)) {
+        setTaken(f.therapistId);
+        up({ start: "" });
+        options.reload();
+      }
     } finally {
       setBusy(false);
     }
   }
 
+  if (added) {
+    return (
+      <Done
+        icon={<UserRoundPlus className="size-6" aria-hidden="true" />}
+        title={intent === "referral" ? "Referral and patient added" : "Patient added"}
+        summary={added.summary}
+        codes={[added.mrn]}
+        pending={added.pending}
+      >
+        <Button size="sm" onClick={() => void bookForAdded(added)}>
+          <CalendarCheck2 className="size-4" aria-hidden="true" />
+          Book a visit
+        </Button>
+        <ButtonLink size="sm" variant="ghost" href={`/care/${added.clientId}`}>
+          Open patient record
+        </ButtonLink>
+        <Button size="sm" variant="ghost" onClick={reset}>
+          Add another
+        </Button>
+      </Done>
+    );
+  }
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-healthy-bg text-healthy">
-          <CalendarCheck2 className="size-6" aria-hidden="true" />
-        </span>
-        <p className="text-section font-semibold text-ink-900">
-          {done.replayed ? "This visit was already booked" : "Visit booked"}
-        </p>
-        <p className="text-small text-ink-700">{done.summary}</p>
-        <div className="flex flex-wrap justify-center gap-1.5">
-          <span className="rounded-tag border border-border-strong px-2 py-0.5 font-mono text-caption text-ink-700">
-            {done.ref}
-          </span>
-          {done.mrn && (
-            <span className="rounded-tag border border-border-strong px-2 py-0.5 font-mono text-caption text-ink-700">
-              {done.mrn}
-            </span>
-          )}
-          {done.pending.length > 0 ? (
-            <Tag tone="watch">Intake: {done.pending.length} to complete</Tag>
-          ) : (
-            <Tag tone="healthy">Intake complete</Tag>
-          )}
-        </div>
-        {done.pending.length > 0 && (
-          <p className="max-w-md text-caption text-ink-500">
-            Still to complete: {pendingSummary(done.pending).toLowerCase()}. The clinician can see
-            what&apos;s missing, and intake finishes it before the visit.
-          </p>
-        )}
-        <div className="flex flex-wrap justify-center gap-2">
-          <ButtonLink size="sm" href={`/care/${done.clientId}`}>
-            Open patient record
-          </ButtonLink>
-          <ButtonLink size="sm" variant="ghost" href="/care/schedule">
-            See it on the schedule
-          </ButtonLink>
-          <Button size="sm" variant="ghost" onClick={reset}>
-            Book another visit
-          </Button>
-        </div>
-      </div>
+      <Done
+        icon={<CalendarCheck2 className="size-6" aria-hidden="true" />}
+        title={done.replayed ? "This visit was already booked" : "Visit booked"}
+        summary={done.summary}
+        codes={[done.ref, ...(done.mrn ? [done.mrn] : [])]}
+        pending={done.pending}
+      >
+        <ButtonLink size="sm" href={`/care/${done.clientId}`}>
+          Open patient record
+        </ButtonLink>
+        <ButtonLink size="sm" variant="ghost" href="/care/schedule">
+          See it on the schedule
+        </ButtonLink>
+        <Button size="sm" variant="ghost" onClick={reset}>
+          Book another visit
+        </Button>
+      </Done>
     );
   }
 
-  const pendingNow = outcome?.pending ?? [];
-  const sectionValues = Object.fromEntries(
-    toggleSections.map((s) => [s, sections[s].values]),
-  ) as AllSectionValues;
-  // Values typed into a section stay while it's off, so switching it back on restores them.
-  const hasValues = (s: ToggleSection) =>
-    JSON.stringify(sections[s].values) !== JSON.stringify(emptySection(s));
+  // Which numbered sections this opening shows, in order.
+  const shown: SectionId[] = [
+    "patient",
+    ...(existing ? [] : (["funding"] as const)),
+    "need",
+    ...(!existing || addressNeeded(f, ctx) ? (["address"] as const) : []),
+    ...(book ? (["therapist", "time"] as const) : []),
+    ...(consentNeeded(ctx) ? (["consent"] as const) : []),
+  ];
+  const number = (s: SectionId) => shown.indexOf(s) + 1;
+  const problemsIn = (s: SectionId) =>
+    tried ? sectionFields[s].filter((k) => errors[k]).length : 0;
   const errorCount = Object.keys(errors).length;
-  // Errors whose field has no place on screen are listed by the button, so a click never looks dead.
-  const unplaced = Object.entries(errors)
-    .filter(
-      ([k]) =>
-        !shownErrorPaths.has(k) && !k.startsWith("sections.") && !k.startsWith("notApplicable."),
-    )
-    .map(([, message]) => message);
+  const chosen = chosenOf();
+  const late = book && visitLate(f.start, f.urgency, new Date());
+  const addressOpen = addressNeeded(f, ctx) || showAddress || hasAddress(f) || !f.setting;
 
   return (
-    <div className="flex flex-col gap-6" data-add-patient>
-      {!given && modeTabs && (
-        <div
-          role="tablist"
-          aria-label="Who the visit is for"
-          className="grid grid-cols-2 gap-1 rounded-card border border-border bg-sunken p-1"
-        >
-          {(
-            [
-              ["new", "New patient", UserRoundPlus],
-              ["existing", "Existing patient", UserRound],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={mode === id}
-              onClick={() => setMode(id)}
-              className={cn(
-                "flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-small font-semibold transition-colors duration-140",
-                mode === id
-                  ? "bg-surface text-ink-900 ring-1 ring-border"
-                  : "text-ink-500 hover:text-ink-900",
-              )}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <Group title="Patient">
-        {given && !patient ? (
-          <div
-            className="h-14 animate-pulse rounded-control bg-sunken"
-            aria-label={`Loading ${given.name}`}
-          />
-        ) : existing ? (
-          <PatientFinder
-            patient={patient}
-            onPick={setPatient}
-            error={err("clientId")}
-            locked={Boolean(given)}
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            <TextField
-              label="First name"
-              required
-              value={core.firstName}
-              onChange={(v) => up({ firstName: v })}
-              error={err("core.firstName")}
-              autoComplete="given-name"
-            />
-            <TextField
-              label="Last name"
-              required
-              value={core.lastName}
-              onChange={(v) => up({ lastName: v })}
-              error={err("core.lastName")}
-              autoComplete="family-name"
-            />
-            {core.dobUnknown ? (
-              <TextField
-                label="Why there's no date of birth"
-                required
-                value={core.dobSkipReason}
-                onChange={(v) => up({ dobSkipReason: v })}
-                error={err("core.dobSkipReason")}
-                placeholder="Caller didn't know it"
-              />
-            ) : (
-              <DateField
-                label="Date of birth"
-                required
-                value={core.dateOfBirth}
-                onChange={(v) => up({ dateOfBirth: v })}
-                error={err("core.dateOfBirth")}
-              />
-            )}
-            <div className="flex items-end pb-2">
-              {settings?.allowDobSkip && (
-                <button
-                  type="button"
-                  onClick={() => up({ dobUnknown: !core.dobUnknown })}
-                  className="cursor-pointer text-caption font-semibold text-accent"
-                >
-                  {core.dobUnknown ? "Enter the date of birth" : "Don't have the date of birth"}
-                </button>
-              )}
-            </div>
-            <TextField
-              label="Phone"
-              type="tel"
-              value={core.phone}
-              onChange={(v) => up({ phone: v })}
-              error={err("core.phone")}
-              hint="A phone or an email is needed"
-            />
-            <TextField
-              label="Email"
-              type="email"
-              value={core.email}
-              onChange={(v) => up({ email: v })}
-              error={err("core.email")}
-            />
-            <Pills
-              label="Best way to reach them"
-              options={contactMethods.map((m) => [m, m] as const)}
-              value={core.contactMethod}
-              onChange={(v) => up({ contactMethod: v })}
-            />
-            <Pills
-              label="Who's calling"
-              options={[
-                ["patient", "The patient"],
-                ["someone-else", "Someone for them"],
-              ]}
-              value={core.caller}
-              onChange={(v) => up({ caller: v })}
-            />
-          </div>
-        )}
-        {!existing && dupes.length > 0 && (
-          <div
-            data-problem={tried && errors.duplicates ? "" : undefined}
-            tabIndex={-1}
-            className={cn(
-              "mt-4 rounded-card border bg-watch-bg p-4",
-              tried && (errors.duplicates || errors.duplicateNote) ? "border-over" : "border-watch",
-            )}
-          >
-            <p className="text-small font-semibold text-watch">
-              {dupes.length === 1
-                ? "This may be a patient we already have"
-                : "These may be patients we already have"}
-            </p>
-            <ul className="mt-2 flex flex-col gap-2">
-              {dupes.map((d) => (
-                <li
-                  key={d.id}
-                  className="flex flex-wrap items-center gap-2 rounded-control bg-surface px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1 text-small">
-                    <span className="font-semibold text-ink-900">{d.name}</span>
-                    <span className="text-ink-500"> · {d.why}</span>
-                  </span>
-                  <Button size="sm" onClick={() => void pickDuplicate(d)}>
-                    Use this patient
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            {dupeChoice === "open" ? (
-              <button
-                type="button"
-                onClick={() => setDupeChoice("different")}
-                className="mt-2 cursor-pointer text-caption font-semibold text-accent"
-              >
-                They&apos;re a different person
-              </button>
-            ) : (
-              <div className="mt-3">
-                <TextField
-                  label="How you know they're a different person"
-                  required
-                  value={dupeNote}
-                  onChange={setDupeNote}
-                  error={err("duplicateNote")}
-                  placeholder="Different date of birth confirmed with the caller"
-                />
-              </div>
-            )}
-            {tried && errors.duplicates && (
-              <p className="mt-2 text-caption font-medium text-over">{errors.duplicates}</p>
-            )}
-          </div>
-        )}
-      </Group>
-
-      <Group title="Visit">
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Discipline" error={err("core.discipline")}>
-            <Select
-              aria-label="Discipline"
-              value={core.discipline}
-              onChange={(e) =>
-                up({ discipline: e.target.value as Discipline | "", therapistId: "", start: "" })
-              }
-            >
-              <option value="">Choose a discipline</option>
-              {disciplines.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </Field>
-          <Pills
-            label="Length"
-            options={lengths.map((l) => [l, l] as const)}
-            value={`${core.minutes} min` as (typeof lengths)[number]}
-            onChange={(v) => up({ minutes: Number.parseInt(v, 10), start: "" })}
-          />
-          <Pills
-            label="Purpose"
-            options={visitPurposes.map((p) => [p, visitPurposeLabel[p]] as const)}
-            value={core.visitPurpose}
-            onChange={(v) => up({ visitPurpose: v })}
-          />
-          <Pills
-            label="Where"
-            options={offeredSettings.map((s) => [s, visitSettingLabel[s]] as const)}
-            value={core.setting}
-            onChange={(v) => up({ setting: v })}
-          />
-          {core.setting === "community" && (
-            <>
-              <TextField
-                label="Place"
-                required
-                value={core.placeName}
-                onChange={(v) => up({ placeName: v })}
-                error={err("core.place.name")}
-                placeholder="School or centre name"
-              />
-              <TextField
-                label="Address of the place"
-                required
-                value={core.placeAddress}
-                onChange={(v) => up({ placeAddress: v })}
-                error={err("core.place.address")}
-              />
-            </>
-          )}
-          {core.setting === "telehealth" && (
-            <p className="text-caption text-ink-500 md:col-span-2">
-              The joining link is sent by {core.contactMethod === "Email" ? "email" : "text"} once
-              the visit is booked.
-            </p>
-          )}
-          <div className="md:col-span-2">
-            <TextField
-              label="Reason, in the patient's words"
-              required
-              value={core.reason}
-              onChange={(v) => up({ reason: v })}
-              error={err("core.reason")}
-              placeholder="Getting dressed has become hard since the fall"
-            />
-          </div>
-        </div>
-        <ClinicianPicker
-          loading={!options.data}
-          clinicians={clinicians}
-          discipline={core.discipline}
-          therapistId={core.therapistId}
-          start={core.start}
-          onPick={(id) =>
-            up({
-              therapistId: id,
-              start: "",
-              discipline:
-                core.discipline ||
-                (options.data?.clinicians.find((c) => c.id === id)?.discipline ?? ""),
-            })
-          }
-          onStart={(s) => {
-            setAfterMissed(false);
-            up({ start: s });
-          }}
-          error={err("core.therapistId") ?? err("core.start")}
+    <div className="@container" data-add-patient>
+      <div className="grid gap-6 @4xl:grid-cols-[11rem_minmax(0,1fr)]">
+        <SectionIndex
+          items={shown.map((s) => ({
+            id: s,
+            n: number(s),
+            title: sectionTitle[s],
+            problems: problemsIn(s),
+            // Ticked only once the answers have been checked, so empty sections don't look done.
+            done: tried && sectionFields[s].every((k) => !errors[k]),
+          }))}
         />
-        {afterMissed && prefill?.after && !core.start && (
-          <p role="status" className="text-caption text-ink-500">
-            No free time with this clinician from {slotLabel(prefill.after)} that day. Choose one of
-            the times above.
-          </p>
-        )}
-      </Group>
-
-      <Group
-        title="More details"
-        description="Switch on what you have now. Anything left off is saved as pending, and intake completes it before the visit."
-      >
-        <div className="flex flex-col gap-3">
-          {toggleSections.map((s) => {
-            if (s === "clinical" && !canClinical) {
-              return (
-                <div
-                  key={s}
-                  className="rounded-card border border-dashed border-border px-4 py-3 text-caption text-ink-500"
+        <div className="flex min-w-0 flex-col gap-5">
+          {modeTabs && (
+            <div
+              role="tablist"
+              aria-label="Who the visit is for"
+              className="grid grid-cols-2 gap-1 rounded-card border border-border bg-sunken p-1"
+            >
+              {(
+                [
+                  ["new", "New patient", UserRoundPlus],
+                  ["existing", "Existing patient", UserRound],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === id}
+                  onClick={() => setMode(id)}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-small font-semibold transition-colors duration-140",
+                    mode === id
+                      ? "bg-surface text-ink-900 ring-1 ring-border"
+                      : "text-ink-500 hover:text-ink-900",
+                  )}
                 >
-                  <span className="font-semibold text-ink-700">Clinical and safety</span> is
-                  recorded by intake staff.
-                </div>
-              );
-            }
-            const on = isOn(s);
-            const item = outcome?.items[s];
-            const summary = on
-              ? "Saved with the booking"
-              : hasValues(s)
-                ? "Not saved while off: switch it on to keep what you typed"
-                : item?.state === "not-applicable"
-                  ? `Not needed: ${item.reason || "reason to give"}`
-                  : onRecord.includes(s)
-                    ? "Already on the patient's record"
-                    : "Left off: intake completes it later";
-            const allowNa =
-              !locked.has(s) &&
-              !onRecord.includes(s) &&
-              s !== "referral" &&
-              (item?.state === "pending" || na[s] !== undefined);
-            const lockText = locked.get(s);
-            const toggle = () =>
-              setSections((all) => ({ ...all, [s]: { ...all[s], on: !all[s].on } }));
-            const naProps = allowNa
-              ? {
-                  notApplicable: na[s],
-                  onNotApplicable: (reason: string | undefined) =>
-                    setNa((all) => {
-                      const next = { ...all };
-                      if (reason === undefined) delete next[s];
-                      else next[s] = reason;
-                      return next;
-                    }),
-                }
-              : {};
-            const common = {
-              title: intakeSectionInfo[s].title,
-              on,
-              onToggle: toggle,
-              summary,
-              problems: problemsIn(s),
-              ...(lockText ? { locked: lockText } : {}),
-              ...naProps,
-            };
-            const set = (path: string, value: unknown) => setSection(s, path, value);
-            const fieldErr = (path: string) => err(`sections.${s}.${path}`);
-            return (
-              <div key={s} data-problem={problemsIn(s) ? "" : undefined} tabIndex={-1}>
-                <IntakeToggle {...common}>
-                  <SectionBody
-                    section={s}
-                    values={sectionValues}
-                    set={set}
-                    err={fieldErr}
-                    today={today}
+                  <Icon className="size-4" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!existing && freeTests.length > 0 && (
+            <TestPatientPicker free={freeTests} chosen={testId} onPick={fillTest} />
+          )}
+
+          <Section id="patient" n={number("patient")} title="Patient">
+            {given && !patient ? (
+              <div
+                className="h-14 animate-pulse rounded-control bg-sunken"
+                aria-label={`Loading ${given.name}`}
+              />
+            ) : existing ? (
+              <div className="flex flex-col gap-3">
+                <PatientFinder
+                  patient={patient}
+                  onPick={setPatient}
+                  error={err("clientId")}
+                  locked={Boolean(given)}
+                  searchPath={paths.search}
+                />
+                {patient && patient.alerts.length > 0 && <AlertsLine alerts={patient.alerts} />}
+              </div>
+            ) : (
+              <div className="grid gap-4 @lg:grid-cols-2">
+                <TextField
+                  label="First name"
+                  required
+                  value={f.firstName}
+                  onChange={(v) => up({ firstName: v })}
+                  error={err("firstName")}
+                  autoComplete="given-name"
+                />
+                <TextField
+                  label="Last name"
+                  required
+                  value={f.lastName}
+                  onChange={(v) => up({ lastName: v })}
+                  error={err("lastName")}
+                  autoComplete="family-name"
+                />
+                <DateField
+                  label="Date of birth"
+                  required
+                  value={f.dateOfBirth}
+                  onChange={(v) => up({ dateOfBirth: v })}
+                  error={err("dateOfBirth")}
+                />
+                <TextField
+                  label="Mobile"
+                  type="tel"
+                  required
+                  value={f.mobile}
+                  onChange={(v) => up({ mobile: v })}
+                  error={err("mobile")}
+                  placeholder="04xx xxx xxx"
+                  autoComplete="tel"
+                />
+                <div className="@lg:col-span-2">
+                  <TextField
+                    label="Email"
+                    type="email"
+                    value={f.email}
+                    onChange={(v) => up({ email: v })}
+                    error={err("email")}
+                    autoComplete="email"
                   />
-                </IntakeToggle>
-                {tried && errors[`sections.${s}`] && (
-                  <p className="mt-1 text-caption font-medium text-over">
-                    {errors[`sections.${s}`]}
-                  </p>
-                )}
-                {tried && errors[`notApplicable.${s}`] && (
-                  <p className="mt-1 text-caption font-medium text-over">
-                    {errors[`notApplicable.${s}`]}
-                  </p>
+                </div>
+              </div>
+            )}
+            {!existing && dupes.length > 0 && (
+              <Duplicates
+                dupes={dupes}
+                choice={dupeChoice}
+                note={dupeNote}
+                error={err("duplicates")}
+                canUse={book}
+                onUse={(d) => void choosePatient(d.id, d.name)}
+                onDifferent={() => setDupeChoice("different")}
+                onNote={setDupeNote}
+              />
+            )}
+          </Section>
+
+          {!existing && (
+            <Section id="funding" n={number("funding")} title="Funding and contact">
+              <div className="flex flex-col gap-4">
+                <PillGroup
+                  label="Funding"
+                  options={formFunding.map((x) => [x, formFundingLabel[x]] as const)}
+                  value={f.funding}
+                  onChange={(v) => up({ funding: v })}
+                  error={err("funding")}
+                  hint={
+                    f.funding === "NDIS"
+                      ? "The NDIS number and plan details are left for intake to confirm."
+                      : undefined
+                  }
+                />
+                <fieldset className="grid gap-4 @lg:grid-cols-2">
+                  <legend className="mb-1.5 text-caption font-semibold text-ink-700">
+                    Emergency contact
+                  </legend>
+                  <TextField
+                    label="Name"
+                    value={f.emergencyName}
+                    onChange={(v) => up({ emergencyName: v })}
+                    error={err("emergencyName")}
+                  />
+                  <TextField
+                    label="Mobile"
+                    type="tel"
+                    value={f.emergencyMobile}
+                    onChange={(v) => up({ emergencyMobile: v })}
+                    error={err("emergencyMobile")}
+                    placeholder="04xx xxx xxx"
+                  />
+                </fieldset>
+                <fieldset className="grid gap-4 @lg:grid-cols-2">
+                  <legend className="mb-1.5 text-caption font-semibold text-ink-700">
+                    Referrer name and practice{intent === "referral" ? "" : " (optional)"}
+                  </legend>
+                  <TextField
+                    label="Referrer name"
+                    required={intent === "referral"}
+                    value={f.referrerName}
+                    onChange={(v) => up({ referrerName: v })}
+                    error={err("referrerName")}
+                    placeholder="Dr Ana Lee"
+                  />
+                  <TextField
+                    label="Practice"
+                    value={f.referrerPractice}
+                    onChange={(v) => up({ referrerPractice: v })}
+                    placeholder="Toowong Family Practice"
+                  />
+                </fieldset>
+              </div>
+            </Section>
+          )}
+
+          <Section id="need" n={number("need")} title="What they need">
+            <div className="flex flex-col gap-4">
+              {scope === "therapist" ? (
+                <p className="text-small text-ink-700">
+                  Therapy: {f.discipline ? therapyLabel(f.discipline) : "loading…"}
+                </p>
+              ) : (
+                <PillGroup
+                  label="Therapy"
+                  options={intakeTherapies.map((d) => [d, therapyLabel(d)] as const)}
+                  value={f.discipline}
+                  onChange={(v: Discipline) => {
+                    if (v !== f.discipline && f.therapistId) {
+                      toast("Therapist and time cleared", {
+                        detail: "Choose them again for the new therapy.",
+                      });
+                    }
+                    up({ discipline: v, therapistId: "", start: "" });
+                  }}
+                  error={err("discipline")}
+                />
+              )}
+              <PillGroup
+                label="Where"
+                options={formSettings.map((s) => [s, formSettingLabel[s]] as const)}
+                value={f.setting}
+                onChange={(v) => up({ setting: v })}
+                error={err("setting")}
+                disabled={options.data && !ctx.clinicSite ? ["clinic"] : []}
+                hint={
+                  f.setting === "clinic" && ctx.clinicSite
+                    ? `At ${options.data?.settings.clinicSite?.name ?? "the clinic"}.`
+                    : f.setting === "telehealth"
+                      ? "The joining link is sent by text once the visit is booked."
+                      : options.data && !ctx.clinicSite
+                        ? "Clinic visits open once a clinic site is set in the intake rules."
+                        : undefined
+                }
+              />
+              <PillGroup
+                label="How soon"
+                options={urgencies.map((u) => [u, urgencyLabel[u]] as const)}
+                value={f.urgency}
+                onChange={(v) => up({ urgency: v })}
+                error={err("urgency")}
+              />
+              <PillGroup
+                label="Reason"
+                options={reasonCodes.map((r) => [r, reasonLabel[r]] as const)}
+                value={f.reasonCode}
+                onChange={(v: ReasonCode) => up({ reasonCode: v })}
+                error={err("reasonCode")}
+              />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-caption font-semibold text-ink-700">
+                  Safety alerts (optional)
+                </span>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Safety alerts">
+                  {safetyAlerts.map((a) => {
+                    const on = f.alerts.includes(a);
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          up({ alerts: on ? f.alerts.filter((x) => x !== a) : [...f.alerts, a] })
+                        }
+                        className={cn(
+                          "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors duration-140 active:scale-[0.98]",
+                          on
+                            ? "border-over bg-over-bg font-semibold text-over"
+                            : "border-border-strong bg-surface text-ink-900 hover:border-over",
+                        )}
+                      >
+                        {on && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
+                        {safetyAlertLabel[a]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-caption text-ink-500">
+                  Every visiting therapist sees these before the visit.
+                </span>
+                {f.alerts.includes("allergies") && (
+                  <TextField
+                    label="What they're allergic to"
+                    required
+                    value={f.allergyNote}
+                    onChange={(v) => up({ allergyNote: v })}
+                    error={err("allergyNote")}
+                    placeholder="Penicillin"
+                  />
                 )}
               </div>
-            );
-          })}
-        </div>
-      </Group>
+            </div>
+          </Section>
 
-      <div className="sticky bottom-0 -mx-1 flex flex-col gap-2 border-t border-border bg-canvas px-1 pt-4 pb-1">
-        {pendingNow.length > 0 && (
-          <p className="text-caption text-ink-500">
-            Saved as pending for intake: {pendingSummary(pendingNow).toLowerCase()}.
-          </p>
-        )}
-        {tried && errorCount > 0 && (
-          <div role="alert" data-book-alert tabIndex={-1} className="text-small text-over">
-            <p className="font-medium">
-              {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention
-              before booking.
-            </p>
-            {unplaced.length > 0 && (
-              <ul className="mt-1 list-disc pl-5">
-                {unplaced.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        {serverError && (
-          <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
-            {serverError}
-          </p>
-        )}
-        {taken && options.data && (
-          <SlotAlternatives
-            clinicians={options.data.clinicians}
-            therapistId={taken}
-            discipline={core.discipline}
-            onPick={(therapistId, start) => {
-              up({ therapistId, start });
-              setTaken(null);
-              setServerError(null);
-            }}
-          />
-        )}
-        {chosen && core.start && (
-          <p className="text-small text-ink-700">
-            {existing
-              ? (patient?.name ?? "The patient")
-              : `${core.firstName} ${core.lastName}`.trim() || "The patient"}{" "}
-            with {chosen.name}, {slotLabel(core.start)}, {core.minutes} min,{" "}
-            {visitSettingLabel[core.setting].toLowerCase()}.
-          </p>
-        )}
-        <Button
-          variant="primary"
-          className="w-full"
-          disabled={busy || !settings}
-          onClick={() => void book()}
-        >
-          <CalendarCheck2 className="size-4" aria-hidden="true" />
-          {busy ? "Booking…" : existing ? "Book visit" : "Add patient and book"}
-        </Button>
-        {!settings && (
-          <p className="text-caption text-ink-500">
-            {options.error ? (
-              <>
-                Couldn&apos;t load clinicians and free times.{" "}
-                <button
-                  type="button"
-                  className="cursor-pointer font-semibold text-accent underline"
-                  onClick={options.reload}
+          {shown.includes("address") && (
+            <Section
+              id="address"
+              n={number("address")}
+              title="Address"
+              note={addressNeeded(f, ctx) ? "Needed for a home visit." : "Optional."}
+            >
+              {addressOpen ? (
+                <div className="grid gap-4 @lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                  <div className="@lg:col-span-2">
+                    <TextField
+                      label="Street address"
+                      required={addressNeeded(f, ctx)}
+                      value={f.street}
+                      onChange={(v) => up({ street: v })}
+                      error={err("street")}
+                      placeholder="12 Example St"
+                      autoComplete="street-address"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5 @lg:col-span-2">
+                    <span className="text-caption font-semibold text-ink-700">Suburb</span>
+                    <div
+                      className="flex flex-wrap gap-1.5"
+                      role="group"
+                      aria-label="Common suburbs"
+                    >
+                      {quickSuburbs.map(([name, postcode]) => (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={f.suburb === name}
+                          onClick={() => up({ suburb: name, postcode })}
+                          className={cn(
+                            "h-8 cursor-pointer rounded-full border px-3 text-small transition-colors duration-140",
+                            f.suburb === name
+                              ? "border-accent-fill bg-accent-fill font-semibold text-on-accent"
+                              : "border-border-strong bg-surface text-ink-900 hover:border-accent hover:bg-accent-tint",
+                          )}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <TextField
+                    label="Suburb"
+                    required={addressNeeded(f, ctx)}
+                    value={f.suburb}
+                    onChange={(v) => up({ suburb: v })}
+                    error={err("suburb")}
+                  />
+                  <TextField
+                    label="Postcode"
+                    required={addressNeeded(f, ctx)}
+                    value={f.postcode}
+                    onChange={(v) => up({ postcode: v.replace(/\D/g, "").slice(0, 4) })}
+                    error={err("postcode")}
+                    placeholder="4000"
+                  />
+                </div>
+              ) : (
+                <p className="text-small text-ink-500">
+                  Not needed for a {f.setting === "clinic" ? "clinic" : "telehealth"} visit. Left
+                  for intake to add.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setShowAddress(true)}
+                    className="cursor-pointer font-semibold text-accent"
+                  >
+                    Add it now
+                  </button>
+                </p>
+              )}
+            </Section>
+          )}
+
+          {intent !== "book" && (
+            <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-small font-semibold text-ink-900">
+                  Book a visit now
+                </span>
+                <span className="block text-caption text-ink-500">
+                  {bookNow
+                    ? "Choose a therapist and a time below."
+                    : "You can book later from the patient's record or the Schedule. What they need waits for a therapist."}
+                </span>
+              </span>
+              <Switch
+                on={bookNow}
+                label="Book a visit now"
+                onToggle={() => setBookNow((v) => !v)}
+              />
+            </div>
+          )}
+
+          {book && (
+            <Section id="therapist" n={number("therapist")} title="Therapist">
+              <TherapistPicker
+                loading={!options.data}
+                error={options.error}
+                onRetry={options.reload}
+                clinicians={options.data?.clinicians ?? []}
+                discipline={f.discipline}
+                therapistId={f.therapistId}
+                region={
+                  regionForPostcode(f.postcode) ?? (existing ? (patient?.region ?? null) : null)
+                }
+                urgency={f.urgency}
+                seenBy={existing ? (patient?.therapistIds ?? []) : []}
+                onPick={(id) => up({ therapistId: id, start: "" })}
+                problem={err("therapistId")}
+              />
+            </Section>
+          )}
+
+          {book && (
+            <Section id="time" n={number("time")} title="Time">
+              {!chosen ? (
+                <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+                  Choose a therapist first.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {chosen.slots.length === 0 ? (
+                    <p className="text-small text-ink-500">
+                      No free hour in the next two weeks. Look further ahead below, or choose
+                      another therapist.
+                    </p>
+                  ) : (
+                    <div
+                      className="grid grid-cols-2 gap-1.5 @lg:grid-cols-4"
+                      role="radiogroup"
+                      aria-label="Free times"
+                      aria-invalid={Boolean(err("start"))}
+                    >
+                      {chosen.slots.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          role="radio"
+                          aria-checked={f.start === s}
+                          onClick={() => {
+                            setAfterMissed(false);
+                            up({ start: s });
+                          }}
+                          className={cn(
+                            "cursor-pointer rounded-control border px-2 py-2 text-caption font-semibold",
+                            f.start === s
+                              ? "border-accent-fill bg-accent-fill text-on-accent"
+                              : "border-border bg-surface text-ink-900 hover:border-accent-fill",
+                          )}
+                        >
+                          {slotLabel(s)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <AllTimes
+                    endpoint={paths.openTimes(chosen.id)}
+                    therapistId={chosen.id}
+                    therapistName={chosen.name}
+                    selected={f.start}
+                    onPick={(s) => up({ start: s })}
+                  />
+                  {err("start") && (
+                    <p className="text-caption font-medium text-over">{err("start")}</p>
+                  )}
+                  {afterMissed && prefill?.after && !f.start && (
+                    <p role="status" className="text-caption text-ink-500">
+                      No free time with this therapist from {slotLabel(prefill.after)} that day.
+                    </p>
+                  )}
+                  {late && f.urgency && (
+                    <div className="rounded-control border border-watch bg-watch-bg p-3">
+                      <p className="text-small font-semibold text-watch">
+                        Later than {urgencyLabel[f.urgency].toLowerCase()} allows
+                      </p>
+                      <TextField
+                        label="Why this time"
+                        required
+                        value={f.urgencyNote}
+                        onChange={(v) => up({ urgencyNote: v })}
+                        error={err("urgencyNote")}
+                        placeholder="Only time the family can be there"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </Section>
+          )}
+
+          {shown.includes("consent") && (
+            <Section id="consent" n={number("consent")} title="Consent">
+              <div className="flex flex-col gap-2">
+                <Tick
+                  checked={f.consentCare}
+                  onChange={(v) => up({ consentCare: v })}
+                  error={err("consentCare")}
                 >
-                  Retry
-                </button>
-              </>
-            ) : (
-              "Loading clinicians and free times. Booking opens when they're ready."
+                  The patient agrees to this care and to a clinical record being kept.
+                </Tick>
+                <Tick
+                  checked={f.consentShare}
+                  onChange={(v) => up({ consentShare: v })}
+                  error={err("consentShare")}
+                >
+                  The patient agrees to share these details with the therapist and funder.
+                </Tick>
+              </div>
+            </Section>
+          )}
+
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            {tried && errorCount > 0 && (
+              <div role="alert" className="text-small text-over">
+                <p className="font-medium">
+                  {errorCount === 1 ? "One answer needs" : `${errorCount} answers need`} attention.
+                </p>
+                <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                  {shown
+                    .filter((s) => problemsIn(s) > 0)
+                    .map((s) => (
+                      <li key={s}>
+                        <a href={`#intake-${s}`} className="font-semibold underline">
+                          {sectionTitle[s]}
+                        </a>
+                      </li>
+                    ))}
+                </ul>
+              </div>
             )}
-          </p>
-        )}
+            {serverError && (
+              <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
+                {serverError}
+              </p>
+            )}
+            {book && taken && options.data && (
+              <SlotAlternatives
+                clinicians={options.data.clinicians}
+                therapistId={taken}
+                discipline={f.discipline}
+                onPick={(therapistId, start) => {
+                  up({ therapistId, start });
+                  setTaken(null);
+                  setServerError(null);
+                }}
+              />
+            )}
+            {book && chosen && f.start && (
+              <p className="text-small text-ink-700">
+                {existing
+                  ? (patient?.name ?? "The patient")
+                  : `${f.firstName} ${f.lastName}`.trim() || "The patient"}{" "}
+                with {chosen.name}, {slotLabel(f.start)},{" "}
+                {f.setting ? formSettingLabel[f.setting].toLowerCase() : ""}.
+              </p>
+            )}
+            <Button
+              variant="primary"
+              className="w-full"
+              disabled={busy || (book && !options.data)}
+              onClick={() => void save()}
+            >
+              {book ? (
+                <CalendarCheck2 className="size-4" aria-hidden="true" />
+              ) : (
+                <UserRoundPlus className="size-4" aria-hidden="true" />
+              )}
+              {busy
+                ? "Saving…"
+                : !book
+                  ? intent === "referral"
+                    ? "Add referral"
+                    : "Add patient"
+                  : existing
+                    ? "Book visit"
+                    : intent === "referral"
+                      ? "Add referral and book"
+                      : "Add patient and book"}
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-/** The sections that are on, with their values, in the shape the server reads. */
-function onSections(all: Sections, on: Set<ToggleSection>) {
-  const out: Partial<SectionValues> = {};
-  for (const s of toggleSections) {
-    if (on.has(s)) (out as Record<string, unknown>)[s] = all[s].values;
-  }
-  return out;
+/* ------------------------------------------------------------------ parts */
+
+/**
+ * Fills the form with one of the twenty test patients. Each is a different person, so none trips
+ * the duplicate check; once one is added it leaves the list.
+ */
+function TestPatientPicker({
+  free,
+  chosen,
+  onPick,
+}: {
+  free: readonly TestPatient[];
+  chosen: string;
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-card border border-dashed border-border-strong bg-surface px-4 py-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center gap-2 text-left"
+      >
+        <span className="rounded-tag border border-border-strong px-1.5 text-caption font-semibold text-ink-700">
+          Testing
+        </span>
+        <span className="min-w-0 flex-1 text-small font-semibold text-ink-900">
+          Fill in a test patient
+        </span>
+        <span className="text-caption text-ink-500">{free.length} of 20 left</span>
+      </button>
+      {open && (
+        <div
+          role="radiogroup"
+          aria-label="Test patients"
+          className="mt-3 grid max-h-64 gap-1.5 overflow-y-auto overscroll-contain @lg:grid-cols-2"
+        >
+          {free.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={chosen === t.id}
+              onClick={() => {
+                onPick(t.id);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex cursor-pointer flex-col rounded-control border px-3 py-2 text-left transition-colors duration-140",
+                chosen === t.id
+                  ? "border-accent-fill bg-accent-tint"
+                  : "border-border bg-surface hover:border-accent-fill",
+              )}
+            >
+              <span className="text-small font-semibold text-ink-900">
+                {t.firstName} {t.lastName}
+              </span>
+              <span className="text-caption text-ink-500">
+                {t.discipline ? therapyLabel(t.discipline) : ""} ·{" "}
+                {t.funding ? formFundingLabel[t.funding] : ""} ·{" "}
+                {t.setting ? formSettingLabel[t.setting] : ""}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
-export function Group({
+function Section({
+  id,
+  n,
   title,
-  description,
+  note,
   children,
 }: {
+  id: SectionId;
+  n: number;
   title: string;
-  description?: string;
-  children: React.ReactNode;
+  note?: string;
+  children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h3 className="label-caps text-ink-500">{title}</h3>
-        {description && <p className="mt-1 text-small text-ink-700">{description}</p>}
+    <section
+      id={`intake-${id}`}
+      aria-labelledby={`intake-${id}-title`}
+      className="flex scroll-mt-24 flex-col gap-4 rounded-card border border-border bg-surface p-5"
+    >
+      <div className="flex items-baseline gap-3">
+        <span className="flex size-7 flex-none items-center justify-center rounded-full bg-sunken text-caption font-semibold text-ink-700">
+          {n}
+        </span>
+        <h3 id={`intake-${id}-title`} className="text-section font-semibold text-ink-900">
+          {title}
+        </h3>
+        {note && <span className="text-caption text-ink-500">{note}</span>}
       </div>
       {children}
     </section>
   );
 }
 
-/** One answer from a short list, as pills. */
-export function Pills<T extends string>({
+/** The numbered sections beside the form on wide screens: jump to one, see what's left. */
+function SectionIndex({
+  items,
+}: {
+  items: { id: SectionId; n: number; title: string; problems: number; done: boolean }[];
+}) {
+  return (
+    <nav aria-label="Form sections" className="hidden @4xl:block">
+      <ol className="sticky top-4 flex flex-col gap-1">
+        {items.map((s) => (
+          <li key={s.id}>
+            <a
+              href={`#intake-${s.id}`}
+              className="flex items-center gap-2 rounded-control px-2 py-1.5 text-small text-ink-700 hover:bg-sunken"
+            >
+              <span
+                className={cn(
+                  "flex size-6 flex-none items-center justify-center rounded-full text-caption font-semibold",
+                  s.problems
+                    ? "bg-over-bg text-over"
+                    : s.done
+                      ? "bg-healthy-bg text-healthy"
+                      : "bg-sunken text-ink-500",
+                )}
+              >
+                {s.problems ? (
+                  "!"
+                ) : s.done ? (
+                  <Check className="size-3.5" aria-hidden="true" />
+                ) : (
+                  s.n
+                )}
+              </span>
+              <span className="truncate">{s.title}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** One answer from a short list, as pills, with its error under it. */
+function PillGroup<T extends string>({
   label,
   options,
   value,
   onChange,
+  error,
+  hint,
+  disabled = [],
 }: {
   label: string;
   options: readonly (readonly [T, string])[];
-  value: T;
+  value: T | "";
   onChange: (value: T) => void;
+  error?: string | undefined;
+  hint?: string | undefined;
+  /** Options that can't be chosen now; the hint says why. */
+  disabled?: readonly T[];
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-caption font-semibold text-ink-700">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-invalid={Boolean(error)}
+        className="flex flex-wrap gap-1.5"
+      >
         {options.map(([id, text]) => (
           <button
             key={id}
             type="button"
             role="radio"
             aria-checked={value === id}
+            disabled={disabled.includes(id)}
             onClick={() => onChange(id)}
             className={cn(
-              "h-9 cursor-pointer rounded-full border px-3.5 text-small transition-colors duration-140 active:scale-[0.98]",
-              value === id
-                ? "border-accent-fill bg-accent-fill font-semibold text-on-accent"
-                : "border-border-strong bg-surface text-ink-900 hover:border-accent hover:bg-accent-tint",
+              "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors duration-140 active:scale-[0.98]",
+              disabled.includes(id)
+                ? "cursor-not-allowed border-border bg-sunken text-ink-500 active:scale-100"
+                : value === id
+                  ? "border-accent-fill bg-accent-fill font-semibold text-on-accent"
+                  : error
+                    ? "border-over bg-surface text-ink-900 hover:bg-accent-tint"
+                    : "border-border-strong bg-surface text-ink-900 hover:border-accent hover:bg-accent-tint",
             )}
           >
+            {value === id && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
             {text}
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-function PatientFinder({
-  patient,
-  onPick,
-  error,
-  locked,
-}: {
-  patient: PatientMatchDto | null;
-  onPick: (p: PatientMatchDto | null) => void;
-  error?: string;
-  locked: boolean;
-}) {
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState<PatientMatchDto[] | null>(null);
-
-  useEffect(() => {
-    const text = q.trim();
-    if (text.length < 2) return undefined;
-    const timer = setTimeout(() => {
-      api<PatientMatchDto[]>(`/api/care/patients/search?q=${encodeURIComponent(text)}`)
-        .then(setFound)
-        .catch(() => setFound([]));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [q]);
-
-  if (patient) {
-    return (
-      <div className="flex items-center gap-3 rounded-control border border-accent-fill bg-accent-tint px-3 py-2">
-        <Avatar name={patient.name} size={34} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-small font-semibold text-ink-900">
-            {patient.name}
-          </span>
-          <span className="block truncate text-caption text-ink-500">
-            {[
-              patient.mrn,
-              patient.dateOfBirth && `born ${patient.dateOfBirth.split("-").reverse().join("/")}`,
-              patient.suburb,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-        {patient.pendingIntake > 0 && (
-          <Tag tone="watch">Intake: {patient.pendingIntake} to complete</Tag>
-        )}
-        {!locked && (
-          <button
-            type="button"
-            onClick={() => onPick(null)}
-            className="cursor-pointer text-caption font-semibold text-accent"
-          >
-            Change
-          </button>
-        )}
-      </div>
-    );
-  }
-  const shown = q.trim().length >= 2 ? found : null;
-  return (
-    <div>
-      <label className="relative block">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-500"
-          aria-hidden="true"
-        />
-        <input
-          aria-label="Find a patient"
-          aria-invalid={Boolean(error)}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Name, MRN, phone or date of birth (DD/MM/YYYY)"
-          className={cn(inputClass, "pl-9", error && "border-over")}
-        />
-      </label>
-      {error && <p className="mt-1 text-caption font-medium text-over">{error}</p>}
-      {shown && (
-        <div className="mt-2 grid gap-1.5" role="list" aria-label="Matching patients">
-          {shown.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="listitem"
-              onClick={() => onPick(p)}
-              className="flex cursor-pointer items-center gap-3 rounded-control border border-border bg-surface px-3 py-2 text-left hover:border-accent-fill"
-            >
-              <Avatar name={p.name} size={30} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-small font-semibold text-ink-900">
-                  {p.name}
-                </span>
-                <span className="block truncate text-caption text-ink-500">
-                  {[
-                    p.mrn,
-                    p.dateOfBirth && `born ${p.dateOfBirth.split("-").reverse().join("/")}`,
-                    p.suburb,
-                    p.phone && `phone ends ${p.phone.replace(/\D/g, "").slice(-3)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </span>
-              {p.pendingIntake > 0 && <Tag tone="watch">Intake pending</Tag>}
-            </button>
-          ))}
-          {shown.length === 0 && (
-            <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
-              No patient matches. Use New patient to add them.
-            </p>
-          )}
-        </div>
+      {error ? (
+        <span className="text-caption font-medium text-over">{error}</span>
+      ) : (
+        hint && <span className="text-caption text-ink-500">{hint}</span>
       )}
     </div>
   );
 }
 
-function ClinicianPicker({
-  loading,
-  clinicians,
-  discipline,
-  therapistId,
-  start,
-  onPick,
-  onStart,
-  error,
-}: {
-  loading: boolean;
-  clinicians: BookingOptionsDto["clinicians"];
-  discipline: string;
-  therapistId: string;
-  start: string;
-  onPick: (id: string) => void;
-  onStart: (s: string) => void;
-  error?: string;
-}) {
-  if (loading) return <div className="h-40 animate-pulse rounded-card bg-sunken" />;
-  if (!discipline) {
-    return (
-      <p
-        className={cn(
-          "rounded-control border border-dashed p-3 text-small text-ink-500",
-          error ? "border-over" : "border-border",
-        )}
-      >
-        Choose a discipline to see clinicians and their free times.
-      </p>
-    );
-  }
+function AlertsLine({ alerts }: { alerts: readonly SafetyAlert[] }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-caption font-semibold text-ink-700">Clinician and time</span>
-      <div
-        className="grid gap-1.5"
-        role="radiogroup"
-        aria-label="Clinician"
-        aria-invalid={Boolean(error)}
-      >
-        {clinicians.map((c) => (
-          <div key={c.id}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={therapistId === c.id}
-              onClick={() => onPick(c.id)}
-              className={cn(
-                "flex w-full cursor-pointer items-center gap-3 rounded-control border px-3 py-2 text-left transition-colors duration-140",
-                therapistId === c.id
-                  ? "rounded-b-none border-accent-fill bg-accent-tint"
-                  : "border-border bg-surface hover:border-accent-fill",
-              )}
-            >
-              <Avatar name={c.name} kind="staff" size={30} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-small font-semibold text-ink-900">
-                  {c.name}
-                </span>
-                <span className="block truncate text-caption text-ink-500">{c.region}</span>
-              </span>
-              <span className="text-caption font-semibold text-accent">
-                {c.slots[0] ? `Next ${slotLabel(c.slots[0]).split(",")[0]}` : "No free times"}
-              </span>
-            </button>
-            {therapistId === c.id && (
-              <div className="rounded-b-control border border-t-0 border-accent-fill bg-surface p-3">
-                {c.slots.length === 0 ? (
-                  <p className="text-small text-ink-500">
-                    No free times of this length in the next two weeks. Try a shorter visit or
-                    another clinician.
-                  </p>
-                ) : (
-                  <div
-                    className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
-                    role="radiogroup"
-                    aria-label="Free times"
-                  >
-                    {c.slots.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        role="radio"
-                        aria-checked={start === s}
-                        onClick={() => onStart(s)}
-                        className={cn(
-                          "cursor-pointer rounded-control border px-2 py-2 text-caption font-semibold",
-                          start === s
-                            ? "border-accent-fill bg-accent-fill text-on-accent"
-                            : "border-border bg-surface text-ink-900 hover:border-accent-fill",
-                        )}
-                      >
-                        {slotLabel(s)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <AllTimes
-                  therapistId={c.id}
-                  therapistName={c.name}
-                  selected={start}
-                  onPick={onStart}
-                />
-              </div>
+    <p className="flex items-center gap-2 rounded-control border border-over bg-over-bg px-3 py-2 text-small text-over">
+      <ShieldAlert className="size-4 flex-none" aria-hidden="true" />
+      <span>
+        <span className="font-semibold">Alerts: </span>
+        {alerts.map((a) => safetyAlertLabel[a]).join(" · ")}
+      </span>
+    </p>
+  );
+}
+
+function Duplicates({
+  dupes,
+  choice,
+  note,
+  error,
+  canUse,
+  onUse,
+  onDifferent,
+  onNote,
+}: {
+  dupes: DuplicateDto[];
+  choice: "open" | "different";
+  note: string;
+  error?: string | undefined;
+  canUse: boolean;
+  onUse: (d: DuplicateDto) => void;
+  onDifferent: () => void;
+  onNote: (v: string) => void;
+}) {
+  return (
+    <div
+      data-problem={error ? "" : undefined}
+      tabIndex={-1}
+      className={cn("rounded-card border bg-watch-bg p-4", error ? "border-over" : "border-watch")}
+    >
+      <p className="text-small font-semibold text-watch">
+        {dupes.length === 1
+          ? "This may be a patient we already have"
+          : "These may be patients we already have"}
+      </p>
+      <ul className="mt-2 flex flex-col gap-2">
+        {dupes.map((d) => (
+          <li
+            key={d.id}
+            className="flex flex-wrap items-center gap-2 rounded-control bg-surface px-3 py-2"
+          >
+            <span className="min-w-0 flex-1 text-small">
+              <span className="font-semibold text-ink-900">{d.name}</span>
+              <span className="text-ink-500"> · {d.why}</span>
+            </span>
+            {canUse ? (
+              <Button size="sm" onClick={() => onUse(d)}>
+                Use this patient
+              </Button>
+            ) : (
+              <ButtonLink size="sm" href={`/care/${d.id}`}>
+                Open this patient
+              </ButtonLink>
             )}
-          </div>
+          </li>
         ))}
-        {clinicians.length === 0 && (
-          <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
-            No {discipline} clinician is working at the moment.
-          </p>
-        )}
-      </div>
-      {error && <p className="text-caption font-medium text-over">{error}</p>}
+      </ul>
+      {choice === "open" ? (
+        <button
+          type="button"
+          onClick={onDifferent}
+          className="mt-2 cursor-pointer text-caption font-semibold text-accent"
+        >
+          They&apos;re a different person
+        </button>
+      ) : (
+        <div className="mt-3">
+          <TextField
+            label="How you know they're a different person"
+            required
+            value={note}
+            onChange={onNote}
+            placeholder="Different date of birth confirmed with the caller"
+          />
+        </div>
+      )}
+      {error && <p className="mt-2 text-caption font-medium text-over">{error}</p>}
     </div>
   );
 }
 
 /**
- * When the chosen time went to someone else: the clinician's next three free times, and the next
- * free time with other clinicians of the same discipline, nearest region first.
+ * Therapists for the chosen therapy. Search narrows by name or region; Auto-match orders them by
+ * the matching rules and shows why. Neither picks: the person chooses.
  */
-function SlotAlternatives({
+function TherapistPicker({
+  loading,
+  error,
+  onRetry,
   clinicians,
-  therapistId,
   discipline,
+  therapistId,
+  region,
+  urgency,
+  seenBy,
   onPick,
+  problem,
 }: {
-  clinicians: BookingClinicianDto[];
-  therapistId: string;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  clinicians: BookingOptionsDto["clinicians"];
   discipline: string;
-  onPick: (therapistId: string, start: string) => void;
+  therapistId: string;
+  region: string | null;
+  urgency: IntakeForm["urgency"];
+  seenBy: readonly string[];
+  onPick: (id: string) => void;
+  problem?: string | undefined;
 }) {
-  const same = clinicians.find((c) => c.id === therapistId);
-  const others = clinicians
-    .filter((c) => c.id !== therapistId && c.discipline === discipline && c.slots[0])
-    .sort(
-      (a, b) =>
-        Number(b.region === same?.region) - Number(a.region === same?.region) ||
-        (a.slots[0] ?? "").localeCompare(b.slots[0] ?? ""),
-    )
-    .slice(0, 2);
-  const options = [
-    ...(same?.slots.slice(0, 3).map((s) => ({ id: same.id, name: same.name, start: s })) ?? []),
-    ...others.map((c) => ({ id: c.id, name: c.name, start: c.slots[0] ?? "" })),
-  ];
-  if (!options.length) {
+  const [q, setQ] = useState("");
+  const [auto, setAuto] = useState(false);
+  if (!discipline) {
     return (
-      <p className="text-caption text-ink-500">
-        No other free times in the next few weeks. Try another discipline or add them to the
-        waitlist.
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-small text-ink-700">Pick the therapy first.</p>
+        <p
+          className={cn(
+            "rounded-control border border-dashed p-3 text-small text-ink-500",
+            problem ? "border-over" : "border-border",
+          )}
+        >
+          Choose the therapy above and the matching therapists appear here.
+        </p>
+      </div>
     );
   }
+  if (loading) {
+    return error ? (
+      <p className="text-small text-ink-500">
+        Couldn&apos;t load therapists and free times.{" "}
+        <button
+          type="button"
+          className="cursor-pointer font-semibold text-accent"
+          onClick={onRetry}
+        >
+          Retry
+        </button>
+      </p>
+    ) : (
+      <div className="h-32 animate-pulse rounded-card bg-sunken" />
+    );
+  }
+  const ranked = rankClinicians(clinicians, {
+    discipline,
+    region,
+    urgency,
+    now: new Date(),
+    seenBy,
+  });
+  const list = auto
+    ? ranked
+    : [...ranked].sort((a, b) => a.clinician.name.localeCompare(b.clinician.name));
+  const needle = q.trim().toLowerCase();
+  const shown = needle
+    ? list.filter(
+        (r) =>
+          r.clinician.id === therapistId ||
+          `${r.clinician.name} ${r.clinician.region}`.toLowerCase().includes(needle),
+      )
+    : list;
+  const best = ranked[0]?.clinician.id;
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-caption font-semibold text-ink-700">Next free times</p>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((o) => (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <SearchField
+            label="Search therapists"
+            placeholder="Search by name or region"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full"
+          />
+        </div>
+        <Button
+          variant={auto ? "primary" : "secondary"}
+          aria-pressed={auto}
+          onClick={() => setAuto((v) => !v)}
+        >
+          Auto-match
+        </Button>
+      </div>
+      {auto && (
+        <p className="flex flex-wrap items-center gap-2 text-caption text-ink-500">
+          <RuleMark>Rule</RuleMark>
+          Ordered by who already sees them, region, caseload and the first free time. You choose.
+        </p>
+      )}
+      <div
+        className="grid max-h-[24rem] gap-1.5 overflow-y-auto overscroll-contain pr-1"
+        role="radiogroup"
+        aria-label="Therapist"
+        aria-invalid={Boolean(problem)}
+      >
+        {shown.map(({ clinician: c, reasons }) => (
           <button
-            key={`${o.id}-${o.start}`}
+            key={c.id}
             type="button"
-            onClick={() => onPick(o.id, o.start)}
-            className="cursor-pointer rounded-control border border-border-strong bg-surface px-3 py-1.5 text-left text-small text-ink-900 hover:border-accent hover:bg-accent-tint"
+            role="radio"
+            aria-checked={therapistId === c.id}
+            onClick={() => onPick(c.id)}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-3 rounded-control border px-3 py-2 text-left transition-colors duration-140",
+              therapistId === c.id
+                ? "border-accent-fill bg-accent-tint"
+                : "border-border bg-surface hover:border-accent-fill",
+            )}
           >
-            {slotLabel(o.start)}
-            <span className="block text-caption text-ink-500">{o.name}</span>
+            <Avatar name={c.name} kind="staff" size={30} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate text-small font-semibold text-ink-900">{c.name}</span>
+                {auto && c.id === best && <Tag tone="healthy">Suggested</Tag>}
+              </span>
+              <span className="block truncate text-caption text-ink-500">{c.region}</span>
+              {auto && reasons.length > 0 && (
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {reasons.map((r) => (
+                    <span
+                      key={r.label}
+                      className={cn(
+                        "rounded-tag border px-1.5 text-caption",
+                        r.tone === "good"
+                          ? "border-border-strong text-ink-700"
+                          : "border-watch text-watch",
+                      )}
+                    >
+                      {r.label}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="text-caption font-semibold text-accent">
+              {c.slots[0] ? `Next ${slotLabel(c.slots[0]).split(",")[0]}` : "No free times"}
+            </span>
           </button>
         ))}
+        {ranked.length === 0 && (
+          <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+            No {therapyLabel(discipline).toLowerCase()} therapist is working at the moment.
+          </p>
+        )}
+        {ranked.length > 0 && shown.length === 0 && (
+          <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+            No therapist matches &quot;{q.trim()}&quot;.
+          </p>
+        )}
       </div>
+      {problem && <p className="text-caption font-medium text-over">{problem}</p>}
+    </div>
+  );
+}
+
+function Done({
+  icon,
+  title,
+  summary,
+  codes,
+  pending,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  summary: string;
+  codes: string[];
+  pending: AddPatientResult["pending"];
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center"
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-healthy-bg text-healthy">
+        {icon}
+      </span>
+      <p className="text-section font-semibold text-ink-900">{title}</p>
+      <p className="text-small text-ink-700">{summary}</p>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {codes.map((c) => (
+          <span
+            key={c}
+            className="rounded-tag border border-border-strong px-2 py-0.5 font-mono text-caption text-ink-700"
+          >
+            {c}
+          </span>
+        ))}
+        {pending.length > 0 ? (
+          <Tag tone="watch">Intake: {pending.length} to complete</Tag>
+        ) : (
+          <Tag tone="healthy">Intake complete</Tag>
+        )}
+      </div>
+      {pending.length > 0 && (
+        <p className="max-w-md text-caption text-ink-500">
+          Still to complete: {pendingSummary(pending).toLowerCase()}. Intake finishes these from the
+          patient record.
+        </p>
+      )}
+      <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>
   );
 }

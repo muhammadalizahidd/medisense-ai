@@ -98,9 +98,12 @@ export function VisitClosure({ p, post }: { p: SessionFull; post: Post }) {
             title="Book the follow-up"
             description="Linked to this visit. When it's booked, the follow-up task is marked done."
             onClose={() => setBooking(false)}
+            size="lg"
+            fluid
           >
             <AddPatientForm
-              initialMode="existing"
+              mode="book"
+              scope="therapist"
               patient={{ id: p.clientId, name: p.participant, mrn: p.participantId || null }}
               prefill={{
                 discipline: p.discipline,

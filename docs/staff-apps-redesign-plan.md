@@ -46,6 +46,7 @@ So parallel agents never edit the same shared file:
    - the screens, sheets and tabs.
 
    It is stored as JSON in the scratchpad for the parity check in phase 4.
+
 5. Commit the foundation on a new branch, `feat/staff-apps-redesign`.
 
 ### Phase 1: feature inventory (2 agents in parallel, read-only)

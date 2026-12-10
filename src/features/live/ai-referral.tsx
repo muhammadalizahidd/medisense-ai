@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertCircle, FileText, ScanText, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FileText, ScanText } from "lucide-react";
+import { useState } from "react";
 import { PenNib } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -10,14 +10,11 @@ import { api } from "@/lib/live/client";
 import type { ReferralInput } from "@/lib/live/referral";
 import { sampleReferralEmail } from "@/lib/live/referral-extract";
 
-/** The live staff referral form keeps its draft here (see referral-form.tsx). */
-const DRAFT_KEY = "medisense-referral-draft-staff";
-const NOTE_KEY = "medisense-referral-ai";
+/** Where the reader leaves a referral for the intake form to open with. */
+export const FILL_KEY = "medisense-intake-fill";
 const sources = ["Email", "Phone call", "Letter or fax", "GP referral", "Other"] as const;
 
 type Result = { form: ReferralInput; filled: number; missing: string[]; source: string };
-type Note = { filled: number; missing: string[]; source: string };
-
 /**
  * Paste or dictate a referral as it arrived; AI reads it into the live referral form. Nothing is
  * created here: the form opens with the draft, and staff check every step and submit it.
@@ -34,17 +31,13 @@ export function AiReferralSheet({ onClose }: { onClose: () => void }) {
     try {
       const r = await api<Result>("/api/care/referrals/extract", { body: { source, text } });
       try {
-        window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ form: r.form, step: 0 }));
-        window.sessionStorage.setItem(
-          NOTE_KEY,
-          JSON.stringify({ filled: r.filled, missing: r.missing, source: r.source } satisfies Note),
-        );
+        window.sessionStorage.setItem(FILL_KEY, JSON.stringify(r.form));
       } catch {
         // Storage can be blocked; the form then opens empty and staff type it in.
       }
       // A full load, so the form reads the new draft even if it's already open.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load re-reads the draft even when the form is already open
-      window.location.assign("/care/new?from=ai");
+      window.location.assign("/care?add=referral&from=ai");
     } catch (e) {
       setError(e instanceof Error ? e.message : "AI couldn't read the referral. Try again.");
       setBusy(false);
@@ -54,6 +47,8 @@ export function AiReferralSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet
       title="New referral"
+      size="lg"
+      fluid
       description="Paste or dictate the referral as you received it. AI fills in the referral form, and you check every step before anything is created."
       onClose={onClose}
       footer={
@@ -122,69 +117,5 @@ export function AiReferralSheet({ onClose }: { onClose: () => void }) {
         </ul>
       </div>
     </Sheet>
-  );
-}
-
-/** On the referral form after AI read a referral: what it filled, and what to look out for. */
-export function AiReferralBanner() {
-  const [note, setNote] = useState<Note | null>(null);
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("from")) return;
-    try {
-      const saved = window.sessionStorage.getItem(NOTE_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount
-      if (saved) setNote(JSON.parse(saved) as Note);
-    } catch {
-      // Without storage the form still opens; only the summary is skipped.
-    }
-  }, []);
-  if (!note) return null;
-  return (
-    <section
-      data-ai-only
-      aria-label="AI draft"
-      className="relative rounded-card border border-dashed border-draft-rule bg-draft p-4 pr-12"
-    >
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={() => {
-          setNote(null);
-          try {
-            window.sessionStorage.removeItem(NOTE_KEY);
-          } catch {
-            // Nothing to clear.
-          }
-        }}
-        className="absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-control text-ink-500 hover:bg-sunken"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
-      <p className="flex items-center gap-2 text-small font-semibold text-ink-900">
-        <PenNib className="size-4 text-accent" />
-        AI draft, needs your check · {note.filled} fields filled from the{" "}
-        {note.source.toLowerCase()}
-      </p>
-      <p className="mt-1 text-small text-ink-700">
-        Check every step against the original, then confirm consent and submit. Nothing is created
-        until you do.
-      </p>
-      {note.missing.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="flex items-center gap-1 text-caption font-semibold text-watch">
-            <AlertCircle className="size-3.5" aria-hidden="true" />
-            Not in the referral:
-          </span>
-          {note.missing.map((m) => (
-            <span
-              key={m}
-              className="rounded-tag border border-border-strong bg-surface px-2 py-0.5 text-caption text-ink-700"
-            >
-              {m}
-            </span>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }

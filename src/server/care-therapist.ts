@@ -42,6 +42,8 @@ export async function respond(
   const visit = await db.appointments.findOne({ _id: assignment.appointmentId });
   if (!client || !visit) throw new UserFacingError("Request not found.", 404);
   const accepted = input.decision === "accept";
+  // A visit request confirms or releases one visit; the patient's service is not touched.
+  const visitOnly = assignment.kind === "visit";
   const now = new Date();
   const result: { conversationId: ObjectId | null } = { conversationId: null };
 
@@ -64,19 +66,24 @@ export async function respond(
       }
       await db.appointments.updateOne(
         { _id: visit._id },
-        { $set: accepted ? { status: "booked" } : { status: "cancelled", holdsSlot: false } },
-        { session },
-      );
-      await db.clients.updateOne(
-        { _id: client._id, "needs.id": assignment.needId },
         {
           $set: accepted
-            ? { "needs.$.status": "assigned", "needs.$.therapistId": therapist._id }
-            : { "needs.$.status": "needs-therapist", "needs.$.therapistId": null },
+            ? { status: "booked", needsAcceptance: null }
+            : { status: "cancelled", holdsSlot: false, needsAcceptance: null },
         },
         { session },
       );
-      if (accepted) {
+      if (!visitOnly)
+        await db.clients.updateOne(
+          { _id: client._id, "needs.id": assignment.needId },
+          {
+            $set: accepted
+              ? { "needs.$.status": "assigned", "needs.$.therapistId": therapist._id }
+              : { "needs.$.status": "needs-therapist", "needs.$.therapistId": null },
+          },
+          { session },
+        );
+      if (accepted && !visitOnly) {
         await db.therapists.updateOne(
           { _id: therapist._id },
           { $inc: { activeClients: 1 } },
@@ -103,7 +110,18 @@ export async function respond(
 
   const admins = await adminIds();
   const schedule = { booked: 0, skipped: 0 };
-  if (accepted) {
+  if (accepted && visitOnly) {
+    await notify([client.userId], {
+      title: `Visit confirmed: ${slotLabel(visit.start)}`,
+      body: `${assignment.discipline} with ${therapist.name}.`,
+      href: "/mobile/patient",
+    });
+    await notify(admins, {
+      title: `${therapist.name} accepted a visit for ${client.name}`,
+      body: `${assignment.discipline}, ${slotLabel(visit.start)}.`,
+      href: `/care/${client._id.toHexString()}`,
+    });
+  } else if (accepted) {
     const frequency = needOf(client, assignment)?.frequency ?? "Assessment";
     const series = await bookSeries({ ...visit, status: "booked" }, therapist, frequency);
     schedule.booked = series.booked.length;
@@ -125,15 +143,15 @@ export async function respond(
   } else {
     await notify(admins, {
       title: `${therapist.name} declined ${client.name}`,
-      body: `${input.decision === "decline" ? input.reason : ""}. Choose another ${assignment.discipline.toLowerCase()} therapist.`,
+      body: `${input.decision === "decline" ? input.reason : ""}. ${visitOnly ? `Book ${slotLabel(visit.start)} again with someone else.` : `Choose another ${assignment.discipline.toLowerCase()} therapist.`}`,
       href: `/care/${client._id.toHexString()}`,
     });
   }
   await audit(
     user,
     accepted
-      ? `Accepted ${assignment.discipline}`
-      : `Declined ${assignment.discipline}: ${input.decision === "decline" ? input.reason : ""}`,
+      ? `Accepted ${assignment.discipline}${visitOnly ? " visit" : ""}`
+      : `Declined ${assignment.discipline}${visitOnly ? " visit" : ""}: ${input.decision === "decline" ? input.reason : ""}`,
     client._id,
   );
   await publish([...admins, user._id, client.userId], "care", {

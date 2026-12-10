@@ -42,6 +42,7 @@ The research for this plan found three earlier statements were wrong or incomple
 **Current:** `usePatientWork` swallows errors; tabs render a skeleton until both lists load.
 
 **Change**
+
 - Extend `PatientWork` with `error: string | null` and `reload: () => void` (use `a.error ?? p.error`,
   `a.reload()` and `p.reload()`).
 - In `therapist-patient.tsx` (L405, L417, L422) and any other `usePatientWork` consumer: if `error && !ready`
@@ -60,6 +61,7 @@ The research for this plan found three earlier statements were wrong or incomple
 **Current:** `ConversationDto` has `clientId` (empty for direct chats) and `patientName`; no link in the pane.
 
 **Change**
+
 - In the conversation header (`messages-page.tsx`), when `kind === "care"` and `clientId` is set show
   "Open patient" to `/therapist/patients/${clientId}` (admin base: `/care/${clientId}`; pick by the `base`
   prop already passed to the page).
@@ -79,6 +81,7 @@ ids, then map) to avoid N+1.
 card prints only the time; the empty state says "No more visits booked today."
 
 **Change**
+
 - Show the date when the visit is not today: `Wed 9 Dec · 4:00 pm` (use `shortDate` + `timeOfDay` from
   `@/lib/live/time`). Keep the time alone for today.
 - Empty state: "Nothing more today. Next: {date, time, patient}" with Open visit, using the same `next`
@@ -96,6 +99,7 @@ card prints only the time; the empty state says "No more visits booked today."
 filters; `DocRow` (`src/lib/live/docs.ts` L201) has `status`, `overdue`, `encounterAt`, but no source visit id.
 
 **Change**
+
 - Add `appointmentId: string | null` and `appointmentRef: string | null` to `DocRow`; fill them in
   `src/server/docs.ts` where rows are built (the note already links to its appointment).
 - Add a `group` view above the filters: **To write** (visit completed, no note yet, from
@@ -118,6 +122,7 @@ three groups for their scope; no new permission.
 `sourceLink: {label, href}` (`coord.ts`, `coord-seed.ts`).
 
 **Change**
+
 - Add quick filter chips: Overdue, Today, Upcoming (due after today), All, with counts. Reuse
   the existing `view.overdue`, `view.dueToday`; add `view.upcoming`.
 - Show reason, owner, due date and source on the row. When a task was created from a visit end
@@ -135,6 +140,7 @@ needs a source id.
 consents (`session-workspace.tsx` L1685).
 
 **Change**
+
 - In the recordings list, each row links to `/therapist/sessions/{visitId}` and shows recording and
   transcription consent state (data is on `TelehealthDto.consents`; add the two flags to `RecordingDto` in
   `src/lib/live/telehealth.ts` and the server mapper).
@@ -151,6 +157,7 @@ recordings page, `session-workspace.tsx`.
 side has `DeviceCheck` in `join-call.tsx`. No "joining opens at" guidance.
 
 **Change**
+
 - Extract `DeviceCheck` from `join-call.tsx` into `src/features/telehealth/device-check.tsx` (shared, no
   behaviour change) and use it in `telehealth-room.tsx` before "Join": camera, microphone, level meter
   (`AudioContext` analyser), and a plain result ("Camera ready, microphone ready"). Stop all tracks on
@@ -173,12 +180,13 @@ failure state text, never a blank.
 **Current:** `End` form: `disposition`, optional `followUps[]`; no explicit answer.
 
 **Change**
+
 - Add a required choice in `End`: **Follow-up needed** (existing toggles; at least one) or **No follow-up
   planned** (`noFollowUp: true`). "End session" stays disabled until one is chosen, with the reason shown
   under the button.
 - Server (`src/server/sessions.ts` `type: "end"` handler, schema in `src/lib/live/sessions.ts`): accept
   `noFollowUp`, validate that exactly one of {followUps non-empty, noFollowUp} holds, store `closure:
-  { followUp: "none" | "planned", at, by }` on the appointment, audit "Closed with no follow-up planned".
+{ followUp: "none" | "planned", at, by }` on the appointment, audit "Closed with no follow-up planned".
 - Show the stored answer on the visit and in patient history; the "worklist clears" rule is satisfied
   because no task is created and the visit stops appearing in "needs closing".
 - Planned follow-ups already create tasks; with WP5 they link back to the source visit.
@@ -194,6 +202,7 @@ failure state text, never a blank.
 `/mobile/therapist`; they are about a patient, not a visit.
 
 **Change**
+
 - Link them to the patient: `/therapist/patients/{clientId}` (check-in: tab `visits` via `?tab=`).
   Use a new `therapistPatientLink(clientId, tab?)` helper next to `therapistVisitLink` in
   `src/lib/live/time.ts`'s sibling (create `src/lib/live/links.ts` and move both there; keep the re-export so
@@ -228,14 +237,14 @@ Rough effort: S ≈ 0.5 day, M ≈ 1–1.5 days. Total about 7–9 days of one d
 
 ## 4. Acceptance tests (from the review) mapped to packages
 
-| Review scenario | Needs |
-|---|---|
-| Booking and calendar: book a video visit, it appears for the therapist, jump to a future date, switch tabs, date stays | Done (Calendar view, `?date=`, session storage); verify in browser |
-| Web notification and visit access: click the notification and the card, same appointment, therapist opens the patient | Done for new, booked and moved visits; WP9 for the rest |
-| Schedule recovery: empty day and a failed load keep the selected date | Empty state done; add a Retry that keeps `date` (it does, state is local); verify, plus WP10 |
-| Video session: early-join guidance, join with two participants, reconnect, end; attendance and recording separate | WP7, WP6 |
-| OT note and closure: save findings and draft, reload, sign, choose No follow-up planned, history and worklist clear | WP8, WP4 |
-| Ongoing OT and follow-up: measurement and follow-up link to the source visit and show in goal review or next visit | WP5 (source link), existing plan and progress screens |
+| Review scenario                                                                                                        | Needs                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Booking and calendar: book a video visit, it appears for the therapist, jump to a future date, switch tabs, date stays | Done (Calendar view, `?date=`, session storage); verify in browser                           |
+| Web notification and visit access: click the notification and the card, same appointment, therapist opens the patient  | Done for new, booked and moved visits; WP9 for the rest                                      |
+| Schedule recovery: empty day and a failed load keep the selected date                                                  | Empty state done; add a Retry that keeps `date` (it does, state is local); verify, plus WP10 |
+| Video session: early-join guidance, join with two participants, reconnect, end; attendance and recording separate      | WP7, WP6                                                                                     |
+| OT note and closure: save findings and draft, reload, sign, choose No follow-up planned, history and worklist clear    | WP8, WP4                                                                                     |
+| Ongoing OT and follow-up: measurement and follow-up link to the source visit and show in goal review or next visit     | WP5 (source link), existing plan and progress screens                                        |
 
 ## 5. Open questions for the product owner
 

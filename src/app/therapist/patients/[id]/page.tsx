@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
-import { TherapistPatient } from "@/features/live/therapist-patient";
+import { PatientProfile } from "@/features/live/profile/patient-profile";
 import { requirePageUser } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "Patient · Medisense" };
@@ -12,7 +12,7 @@ async function TherapistPatientPageContent({ params }: { params: Promise<{ id: s
   if (!(await requirePageUser(`/therapist/patients/${id}`, "therapist"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <TherapistPatient clientId={id} />
+      <PatientProfile clientId={id} base="/therapist" />
     </PageContainer>
   );
 }

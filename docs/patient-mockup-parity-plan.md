@@ -1,6 +1,6 @@
 # Patient app mock-up: parity plan
 
-**Goal.** Make `design-reference/mockup/patient-app.html` work exactly like the real patient app (`/mobile/patient`, `src/features/live/client-app.tsx`). Every feature it has, nothing it doesn't, in the new visual design. Where the real app and the redesign differ in *how* something looks, the redesign wins. Where they differ in *what it does*, the real app wins.
+**Goal.** Make `design-reference/mockup/patient-app.html` work exactly like the real patient app (`/mobile/patient`, `src/features/live/client-app.tsx`). Every feature it has, nothing it doesn't, in the new visual design. Where the real app and the redesign differ in _how_ something looks, the redesign wins. Where they differ in _what it does_, the real app wins.
 
 **Source of truth.**
 
@@ -15,30 +15,30 @@ The current mock-up is about 60% faithful. The structure is close, but I invente
 
 ### 1.1 Remove (not in the real app)
 
-| In the mock-up now                                                | Why it goes                                                                       |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **Exercises tab**                                                 | The real tabs are Home · Visits · **My care** · Messages · Me                     |
-| Guided session with a 20-minute timer and steps                   | No such screen. The real "Home coach" is a sheet, and Harper has none (coach is `null`) |
-| Home "Today's task" card                                          | Not in the app                                                                    |
-| Home 3×2 shortcut grid (Visits, Exercises, Care plan, Progress, Documents, Payments) | The real app has **three stat tiles**: Visits · New files · To pay  |
-| "Confirm" button on the Home next-visit card                      | The real card has **Message** and **Change** (Change opens cancel and rebook)    |
-| Notifications screen                                              | The bell just opens Messages and shows the unread count                           |
-| Search buttons (Visits, Messages, Documents)                      | No search anywhere in the patient app                                             |
-| Visits "Cancelled" segment                                        | The real segments are **Upcoming · Past · Requests**                              |
-| Rate button on past visits                                        | Rating only starts from "For you today"                                           |
-| Day strip and Morning/Afternoon/Evening slot picker in "Book a visit" | The real "Request a visit" is a form: service, where, "When suits you?", address, purpose |
-| Schedule day strip on Visit details                               | Not in the app                                                                    |
-| Pre-visit check-in with two questions                             | The real form is much longer (see 2.3)                                            |
-| Care team member screen (Book / Message)                          | Care team rows in Me are read-only                                                |
-| Chat: paperclip, attach sheet, video-call button                  | Patients can only send text. No calls from chat                                   |
-| "Scheduling" conversation in Messages                             | Doesn't exist. Harper has one conversation (Sarah)                                |
-| Me → Appearance row and screen                                    | No in-app appearance setting (see decision A)                                     |
-| Me → "Sign-in details" screen with Face ID and Stay signed in     | Not in the app. The real one is a card on Me (see 2.5)                            |
-| Sign-out confirmation sheet                                       | The real sign-out happens immediately                                             |
-| "Forgot your password?" link                                      | Not in the patient app                                                            |
-| "Demo accounts" list sheet                                        | The real control is one button: **"Sign in as Harper Nguyen"**                   |
-| Document preview text, invoice line items, NDIS number, precaution, check-in questions 2–4, coach steps | I invented these. Replace them with real data |
-| "People who can act for me" in the Me header, "Ask to add"        | It lives in Funding and team, is read-only, and has no "add"                      |
+| In the mock-up now                                                                                      | Why it goes                                                                               |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **Exercises tab**                                                                                       | The real tabs are Home · Visits · **My care** · Messages · Me                             |
+| Guided session with a 20-minute timer and steps                                                         | No such screen. The real "Home coach" is a sheet, and Harper has none (coach is `null`)   |
+| Home "Today's task" card                                                                                | Not in the app                                                                            |
+| Home 3×2 shortcut grid (Visits, Exercises, Care plan, Progress, Documents, Payments)                    | The real app has **three stat tiles**: Visits · New files · To pay                        |
+| "Confirm" button on the Home next-visit card                                                            | The real card has **Message** and **Change** (Change opens cancel and rebook)             |
+| Notifications screen                                                                                    | The bell just opens Messages and shows the unread count                                   |
+| Search buttons (Visits, Messages, Documents)                                                            | No search anywhere in the patient app                                                     |
+| Visits "Cancelled" segment                                                                              | The real segments are **Upcoming · Past · Requests**                                      |
+| Rate button on past visits                                                                              | Rating only starts from "For you today"                                                   |
+| Day strip and Morning/Afternoon/Evening slot picker in "Book a visit"                                   | The real "Request a visit" is a form: service, where, "When suits you?", address, purpose |
+| Schedule day strip on Visit details                                                                     | Not in the app                                                                            |
+| Pre-visit check-in with two questions                                                                   | The real form is much longer (see 2.3)                                                    |
+| Care team member screen (Book / Message)                                                                | Care team rows in Me are read-only                                                        |
+| Chat: paperclip, attach sheet, video-call button                                                        | Patients can only send text. No calls from chat                                           |
+| "Scheduling" conversation in Messages                                                                   | Doesn't exist. Harper has one conversation (Sarah)                                        |
+| Me → Appearance row and screen                                                                          | No in-app appearance setting (see decision A)                                             |
+| Me → "Sign-in details" screen with Face ID and Stay signed in                                           | Not in the app. The real one is a card on Me (see 2.5)                                    |
+| Sign-out confirmation sheet                                                                             | The real sign-out happens immediately                                                     |
+| "Forgot your password?" link                                                                            | Not in the patient app                                                                    |
+| "Demo accounts" list sheet                                                                              | The real control is one button: **"Sign in as Harper Nguyen"**                            |
+| Document preview text, invoice line items, NDIS number, precaution, check-in questions 2–4, coach steps | I invented these. Replace them with real data                                             |
+| "People who can act for me" in the Me header, "Ask to add"                                              | It lives in Funding and team, is read-only, and has no "add"                              |
 
 ### 1.2 Missing (in the real app, not in the mock-up)
 
@@ -60,7 +60,7 @@ The current mock-up is about 60% faithful. The structure is close, but I invente
 
 **Ask Medisense**
 
-- *Ask questions | Booking agent* switch.
+- _Ask questions | Booking agent_ switch.
 - AI settings: consent and language.
 - Delete history.
 - Starter chips, source chips, the expandable source panel, feedback chips, action buttons, proposal cards (Confirm/Cancel), and dictate.
@@ -86,48 +86,48 @@ The current mock-up is about 60% faithful. The structure is close, but I invente
 **Visits**
 
 - "+" Request a visit, the Requests list, and the next-visit hero with "View visit".
-- Visit screen: facts, the pending-change banner, checklists by location, the "What happened" timeline, **Join** and **Test my camera and microphone** for telehealth, "I'll be there", and Change and Cancel *request* sheets.
+- Visit screen: facts, the pending-change banner, checklists by location, the "What happened" timeline, **Join** and **Test my camera and microphone** for telehealth, "I'll be there", and Change and Cancel _request_ sheets.
 - The full pre-visit check-in sheet.
 
 **My care** (a new tab)
 
-- *My plan*:
+- _My plan_:
   - Plan card with a precaution and goals (Started / Now / Aim plus a sparkline).
   - Home activities with **Log** and recent logs.
   - "I've read my plan" and "Ask a question".
-- *Check-in*:
+- _Check-in_:
   - Four text questions, each with "Not applicable".
   - Save draft and Submit.
-- *Progress*:
+- _Progress_:
   - Goals and reports.
   - **Service agreements** with a Review/View web view.
   - A read-only invoice list.
 
 **Me**
 
-- *Header and footer*:
+- _Header and footer_:
   - Header: MRN pill and status.
   - "My record" list: Profile · Funding and team · Documents · Payments · Referrals.
   - Footer cards: **Your details** (phone and emergency contact, save), **Sign-in details** (email, password, MRN), and "Request another service".
-- *Profile*:
+- _Profile_:
   - Edit details sheet.
   - Correct legal name or date of birth (identity request).
   - Change contact, with a 6-digit code (demo `246810`).
   - Communication preferences sheet.
   - Health record correction.
   - Withdraw a pending request.
-- *Funding and team*:
+- _Funding and team_:
   - "Show your NDIS number?" sheet (10 minutes, audited).
   - Representatives and their statuses.
   - 8 consents with help text and "Withdraw consent".
-- *Documents*:
+- _Documents_:
   - Detail sheet with facts only.
   - Upload sheet: file, kind, consent tick.
-- *Payments*:
+- _Payments_:
   - Invoice sheet: services, totals and receipt.
   - "Something looks wrong" query.
   - Pay sheet: Card / Bank transfer.
-- *Referrals*:
+- _Referrals_:
   - Friendly statuses.
   - "Send information" sheet (answer and file).
   - "Withdraw this referral" sheet.

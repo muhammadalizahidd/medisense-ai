@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { templates } from "@/lib/live/assess";
+import { gasLevels, goalProgress } from "@/lib/live/ot-flow";
 import { restrictedDisciplines } from "@/lib/live/records";
 import {
   checklistFor,
@@ -21,6 +22,7 @@ import {
   type SessionRow,
   type Verification,
 } from "@/lib/live/sessions";
+import { recordedSeconds, recordingDto, type AssessRecording } from "./assess";
 import { abortVisit, amendNote, checkIn, checkOut, writeSoapNote } from "./clinical";
 import { collections } from "./db";
 import { noteStatusOf } from "./dto";
@@ -70,6 +72,10 @@ export interface SessionExtDoc {
   brief: { text: string; sources: string[]; at: Date } | null;
   incident: { severity: string; detail: string; at: Date; ref: string } | null;
   timeline: { at: Date; by: string; action: string; reason: string }[];
+  /** The voice recording; the audio itself lives in `sessionAudio`. */
+  recording?: AssessRecording | null;
+  /** Agreed at check-in by the treating clinician on behalf of everyone present. */
+  recordingConsent?: { by: string; at: Date } | null;
   seeded?: boolean;
 }
 
@@ -154,7 +160,7 @@ export function blankSessionExt(a: AppointmentDoc, ref: string): SessionExtDoc {
   };
 }
 
-async function extFor(a: AppointmentDoc) {
+export async function extFor(a: AppointmentDoc) {
   const col = await sessionExts();
   const found = await col.findOne({ _id: a._id });
   if (found) return found;
@@ -186,6 +192,11 @@ export function viewOf(u: UserDoc, a: AppointmentDoc): View {
   if (isFinance(u)) return "finance";
   return "status";
 }
+
+/** The treating clinician, and a Clinical Lead who manages recordings, may play a session's audio. */
+export const canPlayRecording = (u: UserDoc, v: View) =>
+  v === "edit" || (v === "lead" && can(u, "recordings.manage"));
+export const canDeleteRecording = (u: UserDoc) => u.role === "admin" && can(u, "recordings.manage");
 
 /* ------------------------------------------------------------------ derived */
 
@@ -340,7 +351,7 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
 
 /* ------------------------------------------------------------------ detail */
 
-async function load(id: ObjectId) {
+export async function load(id: ObjectId) {
   const db = await collections();
   const a = await db.appointments.findOne({ _id: id });
   if (!a) throw new UserFacingError("Session not found.", 404);
@@ -595,6 +606,13 @@ export async function sessionDetail(u: UserDoc, id: ObjectId): Promise<SessionFu
     canEdit: v === "edit",
     canVerify: isFinance(u),
     therapistId: a.therapistId.toHexString(),
+    recording: clinical
+      ? recordingDto(e.recording, canPlayRecording(u, v), canDeleteRecording(u))
+      : null,
+    recordingConsent:
+      clinical && e.recordingConsent
+        ? { by: e.recordingConsent.by, at: e.recordingConsent.at.toISOString() }
+        : null,
     booking: visitBookingOf(
       a,
       client,
@@ -759,7 +777,8 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         set.attendees = [...rest, action.attendee];
         note = `Attendee recorded: ${action.attendee.role}`;
         // A new attendee during a recording needs their consent before recording continues (AT-40).
-        if (modeOf(a) === "Telehealth" && action.attendee.recordingConsent !== "Given") {
+        // In person too: the session recorder keeps its state on the same record as the video room.
+        if (action.attendee.present && action.attendee.recordingConsent !== "Given") {
           const tele = await db.telehealth.findOne({ appointmentId: a._id });
           if (tele && ["Recording", "Paused"].includes(tele.recording.status)) {
             await db.telehealth.updateOne(
@@ -788,6 +807,9 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
             "Confirm the participant's identity and location before starting.",
           );
         set.identity = { identity: true, location: true, by: u.name, at: now };
+        // On unless switched off here. The room records telehealth visits, so they never get a second one.
+        if (action.record !== false && modeOf(a) !== "Telehealth")
+          set.recordingConsent = { by: u.name, at: now };
         set.safety = {
           status: action.safety,
           detail: action.safetyDetail,
@@ -970,6 +992,9 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         break;
       case "end": {
         if (!live) throw new UserFacingError("Only a session in progress can end.", 409);
+        const rec = await db.telehealth.findOne({ appointmentId: a._id });
+        if (rec && ["Recording", "Paused"].includes(rec.recording.status))
+          throw new UserFacingError("Stop the recording before ending the session.", 409);
         // Closing is a decision, not a skipped box: a follow-up, or "No follow-up planned".
         const none = action.followUps.some((x) => x.type === "None");
         const planned = action.followUps.filter((x) => x.type !== "None");
@@ -978,6 +1003,13 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         if (!none && !planned.length)
           throw new UserFacingError("Record a follow-up, or choose No follow-up planned.", 400);
         await checkOut(u, a._id, {});
+        // The recording ends with the session, so it is complete and playable without a further click.
+        if (e.recording && !e.recording.deleted && e.recording.status !== "stopped") {
+          const segments = e.recording.segments.map((x) => (x.end ? x : { ...x, end: now }));
+          const closed: AssessRecording = { ...e.recording, status: "stopped", segments };
+          closed.durationSec = recordedSeconds(closed, now);
+          set.recording = closed;
+        }
         set.disposition = action.disposition;
         set.dispositionNote = action.note;
         set.docMinutes = action.docMinutes;
@@ -1333,6 +1365,75 @@ async function aiNote(
       plan: cap(p.plan, 3000),
       forPatient: cap(p.forPatient, 800),
     };
+  } catch (error) {
+    if (error instanceof UserFacingError) throw error;
+    rethrowDisabled(error);
+    if (error instanceof AiError)
+      throw new UserFacingError(`AI isn't available right now: ${error.message}`, 409);
+    throw new UserFacingError("The AI answer couldn't be read. Try again.", 409);
+  }
+}
+
+/**
+ * Suggests, from the therapist's session note, how far each plan goal moved. Suggestions only:
+ * nothing is saved until the therapist picks a rating, and the note itself never changes.
+ */
+export async function aiGoalProgress(u: UserDoc, id: ObjectId, noteText: string) {
+  const { db, a, client } = await load(id);
+  if (viewOf(u, a) !== "edit")
+    throw new UserFacingError("Only the treating clinician changes this session.", 409);
+  const e = await extFor(a);
+  if (!["Completed", "Partially Completed"].includes(attendanceOf(a, e)))
+    throw new UserFacingError("End the session before checking the goals.", 409);
+  const text = noteText.trim() || a.note?.text || "";
+  if (text.length < 10) throw new UserFacingError("Write the session note first.", 409);
+  const { goals } = await planGoals(db, a);
+  if (!goals.length) throw new UserFacingError("This patient's plan has no goals yet.", 409);
+  const scale = gasLevels.map((l) => `${l}: ${goalProgress[l]}`).join("; ");
+  try {
+    const out = await generateJson("session-goal-progress", {
+      system: `From a therapist's session note, suggest how far each plan goal moved in this session, on this scale: ${scale}. Use only what the note says. When the note says nothing about a goal, return null for its level and say so in the reason. Each reason is one short sentence quoting or paraphrasing the note. Never add findings or diagnoses. Call the person 'the participant'. The therapist decides every rating.`,
+      user: `Session note:\n${text.slice(0, 6000)}\n\nGoals:\n${goals.map((g, n) => `[G${n + 1}] id ${g.id}: ${g.title}`).join("\n")}`,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["goals"],
+        properties: {
+          goals: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["id", "level", "reason"],
+              properties: {
+                id: { type: "string" },
+                level: { type: ["integer", "null"] },
+                reason: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      schemaName: "goal_progress",
+      maxTokens: 900,
+    });
+    const parsed = JSON.parse(out.text) as {
+      goals: { id: string; level: number | null; reason: string }[];
+    };
+    const known = new Set(goals.map((g) => g.id));
+    const suggestions = parsed.goals
+      .filter((g) => known.has(g.id))
+      .map((g) => ({
+        goalId: g.id,
+        level: gasLevels.find((l) => l === g.level) ?? null,
+        reason: g.reason.slice(0, 300),
+      }));
+    await audit(
+      u,
+      `${e.ref}: AI suggested goal progress from the session note (suggestions only)`,
+      client._id,
+    );
+    return { suggestions };
   } catch (error) {
     if (error instanceof UserFacingError) throw error;
     rethrowDisabled(error);

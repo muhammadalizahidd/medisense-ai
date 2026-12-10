@@ -1,3 +1,4 @@
+import { cached, cacheKey } from "@/server/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { can } from "@/server/permissions";
@@ -15,34 +16,36 @@ import { handle, parseId, UserFacingError } from "@/server/http";
 type Params = { params: Promise<{ id: string }> };
 
 /** One invoice: lines, arithmetic, blockers, payments, credits, versions and communications. */
-export async function GET(_: Request, { params }: Params) {
-  return handle(async () => {
-    const user = await requireUser("admin");
-    const id = parseId((await params).id);
-    const db = await collections();
-    const inv = await db.invoices.findOne({ _id: id });
-    if (!inv) throw new UserFacingError("Invoice not found.", 404);
-    const client = await db.clients.findOne({ _id: inv.clientId }, { projection: { name: 1 } });
-    const names = new Map([[inv.clientId.toHexString(), client?.name ?? "Participant"]]);
-    const lines = await db.billables
-      .find({
-        $or: [
-          { invoiceId: id },
-          { _id: { $in: inv.lines.flatMap((l) => (l.billableId ? [l.billableId] : [])) } },
-        ],
-      })
-      .toArray();
-    return {
-      invoice: await invoiceDto07(inv, names, await chargeRules()),
-      billables: lines.map((b) =>
-        billableDto(b, names, new Map([[id.toHexString(), inv.number]]), new Map()),
-      ),
-      can: {
-        officer: can(user, "finance.work"),
-        manager: can(user, "finance.approve"),
-      },
-    };
-  });
+export async function GET(request: Request, { params }: Params) {
+  return handle(() =>
+    cached(cacheKey(request), 60_000, async () => {
+      const user = await requireUser("admin");
+      const id = parseId((await params).id);
+      const db = await collections();
+      const inv = await db.invoices.findOne({ _id: id });
+      if (!inv) throw new UserFacingError("Invoice not found.", 404);
+      const client = await db.clients.findOne({ _id: inv.clientId }, { projection: { name: 1 } });
+      const names = new Map([[inv.clientId.toHexString(), client?.name ?? "Participant"]]);
+      const lines = await db.billables
+        .find({
+          $or: [
+            { invoiceId: id },
+            { _id: { $in: inv.lines.flatMap((l) => (l.billableId ? [l.billableId] : [])) } },
+          ],
+        })
+        .toArray();
+      return {
+        invoice: await invoiceDto07(inv, names, await chargeRules()),
+        billables: lines.map((b) =>
+          billableDto(b, names, new Map([[id.toHexString(), inv.number]]), new Map()),
+        ),
+        can: {
+          officer: can(user, "finance.work"),
+          manager: can(user, "finance.approve"),
+        },
+      };
+    }),
+  );
 }
 
 const aiSchema = z.object({

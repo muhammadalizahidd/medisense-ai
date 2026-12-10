@@ -35,8 +35,11 @@ import type {
   AssessmentChoice,
   ClosureChoice,
   IntakeStatus,
+  ReasonCode,
+  SafetyAlert,
   SectionValues,
   ServiceDelivered,
+  Urgency,
   VisitPurpose,
   VisitSetting,
 } from "@/lib/live/intake";
@@ -263,6 +266,8 @@ export interface TherapistDoc {
   weekly: WeeklyHours[];
   /** Leave and other days away; no new visits are offered on these days. */
   timeOff?: TimeOff[];
+  /** One-off hours for a single date (Brisbane, YYYY-MM-DD) that replace the weekly hours that day. */
+  extraDays?: { day: string; start: number; end: number }[];
   profile?: TherapistProfile;
   availabilityUpdatedAt?: Date | null;
   /** Registration, screening and the assessments they're credentialed for (E2E-05). */
@@ -368,6 +373,9 @@ export interface ClientNeed {
   /** Booked directly, or opened from a referral. */
   source?: "direct" | "referral";
   openedAt?: Date;
+  /** How soon the patient needs to be seen; absent on older records, which read as routine. */
+  urgency?: Urgency;
+  reasonCode?: ReasonCode;
 }
 
 export interface ClientDoc {
@@ -394,6 +402,8 @@ export interface ClientDoc {
   emergencyContact?: { name: string; relationship: string; phone: string } | null;
   /** From clinical triage: what every therapist must know before a visit. */
   precautions?: string | null;
+  /** Safety alerts ticked at intake; also written into the precautions line. */
+  alerts?: SafetyAlert[];
   /** Payer details from the referral, for invoicing. Finance sees these, not clinical notes. */
   fundingDetails?: {
     payer: string;
@@ -438,6 +448,8 @@ export interface AssignmentDoc {
   createdBy: ObjectId;
   createdAt: Date;
   respondedAt: Date | null;
+  /** "case" takes the patient on; "visit" confirms one visit. Older requests are cases. */
+  kind?: "case" | "visit";
 }
 
 export type AppointmentStatus =
@@ -490,6 +502,8 @@ export interface Cancellation {
 
 export interface AppointmentDoc {
   _id: ObjectId;
+  /** Held until the clinician accepts: what accepting does (see lib/live/acceptance.ts). */
+  needsAcceptance?: "case" | "visit" | null;
   therapistId: ObjectId;
   clientId: ObjectId;
   discipline: Discipline;
@@ -498,6 +512,8 @@ export interface AppointmentDoc {
   status: AppointmentStatus;
   /** True while the appointment occupies the therapist's time (tentative or booked). */
   holdsSlot: boolean;
+  urgency?: Urgency;
+  reasonCode?: ReasonCode;
   /** The first visit of a recurring series; null for a one-off. */
   seriesId?: ObjectId | null;
   /** The visit this one was booked to replace. */

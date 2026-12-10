@@ -37,6 +37,7 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/billing": [FIN, FINM],
   "/care/operations": [INTAKE, SCHED, FINM, LEAD, OPS],
   "/care/reports": [INTAKE, FINM, LEAD, OPS, RVW],
+  "/care/reports/sample": [INTAKE, FINM, LEAD, OPS, RVW],
   // System report pages follow the row-level detail their reports need.
   "/care/reports/system/types": [LEAD, OPS, RVW],
   "/care/reports/system/therapy": [LEAD, OPS, RVW],
@@ -47,6 +48,13 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/ai-oversight": CARE,
   "/care/policies": CARE,
   "/care/audits": [OPS],
+  "/care/system-stats": [OPS],
+  "/care/system-audit": [OPS],
+  "/care/daily-audit": [OPS],
+  "/care/daily-audit/areas": [OPS],
+  "/care/daily-audit/actions": [OPS],
+  "/care/daily-audit/history": [OPS],
+  "/care/daily-audit/settings": [OPS],
   "/care/referrals/automation": [SCHED, OPS],
   // Since pay rates (28 Nov 2026), Finance opens People and HR for its Pay rates tab.
   "/care/hr": [LEAD, OPS, FIN, FINM],

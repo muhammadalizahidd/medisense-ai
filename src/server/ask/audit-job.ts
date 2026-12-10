@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { rethrowDisabled } from "@/lib/ai/types";
 import { applyRule, mergeRules, type StoredRule } from "@/lib/ask/audit-rules";
+import { placeOf, visitKind } from "@/lib/ops-audit/daily";
 import { collections } from "../db";
 import { invoiceTotals } from "../finance";
 import { UserFacingError } from "../http";
@@ -67,7 +68,11 @@ const ageDays = (d: Date, now: Date) => Math.floor((now.getTime() - d.getTime())
 /** Patient and therapist names, loaded once per run and shared by every check. */
 let namesCache: {
   at: number;
-  value: Promise<{ client: Map<string, string>; therapist: Map<string, string> }>;
+  value: Promise<{
+    client: Map<string, string>;
+    therapist: Map<string, string>;
+    usual: Map<string, string>;
+  }>;
 } | null = null;
 function names() {
   if (!namesCache || Date.now() - namesCache.at > 60_000)
@@ -78,13 +83,36 @@ function names() {
 async function loadNames() {
   const { clients, therapists } = await collections();
   const [c, t] = await Promise.all([
-    clients.find({}, { projection: { name: 1 } }).toArray(),
+    clients.find({}, { projection: { name: 1, "needs.id": 1, "needs.location": 1 } }).toArray(),
     therapists.find({}, { projection: { name: 1 } }).toArray(),
   ]);
+  const usual = new Map<string, string>();
+  for (const x of c)
+    for (const n of x.needs ?? []) if (n.location) usual.set(`${hex(x._id)}:${n.id}`, n.location);
   return {
     client: new Map(c.map((x) => [hex(x._id), x.name])),
     therapist: new Map(t.map((x) => [hex(x._id), x.name])),
+    usual,
   };
+}
+
+/** "Occupational Therapy · Home visit": which therapy and where, for any visit a check lists. */
+function kindOfVisit(
+  nm: Awaited<ReturnType<typeof names>>,
+  a: {
+    clientId: ObjectId;
+    discipline?: string;
+    modality?: string | null;
+    needId?: string | null;
+    site?: { location?: string } | null;
+  },
+) {
+  const place = placeOf(
+    a.modality,
+    a.site?.location,
+    a.needId ? nm.usual.get(`${hex(a.clientId)}:${a.needId}`) : null,
+  );
+  return visitKind(a.discipline ?? "Therapy", place);
 }
 
 const OPEN_ASSESSMENT = ["Draft", "In Progress", "Awaiting Review"] as const;
@@ -191,7 +219,18 @@ const EXTRA_CHECKS: CheckDef[] = [
       const visits = await appointments
         .find(
           { clientId: { $in: ids }, start: { $gte: new Date(now.getTime() - 90 * DAY) } },
-          { projection: { clientId: 1, therapistId: 1, start: 1, status: 1 } },
+          {
+            projection: {
+              clientId: 1,
+              therapistId: 1,
+              start: 1,
+              status: 1,
+              discipline: 1,
+              modality: 1,
+              needId: 1,
+              site: 1,
+            },
+          },
         )
         .toArray();
       return active.flatMap((c) => {
@@ -210,7 +249,7 @@ const EXTRA_CHECKS: CheckDef[] = [
           {
             key: `no-next-visit:${hex(c._id)}`,
             subject: c.name,
-            detail: `Last visit ${dayFmt.format(last.start)}, ${gap} days ago; nothing booked since.`,
+            detail: `Last visit ${dayFmt.format(last.start)} (${kindOfVisit(nm, last)}), ${gap} days ago; nothing booked since.`,
             href: `/care/${hex(c._id)}`,
             severity: gap > n * 2 ? ("high" as const) : ("medium" as const),
             since: last.start.toISOString(),
@@ -435,7 +474,7 @@ export const AUDIT_TEMPLATES: CheckDef[] = [
       return list.map((a) => ({
         key: `unsigned-notes:${hex(a._id)}`,
         subject: `${nm.client.get(hex(a.clientId)) ?? "Patient"} · ${dayFmt.format(a.start)}`,
-        detail: `${nm.therapist.get(hex(a.therapistId)) ?? "Therapist"}: ${a.note ? "note drafted, not signed" : "no note"}, ${ageDays(a.end, now)} days since the visit.`,
+        detail: `${kindOfVisit(nm, a)} · ${nm.therapist.get(hex(a.therapistId)) ?? "Therapist"}: ${a.note ? "note drafted, not signed" : "no note"}, ${ageDays(a.end, now)} days since the visit.`,
         href: `/care/${hex(a.clientId)}`,
         severity: ageDays(a.end, now) > 7 ? ("high" as const) : ("medium" as const),
         since: a.end.toISOString(),
@@ -473,7 +512,7 @@ export const AUDIT_TEMPLATES: CheckDef[] = [
       return list.map((a) => ({
         key: `outcome-missing:${hex(a._id)}`,
         subject: `${nm.client.get(hex(a.clientId)) ?? "Patient"} · ${dayFmt.format(a.start)}`,
-        detail: `${a.ref ?? "Visit"} with ${nm.therapist.get(hex(a.therapistId)) ?? "therapist"} is still ${a.status}.`,
+        detail: `${kindOfVisit(nm, a)} with ${nm.therapist.get(hex(a.therapistId)) ?? "therapist"} (${a.ref ?? "visit"}) is still marked ${a.status}.`,
         href: `/care/schedule`,
         severity: "medium" as const,
         since: a.end.toISOString(),

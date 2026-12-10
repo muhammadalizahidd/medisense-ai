@@ -10,6 +10,12 @@ import {
   instruments,
   templateById,
   templatesFor,
+  consentTitles,
+  startIssues,
+  type ConsentKey,
+  type RecordingDto,
+  type RecordingStatus,
+  type RoomDto,
   type AssessAction,
   type AssessDto,
   type AssessRow,
@@ -22,6 +28,22 @@ import {
   type ScoreDto,
 } from "@/lib/live/assess";
 import { restrictedDisciplines } from "@/lib/live/records";
+import {
+  activeSections,
+  blankFlow,
+  escalations,
+  generatedSections,
+  OT_TEMPLATE,
+  optionsOf,
+  outcomeFor,
+  questionById,
+  reportBlockers,
+  reportText,
+  sectionProgress,
+  type OtFlow,
+} from "@/lib/live/ot-flow";
+import { otContext } from "@/lib/live/ot-report";
+import { planAction, planDetail } from "./tplan";
 import { startPlan } from "./clinical";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -36,6 +58,68 @@ type Obs = Omit<ObservationDto, "date"> & { date: Date };
 type Meas = Omit<MeasurementDto, "date"> & { date: Date };
 type Score = Omit<ScoreDto, "date"> & { date: Date };
 
+export interface AssessRecording {
+  status: RecordingStatus;
+  consentBy: string;
+  segments: { start: Date; end: Date | null }[];
+  durationSec: number;
+  chunkCount: number;
+  byteSize: number;
+  mime: string;
+  retentionUntil: Date | null;
+  deleted: { reason: string; byName: string; at: Date } | null;
+  accessLog: { byName: string; purpose: string; action: string; at: Date }[];
+}
+
+/** Seconds recorded so far; an open segment counts up to now. */
+export function recordedSeconds(r: AssessRecording, now = new Date()) {
+  return Math.round(
+    r.segments.reduce((sum, s) => sum + ((s.end ?? now).getTime() - s.start.getTime()) / 1000, 0),
+  );
+}
+
+export function recordingDto(
+  r: AssessRecording | null | undefined,
+  canPlay: boolean,
+  canDelete: boolean,
+): RecordingDto | null {
+  if (!r) return null;
+  return {
+    status: r.status,
+    durationSec: r.status === "stopped" ? r.durationSec : recordedSeconds(r),
+    chunkCount: r.chunkCount,
+    byteSize: r.byteSize,
+    mime: r.mime,
+    retentionUntil: r.retentionUntil?.toISOString() ?? null,
+    deleted: r.deleted ? { ...r.deleted, at: r.deleted.at.toISOString() } : null,
+    canPlay,
+    canDelete,
+    accessLog: canPlay ? r.accessLog.map((l) => ({ ...l, at: l.at.toISOString() })) : [],
+  };
+}
+
+/** The room for a telehealth assessment: the linked one, else the patient's latest with this therapist. */
+async function roomOf(a: AssessmentDoc, e: AssessExtDoc): Promise<RoomDto | null> {
+  const { telehealth } = await collections();
+  const doc = e.roomId
+    ? await telehealth.findOne({ _id: e.roomId })
+    : await telehealth.findOne(
+        { clientId: a.clientId, therapistId: a.therapistId, state: { $ne: "Not started" } },
+        { sort: { _id: -1 } },
+      );
+  if (!doc) return null;
+  const r = doc.recording;
+  return {
+    sessionId: doc._id.toHexString(),
+    linked: Boolean(e.roomId),
+    state: doc.state,
+    consentGiven: Boolean(doc.consents.recording?.given),
+    recordingStatus: r.deleted ? "Deleted per policy" : r.status,
+    durationSec: r.durationSec,
+    at: (doc.admittedAt ?? doc.waitingSince ?? doc._id.getTimestamp()).toISOString(),
+  };
+}
+
 export interface AssessExtDoc {
   _id: ObjectId;
   ref: string;
@@ -48,6 +132,16 @@ export interface AssessExtDoc {
   respondents: { id: string; name: string; role: string; permission: string }[];
   consent: string;
   photoConsent: string;
+  /** Added with the check-in step; older documents lack these, so readers default them. */
+  shareConsent?: string;
+  recordingConsent?: string;
+  consentLog?: Partial<Record<ConsentKey, { by: string; at: Date }>>;
+  checkIn?: { at: Date; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
+  startedAt?: Date | null;
+  /** The voice recording of the assessment; the audio itself lives in `assessAudio`. */
+  recording?: AssessRecording | null;
+  /** The telehealth room whose recording belongs to this assessment. */
+  roomId?: ObjectId | null;
   risk: string;
   riskNote: string;
   excluded: string[];
@@ -94,9 +188,16 @@ export interface AssessExtDoc {
   };
   history: { at: Date; by: string; action: string; reason: string }[];
   dueAt: Date | null;
+  /** The unified OT flow (ot-flow.ts), for assessments on that template. */
+  ot?: OtFlow;
+  /** Outcome of the version signed before the report was reopened; re-signing with the same
+   * outcome must not route it (tasks, plans) a second time. */
+  reopenedFrom?: Outcome | "";
+  /** Report text of each signed version that was later reopened, oldest first. */
+  signedVersions?: { text: string; by: string; at: Date }[];
 }
 
-async function exts() {
+export async function exts() {
   const { db } = await collections();
   return db.collection<AssessExtDoc>("assessExt");
 }
@@ -131,6 +232,11 @@ export function blankExt(
     respondents: [],
     consent: a.consent.obtained ? "Obtained" : "Pending",
     photoConsent: "Pending",
+    shareConsent: "Pending",
+    recordingConsent: "Pending",
+    consentLog: {},
+    checkIn: null,
+    startedAt: null,
     risk: "Unknown",
     riskNote: "",
     excluded: [],
@@ -149,10 +255,64 @@ export function blankExt(
     release: { state: "Not released", recipients: [], scope: [], by: null, at: null },
     history: [],
     dueAt: null,
+    ...(tpl?.id === OT_TEMPLATE ? { ot: blankFlow() } : {}),
   };
 }
 
-async function extFor(a: AssessmentDoc) {
+const isOt = (e: Pick<AssessExtDoc, "templateId">) => e.templateId === OT_TEMPLATE;
+/** Older records may miss fields added later; fill them from a blank flow. */
+const flowOf = (e: AssessExtDoc): OtFlow => {
+  const b = blankFlow();
+  const f = e.ot ?? b;
+  return {
+    ...b,
+    ...f,
+    doorstep: { ...b.doorstep, ...f.doorstep },
+    report: { ...b.report, ...f.report },
+    review: { ...b.review, ...f.review },
+  };
+};
+
+/** The safety review the platform keeps, read from what the OT flow recorded. */
+function riskOf(f: OtFlow, current: string) {
+  if (escalations(f).length) return f.leadTold ? "Escalated" : "Concern";
+  if (f.answers.c5 === "No concern" || f.answers.c5 === "Yes") return "Reviewed";
+  return current === "Escalated" || current === "Concern" ? "Unknown" : current;
+}
+
+const modeFor = (visitType: string) =>
+  visitType === "Home visit"
+    ? { mode: "Home", modeOther: "" }
+    : visitType === "Telehealth"
+      ? { mode: "Telehealth", modeOther: "" }
+      : visitType === "Clinic"
+        ? { mode: "Other", modeOther: "Clinic" }
+        : null;
+
+const patchLabels: Record<string, string> = {
+  present: "who is present",
+  visitType: "visit type",
+  doorstep: "doorstep checks",
+  identity: "identity check",
+  consentAssess: "consent to assessment",
+  consentShare: "consent to share",
+  consentPhotos: "photo permission",
+  historyVerified: "history verified",
+  precautions: "precautions",
+  scenarios: "scenarios",
+  recsAgreed: "agreed recommendations",
+  interpretation: "interpretation",
+  strengths: "strengths",
+  limits: "limitations",
+  nextStep: "next step",
+  nextOwner: "next step owner",
+  nextDue: "next step due date",
+  leadTold: "Clinical Lead told",
+  confirm: "report confirmation",
+  remarks: "final remarks",
+};
+
+export async function extFor(a: AssessmentDoc) {
   const col = await exts();
   const found = await col.findOne({ _id: a._id });
   if (found) return found;
@@ -167,7 +327,7 @@ async function extFor(a: AssessmentDoc) {
 const canView = (u: UserDoc) => u.role === "admin" && can(u, "assessments.view");
 const canCoSign = (u: UserDoc) => u.role === "admin" && can(u, "assessments.cosign");
 
-function viewOf(
+export function viewOf(
   u: UserDoc,
   a: AssessmentDoc,
 ): { view: "clinical" | "status" | "none"; edit: boolean } {
@@ -181,6 +341,9 @@ function viewOf(
 }
 
 /* ------------------------------------------------------------------ derived state */
+
+/** The sections of step 1 are always part of an assessment; every section after them is optional. */
+const isStepOne = (key: string) => ["identity", "consent", "safety"].includes(key);
 
 function domainsOf(e: AssessExtDoc): Domain[] {
   const tpl = templateById(e.templateId);
@@ -213,22 +376,28 @@ function statusOf(a: AssessmentDoc, e: AssessExtDoc, coSignRequired: boolean): A
   if (a.status === "Signed") return coSignRequired && !e.coSign ? "Pending Review" : "Finalised";
   if (e.submitted) return "Pending Signature";
   if (e.visits.at(-1)?.paused) return "Paused";
-  if (e.observations.length || e.measurements.length || e.scores.length) return "In Progress";
-  if (e.respondents.length || e.risk !== "Unknown") return "Ready";
+  if (e.startedAt) return "In Progress";
+  if (
+    e.observations.length ||
+    e.measurements.length ||
+    e.scores.length ||
+    Object.keys(e.ot?.answers ?? {}).length
+  )
+    return "In Progress";
+  if (e.respondents.length || e.risk !== "Unknown" || e.checkIn) return "Ready";
   return "Requested";
 }
 
 function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
+  if (isOt(e)) {
+    if (a.status !== "Draft" && a.status !== "In Progress") return [];
+    return reportBlockers(flowOf(e)).map((b) => `${b.label}.`);
+  }
   const out: string[] = [];
   if (e.consent === "Pending" || e.consent === "Declined")
     out.push(`Consent is ${e.consent.toLowerCase()}: record it before finalising.`);
   if (e.risk === "Unknown") out.push("Complete the risk and safety review.");
   if (e.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
-  const included = domainsOf(e).filter((d) => d.essential || !e.excluded.includes(d.key));
-  for (const d of included) {
-    if (domainState(e, d.key) === "Not started")
-      out.push(`${d.title}: record findings or mark Unable to assess with a reason.`);
-  }
   if (e.observations.some((o) => o.aiSuggested && !o.accepted))
     out.push("Review the AI-suggested observations: accept or discard each one.");
   if (!e.outcome) out.push("Choose the assessment outcome.");
@@ -237,7 +406,7 @@ function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
   return out;
 }
 
-async function load(id: ObjectId) {
+export async function load(id: ObjectId) {
   const db = await collections();
   const a = await db.assessments.findOne({ _id: id });
   if (!a) throw new UserFacingError("Assessment not found.", 404);
@@ -263,6 +432,65 @@ async function coSignRequired(a: AssessmentDoc) {
 
 /* ------------------------------------------------------------------ DTO */
 
+function ageOf(dob: string | null) {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(dob)) return null;
+  const [y, m, d] = dob.slice(0, 10).split("-").map(Number) as [number, number, number];
+  const now = new Date();
+  let age = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age -= 1;
+  return age >= 0 && age < 130 ? age : null;
+}
+
+function otProgress(e: AssessExtDoc) {
+  const f = flowOf(e);
+  let total = 0;
+  let done = 0;
+  for (const id of activeSections(f)) {
+    const p = sectionProgress(id, f);
+    total += p.total;
+    done += p.done;
+  }
+  return total ? Math.round((done / total) * 100) : 0;
+}
+
+/** The patient details the profile card and the report use. */
+async function profileFor(
+  client: ClientDoc,
+  a: AssessmentDoc,
+  clinical: boolean,
+): Promise<AssessDto["profile"]> {
+  const db = await collections();
+  const need = client.needs.find((n) => n.id === a.needId);
+  const lastSite = clinical
+    ? await db.appointments.findOne(
+        { clientId: a.clientId, needId: a.needId, site: { $ne: null } },
+        { sort: { start: -1 }, projection: { site: 1 } },
+      )
+    : null;
+  return {
+    age: ageOf(client.dateOfBirth),
+    dateOfBirth: client.dateOfBirth,
+    suburb: client.suburb,
+    reason: need?.concern || a.support,
+    referral: clinical ? (need?.details ?? "") : "",
+    precautions: client.precautions ?? "",
+    therapistSafety: [lastSite?.site?.pets, lastSite?.site?.accessNotes].filter(Boolean).join(". "),
+  };
+}
+
+/** The report context on the server, built the same way as on screen. */
+async function contextFor(client: ClientDoc, a: AssessmentDoc, e: AssessExtDoc) {
+  return otContext({
+    participant: client.name,
+    profile: await profileFor(client, a, true),
+    observations: e.observations,
+    scores: e.scores,
+    consent: e.consent,
+    shareConsent: e.shareConsent ?? "Pending",
+    mode: e.mode,
+  });
+}
+
 /** Some older records hold dates as text; accept either. */
 const isoDate = (d: Date | string) => new Date(d).toISOString();
 
@@ -277,7 +505,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
   const status = statusOf(a, e, cs);
   const domains = domainsOf(e).map((d) => ({
     ...d,
-    included: Boolean(d.essential) || !e.excluded.includes(d.key),
+    included: !isStepOne(d.key) || !e.excluded.includes(d.key),
     state: domainState(e, d.key),
     reason: e.unable[d.key]
       ? `${e.unable[d.key]!.reason}${e.unable[d.key]!.note ? `: ${e.unable[d.key]!.note}` : ""}`
@@ -299,6 +527,13 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     { sort: { start: 1 } },
   );
   const iso = (d: Date | string | null | undefined) => (d ? isoDate(d) : null);
+  const [plan, profile] = await Promise.all([
+    db.plans.findOne(
+      { clientId: a.clientId, needId: a.needId },
+      { sort: { createdAt: -1 }, projection: { _id: 1 } },
+    ),
+    profileFor(client, a, clinical),
+  ]);
   return {
     id: a._id.toHexString(),
     ref: e.caseCode ? `${e.ref} · ${e.caseCode}` : e.ref,
@@ -320,6 +555,26 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     respondents: clinical ? e.respondents : [],
     consent: e.consent,
     photoConsent: e.photoConsent,
+    shareConsent: e.shareConsent ?? "Pending",
+    recordingConsent: e.recordingConsent ?? "Pending",
+    consentLog: clinical
+      ? Object.fromEntries(
+          Object.entries(e.consentLog ?? {}).map(([k, v]) => [
+            k,
+            { by: v.by, at: v.at.toISOString() },
+          ]),
+        )
+      : {},
+    checkIn: clinical && e.checkIn ? { ...e.checkIn, at: e.checkIn.at.toISOString() } : null,
+    startedAt: e.startedAt ? e.startedAt.toISOString() : null,
+    room: clinical && e.mode === "Telehealth" ? await roomOf(a, e) : null,
+    recording: clinical
+      ? recordingDto(
+          e.recording,
+          access.edit || can(u, "recordings.manage"),
+          can(u, "recordings.manage"),
+        )
+      : null,
     risk: clinical ? e.risk : e.risk === "Unknown" ? "Unknown" : "Reviewed",
     riskNote: clinical ? e.riskNote : "",
     domains: clinical ? domains : domains.map((d) => ({ ...d, items: [], reason: "" })),
@@ -364,8 +619,13 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     canEdit:
       access.edit && !["Finalised", "Amended", "Cancelled", "Pending Review"].includes(status),
     canCoSign: canCoSign(u) && cs && Boolean(a.signed) && !e.coSign,
+    canReopen: access.edit && clinical && isOt(e) && Boolean(a.signed) && status !== "Cancelled",
     view: clinical ? "clinical" : "status",
     nextVisit: iso(next?.start),
+    ot: clinical && isOt(e) ? flowOf(e) : null,
+    needId: a.needId,
+    planId: plan?._id.toHexString() ?? null,
+    profile,
     contacts: (client.contacts ?? [])
       .filter((c) => c.state === "Verified" && c.contactAllowed)
       .map((c) => `${c.name} (${c.role})`),
@@ -418,6 +678,8 @@ export async function assessQueue(
               "observations.aiSuggested": 1,
               "visits.id": 1,
               "visits.paused": 1,
+              "ot.scenarios": 1,
+              "ot.answers": 1,
             },
           },
         )
@@ -455,7 +717,11 @@ export async function assessQueue(
       mode: e.mode,
       risk: e.risk,
       due: e.dueAt?.toISOString() ?? null,
-      progress: domains.length ? Math.round((done / domains.length) * 100) : 0,
+      progress: isOt(e)
+        ? otProgress(e)
+        : domains.length
+          ? Math.round((done / domains.length) * 100)
+          : 0,
       visits: e.visits.length,
       outcome: e.outcome,
       restricted: restrictedDisciplines.includes(a.discipline),
@@ -542,7 +808,14 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
     if (!access.edit)
       throw new UserFacingError("Only the assessing therapist can change this assessment.", 409);
     const locked = ["Finalised", "Amended", "Cancelled", "Pending Review"].includes(status);
-    const afterSign = ["release", "amend"].includes(action.type);
+    const afterSign = [
+      "release",
+      "amend",
+      "reopen",
+      "ot-comment",
+      "ot-review",
+      "ot-review-sign",
+    ].includes(action.type);
     if (locked && !afterSign)
       throw new UserFacingError("A signed assessment changes only by amendment.", 409);
     switch (action.type) {
@@ -571,6 +844,265 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
             a,
             action.riskNote || "Safety concern recorded during assessment",
           );
+        if (action.templateId === OT_TEMPLATE && !e.ot) set.ot = blankFlow();
+        break;
+      }
+      case "ot": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        const next: OtFlow = { ...f, ...action.patch };
+        set.ot = next;
+        if (action.patch.consentAssess !== undefined)
+          set.consent = next.consentAssess ? "Obtained" : "Pending";
+        if (action.patch.consentPhotos !== undefined)
+          set.photoConsent = next.consentPhotos ? "Obtained" : "Pending";
+        const m = action.patch.visitType ? modeFor(action.patch.visitType) : null;
+        if (m) Object.assign(set, m);
+        set.risk = riskOf(next, e.risk);
+        if (action.patch.leadTold && !f.leadTold) {
+          await escalate(
+            u,
+            client,
+            a,
+            escalations(next)
+              .map((x) => x.text.replace("Escalate: ", ""))
+              .join(", ") || "Escalation flag recorded during assessment",
+          );
+        }
+        note = `Updated ${Object.keys(action.patch)
+          .map((k) => patchLabels[k] ?? k)
+          .join(", ")}`;
+        break;
+      }
+      case "ot-answer": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const q = questionById[action.id];
+        if (!q) throw new UserFacingError("That question isn't in the bank.");
+        const f = flowOf(e);
+        const v = action.value;
+        if (v !== null) {
+          const ok =
+            q.type === "num"
+              ? typeof v === "number"
+              : q.type === "many"
+                ? Array.isArray(v)
+                : typeof v === "string";
+          if (!ok) throw new UserFacingError("That answer doesn't fit the question.");
+          const options = optionsOf(q, f);
+          const picked = Array.isArray(v) ? v : q.type === "one" ? [v] : [];
+          if (!q.copm && picked.some((o) => typeof o === "string" && !options.includes(o)))
+            throw new UserFacingError("Choose one of the listed answers.");
+        }
+        const answers = { ...f.answers };
+        if (v === null) delete answers[q.id];
+        else answers[q.id] = v;
+        const next = { ...f, answers };
+        set.ot = next;
+        set.risk = riskOf(next, e.risk);
+        note = `Answer recorded: ${q.t}`;
+        break;
+      }
+      case "ot-report-section": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        const known = generatedSections(f, await contextFor(client, a, e)).map((x) => x.key);
+        if (!known.includes(action.key)) throw new UserFacingError("Section not found.", 404);
+        const sectionsNext = { ...f.report.sections };
+        if (action.reset) delete sectionsNext[action.key];
+        else {
+          const cur = sectionsNext[action.key] ?? {};
+          sectionsNext[action.key] = {
+            ...cur,
+            ...(action.heading !== undefined ? { heading: action.heading } : {}),
+            ...(action.body !== undefined ? { body: action.body } : {}),
+            ...(action.included !== undefined ? { included: action.included } : {}),
+          };
+        }
+        set.ot = { ...f, report: { ...f.report, sections: sectionsNext } };
+        note = action.reset
+          ? `Report section reset to the answers: ${action.key}`
+          : action.included === false
+            ? `Report section left out: ${action.key}`
+            : `Report section edited: ${action.key}`;
+        break;
+      }
+      case "ot-report-extra": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        const extra = action.remove
+          ? f.report.extra.filter((x) => x.id !== action.id)
+          : action.id && f.report.extra.some((x) => x.id === action.id)
+            ? f.report.extra.map((x) =>
+                x.id === action.id ? { ...x, heading: action.heading, body: action.body } : x,
+              )
+            : [...f.report.extra, { id: randomUUID(), heading: action.heading, body: action.body }];
+        if (extra.length > 12) throw new UserFacingError("Add up to 12 sections of your own.");
+        set.ot = { ...f, report: { ...f.report, extra } };
+        note = action.remove
+          ? "Report section of your own removed"
+          : `Report section of your own saved: ${action.heading || "untitled"}`;
+        break;
+      }
+      case "ot-comment": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        let comments = f.comments;
+        if (action.op === "add") {
+          if (!action.text?.trim()) throw new UserFacingError("Write the comment first.");
+          comments = [
+            ...comments,
+            {
+              id: randomUUID(),
+              text: action.text.trim(),
+              by: u.name,
+              at: now.toISOString(),
+              inReport: false,
+            },
+          ];
+          note = "Comment added";
+        } else {
+          const c = comments.find((x) => x.id === action.id);
+          if (!c) throw new UserFacingError("Comment not found.", 404);
+          // A signed report changes only by amendment, so its printed comments stay put.
+          if (a.signed && (action.op === "toggle" || c.inReport))
+            throw new UserFacingError("The report is signed: add an amendment instead.", 409);
+          comments =
+            action.op === "toggle"
+              ? comments.map((x) => (x.id === c.id ? { ...x, inReport: !x.inReport } : x))
+              : comments.filter((x) => x.id !== c.id);
+          note =
+            action.op === "toggle"
+              ? `Comment ${c.inReport ? "taken out of" : "added to"} the report`
+              : "Comment deleted";
+        }
+        set.ot = { ...f, comments };
+        break;
+      }
+      case "ot-observation-remove": {
+        const o = e.observations.find((x) => x.id === action.id);
+        if (!o || o.aiSuggested) throw new UserFacingError("Observation not found.", 404);
+        set.observations = e.observations.filter((x) => x.id !== action.id);
+        note = `Observation removed: ${o.item}`;
+        break;
+      }
+      case "ot-review": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        if (f.review.signed)
+          throw new UserFacingError("The progress report is signed and locked.", 409);
+        const review = { ...f.review };
+        if (action.rescore) {
+          const cur = { ...review.rescore[action.rescore.goalId] };
+          if (action.rescore.p !== undefined) {
+            if (action.rescore.p === null) delete cur.p;
+            else cur.p = action.rescore.p;
+          }
+          if (action.rescore.s !== undefined) {
+            if (action.rescore.s === null) delete cur.s;
+            else cur.s = action.rescore.s;
+          }
+          review.rescore = { ...review.rescore, [action.rescore.goalId]: cur };
+        }
+        if (action.comments !== undefined) review.comments = action.comments;
+        if (action.outcome !== undefined) review.outcome = action.outcome;
+        if (action.confirm !== undefined) review.confirm = action.confirm;
+        set.ot = { ...f, review };
+        note = action.rescore
+          ? "COPM re-score recorded"
+          : action.outcome !== undefined
+            ? `Review outcome: ${action.outcome || "cleared"}`
+            : "Progress review updated";
+        break;
+      }
+      case "ot-review-sign": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        if (f.review.signed) throw new UserFacingError("Already signed.", 409);
+        const plan = await db.plans.findOne(
+          { clientId: a.clientId, needId: a.needId },
+          { sort: { createdAt: -1 }, projection: { _id: 1 } },
+        );
+        if (!plan) throw new UserFacingError("Sign the treatment plan first.", 409);
+        const p = await planDetail(u, plan._id);
+        if (!["Active", "Under Review", "Paused"].includes(p.state))
+          throw new UserFacingError("Sign the treatment plan first.", 409);
+        if (!f.review.outcome) throw new UserFacingError("Choose the review outcome.");
+        if (!f.review.confirm) throw new UserFacingError("Tick the confirmation.");
+        const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+        if (
+          f.review.outcome === "Discharge" &&
+          live.some((g) => f.review.rescore[g.id]?.p === undefined)
+        )
+          throw new UserFacingError("Re-score the COPM for every goal before discharge.", 409);
+        for (const g of live) {
+          const r = f.review.rescore[g.id];
+          if (r?.p === undefined) continue;
+          await planAction(u, plan._id, {
+            type: "measure",
+            goalId: g.id,
+            value: String(r.p),
+            source: "Validated instrument",
+            context: `COPM re-score at review${r.s !== undefined ? `; satisfaction ${r.s}/10` : ""}`,
+            interpretation: "",
+          });
+        }
+        const notes =
+          f.review.comments.trim() || `Progress review: ${f.review.outcome.toLowerCase()}.`;
+        await planAction(u, plan._id, {
+          type: "review",
+          decision:
+            f.review.outcome === "Discharge"
+              ? "Complete"
+              : f.review.outcome === "Revise goals"
+                ? "Revise"
+                : "Continue",
+          notes: notes.length >= 5 ? notes : `${notes} Reviewed.`,
+          nextReviewDate:
+            action.nextReviewDate ||
+            new Date(now.getTime() + 56 * 86_400_000).toISOString().slice(0, 10),
+        });
+        set.ot = { ...f, review: { ...f.review, signed: { by: u.name, at: now.toISOString() } } };
+        note = `Progress report signed: ${f.review.outcome}`;
+        break;
+      }
+      case "consent": {
+        const log = { ...(e.consentLog ?? {}) };
+        // Recorded as given or not given: the entry names who recorded it, not who gave it.
+        if (action.state === "Obtained") log[action.key] = { by: u.name, at: now };
+        else delete log[action.key];
+        set.consentLog = log;
+        if (action.key === "assessment") set.consent = action.state;
+        else if (action.key === "sharing") set.shareConsent = action.state;
+        else set.recordingConsent = action.state;
+        note = `${consentTitles[action.key]} consent: ${action.state.toLowerCase()}`;
+        break;
+      }
+      case "checkin":
+        set.checkIn = {
+          at: e.checkIn?.at ?? now,
+          identityConfirmed: action.identityConfirmed,
+          safeToProceed: action.safeToProceed,
+          by: u.name,
+        };
+        note = `Check-in: identity ${action.identityConfirmed ? "confirmed" : "not confirmed"}, ${action.safeToProceed ? "safe to go ahead" : "not yet safe to go ahead"}`;
+        break;
+      case "start": {
+        const issues = startIssues({ consent: e.consent, risk: e.risk });
+        if (issues.length) throw new UserFacingError(issues[0]!, 409);
+        if (!e.startedAt) set.startedAt = now;
+        if (!e.checkIn)
+          set.checkIn = { at: now, identityConfirmed: false, safeToProceed: false, by: u.name };
+        note = "Assessment started";
+        break;
+      }
+      case "linkroom": {
+        if (e.mode !== "Telehealth")
+          throw new UserFacingError("Only telehealth assessments use the room recording.", 409);
+        const room = await roomOf(a, e);
+        if (!room)
+          throw new UserFacingError("There is no telehealth room for this patient yet.", 409);
+        set.roomId = new ObjectId(room.sessionId);
+        note = `Telehealth room recording linked (${room.recordingStatus})`;
         break;
       }
       case "respondent":
@@ -580,13 +1112,28 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         ];
         note = `Respondent added: ${action.name} (${action.role})`;
         break;
+      case "respondent-update": {
+        if (!e.respondents.some((r) => r.id === action.id))
+          throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.map((r) =>
+          r.id === action.id
+            ? { ...r, name: action.name, role: action.role, permission: action.permission }
+            : r,
+        );
+        note = `Present: updated ${action.name} (${action.role})`;
+        break;
+      }
+      case "respondent-remove": {
+        const gone = e.respondents.find((r) => r.id === action.id);
+        if (!gone) throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.filter((r) => r.id !== action.id);
+        note = `Present: removed ${gone.name} (${gone.role})`;
+        break;
+      }
       case "domain": {
         const d = domainsOf(e).find((x) => x.key === action.key);
-        if (d?.essential && !action.included)
-          throw new UserFacingError(
-            "Identity, consent, safety and the clinical summary can't be removed.",
-            409,
-          );
+        if (isStepOne(action.key) && !action.included)
+          throw new UserFacingError("Who is here, consent and safety can't be left out.", 409);
         set.excluded = action.included
           ? e.excluded.filter((k) => k !== action.key)
           : [...new Set([...e.excluded, action.key])];
@@ -872,6 +1419,16 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         };
         note = "Report reviewed and edited by the clinician";
         break;
+      case "report-draft":
+        // The clinician's own wording, kept as it is typed. Editing after a review asks for a new one.
+        set.report = {
+          ...(e.report ?? { sections: [], aiDrafted: false, aiDisclosure: false }),
+          text: action.text,
+          at: e.report?.at ?? now,
+          reviewedBy: null,
+        };
+        note = "Report narrative saved as a draft";
+        break;
       case "outcome":
         set.outcome = action.outcome;
         set.outcomeNote = action.note;
@@ -890,6 +1447,25 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         const blockers = blockersOf(e, a);
         if (blockers.length)
           throw new UserFacingError(`Before signing: ${blockers.slice(0, 3).join(" ")}`, 409);
+        if (isOt(e)) {
+          // The report is what the therapist edited and confirmed; the outcome follows their next step.
+          const f = flowOf(e);
+          const text = reportText(f, await contextFor(client, a, e));
+          e.outcome = outcomeFor(f.nextStep);
+          e.outcomeNote = f.nextStep || "Report only";
+          e.report = {
+            text,
+            sections: [],
+            at: now,
+            aiDrafted: false,
+            reviewedBy: u.name,
+            aiDisclosure: false,
+          };
+          set.outcome = e.outcome;
+          set.outcomeNote = e.outcomeNote;
+          set.report = e.report;
+          set.submitted = { by: u.name, at: now };
+        }
         const decision = (
           {
             "Report only": "Report only",
@@ -908,13 +1484,15 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
               status: "Signed",
               signed: { byName: u.name, at: now },
               consent: { obtained: e.consent === "Obtained", notes: e.consent },
-              findings: e.report?.text ?? "",
+              // A plan started from an OT report takes the interpretation as its rationale.
+              findings: isOt(e) ? flowOf(e).interpretation : (e.report?.text ?? ""),
               recommendation: { decision, notes: e.outcomeNote },
               updatedAt: now,
             },
           },
         );
-        await routeOutcome(u, client, a, e.outcome as Outcome);
+        if (e.reopenedFrom !== e.outcome) await routeOutcome(u, client, a, e.outcome as Outcome);
+        set.reopenedFrom = "";
         note = `Signed by ${u.name}${cs ? " (co-sign required)" : ""}; outcome ${e.outcome}`;
         break;
       }
@@ -960,6 +1538,49 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           },
         );
         note = `Addendum: ${action.reason}`;
+        reason = action.reason;
+        break;
+      }
+      case "reopen": {
+        // A signed report is never edited in place: the signed version is kept as an amendment
+        // entry, every step opens again, and the changed report is signed again as a new version.
+        if (!a.signed)
+          throw new UserFacingError("The report isn't signed yet; edit it directly.", 409);
+        if (!isOt(e)) throw new UserFacingError("Add an amendment to change this assessment.", 409);
+        const signedOn = a.signed.at.toLocaleDateString("en-AU", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "Australia/Brisbane",
+        });
+        await db.assessments.updateOne(
+          { _id: a._id },
+          {
+            $set: { status: "In Progress", signed: null, updatedAt: now },
+            $push: {
+              amendments: {
+                reason: action.reason,
+                text: `Report reopened for changes. The version signed by ${a.signed.byName} on ${signedOn} is kept in the history; the changed report is signed again.`,
+                byName: u.name,
+                at: now,
+              },
+            },
+          },
+        );
+        set.reopenedFrom = e.outcome;
+        set.submitted = null;
+        set.coSign = null;
+        set.release = { state: "Not released", recipients: [], scope: [], by: null, at: null };
+        if (e.report)
+          await col.updateOne(
+            { _id: a._id },
+            {
+              $push: {
+                signedVersions: { text: e.report.text, by: a.signed.byName, at: a.signed.at },
+              },
+            },
+          );
+        note = `Signed report reopened for changes (signed by ${a.signed.byName}, ${signedOn})`;
         reason = action.reason;
         break;
       }

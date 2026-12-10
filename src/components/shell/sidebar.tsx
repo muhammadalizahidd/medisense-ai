@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, Search, X } from "lucide-react";
+import { ChevronDown, LogOut, Search, X } from "lucide-react";
+import { confirmSignOut } from "@/components/shell/sign-out-confirm";
 import { MedisenseMark } from "@/components/ui/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -18,7 +19,11 @@ import { photoFor } from "@/lib/avatars";
 
 export const darkFocus = { "--shadow-focus": "var(--shadow-focus-dark)" } as CSSProperties;
 
-const COLLAPSED_KEY = "ms-nav-collapsed";
+// v2: most admin groups now start folded, so an older saved list would mean the opposite.
+const COLLAPSED_KEY = "ms-nav-collapsed-v2";
+
+/** In the admin menu only these groups start open; the rest start folded. */
+const ADMIN_START_OPEN = new Set(["Home", "Care", "Scheduling"]);
 
 const collapsedListeners = new Set<() => void>();
 
@@ -130,6 +135,111 @@ export function Sidebar() {
         .filter((g) => g.items.length > 0)
     : all;
   const firstMatch = q ? groups[0]?.items[0] : undefined;
+  const adminMenu = all.some((g) => g.group === "Home");
+
+  const renderGroup = ({ group, items, live, more, bottom }: (typeof all)[number]) => {
+    // "More", the groups at the foot (audits, settings) and, in the admin menu, every group but
+    // Home, Care and Scheduling start folded. They open on a click, or when the page shown is one
+    // of theirs; every other group starts open and folds.
+    const startsFolded = more || bottom || (adminMenu && !ADMIN_START_OPEN.has(group));
+    const open = startsFolded && items.some((i) => isActive(pathname, i.href));
+    const folded =
+      !q && !open && (startsFolded ? !collapsed.includes(group) : collapsed.includes(group));
+    return (
+      <div key={group} className="flex flex-col gap-0.5">
+        {live && !more ? (
+          <button
+            type="button"
+            aria-expanded={!folded}
+            aria-label={`${group}: ${folded ? "show" : "hide"} pages`}
+            onClick={() => toggle(group)}
+            className="hidden h-7 cursor-pointer items-center justify-between gap-2 rounded-control px-2.5 text-label font-semibold tracking-[0.08em] text-sidebar-muted uppercase hover:text-sidebar-ink xl:flex"
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-live-dot" />
+              <span className="truncate">{group}</span>
+            </span>
+            <ChevronDown
+              className={cn(
+                "size-3.5 flex-none transition-transform duration-(--duration-fast) motion-reduce:transition-none",
+                folded && "-rotate-90",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => toggle(group)}
+            className="hidden h-7 cursor-pointer items-center justify-between gap-2 rounded-control px-2.5 text-label font-semibold tracking-[0.08em] text-sidebar-muted uppercase hover:text-sidebar-ink xl:flex"
+          >
+            <span className="truncate">{group}</span>
+            <span className="flex items-center gap-1.5 font-medium tracking-normal normal-case">
+              {more ? `${items.length} pages` : "Sample"}
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-(--duration-fast)",
+                  folded && "-rotate-90",
+                )}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+        )}
+        {items.map(({ href, label, icon: Icon, badge }) => {
+          const active = isActive(pathname, href);
+          const count = href.startsWith("/case-notes") ? notesLeft : badge;
+          const unread = href === "/messages" || href === "/care/messages" ? unreadMessages : 0;
+          return (
+            <Link
+              key={href}
+              href={href}
+              title={label}
+              aria-label={label}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "h-9 items-center justify-center gap-2.5 rounded-control px-2.5 text-small transition-colors duration-(--duration-fast) hover:no-underline xl:justify-start",
+                folded ? "flex xl:hidden" : "flex",
+                active
+                  ? "bg-sidebar-active font-semibold text-sidebar-active-ink shadow-[inset_3px_0_0_var(--color-accent-fill)]"
+                  : "font-medium text-sidebar-ink hover:bg-sidebar-hover",
+              )}
+            >
+              <span className="relative flex-none">
+                <Icon
+                  className={cn(
+                    "size-4.5",
+                    active ? "text-sidebar-active-ink" : "text-sidebar-muted",
+                  )}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                {unread > 0 && (
+                  <i
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-sidebar bg-over-dot xl:hidden"
+                  />
+                )}
+              </span>
+              <span className="hidden flex-1 truncate xl:block">{label}</span>
+              {unread > 0 && (
+                <span className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-over-bg px-1.5 text-label font-semibold text-over xl:flex">
+                  {unread}
+                  <span className="sr-only"> unread</span>
+                </span>
+              )}
+              {count !== undefined && count > 0 && (
+                <span className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-accent-tint px-1.5 text-label font-semibold text-accent xl:flex">
+                  {count}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <nav
@@ -209,108 +319,30 @@ export function Sidebar() {
         </div>
       )}
 
-      {!sessionLoading &&
-        groups.map(({ group, items, live, more }) => {
-          // "More" starts folded and opens on a click; every other group starts open and folds.
-          const open = more && items.some((i) => isActive(pathname, i.href));
-          const folded =
-            !q && !open && (more ? !collapsed.includes(group) : collapsed.includes(group));
-          return (
-            <div key={group} className="flex flex-col gap-0.5">
-              {live && !more ? (
+      {!sessionLoading && (
+        <>
+          {groups.filter((g) => !g.bottom).map(renderGroup)}
+          {groups.some((g) => g.bottom) && (
+            // Audits and settings sit at the foot, with space above them, apart from daily work.
+            <div className="mt-auto flex flex-col gap-4 border-t border-sidebar-border pt-4">
+              {groups.filter((g) => g.bottom).map(renderGroup)}
+              {account && (
                 <button
                   type="button"
-                  aria-expanded={!folded}
-                  aria-label={`${group}: ${folded ? "show" : "hide"} pages`}
-                  onClick={() => toggle(group)}
-                  className="hidden h-7 cursor-pointer items-center justify-between gap-2 rounded-control px-2.5 text-label font-semibold tracking-[0.08em] text-sidebar-muted uppercase hover:text-sidebar-ink xl:flex"
+                  aria-label="Log out"
+                  title="Log out"
+                  // A full load, so nothing the router kept from this account survives.
+                  onClick={() => confirmSignOut(() => window.location.replace("/login"))}
+                  className="flex h-10 cursor-pointer items-center justify-center gap-2.5 rounded-control bg-over px-2.5 text-small font-semibold text-on-accent transition-[background-color,transform] duration-(--duration-fast) hover:bg-over/90 active:scale-[0.98] xl:justify-start"
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-live-dot" />
-                    <span className="truncate">{group}</span>
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      "size-3.5 flex-none transition-transform duration-(--duration-fast) motion-reduce:transition-none",
-                      folded && "-rotate-90",
-                    )}
-                    aria-hidden="true"
-                  />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-expanded={!folded}
-                  onClick={() => toggle(group)}
-                  className="hidden h-7 cursor-pointer items-center justify-between gap-2 rounded-control px-2.5 text-label font-semibold tracking-[0.08em] text-sidebar-muted uppercase hover:text-sidebar-ink xl:flex"
-                >
-                  <span className="truncate">{group}</span>
-                  <span className="flex items-center gap-1.5 font-medium tracking-normal normal-case">
-                    {more ? `${items.length} pages` : "Sample"}
-                    <ChevronDown
-                      className={cn(
-                        "size-3.5 transition-transform duration-(--duration-fast)",
-                        folded && "-rotate-90",
-                      )}
-                      aria-hidden="true"
-                    />
-                  </span>
+                  <LogOut className="size-4.5 flex-none" strokeWidth={2} aria-hidden="true" />
+                  <span className="hidden xl:block">Log out</span>
                 </button>
               )}
-              {items.map(({ href, label, icon: Icon, badge }) => {
-                const active = isActive(pathname, href);
-                const count = href.startsWith("/case-notes") ? notesLeft : badge;
-                const unread =
-                  href === "/messages" || href === "/care/messages" ? unreadMessages : 0;
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    title={label}
-                    aria-label={label}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "h-9 items-center justify-center gap-2.5 rounded-control px-2.5 text-small transition-colors duration-(--duration-fast) hover:no-underline xl:justify-start",
-                      folded ? "flex xl:hidden" : "flex",
-                      active
-                        ? "bg-sidebar-active font-semibold text-sidebar-active-ink shadow-[inset_3px_0_0_var(--color-accent-fill)]"
-                        : "font-medium text-sidebar-ink hover:bg-sidebar-hover",
-                    )}
-                  >
-                    <span className="relative flex-none">
-                      <Icon
-                        className={cn(
-                          "size-4.5",
-                          active ? "text-sidebar-active-ink" : "text-sidebar-muted",
-                        )}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                      {unread > 0 && (
-                        <i
-                          aria-hidden="true"
-                          className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-sidebar bg-over-dot xl:hidden"
-                        />
-                      )}
-                    </span>
-                    <span className="hidden flex-1 truncate xl:block">{label}</span>
-                    {unread > 0 && (
-                      <span className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-over-bg px-1.5 text-label font-semibold text-over xl:flex">
-                        {unread}
-                        <span className="sr-only"> unread</span>
-                      </span>
-                    )}
-                    {count !== undefined && count > 0 && (
-                      <span className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-accent-tint px-1.5 text-label font-semibold text-accent xl:flex">
-                        {count}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
             </div>
-          );
-        })}
+          )}
+        </>
+      )}
 
       <div className="mt-auto flex items-center justify-center gap-2.5 border-t border-sidebar-border px-1 pt-4 md:hidden xl:justify-start xl:px-3">
         <span

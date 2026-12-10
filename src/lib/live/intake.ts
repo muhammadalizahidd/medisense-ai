@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   contactMethods,
+  contactRoles,
   disciplines,
   fundingStreams,
   submitterRoles,
+  supports,
   type Discipline,
   type FundingStream,
 } from "./catalogue";
@@ -23,6 +25,7 @@ import {
   type RuleIssue,
 } from "./form-schemas";
 import { accessibilityNeeds, consentStates } from "./participant";
+import { referralSupportSchema, supportRules, type ReferralSupportInput } from "./referral";
 
 /*
  * Adding a patient and booking their first visit in one form (docs/patient-intake-plan.md).
@@ -48,6 +51,65 @@ export const visitPurposeLabel: Record<VisitPurpose, string> = {
  * service already makes; the workflow documents only name the first three.
  */
 export const visitSettings = ["clinic", "home", "telehealth", "community"] as const;
+/** How soon the patient needs to be seen; it sorts waiting lists and free times. */
+export const urgencies = ["routine", "two-weeks", "urgent"] as const;
+export type Urgency = (typeof urgencies)[number];
+export const urgencyLabel: Record<Urgency, string> = {
+  routine: "Routine",
+  "two-weeks": "Within 2 weeks",
+  urgent: "Urgent",
+};
+/** Days within which a visit should happen; routine has no limit. */
+export const urgencyDays: Record<Urgency, number | null> = {
+  routine: null,
+  "two-weeks": 14,
+  urgent: 2,
+};
+
+/** Why the patient is being seen, as intake staff choose it. */
+export const reasonCodes = [
+  "initial-assessment",
+  "follow-up",
+  "home-modifications",
+  "falls",
+  "equipment-review",
+] as const;
+export type ReasonCode = (typeof reasonCodes)[number];
+export const reasonLabel: Record<ReasonCode, string> = {
+  "initial-assessment": "Initial assessment",
+  "follow-up": "Follow-up",
+  "home-modifications": "Home modifications",
+  falls: "Falls",
+  "equipment-review": "Equipment review",
+};
+
+/** Alerts every visiting therapist sees. They warn; they don't start a clinical review. */
+export const safetyAlerts = [
+  "falls-risk",
+  "memory-loss",
+  "lives-alone",
+  "infection-control",
+  "allergies",
+] as const;
+export type SafetyAlert = (typeof safetyAlerts)[number];
+export const safetyAlertLabel: Record<SafetyAlert, string> = {
+  "falls-risk": "Falls risk",
+  "memory-loss": "Memory loss",
+  "lives-alone": "Lives alone",
+  "infection-control": "Infection control",
+  allergies: "Allergies",
+};
+
+/** The alerts as one line for the precautions every therapist reads before visiting. */
+export function alertsLine(alerts: readonly SafetyAlert[], allergyNote = ""): string {
+  return alerts
+    .map((a) =>
+      a === "allergies" && allergyNote.trim()
+        ? `Allergies: ${allergyNote.trim()}`
+        : safetyAlertLabel[a],
+    )
+    .join(" · ");
+}
 export type VisitSetting = (typeof visitSettings)[number];
 export const visitSettingLabel: Record<VisitSetting, string> = {
   clinic: "Clinic",
@@ -95,7 +157,32 @@ export type IntakeStatus = {
     Record<IntakeSection, { state: IntakeItemState; reason: string; byName: string; at: Date }>
   >;
   source: "direct" | "referral" | "booking-agent" | "migrated";
+  /**
+   * Set when a patient was added with a reported risk and no referral to carry the clinical triage.
+   * Pending until a Clinical Lead records a decision; no visit is booked and no therapist is
+   * allotted meanwhile.
+   */
+  clinicalReview?: PatientClinicalReview;
 };
+
+export type PatientClinicalReview = {
+  state: "pending" | "complete";
+  requestedAt: Date;
+  decision?: "Accepted" | "Waitlisted" | "Declined" | "More information";
+  notes?: string;
+  riskAction?: string;
+  precaution?: string;
+  byName?: string;
+  at?: Date;
+};
+
+/** True while a Clinical Lead still has to review a risk reported when the patient was added. */
+export const clinicalReviewOpen = (
+  c: { intake?: Pick<IntakeStatus, "clinicalReview"> } | null | undefined,
+) => c?.intake?.clinicalReview?.state === "pending";
+
+export const CLINICAL_REVIEW_OPEN =
+  "A Clinical Lead has to review the reported risk first. No visit can be booked and no therapist allotted until they do.";
 
 /* ------------------------------------------------------------------ schemas */
 
@@ -120,6 +207,11 @@ export const coreSchema = z.object({
   start: z.iso.datetime(),
   minutes: z.number().int().min(15).max(240),
   reason: required("the reason in the patient's words", 300),
+  /** How soon they need to be seen; older callers leave it out. */
+  urgency: z.enum(urgencies).default("routine"),
+  reasonCode: z.enum(reasonCodes).optional(),
+  /** Why a visit is later than its urgency allows; kept in the audit. */
+  urgencyNote: text(200).default(""),
   /** An existing referral or care plan this visit belongs to. */
   referralId: objectId.optional(),
   planId: objectId.optional(),
@@ -165,7 +257,7 @@ export const sectionSchemas = {
   }),
   emergency: z.object({
     name: required("the emergency contact's name", 120),
-    relationship: required("their relationship to the patient", 60),
+    relationship: text(60),
     phone: phone.refine((v) => v !== "", "Enter the phone number"),
   }),
 } satisfies Record<ToggleSection, z.ZodType>;
@@ -174,6 +266,87 @@ export type SectionValues = { [K in ToggleSection]: z.infer<(typeof sectionSchem
 /** A section is present when it was switched on; absent when it was left off. */
 export type SectionsInput = Partial<SectionValues>;
 
+export const sectionsInputSchema = z.object({
+  address: sectionSchemas.address.optional(),
+  representative: sectionSchemas.representative.optional(),
+  funding: sectionSchemas.funding.optional(),
+  referral: sectionSchemas.referral.optional(),
+  clinical: sectionSchemas.clinical.optional(),
+  communication: sectionSchemas.communication.optional(),
+  consents: sectionSchemas.consents.optional(),
+  emergency: sectionSchemas.emergency.optional(),
+});
+
+/* ------------------------------------------------------------------ services, contacts, goals and notes */
+
+/** Several supports can be asked for at once; each is accepted, waitlisted or declined on a referral. */
+export const servicesRequestedSchema = z
+  .array(referralSupportSchema)
+  .max(supports.length)
+  .refine(
+    (list) => new Set(list.map((s) => s.support)).size === list.length,
+    "Each support can only be chosen once",
+  );
+export type ServicesRequested = z.infer<typeof servicesRequestedSchema>;
+
+export const servicesRules = (list: readonly ReferralSupportInput[]): RuleIssue[] =>
+  supportRules(list, ["services"]);
+
+export const intakeContactKinds = ["Signatory", "Booking contact", "Support coordinator"] as const;
+export type IntakeContactKind = (typeof intakeContactKinds)[number];
+
+/** Who signs the service agreement, who takes booking calls, and the support coordinator. */
+export const intakeContactSchema = z.object({
+  kind: z.enum(intakeContactKinds),
+  role: z.enum(contactRoles),
+  name: text(120),
+  email: optionalEmail,
+  phone,
+  /** Only the booking contact has a preferred way and time to be reached. */
+  method: z.enum(contactMethods).optional(),
+  preferredTime: text(120).optional(),
+});
+export type IntakeContact = z.infer<typeof intakeContactSchema>;
+
+export const intakeContactsSchema = z
+  .array(intakeContactSchema)
+  .max(intakeContactKinds.length)
+  .refine(
+    (list) => new Set(list.map((c) => c.kind)).size === list.length,
+    "Each kind of contact can only be added once",
+  );
+
+/** A contact row that has anything in it must say who it is, and how to reach them. */
+export function contactRules(list: readonly IntakeContact[]): RuleIssue[] {
+  const out: RuleIssue[] = [];
+  list.forEach((c, i) => {
+    const filled = [c.name, c.email, c.phone].some((v) => v.trim() !== "");
+    if (!filled) return;
+    if (c.name.trim() === "")
+      out.push({ path: ["contacts", i, "name"], message: "Enter the name" });
+    if (c.email.trim() === "" && c.phone.trim() === "") {
+      out.push({ path: ["contacts", i, "phone"], message: "Give a phone number or an email" });
+    }
+  });
+  return out;
+}
+
+export const goalsNotesSchema = z.object({ goals: text(3000), comments: text(3000) });
+export type GoalsNotes = z.infer<typeof goalsNotesSchema>;
+
+/** What the form adds beyond the core and sections; all optional so a quick add stays quick. */
+export const intakeExtrasShape = {
+  services: servicesRequestedSchema.optional(),
+  contacts: intakeContactsSchema.optional(),
+  goals: text(3000).optional(),
+  comments: text(3000).optional(),
+  /** Safety alerts shown to every visiting therapist. */
+  alerts: z.array(z.enum(safetyAlerts)).max(safetyAlerts.length).optional(),
+  allergyNote: text(120).optional(),
+  /** Only the funding stream is known; plan details are left for intake. */
+  fundingLater: z.boolean().optional(),
+};
+
 export const addPatientSchema = z
   .object({
     mode: z.enum(["new", "existing"]),
@@ -181,20 +354,12 @@ export const addPatientSchema = z
     /** Made once when the form opens, so a retried request returns the original booking. */
     idempotencyKey: z.uuid(),
     core: coreSchema,
-    sections: z.object({
-      address: sectionSchemas.address.optional(),
-      representative: sectionSchemas.representative.optional(),
-      funding: sectionSchemas.funding.optional(),
-      referral: sectionSchemas.referral.optional(),
-      clinical: sectionSchemas.clinical.optional(),
-      communication: sectionSchemas.communication.optional(),
-      consents: sectionSchemas.consents.optional(),
-      emergency: sectionSchemas.emergency.optional(),
-    }),
+    sections: sectionsInputSchema,
     /** Sections staff marked as not applicable, with the reason. */
     notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
     /** Why staff booked a new record when a possible match was shown; kept in the audit. */
     duplicateNote: text(200).default(""),
+    ...intakeExtrasShape,
   })
   .superRefine((v, ctx) => {
     if (v.mode === "existing" && !v.clientId) {
@@ -202,6 +367,38 @@ export const addPatientSchema = z
     }
   });
 export type AddPatientInput = z.infer<typeof addPatientSchema>;
+
+/** Adding a patient on their own: who they are and how to reach them, with no visit to book. */
+export const patientOnlyCoreSchema = coreSchema.pick({
+  firstName: true,
+  lastName: true,
+  dateOfBirth: true,
+  dobSkipReason: true,
+  phone: true,
+  email: true,
+  contactMethod: true,
+  caller: true,
+});
+
+/** What the patient needs, when they are added without a visit: it opens a service request. */
+export const needRequestSchema = z.object({
+  discipline: z.enum(disciplines),
+  setting: z.enum(visitSettings),
+  urgency: z.enum(urgencies),
+  reasonCode: z.enum(reasonCodes),
+  reason: required("the reason", 300),
+});
+export type NeedRequest = z.infer<typeof needRequestSchema>;
+
+export const addPatientOnlySchema = z.object({
+  core: patientOnlyCoreSchema,
+  need: needRequestSchema.optional(),
+  sections: sectionsInputSchema,
+  notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
+  duplicateNote: text(200).default(""),
+  ...intakeExtrasShape,
+});
+export type AddPatientOnlyInput = z.infer<typeof addPatientOnlySchema>;
 
 /* ------------------------------------------------------------------ settings */
 
@@ -215,6 +412,8 @@ export type IntakeSettings = {
   requiredAlways: readonly ToggleSection[];
   /** Extra sections needed once the funding stream is known. */
   requiredByFunding: Partial<Record<FundingStream, readonly ToggleSection[]>>;
+  /** Where clinic visits happen; with none set, clinic visits can't be booked. */
+  clinicSite?: { name: string; address: string };
 };
 
 export const defaultIntakeSettings: IntakeSettings = {
@@ -240,14 +439,20 @@ export type IntakeOutcome = {
 
 /** The rules only need the shape of the form, so they run on unsaved drafts too. */
 export type IntakeDraft = {
-  core: Pick<
-    CoreInput,
-    "dateOfBirth" | "dobSkipReason" | "phone" | "email" | "caller" | "discipline" | "setting"
-  > & { place?: { name: string; address: string } };
+  core: Pick<CoreInput, "dateOfBirth" | "dobSkipReason" | "phone" | "email" | "caller"> & {
+    /** Left out when no visit is being booked, so visit rules (home address, referral) stay off. */
+    discipline?: CoreInput["discipline"];
+    setting?: CoreInput["setting"];
+    place?: { name: string; address: string };
+  };
   sections: SectionsInput;
   notApplicable: Partial<Record<ToggleSection, string>>;
+  /** Only the phone-booking shortcut, whose records are completed at intake, may skip the email. */
+  emailOptional?: boolean;
   /** Sections an existing patient's record already holds, so a rule needn't ask again. */
   onRecord?: readonly ToggleSection[];
+  /** Only the funding stream was given; the plan details stay pending. */
+  fundingLater?: boolean;
 };
 
 /** Whole years between a date of birth and today, both as YYYY-MM-DD. */
@@ -266,19 +471,22 @@ const blank = (v: string) => v.trim() === "";
 export function forcedSections(
   d: IntakeDraft,
   settings: IntakeSettings,
-  today: string,
+  /** Kept for callers; age no longer forces a section (a child's representative stays pending). */
+  _today: string,
 ): ForcedSection[] {
   const out: ForcedSection[] = [];
   const force = (section: ToggleSection, reason: string) => {
     if (!out.some((f) => f.section === section)) out.push({ section, reason });
   };
   if (d.core.setting === "home") force("address", "Needed for a home visit");
-  const age = ageOn(d.core.dateOfBirth, today);
-  if (age !== null && age < 18) force("representative", "Needed for a patient under 18");
   if (d.core.caller === "someone-else") {
     force("representative", "Needed when someone else is booking for the patient");
   }
-  if (settings.directVisits !== "all" && !settings.directVisits.includes(d.core.discipline)) {
+  if (
+    d.core.discipline &&
+    settings.directVisits !== "all" &&
+    !settings.directVisits.includes(d.core.discipline)
+  ) {
     force("referral", `${d.core.discipline} visits need a referral`);
   }
   for (const s of settings.requiredAlways) force(s, "Your clinic needs this before booking");
@@ -304,9 +512,7 @@ export function intakeRules(
   const block = (path: (string | number)[], message: string) => blockers.push({ path, message });
   const forced = forcedSections(d, settings, today);
 
-  if (blank(d.core.phone) && blank(d.core.email)) {
-    block(["core", "phone"], "Give a phone number or an email");
-  }
+  if (blank(d.core.phone)) block(["core", "phone"], "Enter the phone number");
   if (d.core.setting === "community") {
     if (blank(d.core.place?.name ?? "")) block(["core", "place", "name"], "Name the place");
     if (blank(d.core.place?.address ?? "")) {
@@ -339,7 +545,7 @@ export function intakeRules(
   }
 
   const { funding, clinical, representative } = d.sections;
-  if (funding) blockers.push(...fundingRules(funding, ["sections", "funding"]));
+  if (funding && !d.fundingLater) blockers.push(...fundingRules(funding, ["sections", "funding"]));
   if (clinical) blockers.push(...clinicalRules(clinical, ["sections", "clinical"]));
   if (representative && blank(representative.phone) && blank(representative.email)) {
     block(["sections", "representative", "phone"], "Give the representative's phone or email");
@@ -349,12 +555,22 @@ export function intakeRules(
   const age = ageOn(dob, today);
   for (const s of toggleSections) {
     const na = d.notApplicable[s];
-    if (d.sections[s] || d.onRecord?.includes(s)) items[s] = { state: "complete", reason: "" };
+    if (
+      s === "funding" &&
+      d.sections.funding &&
+      d.fundingLater &&
+      d.sections.funding.source === "NDIS"
+    ) {
+      items[s] = { state: "pending", reason: "Plan details to confirm" };
+    } else if (d.sections[s] || d.onRecord?.includes(s))
+      items[s] = { state: "complete", reason: "" };
     else if (na !== undefined) items[s] = { state: "not-applicable", reason: na.trim() };
     // A direct visit has no referral to record, so its absence isn't something to chase.
     else if (s === "referral") items[s] = { state: "not-applicable", reason: "Direct booking" };
     else if (s === "representative" && d.core.caller === "patient" && age !== null && age >= 18) {
       items[s] = { state: "not-applicable", reason: "Adult booking for themselves" };
+    } else if (s === "representative" && age !== null && age < 18) {
+      items[s] = { state: "pending", reason: "Under 18: a parent or guardian is needed" };
     } else items[s] = { state: "pending", reason: "" };
   }
   items.dateOfBirth = dob
@@ -523,6 +739,8 @@ export type BookingClinicianDto = {
   discipline: Discipline;
   region: string;
   sessionMinutes: number;
+  /** Caseload health score, for Auto-match: Healthy below 60, Watch 60–79, At Risk from 80. */
+  caseloadScore: number;
   slots: string[];
 };
 
@@ -548,9 +766,22 @@ export type PatientMatchDto = {
   pendingIntake: number;
   /** Sections the record already holds. */
   onRecord: ToggleSection[];
+  region: string;
+  /** Clinicians already seeing them, for continuity in Auto-match. */
+  therapistIds: string[];
+  /** Safety alerts on the record. */
+  alerts: SafetyAlert[];
+  funding: string;
 };
 
 export type DuplicateDto = { id: string; name: string; why: string };
+
+export type AddPatientOnlyResult = {
+  mrn: string;
+  clientId: string;
+  summary: string;
+  pending: IntakeSection[];
+};
 
 export type AddPatientResult = {
   ref: string;
@@ -573,6 +804,7 @@ export const intakeSettingsSchema = z.object({
     z.enum(fundingStreams),
     z.array(z.enum(toggleSections)).max(toggleSections.length),
   ),
+  clinicSite: z.object({ name: text(120), address: text(200) }).optional(),
 });
 
 /* ------------------------------------------------------------------ pending intake */
@@ -799,70 +1031,4 @@ export function visitBookingOf(
         }
       : null,
   };
-}
-
-/* ------------------------------------------------------------------ patient referral */
-
-/** The sections a referral can carry. The referrer is asked for separately, so "referral" is left out. */
-export const referralSections = toggleSections.filter((s) => s !== "referral");
-export type ReferralSection = Exclude<ToggleSection, "referral">;
-
-/**
- * Referring a new patient: the same questions as adding one, without a visit to book, plus the
- * person making the referral. Admin review accepts it before any patient record exists.
- */
-export const patientReferralSchema = z.object({
-  referrer: sectionSchemas.referral,
-  core: z.object({
-    firstName: coreSchema.shape.firstName,
-    lastName: coreSchema.shape.lastName,
-    dateOfBirth: day,
-    phone,
-    email: optionalEmail,
-    contactMethod: z.enum(contactMethods),
-    caller: z.enum(["patient", "someone-else"]),
-    discipline: z.enum(disciplines),
-    reason: coreSchema.shape.reason,
-  }),
-  sections: z.object({
-    address: sectionSchemas.address.optional(),
-    representative: sectionSchemas.representative.optional(),
-    funding: sectionSchemas.funding.optional(),
-    clinical: sectionSchemas.clinical.optional(),
-    communication: sectionSchemas.communication.optional(),
-    consents: sectionSchemas.consents.optional(),
-    emergency: sectionSchemas.emergency.optional(),
-  }),
-  declaration: z.literal(true, "Confirm you're allowed to make this referral"),
-});
-export type PatientReferralInput = z.infer<typeof patientReferralSchema>;
-
-/** Answers that depend on other answers; the form and the server both run them. */
-export function patientReferralRules(d: PatientReferralInput, today: string): RuleIssue[] {
-  const out: RuleIssue[] = [];
-  const block = (path: (string | number)[], message: string) => out.push({ path, message });
-  const blank = (v: string) => v.trim() === "";
-  const dob = d.core.dateOfBirth;
-  if (!dob) block(["core", "dateOfBirth"], "Enter the date of birth");
-  else if (today && dob > today) {
-    block(["core", "dateOfBirth"], "The date of birth can't be in the future");
-  } else if (dob < "1900-01-01") block(["core", "dateOfBirth"], "Check the year of birth");
-  if (blank(d.core.phone) && blank(d.core.email)) {
-    block(["core", "phone"], "Give a phone number or an email");
-  }
-  if (!d.sections.address) block(["sections", "address"], "A referral needs the patient's address");
-  if (
-    blank(d.core.email) &&
-    blank(d.sections.representative?.email ?? "") &&
-    blank(d.referrer.email)
-  ) {
-    block(["referrer", "email"], "Give an email for the patient, their representative or you");
-  }
-  if (d.sections.funding) {
-    for (const i of fundingRules(d.sections.funding, ["sections", "funding"])) out.push(i);
-  }
-  if (d.sections.clinical) {
-    for (const i of clinicalRules(d.sections.clinical, ["sections", "clinical"])) out.push(i);
-  }
-  return out;
 }

@@ -16,7 +16,11 @@ import {
   type PlanFullDto,
   type PlanRow,
   type PlanState,
+  type GasText,
+  type PlanOtDto,
+  blankGas,
 } from "@/lib/live/tplan";
+import { bookPlanSessions } from "./plan-sessions";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
@@ -37,7 +41,11 @@ type GoalExt = Omit<
   | "closure"
   | "category"
   | "shared"
+  | "gas"
+  | "timeframe"
 > & {
+  gas?: GasText;
+  timeframe?: string;
   closure: { reason: string; note: string; by: string; at: Date } | null;
   points: { value: string; date: Date; source: string; context: string; by: string }[];
   baselineAlternative: string;
@@ -74,7 +82,20 @@ export interface PlanExtDoc {
   aiProgress: { text: string; cautions: string[]; at: Date } | null;
   supersedes: ObjectId | null;
   scenario?: string | null;
+  /** The unified OT flow's plan details (docs/unified-ot-assessment-plan.md). */
+  ot?: PlanOtDto;
 }
+
+const blankPlanOt = (): PlanOtDto => ({
+  sessions: null,
+  minutes: null,
+  interval: "",
+  deliveredBy: [],
+  actions: [],
+  homeProgram: [],
+  notes: "",
+  order: [],
+});
 
 async function exts() {
   const { db } = await collections();
@@ -139,6 +160,13 @@ async function extFor(p: PlanDoc) {
   const found = await col.findOne({ _id: p._id });
   if (found) return found;
   const fresh = blankPlanExt(p, await nextPlanRef());
+  // A plan started from a signed assessment names it as its source straight away.
+  const { assessments } = await collections();
+  const source = await assessments.findOne(
+    { clientId: p.clientId, needId: p.needId, status: { $in: ["Signed", "Amended"] } },
+    { sort: { createdAt: -1 }, projection: { _id: 1 } },
+  );
+  if (source) fresh.sources = [source._id];
   await col.insertOne(fresh).catch(() => undefined);
   return (await col.findOne({ _id: p._id })) ?? fresh;
 }
@@ -242,6 +270,8 @@ function goalDto(
     ].sort((a, b) => a.date.localeCompare(b.date)),
     share,
     shared: sharedIds.includes(g.id),
+    gas: x.gas ?? blankGas(),
+    timeframe: x.timeframe ?? "",
   };
 }
 
@@ -285,6 +315,24 @@ function defaultGoalExt(g: PlanDoc["goals"][number]): GoalExt {
 function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
   const out: string[] = [];
   if (!["Draft", "Pending Review", "Ready for Approval"].includes(e.state)) return out;
+  if (e.ot) {
+    // The unified OT flow keeps almost everything optional (decided 10 Dec 2026). Signing needs
+    // only a goal, the patient's agreement, acknowledged precautions and sane dates.
+    const goals = p.goals.filter(
+      (g) => !["Discontinued", "Revised"].includes((e.goals[g.id] ?? defaultGoalExt(g)).state),
+    );
+    if (!goals.length) out.push("Add at least one goal.");
+    if (p.reviewDate && e.startDate && p.reviewDate < e.startDate)
+      out.push("The review date is before the start date.");
+    if (e.informed === "Pending" || e.informed === "Capacity / representative review")
+      out.push("Record the informed discussion and agreement.");
+    if (e.informed === "Declined")
+      out.push("The participant declined: record the decline instead of activating.");
+    if ((client.precautions || p.precautions) && !e.riskAcknowledged)
+      out.push("Acknowledge the clinical precautions.");
+    if (cs && !e.coSign) out.push("Send for Clinical Lead review and co-signature.");
+    return out;
+  }
   if (!p.indication.trim()) out.push("Write the primary concern and clinical rationale.");
   if (!e.sources.length && !e.noAssessmentReason)
     out.push("Link a source assessment, or record why none applies.");
@@ -355,7 +403,20 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
   )
     .find({ _id: { $in: versions.map((x) => x._id) } }, { projection: { state: 1 } })
     .toArray();
-  const goals = p.goals.map((g) => goalDto(g, e.goals[g.id], e.sharing.goalIds));
+  const order = e.ot?.order ?? [];
+  const rank = (id: string) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length : i;
+  };
+  const goals = p.goals
+    .map((g) => goalDto(g, e.goals[g.id], e.sharing.goalIds))
+    .map((g, i) => ({ g, i }))
+    .sort((x, y) => rank(x.g.id) - rank(y.g.id) || x.i - y.i)
+    .map((x) => x.g);
+  const booked = await db.appointments.countDocuments({
+    planId: p._id,
+    status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
+  });
   return {
     id: p._id.toHexString(),
     ref: e.ref,
@@ -454,6 +515,10 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
     aiPlan: clinical && e.aiPlan ? { ...e.aiPlan, at: e.aiPlan.at.toISOString() } : null,
     aiProgress:
       clinical && e.aiProgress ? { ...e.aiProgress, at: e.aiProgress.at.toISOString() } : null,
+    ot: clinical
+      ? { ...blankPlanOt(), ...e.ot }
+      : { ...blankPlanOt(), sessions: e.ot?.sessions ?? null, interval: e.ot?.interval ?? "" },
+    booked,
     contacts: [
       "Participant",
       ...(client.contacts ?? [])
@@ -664,7 +729,14 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
     const sharingCompleted = action.type === "share" && e.state === "Completed";
     if (["Superseded", "Completed", "Discontinued"].includes(e.state) && !sharingCompleted)
       throw new UserFacingError("This plan is closed and read-only.", 409);
-    const draftOnly = ["header", "goal", "intervention"].includes(action.type);
+    const draftOnly = [
+      "header",
+      "goal",
+      "intervention",
+      "goal-gas",
+      "goal-remove",
+      "intervention-remove",
+    ].includes(action.type);
     if (draftOnly && signedLocked)
       throw new UserFacingError(
         "A signed plan isn't edited directly. Use Revise to create a new version.",
@@ -879,6 +951,111 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         setP.interventions = (setE.interventions ?? []).map((x) => x.name).join("; ");
         note = `Intervention ${e.interventions.some((x) => x.id === iid) ? "updated" : "added"}: ${i.name}`;
         break;
+      }
+      case "goal-gas": {
+        const g = p.goals.find((x) => x.id === action.goalId);
+        if (!g) throw new UserFacingError("Goal not found.", 404);
+        const x = e.goals[g.id] ?? defaultGoalExt(g);
+        setE.goals = {
+          ...e.goals,
+          [g.id]: { ...x, gas: action.gas, timeframe: action.timeframe },
+        };
+        note = `Goal attainment levels saved: ${x.title}`;
+        break;
+      }
+      case "goal-remove": {
+        const g = p.goals.find((x) => x.id === action.goalId);
+        if (!g) throw new UserFacingError("Goal not found.", 404);
+        const title = e.goals[g.id]?.title ?? g.description.slice(0, 60);
+        setP.goals = p.goals.filter((x) => x.id !== g.id);
+        const rest = { ...e.goals };
+        delete rest[g.id];
+        setE.goals = rest;
+        setE.interventions = e.interventions
+          .map((i) => ({ ...i, goalIds: i.goalIds.filter((id) => id !== g.id) }))
+          .filter((i) => i.goalIds.length);
+        setP.interventions = (setE.interventions ?? []).map((i) => i.name).join("; ");
+        note = `Goal removed: ${title}`;
+        break;
+      }
+      case "intervention-remove": {
+        const i = e.interventions.find((x) => x.id === action.id);
+        if (!i) throw new UserFacingError("Intervention not found.", 404);
+        setE.interventions = e.interventions.filter((x) => x.id !== i.id);
+        setP.interventions = setE.interventions.map((x) => x.name).join("; ");
+        note = `Intervention removed: ${i.name}`;
+        break;
+      }
+      case "ot-plan": {
+        // Actions, the home program and notes stay editable on an active plan; the schedule
+        // is part of what the patient agreed, so it changes only in a draft.
+        const scheduleChange =
+          action.sessions !== undefined ||
+          action.minutes !== undefined ||
+          action.interval !== undefined ||
+          action.deliveredBy !== undefined ||
+          action.order !== undefined;
+        if (scheduleChange && signedLocked)
+          throw new UserFacingError(
+            "A signed plan isn't edited directly. Use Revise to create a new version.",
+            409,
+          );
+        const cur = { ...blankPlanOt(), ...e.ot };
+        const next: PlanOtDto = {
+          ...cur,
+          ...(action.sessions !== undefined ? { sessions: action.sessions } : {}),
+          ...(action.minutes !== undefined ? { minutes: action.minutes } : {}),
+          ...(action.interval !== undefined ? { interval: action.interval } : {}),
+          ...(action.deliveredBy !== undefined ? { deliveredBy: action.deliveredBy } : {}),
+          ...(action.actions !== undefined ? { actions: action.actions } : {}),
+          ...(action.homeProgram !== undefined ? { homeProgram: action.homeProgram } : {}),
+          ...(action.notes !== undefined ? { notes: action.notes } : {}),
+          ...(action.order !== undefined ? { order: action.order } : {}),
+        };
+        setE.ot = next;
+        if (scheduleChange) {
+          setP.frequency = next.interval
+            ? `${next.interval}${next.sessions ? `, ${next.sessions} sessions` : ""}`
+            : p.frequency;
+          setP.duration = next.minutes ? `${next.minutes} minutes` : p.duration;
+        }
+        note =
+          action.sessions !== undefined
+            ? `Sessions planned: ${action.sessions ?? "not set"}`
+            : action.actions !== undefined
+              ? "Plan actions saved"
+              : action.homeProgram !== undefined
+                ? "Home program saved"
+                : action.notes !== undefined
+                  ? "Plan notes saved"
+                  : "Plan details saved";
+        break;
+      }
+      case "book-sessions": {
+        if (!["Active", "Under Review"].includes(e.state))
+          throw new UserFacingError("Sign the plan before booking its sessions.", 409);
+        const o = { ...blankPlanOt(), ...e.ot };
+        if (!o.sessions || !o.interval)
+          throw new UserFacingError("Set the number of sessions and how often first.", 409);
+        const res = await bookPlanSessions(u, p, {
+          start: action.start,
+          time: action.time,
+          sessions: o.sessions,
+          everyDays: o.interval === "Fortnightly" ? 14 : o.interval === "Monthly" ? 28 : 7,
+          minutes: o.minutes,
+          telehealth: e.setting === "Telehealth",
+        });
+        note = `Booked ${res.booked.length} session${res.booked.length === 1 ? "" : "s"}${res.skipped.length ? `; ${res.skipped.length} need a time` : ""}`;
+        await col.updateOne(
+          { _id: p._id },
+          { $push: { timeline: { at: now, by: u.name, action: note, reason: "" } } },
+        );
+        await audit(u, `Plan ${e.ref}: ${note}`, client._id);
+        return {
+          ok: true,
+          booked: res.booked.map((d) => d.toISOString()),
+          skipped: res.skipped.map((d) => d.toISOString()),
+        };
       }
       case "move": {
         if (action.to === "Pending Review") {

@@ -22,6 +22,8 @@ import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
 import { isSlotFree, openSlots } from "./matching";
+import { acceptanceKind } from "@/lib/live/acceptance";
+import { acceptanceRequest } from "./held-visits";
 import type { AppointmentDoc, ClientDoc, TherapistDoc, UserDoc } from "./models";
 import { scheduleAction } from "./scheduling";
 import { staffBlocks } from "./staff";
@@ -557,6 +559,13 @@ registerTool("BookVisit", async (u, a) => {
   if (!isSlotFree(t, start, await heldFor(t)))
     throw new Error(`${slotLabel(start)} was just taken. Ask the agent for new times.`);
   const ref = await nextAptRef();
+  // The clinician says yes first, unless this follows a routine they already have.
+  const kind = acceptanceKind({
+    bySelf: u.therapistId?.equals(t._id) ?? false,
+    need: { therapistId: need.therapistId?.toHexString() ?? null, frequency: need.frequency },
+    therapistId: t._id.toHexString(),
+    visitPurpose: "follow-up",
+  });
   const doc: AppointmentDoc = {
     _id: new ObjectId(),
     therapistId: t._id,
@@ -564,7 +573,8 @@ registerTool("BookVisit", async (u, a) => {
     discipline: need.discipline,
     start,
     end: new Date(start.getTime() + t.sessionMinutes * 60_000),
-    status: a.tentative ? "tentative" : "booked",
+    status: a.tentative || kind ? "tentative" : "booked",
+    needsAcceptance: kind,
     holdsSlot: true,
     needId: need.id,
     modality: a.telehealth ? "Telehealth" : "In person",
@@ -576,17 +586,27 @@ registerTool("BookVisit", async (u, a) => {
   } catch {
     throw new Error(`${slotLabel(start)} was just taken. Ask the agent for new times.`);
   }
+  if (kind) {
+    const { assignments } = await collections();
+    await assignments.insertOne(acceptanceRequest(doc, kind, u._id, new Date()));
+    if (kind === "case")
+      await clients.updateOne(
+        { _id: c._id, "needs.id": need.id },
+        { $set: { "needs.$.status": "waiting", "needs.$.therapistId": t._id } },
+      );
+  }
   const cu = await users.findOne({ clientId: c._id }, { projection: { _id: 1 } });
   const tu = await users.findOne({ therapistId: t._id }, { projection: { _id: 1 } });
   const bookedNote = {
-    title: `Visit ${a.tentative ? "requested" : "booked"}: ${slotLabel(start)}`,
+    title: `Visit ${a.tentative || kind ? "requested" : "booked"}: ${slotLabel(start)}`,
     body: `${need.support} with ${t.name}${a.telehealth ? " (telehealth)" : ""}. Booked through the booking agent by ${u.name}.`,
   };
-  if (cu) await notify([cu._id], { ...bookedNote, href: "/mobile/patient" });
+  if (cu && !kind) await notify([cu._id], { ...bookedNote, href: "/mobile/patient" });
   if (tu) {
     await notify([tu._id], {
       ...bookedNote,
-      href: therapistVisitLink(doc._id.toHexString(), start),
+      ...(kind ? { body: `${bookedNote.body} Accept or decline it from your requests.` } : {}),
+      href: kind ? "/therapist" : therapistVisitLink(doc._id.toHexString(), start),
     });
   }
   await audit(
@@ -600,7 +620,7 @@ registerTool("BookVisit", async (u, a) => {
   await publish([...ids, ...(tu ? [tu._id] : []), ...(cu ? [cu._id] : [])], "care", {
     clientId: c._id.toHexString(),
   });
-  return `${ref} ${a.tentative ? "held for the clinic to confirm" : "booked"}: ${need.support} with ${t.name}, ${slotLabel(start)}`;
+  return `${ref} ${kind ? `requested; held until ${t.name} accepts` : a.tentative ? "held for the clinic to confirm" : "booked"}: ${need.support} with ${t.name}, ${slotLabel(start)}`;
 });
 
 registerTool("CancelVisit", async (u, a) => {

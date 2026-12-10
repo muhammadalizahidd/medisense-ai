@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
+import { SearchField } from "@/components/ui/search-field";
 import { api, useResource } from "@/lib/live/client";
 import type { Discipline } from "@/lib/live/catalogue";
 import { shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
@@ -38,7 +39,7 @@ export function MatchPicker({
     url,
     (event) => event.type === "care",
   );
-  const [showAll, setShowAll] = useState(false);
+  const [q, setQ] = useState("");
   const [choice, setChoice] = useState<{ therapist: MatchDto; start: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -60,7 +61,16 @@ export function MatchPicker({
   if (!matches.length) {
     return <EmptyNote title={`No ${discipline.toLowerCase()} therapists are set up yet.`} />;
   }
-  const shown = showAll ? matches : matches.slice(0, 3);
+  // Every therapist of this discipline stays in the list, best match first; the search narrows it
+  // and the chosen one stays visible.
+  const needle = q.trim().toLowerCase();
+  const shown = needle
+    ? matches.filter(
+        (m) =>
+          choice?.therapist.therapistId === m.therapistId ||
+          `${m.name} ${m.region} ${m.seniority}`.toLowerCase().includes(needle),
+      )
+    : matches;
 
   async function autoAllocate() {
     setSending(true);
@@ -114,8 +124,20 @@ export function MatchPicker({
           Auto-allocate (low-risk rule)
         </Button>
       </div>
-      <ul className="flex flex-col gap-3">
-        {shown.map((m, index) => (
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <SearchField
+          label="Search therapists"
+          placeholder="Search by name, region or seniority"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="w-full sm:w-80"
+        />
+        <p className="text-caption text-ink-500" aria-live="polite">
+          {shown.length} of {matches.length} {discipline.toLowerCase()} therapists
+        </p>
+      </div>
+      <ul className="flex max-h-[34rem] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+        {shown.map((m) => (
           <li
             key={m.therapistId}
             className={cn(
@@ -136,7 +158,7 @@ export function MatchPicker({
                       Unavailable
                     </span>
                   )}
-                  {index === 0 && m.eligible && (
+                  {m.therapistId === matches[0]?.therapistId && m.eligible && (
                     <span className="rounded-tag bg-accent-fill px-1.5 py-0.5 text-label text-on-accent">
                       Best match
                     </span>
@@ -226,10 +248,10 @@ export function MatchPicker({
           </li>
         ))}
       </ul>
-      {matches.length > 3 && (
-        <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAll(!showAll)}>
-          {showAll ? "Show fewer" : `Show all ${matches.length} therapists`}
-        </Button>
+      {shown.length === 0 && (
+        <p className="mt-2 rounded-control border border-dashed border-border p-3 text-small text-ink-500">
+          No therapist matches &quot;{q.trim()}&quot;.
+        </p>
       )}
       {sendError && (
         <p role="alert" className="mt-3 rounded-control bg-over-bg px-3 py-2 text-small text-over">

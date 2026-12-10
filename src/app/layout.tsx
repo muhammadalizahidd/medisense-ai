@@ -12,6 +12,7 @@ import {
 } from "@/components/shell/chrome";
 import { PresenterLauncher } from "@/components/shell/presenter-launcher";
 import { Toaster } from "@/components/ui/toast";
+import { NumberFieldGuard } from "@/components/ui/number-field-guard";
 import { SignOutConfirmHost } from "@/components/shell/sign-out-confirm";
 import { DashboardLoading } from "@/components/ui/page";
 import { NamePhotos } from "@/components/ui/name-photos";
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           <AiSwitchSync />
         </Suspense>
         <Toaster />
+        <NumberFieldGuard />
         <SignOutConfirmHost />
         <AppearanceSync />
         <NoteAssistEverywhere />

@@ -1,3 +1,4 @@
+import type { Urgency } from "./intake";
 import { z } from "zod";
 
 /**
@@ -775,6 +776,8 @@ export type MatchCaseDto = {
   location: string;
   region: string;
   waitingDays: number;
+  /** How soon intake said the patient needs to be seen. */
+  urgency: Urgency;
   risk: boolean;
   precaution: boolean;
   blockers: string[];

@@ -2,8 +2,6 @@
 
 import { useAiText } from "@/components/ai/ai-switch";
 import {
-  ArrowLeft,
-  ArrowRight,
   Camera,
   CheckCircle2,
   ClipboardList,
@@ -11,7 +9,6 @@ import {
   FileText,
   FlaskConical,
   History,
-  Lock,
   MapPin,
   Plus,
   Ruler,
@@ -20,15 +17,12 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { useAutosave, usePersistedState } from "./assessment/use-autosave";
 import { AiChip, AiDraft, AiIcon, RuleMark, Signature } from "@/components/ai/provenance";
-import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page";
-import { Stepper } from "@/components/ui/premium";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
-import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
-import { useResource } from "@/lib/live/client";
 import {
   consentStates,
   contexts,
@@ -47,240 +41,30 @@ import {
   riskReviews,
   sensitivities,
   sources,
-  statusTone,
   templatesFor,
   type AssessDto,
 } from "@/lib/live/assess";
 import { cn } from "@/lib/cn";
-import { ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { DictateButton } from "@/features/ask/dictate-button";
 import { FCard, th, td } from "./funding-bits";
-import { dayOnly, ops, textArea, when } from "./ops-bits";
+import { dayOnly, textArea, when } from "./ops-bits";
 import { todayInput } from "@/lib/live/time";
 import { DateInput } from "@/components/ui/date-picker";
 
-const tabs = [
-  { id: "overview", label: "Overview" },
-  { id: "plan", label: "Plan & template" },
-  { id: "capture", label: "Workspace" },
-  { id: "measures", label: "Measures & scores" },
-  { id: "evidence", label: "Evidence" },
-  { id: "visits", label: "Visits" },
-  { id: "review", label: "Review & missing" },
-  { id: "report", label: "Report" },
-  { id: "approval", label: "Approval & sharing" },
-  { id: "history", label: "History" },
-] as const;
-type T = (typeof tabs)[number]["id"];
-type Post = (body: unknown, ok: string, detail?: string) => Promise<boolean>;
-
-const lifecycle = ["Requested", "Ready", "In Progress", "Pending Signature", "Finalised"];
+export type T =
+  | "overview"
+  | "plan"
+  | "capture"
+  | "measures"
+  | "evidence"
+  | "visits"
+  | "review"
+  | "report"
+  | "approval"
+  | "history";
+export type Post = (body: unknown, ok: string, detail?: string) => Promise<boolean>;
 
 const opts = (list: readonly string[]) => list.map((o) => <option key={o}>{o}</option>);
-
-export function AssessWorkspace({
-  id,
-  base,
-}: {
-  id: string;
-  base: "/therapist/assessments" | "/care/assessments";
-}) {
-  const url = `/api/care/assessments/${id}`;
-  const { data, error, loading, reload } = useResource<{ assessment: AssessDto }>(
-    url,
-    (e) => e.type === "care",
-  );
-  const [tab, setTab] = useTab(tabs);
-  // The guided four steps are the default for the clinician doing the assessment.
-  const [mode, setMode] = useState<"guided" | "full" | null>(null);
-  if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  if (loading || !data) return <Skeleton className="h-[720px]" />;
-  const a = data.assessment;
-  const post: Post = async (body, ok, detail) => {
-    const res = await ops(url, body, ok, detail);
-    if (res) reload();
-    return Boolean(res);
-  };
-  const status = a.view === "status";
-  const view = mode ?? (a.canEdit && !status ? "guided" : "full");
-  const visible = status
-    ? tabs.filter((t) => ["overview", "visits", "history"].includes(t.id))
-    : tabs;
-  const current = visible.some((t) => t.id === tab) ? tab : "overview";
-  const step = Math.max(
-    0,
-    lifecycle.indexOf(
-      a.status === "Paused"
-        ? "In Progress"
-        : a.status === "Pending Review"
-          ? "Pending Signature"
-          : a.status === "Amended"
-            ? "Finalised"
-            : a.status,
-    ),
-  );
-  const tabList = visible.map((t) => ({
-    ...t,
-    count:
-      t.id === "review"
-        ? a.blockers.length || undefined
-        : t.id === "capture"
-          ? a.observations.length || undefined
-          : t.id === "evidence"
-            ? a.evidence.length || undefined
-            : undefined,
-    alert: t.id === "review",
-  }));
-  return (
-    <>
-      <PageHeader
-        eyebrow="Live care"
-        leading={
-          <ButtonLink size="sm" variant="ghost" href={base}>
-            <ArrowLeft className="size-3.5" aria-hidden="true" /> Assessments
-          </ButtonLink>
-        }
-        title={a.support}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{a.ref}</span>
-            <Tag tone={statusTone[a.status]}>{a.status}</Tag>
-            {a.restricted && (
-              <Tag tone="outline">
-                <Lock className="size-3" aria-hidden="true" /> Restricted discipline
-              </Tag>
-            )}
-          </span>
-        }
-        actions={<LiveBadge />}
-      />
-      <section className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:grid-cols-12">
-        <div className="border-b border-border p-6 xl:col-span-4 xl:border-r xl:border-b-0">
-          <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-            Participant
-          </p>
-          <p className="mt-1 type-display text-h2 text-ink-900">{a.participant}</p>
-          <p className="font-mono text-caption text-ink-500">{a.participantId}</p>
-          <p className="mt-2 text-small text-ink-700">
-            {a.discipline} · {a.clinician}
-          </p>
-          <p className="text-small text-ink-700">
-            {a.purpose} · {a.mode}
-            {a.nextVisit ? ` · next visit ${when(a.nextVisit)}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-col justify-center gap-4 p-6 xl:col-span-8">
-          <Stepper steps={lifecycle} current={step} />
-          <div className="flex flex-wrap gap-2">
-            <Tag
-              tone={
-                a.consent === "Obtained"
-                  ? "healthy"
-                  : a.consent === "Not applicable"
-                    ? "neutral"
-                    : "watch"
-              }
-            >
-              Consent {a.consent.toLowerCase()}
-            </Tag>
-            <Tag tone={a.risk === "Reviewed" ? "healthy" : a.risk === "Unknown" ? "watch" : "over"}>
-              Safety {a.risk.toLowerCase()}
-            </Tag>
-            <Tag tone="outline">
-              {a.templateTitle} v{a.templateVersion}
-            </Tag>
-            {a.coSign.required && (
-              <Tag tone={a.coSign.by ? "healthy" : "watch"}>
-                {a.coSign.by ? `Co-signed by ${a.coSign.by}` : "Co-sign required"}
-              </Tag>
-            )}
-            <Tag tone={a.release.state === "Shared" ? "healthy" : "outline"}>
-              Report {a.release.state.toLowerCase()}
-            </Tag>
-          </div>
-        </div>
-      </section>
-      {status && (
-        <p className="flex items-center gap-2 rounded-card border border-border bg-sunken px-4 py-3 text-small text-ink-700">
-          <Lock className="size-4 text-ink-500" aria-hidden="true" /> Status view: clinical
-          responses, scores and the report aren&apos;t shown to your role.
-        </p>
-      )}
-      {a.canEdit && (
-        <div className="mt-2 flex justify-end">
-          <div
-            role="group"
-            aria-label="Layout"
-            className="inline-flex rounded-control border border-border bg-surface p-1"
-          >
-            {(
-              [
-                ["guided", "Guided steps"],
-                ["full", "All tabs"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={view === id}
-                onClick={() => setMode(id)}
-                className={cn(
-                  "h-8 cursor-pointer rounded-control px-3 text-caption font-semibold transition-colors duration-(--duration-fast)",
-                  view === id ? "bg-accent-fill text-on-accent" : "text-ink-700 hover:bg-sunken",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {view === "guided" ? (
-        <Guided a={a} post={post} onFull={() => setMode("full")} />
-      ) : (
-        <>
-          <div className="mt-2">
-            <Tabs
-              label="Assessment"
-              tabs={tabList}
-              value={current}
-              onChange={(t: T) => setTab(t)}
-            />
-          </div>
-          <TabPanel id="overview" value={current}>
-            <Overview a={a} go={setTab} />
-          </TabPanel>
-          <TabPanel id="plan" value={current}>
-            <Plan a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="capture" value={current}>
-            <Capture a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="measures" value={current}>
-            <Measures a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="evidence" value={current}>
-            <Evidence a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="visits" value={current}>
-            <Visits a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="review" value={current}>
-            <Review a={a} post={post} go={setTab} />
-          </TabPanel>
-          <TabPanel id="report" value={current}>
-            <Report key={a.report?.at ?? "none"} a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="approval" value={current}>
-            <Approval a={a} post={post} />
-          </TabPanel>
-          <TabPanel id="history" value={current}>
-            <HistoryTab a={a} />
-          </TabPanel>
-        </>
-      )}
-    </>
-  );
-}
 
 /** The quick note's ability choice: plain words, stored as the matching performance level. */
 const quickAbility = [
@@ -293,7 +77,7 @@ const quickAbility = [
  * AI writes the quick notes from what's already on record (referral, record, signed visit notes);
  * the clinician reads them and accepts, one by one or all at once.
  */
-function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
+export function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
   const [busy, setBusy] = useState<"draft" | "accept" | null>(null);
   const [said, setSaid] = useState("");
   const pending = a.observations.filter((o) => o.aiSuggested && !o.accepted);
@@ -418,15 +202,8 @@ function AiNotesBar({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ guided (4 steps) */
 
-const guideSteps = [
-  { title: "Setup", sub: "Who was there, consent and safety", icon: Users },
-  { title: "Findings", sub: "Record each section", icon: ClipboardList },
-  { title: "Report", sub: "Check the report draft", icon: FileText },
-  { title: "Outcome and sign", sub: "Choose the outcome, sign, share", icon: FileSignature },
-] as const;
-
 /** What each step still needs, in plain words; an empty list means the step is done. */
-function guideTodo(a: AssessDto): string[][] {
+export function guideTodo(a: AssessDto): string[][] {
   const setup: string[] = [];
   if (!a.respondents.length) setup.push("Add who was at the assessment.");
   if (a.consent !== "Obtained" && a.consent !== "Not applicable")
@@ -434,14 +211,8 @@ function guideTodo(a: AssessDto): string[][] {
   if (a.risk === "Unknown") setup.push("Complete the risk and safety review.");
   if (a.risk === "Concern") setup.push("Escalate or review the open safety concern.");
 
-  const findings = a.domains
-    .filter(
-      (d) =>
-        d.included &&
-        d.state === "Not started" &&
-        !["identity", "consent", "safety"].includes(d.key),
-    )
-    .map((d) => `${d.title}: record findings or mark "Unable to assess".`);
+  // Sections after step 1 are optional, so none of them is listed as still needed.
+  const findings: string[] = [];
   if (a.observations.some((o) => o.aiSuggested && !o.accepted))
     findings.push("Accept or discard the AI-suggested observations.");
 
@@ -453,166 +224,9 @@ function guideTodo(a: AssessDto): string[][] {
   return [setup, findings, report, sign];
 }
 
-function Guided({ a, post, onFull }: { a: AssessDto; post: Post; onFull: () => void }) {
-  const todo = guideTodo(a);
-  const firstOpen = todo.findIndex((t) => t.length > 0);
-  const [step, setStepRaw] = useState(firstOpen === -1 ? 3 : firstOpen);
-  const setStep = (i: number) => {
-    setStepRaw(i);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-  const left = todo[step] ?? [];
-  // An earlier step still open blocks signing; point straight at it.
-  const earlier = todo.findIndex((t, i) => i < step && t.length > 0);
-  const last = step === guideSteps.length - 1;
-
-  return (
-    <div className="flex flex-col gap-5">
-      <ol aria-label="Assessment steps" className="grid gap-3 md:grid-cols-4">
-        {guideSteps.map((s, i) => {
-          const done = todo[i]?.length === 0;
-          const on = i === step;
-          const Icon = s.icon;
-          return (
-            <li key={s.title}>
-              <button
-                type="button"
-                aria-current={on ? "step" : undefined}
-                onClick={() => setStep(i)}
-                className={cn(
-                  "flex h-full w-full cursor-pointer items-center gap-3 rounded-card border p-4 text-left transition-colors duration-(--duration-fast)",
-                  on ? "border-accent bg-accent-tint" : "border-border bg-surface hover:bg-sunken",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex size-10 flex-none items-center justify-center rounded-full",
-                    done
-                      ? "bg-healthy-bg text-healthy"
-                      : on
-                        ? "bg-accent-fill text-on-accent"
-                        : "bg-sunken text-ink-500",
-                  )}
-                >
-                  {done ? <CheckCircle2 className="size-5" /> : <Icon className="size-5" />}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-caption text-ink-500">
-                    Step {i + 1} {done ? "· done" : ""}
-                  </span>
-                  <span className="block text-small font-semibold text-ink-900">{s.title}</span>
-                  <span className="block truncate text-caption text-ink-500">{s.sub}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
-      {earlier >= 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-card border border-over/40 bg-over-bg px-5 py-4">
-          <p className="min-w-0 flex-1 text-small text-ink-900">
-            <span className="font-semibold">
-              Step {earlier + 1} · {guideSteps[earlier]?.title} isn&apos;t finished.
-            </span>{" "}
-            {todo[earlier]?.[0]}
-          </p>
-          <Button variant="primary" onClick={() => setStep(earlier)}>
-            Go to step {earlier + 1}
-          </Button>
-        </div>
-      )}
-      {left.length > 0 ? (
-        <div className="rounded-card border border-watch bg-watch-bg px-5 py-4">
-          <p className="text-small font-semibold text-ink-900">To finish this step</p>
-          <ul className="mt-1 list-disc pl-5 text-small text-ink-700">
-            {left.slice(0, 5).map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-            {left.length > 5 && <li>and {left.length - 5} more</li>}
-          </ul>
-        </div>
-      ) : (
-        <p className="flex items-center gap-2 rounded-card border border-border bg-healthy-bg px-5 py-3 text-small font-semibold text-healthy">
-          <CheckCircle2 className="size-4" aria-hidden="true" />
-          {last && a.signed ? "Assessment signed." : "This step is done."}
-        </p>
-      )}
-
-      {step === 0 && <Plan a={a} post={post} />}
-      {step === 1 && a.canEdit && <AiNotesBar a={a} post={post} />}
-      {step === 1 && <Capture a={a} post={post} />}
-      {step === 2 && (
-        <Report key={a.report?.at ?? "none"} a={a} post={post} onSaved={() => setStep(3)} />
-      )}
-      {step === 3 && <Approval a={a} post={post} />}
-
-      {step >= 2 && a.report && (
-        <div className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface px-5 py-4">
-          <span className="flex size-10 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
-            <FileText className="size-5" aria-hidden="true" />
-          </span>
-          <p className="min-w-0 flex-1 text-small text-ink-700">
-            <span className="block font-semibold text-ink-900">PDF report</span>
-            {a.signed
-              ? "The signed report, ready to send or print."
-              : "A draft until you sign; it says so on the page."}
-          </p>
-          <a
-            href={`/api/care/assessments/${a.id}/pdf`}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonClasses({ variant: a.signed ? "primary" : "secondary" })}
-          >
-            <FileText className="size-4" aria-hidden="true" /> Open PDF
-          </a>
-        </div>
-      )}
-
-      {last && a.signed && a.outcome === "Treatment recommendation" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent bg-accent-tint px-5 py-4">
-          <p className="text-small text-ink-900">
-            <span className="font-semibold">Next: the treatment plan.</span> A draft plan was
-            started from this assessment. Add the goals and activate it.
-          </p>
-          <ButtonLink variant="primary" href={`/therapist/patients/${a.clientId}?tab=plans`}>
-            Open the treatment plan
-          </ButtonLink>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">
-        <Button disabled={step === 0} onClick={() => setStep(step - 1)}>
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back
-        </Button>
-        <span className="flex items-center gap-3 text-caption text-ink-500">
-          Step {step + 1} of {guideSteps.length}
-          <button
-            type="button"
-            onClick={onFull}
-            className="cursor-pointer font-semibold text-accent hover:underline"
-          >
-            Open all tabs
-          </button>
-        </span>
-        {last ? (
-          <span className="w-24" aria-hidden="true" />
-        ) : step === 2 && !a.report?.reviewedBy ? (
-          <span className="text-caption text-ink-500">Save the report above to go on</span>
-        ) : (
-          <Button variant="primary" onClick={() => setStep(step + 1)}>
-            Next: {guideSteps[step + 1]?.title} <ArrowRight className="size-4" aria-hidden="true" />
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ overview */
 
-function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
+export function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
   const included = a.domains.filter((d) => d.included);
   const done = included.filter(
     (d) => d.state === "Complete" || d.state === "Unable to assess",
@@ -706,7 +320,7 @@ function Overview({ a, go }: { a: AssessDto; go: (t: T) => void }) {
 
 /* ------------------------------------------------------------------ plan (Choose Template) */
 
-function Plan({ a, post }: { a: AssessDto; post: Post }) {
+export function Plan({ a, post }: { a: AssessDto; post: Post }) {
   const options = templatesFor(a.discipline, a.support);
   const [v, setV] = useState({
     purpose: a.purpose,
@@ -1061,13 +675,24 @@ function Plan({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ workspace */
 
-function Capture({ a, post }: { a: AssessDto; post: Post }) {
+export function Capture({
+  a,
+  post,
+  focus,
+  onNext,
+}: {
+  a: AssessDto;
+  post: Post;
+  /** Show only this section, without the section list; the step's cards do the navigating. */
+  focus?: string;
+  onNext?: (key: string) => void;
+}) {
   const included = a.domains.filter((d) => d.included);
   const [key, setKey] = useState(
-    included.find((d) => d.state !== "Complete")?.key ?? included[0]?.key ?? "",
+    focus ?? included.find((d) => d.state !== "Complete")?.key ?? included[0]?.key ?? "",
   );
   const d = included.find((x) => x.key === key) ?? included[0];
-  const [v, setV] = useState({
+  const [v, setV] = usePersistedState(`assessment:${a.id}:finding`, {
     item: "",
     source: "Direct observation",
     performance: "Independent",
@@ -1078,9 +703,15 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
     notes: "",
     reason: "",
   });
-  const [unable, setUnable] = useState({ reason: "Not applicable", note: "" });
-  const [quick, setQuick] = useState("");
-  const [ability, setAbility] = useState<(typeof quickAbility)[number][1] | null>(null);
+  const [unable, setUnable] = usePersistedState(`assessment:${a.id}:unable`, {
+    reason: "Not applicable",
+    note: "",
+  });
+  const [quick, setQuick] = usePersistedState(`assessment:${a.id}:quick`, "");
+  const [ability, setAbility] = usePersistedState<(typeof quickAbility)[number][1] | null>(
+    `assessment:${a.id}:ability`,
+    null,
+  );
   const [detailed, setDetailed] = useState(false);
   if (!d) return null;
   const nextOpen = (() => {
@@ -1111,7 +742,10 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
     if (!ok) return;
     setQuick("");
     setAbility(null);
-    if (andNext && nextOpen) setKey(nextOpen.key);
+    if (andNext && nextOpen) {
+      if (focus) onNext?.(nextOpen.key);
+      else setKey(nextOpen.key);
+    }
   };
   const obs = a.observations.filter((o) => o.domain === d.key);
   const needsReason =
@@ -1119,9 +753,10 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
     v.result === "Not attempted" ||
     v.result === "Unable to assess";
   return (
-    <div className="grid items-stretch gap-6 xl:grid-cols-12">
+    <div className={cn("grid items-stretch gap-6", !focus && "xl:grid-cols-12")}>
       <nav
         aria-label="Sections"
+        hidden={Boolean(focus)}
         className="overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:col-span-3"
       >
         <ul className="max-h-[680px] divide-y divide-border overflow-y-auto">
@@ -1155,7 +790,7 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
           ))}
         </ul>
       </nav>
-      <div className="flex flex-col gap-6 xl:col-span-9 [&>*:last-child]:flex-1">
+      <div className={cn("flex flex-col gap-6 [&>*:last-child]:flex-1", !focus && "xl:col-span-9")}>
         <FCard
           icon={ClipboardList}
           title={d.title}
@@ -1480,8 +1115,8 @@ function Capture({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ measures and instruments */
 
-function Measures({ a, post }: { a: AssessDto; post: Post }) {
-  const [m, setM] = useState({
+export function Measures({ a, post }: { a: AssessDto; post: Post }) {
+  const [m, setM] = usePersistedState(`assessment:${a.id}:measure`, {
     parameter: "",
     value: "",
     unit: "",
@@ -1491,7 +1126,7 @@ function Measures({ a, post }: { a: AssessDto; post: Post }) {
     conditions: "",
     reported: false,
   });
-  const [s, setS] = useState({
+  const [s, setS] = usePersistedState(`assessment:${a.id}:score`, {
     instrument: instruments[0]?.id ?? "",
     version: "",
     score: "",
@@ -1694,8 +1329,8 @@ function Measures({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ evidence */
 
-function Evidence({ a, post }: { a: AssessDto; post: Post }) {
-  const [v, setV] = useState(() => ({
+export function Evidence({ a, post }: { a: AssessDto; post: Post }) {
+  const [v, setV] = usePersistedState(`assessment:${a.id}:evidence`, () => ({
     evidenceType: "PDF",
     caption: "",
     date: new Date().toISOString().slice(0, 10),
@@ -1803,7 +1438,7 @@ function Evidence({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ visits */
 
-function Visits({ a, post }: { a: AssessDto; post: Post }) {
+export function Visits({ a, post }: { a: AssessDto; post: Post }) {
   const [v, setV] = useState({ location: a.mode, summary: "", paused: "", outstanding: "" });
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
@@ -1915,45 +1550,63 @@ function Visits({ a, post }: { a: AssessDto; post: Post }) {
 
 /* ------------------------------------------------------------------ review */
 
-function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void }) {
+export function Review({
+  a,
+  post,
+  go,
+  hideCompleteness = false,
+}: {
+  a: AssessDto;
+  post: Post;
+  go: (t: T) => void;
+  /** The four-step flow shows its own "Still needed" panel instead. */
+  hideCompleteness?: boolean;
+}) {
   const suggested = a.observations.filter((o) => o.aiSuggested && !o.accepted);
   const observed = a.observations.filter((o) => o.source === "Direct observation").length;
   const reported = a.observations.length - observed;
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
-      <FCard
-        icon={ShieldAlert}
-        title="Completeness"
-        sub="Rules check required sections, consent, safety and sign-off"
-        className="xl:col-span-7"
-        action={<RuleMark>Check</RuleMark>}
-      >
-        {a.blockers.length ? (
-          <ul className="flex flex-col gap-2">
-            {a.blockers.map((b) => (
-              <li
-                key={b}
-                className="rounded-control border border-watch bg-watch-bg px-3 py-2 text-small"
-              >
-                {b}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="flex items-center gap-2 text-small text-healthy">
-            <CheckCircle2 className="size-4" aria-hidden="true" /> Ready to sign.
-          </p>
+      {!hideCompleteness && (
+        <FCard
+          icon={ShieldAlert}
+          title="Completeness"
+          sub="Rules check required sections, consent, safety and sign-off"
+          className="xl:col-span-7"
+          action={<RuleMark>Check</RuleMark>}
+        >
+          {a.blockers.length ? (
+            <ul className="flex flex-col gap-2">
+              {a.blockers.map((b) => (
+                <li
+                  key={b}
+                  className="rounded-control border border-watch bg-watch-bg px-3 py-2 text-small"
+                >
+                  {b}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex items-center gap-2 text-small text-healthy">
+              <CheckCircle2 className="size-4" aria-hidden="true" /> Ready to sign.
+            </p>
+          )}
+          <div className="mt-4 flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => go("capture")}>
+              Go to workspace
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => go("report")}>
+              Go to report
+            </Button>
+          </div>
+        </FCard>
+      )}
+      <div
+        className={cn(
+          "flex flex-col gap-6 [&>*:last-child]:flex-1",
+          hideCompleteness ? "xl:col-span-12" : "xl:col-span-5",
         )}
-        <div className="mt-4 flex gap-2">
-          <Button size="sm" variant="ghost" onClick={() => go("capture")}>
-            Go to workspace
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => go("report")}>
-            Go to report
-          </Button>
-        </div>
-      </FCard>
-      <div className="flex flex-col gap-6 xl:col-span-5 [&>*:last-child]:flex-1">
+      >
         <FCard icon={Users} title="Sources" sub="Observed and reported findings stay labelled">
           <dl className="grid grid-cols-2 gap-4 text-small">
             <div>
@@ -2007,7 +1660,7 @@ function Review({ a, post, go }: { a: AssessDto; post: Post; go: (t: T) => void 
 
 /* ------------------------------------------------------------------ report */
 
-function Report({
+export function Report({
   a,
   post,
   onSaved,
@@ -2020,6 +1673,12 @@ function Report({
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState(a.report?.text ?? "");
   const label = useAiText();
+  useAutosave({
+    value: text,
+    saved: a.report?.text ?? "",
+    enabled: a.canEdit && text.trim().length > 0,
+    save: (v) => post({ type: "report-draft", text: v }, ""),
+  });
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
       <div className="flex flex-col gap-6 xl:col-span-8 [&>*:last-child]:flex-1">
@@ -2071,7 +1730,9 @@ function Report({
         {a.canEdit && (
           <FCard
             icon={FileText}
-            title="Clinician-controlled final narrative"
+            title="Visit notes and final narrative"
+            sub="Type or dictate. This is your own wording; you sign what you write."
+            action={<DictateButton size="sm" value={text} onChange={setText} />}
             footer={
               <>
                 <Button
@@ -2151,10 +1812,85 @@ function Report({
 
 /* ------------------------------------------------------------------ approval and sharing */
 
-function Approval({ a, post }: { a: AssessDto; post: Post }) {
+/** The outcome and its rationale, chosen by the clinician and saved on its own. */
+export function OutcomeCard({ a, post }: { a: AssessDto; post: Post }) {
   // No outcome is chosen for the clinician: closing a service by accident is too easy otherwise.
   const [outcome, setOutcome] = useState<string>(a.outcome || "");
   const [note, setNote] = useState(a.outcomeNote);
+  // Saved as you choose and type; nothing to press, and it is still there after a refresh.
+  useAutosave({
+    value: { outcome, note },
+    saved: { outcome: a.outcome || "", note: a.outcomeNote },
+    enabled: a.canEdit && Boolean(outcome),
+    save: (v) => post({ type: "outcome", outcome: v.outcome, note: v.note }, ""),
+  });
+  return (
+    <FCard
+      icon={ClipboardList}
+      title="Outcome"
+      sub="Assessment only never creates treatment on its own"
+    >
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Outcome">
+        {outcomes.map((o) => (
+          <button
+            key={o}
+            type="button"
+            role="radio"
+            aria-checked={outcome === o}
+            disabled={!a.canEdit}
+            onClick={() => setOutcome(o)}
+            className={cn(
+              "h-8 cursor-pointer rounded-control border px-3 text-caption font-semibold",
+              outcome === o
+                ? "border-accent bg-accent-tint text-accent"
+                : "border-border-strong text-ink-700",
+            )}
+          >
+            {o}
+          </button>
+        ))}
+      </div>
+      {(outcome === "Report only" || outcome === "No further service") && (
+        <p className="mt-3 rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
+          <strong className="text-watch">This closes the service.</strong> No therapy follows and{" "}
+          {a.participant} leaves your caseload once their booked visits are done or cancelled.
+          Choose <strong>Treatment recommendation</strong> if therapy continues.
+        </p>
+      )}
+      <textarea
+        className={cn(textArea, "mt-3")}
+        disabled={!a.canEdit}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Rationale and next step"
+      />
+      {a.canEdit && (
+        <p className="mt-3 text-caption text-ink-500" role="status">
+          {!outcome
+            ? "Choose an outcome. It saves as you go."
+            : outcome === a.outcome && note === a.outcomeNote
+              ? "Saved"
+              : "Saving…"}
+        </p>
+      )}
+      <p className="mt-3 text-caption text-ink-500">
+        Treatment recommendation proposes a draft plan for approval · Further assessment books a
+        continuation · Referral onward opens a care-coordination task.
+      </p>
+    </FCard>
+  );
+}
+
+export function Approval({
+  a,
+  post,
+  showOutcome = true,
+}: {
+  a: AssessDto;
+  post: Post;
+  /** The four-step flow asks for the outcome in step 3, so it hides the card here. */
+  showOutcome?: boolean;
+}) {
   const [rel, setRel] = useState<{ state: string; recipients: string[] }>({
     state: a.release.state === "Not released" ? "Shared" : a.release.state,
     recipients: a.release.recipients,
@@ -2166,60 +1902,7 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
       <div className="flex flex-col gap-6 xl:col-span-7 [&>*:last-child]:flex-1">
-        <FCard
-          icon={ClipboardList}
-          title="Outcome"
-          sub="Assessment only never creates treatment on its own"
-        >
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Outcome">
-            {outcomes.map((o) => (
-              <button
-                key={o}
-                type="button"
-                role="radio"
-                aria-checked={outcome === o}
-                disabled={!a.canEdit}
-                onClick={() => setOutcome(o)}
-                className={cn(
-                  "h-8 cursor-pointer rounded-control border px-3 text-caption font-semibold",
-                  outcome === o
-                    ? "border-accent bg-accent-tint text-accent"
-                    : "border-border-strong text-ink-700",
-                )}
-              >
-                {o}
-              </button>
-            ))}
-          </div>
-          {(outcome === "Report only" || outcome === "No further service") && (
-            <p className="mt-3 rounded-control border border-watch bg-watch-bg px-3 py-2 text-small text-ink-900">
-              <strong className="text-watch">This closes the service.</strong> No therapy follows
-              and {a.participant} leaves your caseload once their booked visits are done or
-              cancelled. Choose <strong>Treatment recommendation</strong> if therapy continues.
-            </p>
-          )}
-          <textarea
-            className={cn(textArea, "mt-3")}
-            disabled={!a.canEdit}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Rationale and next step"
-          />
-          {a.canEdit && (
-            <Button
-              className="mt-3"
-              size="sm"
-              disabled={!outcome}
-              onClick={() => post({ type: "outcome", outcome, note }, "Outcome saved")}
-            >
-              Save outcome
-            </Button>
-          )}
-          <p className="mt-3 text-caption text-ink-500">
-            Treatment recommendation proposes a draft plan for approval · Further assessment books a
-            continuation · Referral onward opens a care-coordination task.
-          </p>
-        </FCard>
+        {showOutcome && <OutcomeCard a={a} post={post} />}
         <FCard icon={FileSignature} title="Sign-off">
           {signed && a.signed ? (
             <div className="flex flex-col gap-3">
@@ -2432,7 +2115,7 @@ function Approval({ a, post }: { a: AssessDto; post: Post }) {
   );
 }
 
-function HistoryTab({ a }: { a: AssessDto }) {
+export function HistoryTab({ a }: { a: AssessDto }) {
   return (
     <FCard
       icon={History}

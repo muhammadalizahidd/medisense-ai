@@ -26,7 +26,7 @@ import {
 } from "@/lib/live/intake";
 import { slotLabel } from "@/lib/live/time";
 import { Skeleton } from "../bits";
-import { DateField } from "../form-bits";
+import { DateField, TextField } from "../form-bits";
 import { IntakeToggle, SectionBody, type AllSectionValues } from "./intake-sections";
 
 const ENDPOINT = "/api/care/patients/intake";
@@ -398,6 +398,11 @@ function IntakeRulesSummary({ dto, onEdit }: { dto: IntakeSettingsDto; onEdit: (
               ? "A booking can go ahead without a date of birth, with a reason."
               : "A date of birth is needed to book."}
           </li>
+          <li>
+            {s.clinicSite?.name.trim()
+              ? `Clinic visits are booked at ${s.clinicSite.name}.`
+              : "No clinic site is set, so clinic visits can't be booked."}
+          </li>
           {s.requiredAlways.length > 0 && (
             <li>Needed for every booking: {pendingSummary(s.requiredAlways).toLowerCase()}.</li>
           )}
@@ -514,6 +519,29 @@ function IntakeRulesSheet({
             label="Allow booking without a date of birth"
             onToggle={() => setS({ ...s, allowDobSkip: !s.allowDobSkip })}
           />
+        </section>
+
+        <section className="rounded-card border border-border bg-surface px-4 py-3">
+          <p className="text-small font-semibold text-ink-900">Clinic site</p>
+          <p className="text-caption text-ink-500">
+            Where clinic visits happen. Leave it blank and clinic visits can&apos;t be booked.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <TextField
+              label="Clinic name"
+              value={s.clinicSite?.name ?? ""}
+              onChange={(v) =>
+                setS({ ...s, clinicSite: { name: v, address: s.clinicSite?.address ?? "" } })
+              }
+            />
+            <TextField
+              label="Clinic address"
+              value={s.clinicSite?.address ?? ""}
+              onChange={(v) =>
+                setS({ ...s, clinicSite: { name: s.clinicSite?.name ?? "", address: v } })
+              }
+            />
+          </div>
         </section>
 
         <section className="rounded-card border border-border bg-surface px-4 py-3">

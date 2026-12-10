@@ -1,3 +1,4 @@
+import { cached, cacheKey } from "@/server/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import {
@@ -11,12 +12,14 @@ import {
 import { handle, readJson } from "@/server/http";
 
 /** Referral automation: the live preview with its exceptions, and the saved runs. */
-export async function GET() {
-  return handle(async () => {
-    const user = await requireUser("admin");
-    const [preview, runs] = await Promise.all([previewAutomation(user), automationRuns(user)]);
-    return { preview, runs };
-  });
+export async function GET(request: Request) {
+  return handle(() =>
+    cached(cacheKey(request), 60_000, async () => {
+      const user = await requireUser("admin");
+      const [preview, runs] = await Promise.all([previewAutomation(user), automationRuns(user)]);
+      return { preview, runs };
+    }),
+  );
 }
 
 const action = z.discriminatedUnion("type", [

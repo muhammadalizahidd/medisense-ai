@@ -10,12 +10,13 @@ export const disciplines = [
   "Dietetics",
   "Podiatry",
   "Nursing",
+  "Social Work",
 ] as const;
 
 export type Discipline = (typeof disciplines)[number];
 
 /** Kept for old records, but no longer offered: hidden from cards, pickers and reports. */
-export const retiredDisciplines: readonly string[] = ["Dietetics"];
+export const retiredDisciplines: readonly string[] = [];
 
 /** The therapy types Medisense offers today. */
 export const offeredDisciplines = disciplines.filter((d) => !retiredDisciplines.includes(d));
@@ -31,6 +32,7 @@ export const practitioner: Record<Discipline, string> = {
   Dietetics: "Dietitian",
   Podiatry: "Podiatrist",
   Nursing: "Registered Nurse",
+  "Social Work": "Social Worker",
 };
 
 /** Short labels for charts and tight spaces. */
@@ -44,6 +46,7 @@ export const disciplineShort: Record<Discipline, string> = {
   Dietetics: "Dietetics",
   Podiatry: "Podiatry",
   Nursing: "Nursing",
+  "Social Work": "Social work",
 };
 
 const disciplineWords: [RegExp, Discipline][] = [
@@ -56,6 +59,7 @@ const disciplineWords: [RegExp, Discipline][] = [
   [/diet|nutrition/i, "Dietetics"],
   [/podiat|foot|orthotic/i, "Podiatry"],
   [/nurs|wound|continence|catheter/i, "Nursing"],
+  [/social work/i, "Social Work"],
 ];
 
 /** The first discipline named in free text, such as a referral's services line. */
@@ -73,6 +77,7 @@ export const fundingStreams = [
   "Workers Compensation",
   "Aged Care",
   "Private",
+  "DVA",
   "Other",
 ] as const;
 export type FundingStream = (typeof fundingStreams)[number];
@@ -91,6 +96,7 @@ export type YesNoUnsure = (typeof yesNoUnsure)[number];
 /** Where the service happens, as on the referral form. */
 export const serviceLocations = [
   "Home",
+  "Clinic",
   "School",
   "Telehealth",
   "Daycare",
@@ -134,6 +140,8 @@ export const supportCatalogue = [
   { name: "Trauma Therapy", discipline: "Trauma Therapy", kind: "treatment" },
   { name: "Nursing", discipline: "Nursing", kind: "treatment" },
   { name: "Podiatry", discipline: "Podiatry", kind: "treatment" },
+  { name: "Dietetics", discipline: "Dietetics", kind: "treatment" },
+  { name: "Social Work", discipline: "Social Work", kind: "treatment" },
   { name: "Other", discipline: null, kind: "treatment" },
 ] as const satisfies readonly { name: string; discipline: Discipline | null; kind: SupportKind }[];
 

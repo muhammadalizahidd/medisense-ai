@@ -26,7 +26,7 @@ function draft(over: Partial<IntakeDraft["core"]> = {}): IntakeDraft {
       dateOfBirth: "1980-03-14",
       dobSkipReason: "",
       phone: "0400 000 000",
-      email: "",
+      email: "sam@example.test",
       caller: "patient",
       discipline: "Occupational Therapy",
       setting: "telehealth",
@@ -66,13 +66,26 @@ describe("intakeRules: the quick path", () => {
     expect(out.items.dateOfBirth.state).toBe("complete");
   });
 
-  it("needs a phone number or an email", () => {
-    const out = intakeRules(draft({ phone: " " }), defaultIntakeSettings, TODAY);
-    expect(paths(out.blockers)).toEqual(["core.phone"]);
-    expect(
-      intakeRules(draft({ phone: "", email: "a@example.test" }), defaultIntakeSettings, TODAY)
-        .blockers,
-    ).toEqual([]);
+  it("needs a phone number; the email is optional", () => {
+    const noPhone = intakeRules(draft({ phone: " " }), defaultIntakeSettings, TODAY);
+    expect(paths(noPhone.blockers)).toEqual(["core.phone"]);
+    const noEmail = intakeRules(draft({ email: "" }), defaultIntakeSettings, TODAY);
+    expect(noEmail.blockers).toEqual([]);
+  });
+
+  it("lets only the phone-booking shortcut skip the email", () => {
+    const out = intakeRules(
+      { ...draft({ email: "" }), emailOptional: true },
+      defaultIntakeSettings,
+      TODAY,
+    );
+    expect(out.blockers).toEqual([]);
+  });
+
+  it("books no visit when discipline and setting are left out", () => {
+    const d = draft();
+    const core = { ...d.core, discipline: undefined, setting: undefined };
+    expect(intakeRules({ ...d, core }, defaultIntakeSettings, TODAY).blockers).toEqual([]);
   });
 });
 
@@ -131,10 +144,14 @@ describe("forced sections", () => {
     expect(out.items.address.state).toBe("complete");
   });
 
-  it("locks the representative on for a child or for someone calling on their behalf", () => {
+  it("leaves a child's representative pending, and locks it on for someone calling for them", () => {
     expect(
       forcedSections(draft({ dateOfBirth: "2015-04-02" }), defaultIntakeSettings, TODAY),
-    ).toEqual([{ section: "representative", reason: "Needed for a patient under 18" }]);
+    ).toEqual([]);
+    expect(
+      intakeRules(draft({ dateOfBirth: "2015-04-02" }), defaultIntakeSettings, TODAY).items
+        .representative,
+    ).toEqual({ state: "pending", reason: "Under 18: a parent or guardian is needed" });
     expect(
       forcedSections(draft({ caller: "someone-else" }), defaultIntakeSettings, TODAY)[0]?.section,
     ).toBe("representative");
@@ -302,7 +319,6 @@ describe("addPatientSchema", () => {
     });
     expect(paths(r.error?.issues ?? [])).toEqual([
       "sections.emergency.name",
-      "sections.emergency.relationship",
       "sections.emergency.phone",
     ]);
   });

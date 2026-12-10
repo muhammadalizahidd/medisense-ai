@@ -40,9 +40,11 @@ const dayKey = (v: string | number) =>
   new Date(new Date(v).getTime() + 36e6).toISOString().slice(0, 10);
 const BUFFER = 15;
 
-type Range = "today" | "week" | "month" | "all";
-/** Days forward from today that each range shows. */
-const DAYS_SHOWN: Record<Range, number> = { today: 0, week: 6, month: 29, all: 180 };
+type Range = "today" | "week" | "month" | "all" | "past";
+/** Days forward from the day being looked at that each range shows ("past" looks back instead). */
+const DAYS_SHOWN: Record<Range, number> = { today: 0, week: 6, month: 29, all: 180, past: -1 };
+/** How far back the past range reaches, ending the day before the one being looked at. */
+const PAST_DAYS = 30;
 const DAY_MS = 86_400_000;
 /** The server returns a fortnight ahead by default; asking for more costs more. */
 const DEFAULT_AHEAD = 15;
@@ -68,6 +70,7 @@ const EMPTY_TEXT: Record<Range, string> = {
   week: "in the next 7 days",
   month: "in the next 30 days",
   all: "coming up",
+  past: "in the 30 days before this day",
 };
 
 /**
@@ -84,10 +87,12 @@ export function MySchedule({ after }: { after?: ReactNode }) {
   const [restored, setRestored] = useState(false);
   const todayKey = dayKey(Date.now());
   const focus = date ?? todayKey;
+  const looksBack = view === "list" && range === "past";
   const spanEnd =
     view === "calendar" ? addDay(weekStart(focus), 6) : addDay(focus, DAYS_SHOWN[range]);
   const ahead = Math.min(MAX_AHEAD, Math.max(0, daysBetween(todayKey, spanEnd) + 1));
-  const spanStart = view === "calendar" ? weekStart(focus) : focus;
+  const spanStart =
+    view === "calendar" ? weekStart(focus) : looksBack ? addDay(focus, -PAST_DAYS) : focus;
   const back = Math.min(MAX_BACK, Math.max(0, daysBetween(spanStart, todayKey)));
   const params = [
     ahead > DEFAULT_AHEAD ? `ahead=${ahead}` : "",
@@ -153,9 +158,14 @@ export function MySchedule({ after }: { after?: ReactNode }) {
   const live = schedule.data.events.filter(
     (e) => e.status !== "Cancelled" && e.status !== "Rescheduled",
   );
-  const upcoming = live
-    .filter((e) => dayKey(e.start) >= focus && dayKey(e.start) <= horizon)
-    .sort((a, b) => a.start.localeCompare(b.start));
+  // Past visits keep their outcome (completed, did not attend, cancelled), newest day first.
+  const upcoming = looksBack
+    ? schedule.data.events
+        .filter((e) => dayKey(e.start) >= addDay(focus, -PAST_DAYS) && dayKey(e.start) < focus)
+        .sort((a, b) => b.start.localeCompare(a.start))
+    : live
+        .filter((e) => dayKey(e.start) >= focus && dayKey(e.start) <= horizon)
+        .sort((a, b) => a.start.localeCompare(b.start));
   const byDay = new Map<string, ScheduleEventDto[]>();
   for (const e of upcoming) byDay.set(dayKey(e.start), [...(byDay.get(dayKey(e.start)) ?? []), e]);
   const all = visits.data?.visits ?? [];
@@ -232,6 +242,7 @@ export function MySchedule({ after }: { after?: ReactNode }) {
               { id: "week", label: "Next 7 days" },
               { id: "month", label: "Next 30 days" },
               { id: "all", label: "All" },
+              { id: "past", label: "Past 30 days" },
             ]}
           />
         ) : (

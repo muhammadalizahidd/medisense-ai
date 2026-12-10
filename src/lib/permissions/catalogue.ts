@@ -327,13 +327,6 @@ export const permissions: readonly PermissionDef[] = [
     [CL],
   ),
   action("assessments.cosign", C, "Co-sign assessments", "Co-sign a signed assessment.", [CL]),
-  action(
-    "assessments.review",
-    C,
-    "Complete an assessment review",
-    "Complete the review of an assessment.",
-    [CL],
-  ),
   scope(
     "plans.oversight",
     C,
@@ -621,7 +614,6 @@ export const enforcedPermissions: readonly string[] = [
   // Clinical oversight
   "assessments.view",
   "assessments.cosign",
-  "assessments.review",
   "plans.oversight",
   "progress.oversight",
   "documentation.oversight",

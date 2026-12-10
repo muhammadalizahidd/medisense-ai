@@ -6,18 +6,8 @@ import { z } from "zod";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { generateJson } from "@/lib/ai/engine";
 import {
-  activityFrequencies,
-  activityNames,
-  applicability,
-  assessmentGaps,
-  assistanceLevels,
   goalStatuses,
-  participationStatuses,
-  recommendations,
   reviewDecisions,
-  safetyLevels,
-  templateFor,
-  type AssessmentDto,
   type ClinicalSummaryDto,
   type PlanDto,
 } from "@/lib/live/clinical";
@@ -34,8 +24,6 @@ import { partiesOf, visitFor } from "./visits";
 
 /** Reads the clinical record as a reviewer: the records.view.clinical permission. */
 const isClinicalLead = (u: UserDoc) => can(u, "records.view.clinical");
-/** Completes an assessment review: the assessments.review permission. */
-const canReview = (u: UserDoc) => can(u, "assessments.review");
 
 /** The therapist assigned to this service request, with the patient record. */
 async function myService(user: UserDoc, clientId: ObjectId, needId: string) {
@@ -74,267 +62,10 @@ async function changed(client: ClientDoc, therapistUserId?: ObjectId) {
 
 /* --------------------------------------------------------- assessments */
 
-const sectionSchema = z.object({
-  applicability: z.union([z.literal(""), z.enum(applicability)]),
-  reason: z.string().max(1000),
-  reported: z.string().max(3000),
-  observed: z.string().max(3000),
-  measure: z.string().max(500),
-});
-
-const activitySchema = z.object({
-  id: z.string().max(60),
-  activity: z.enum(activityNames),
-  custom: z.string().max(120),
-  participation: z.enum(participationStatuses),
-  assistance: z.enum(assistanceLevels),
-  frequency: z.enum(activityFrequencies),
-  environment: z.string().max(500),
-  safety: z.enum(safetyLevels),
-  safetyNotes: z.string().max(500),
-  observation: z.string().max(1500),
-  reported: z.string().max(1500),
-});
-
-export const assessmentSaveSchema = z.object({
-  consent: z.object({ obtained: z.boolean(), notes: z.string().max(500) }),
-  sections: z.record(z.string().max(80), sectionSchema),
-  activities: z.array(activitySchema).max(30),
-  findings: z.string().max(6000),
-  limitations: z.string().max(2000),
-  recommendation: z.object({
-    decision: z.union([z.literal(""), z.enum(recommendations)]),
-    notes: z.string().max(2000),
-  }),
-});
-
-function assessmentDto(a: AssessmentDoc, clientName: string, canEdit: boolean): AssessmentDto {
-  return {
-    id: a._id.toHexString(),
-    clientId: a.clientId.toHexString(),
-    clientName,
-    needId: a.needId,
-    support: a.support,
-    discipline: a.discipline,
-    kind: a.kind,
-    template: templateFor(a.support, a.discipline),
-    status: a.status,
-    therapistName: a.therapistName,
-    consent: a.consent,
-    sections: a.sections,
-    activities: a.activities,
-    findings: a.findings,
-    limitations: a.limitations,
-    recommendation: a.recommendation,
-    released: a.released ? { ...a.released, at: a.released.at.toISOString() } : null,
-    signed: a.signed ? { ...a.signed, at: a.signed.at.toISOString() } : null,
-    amendments: a.amendments.map((m) => ({ ...m, at: m.at.toISOString() })),
-    createdAt: a.createdAt.toISOString(),
-    updatedAt: a.updatedAt.toISOString(),
-    canEdit: canEdit && (a.status === "Draft" || a.status === "In Progress"),
-    reviews: (a.reviews ?? []).map((r) => ({
-      requestedBy: r.requestedBy,
-      requestedAt: r.requestedAt.toISOString(),
-      comment: r.comment,
-      reviewedBy: r.reviewedBy,
-      reviewedAt: r.reviewedAt?.toISOString() ?? null,
-    })),
-    cancelled: a.cancelled ? { ...a.cancelled, at: a.cancelled.at.toISOString() } : null,
-    canReview: !canEdit && a.status === "Awaiting Review",
-  };
-}
-
-/** Starts the assessment for a service, or returns the one already open. */
-export async function startAssessment(
-  user: UserDoc,
-  input: { clientId: ObjectId; needId: string; kind: "Initial" | "Reassessment" },
-) {
-  const { assessments, therapists } = await collections();
-  const { client, need } = await myService(user, input.clientId, input.needId);
-  const open = await assessments.findOne({
-    clientId: client._id,
-    needId: need.id,
-    status: { $in: ["Draft", "In Progress"] },
-  });
-  if (open) return { id: open._id.toHexString() };
-  const therapist = await therapists.findOne({ _id: user.therapistId! });
-  const template = templateFor(need.support, need.discipline);
-  const now = new Date();
-  const doc: AssessmentDoc = {
-    _id: new ObjectId(),
-    clientId: client._id,
-    needId: need.id,
-    therapistId: user.therapistId!,
-    therapistName: therapist?.name ?? user.name,
-    support: need.support,
-    discipline: need.discipline,
-    kind: input.kind,
-    status: "Draft",
-    consent: { obtained: false, notes: "" },
-    sections: Object.fromEntries(
-      template.sections.map((s) => [
-        s.key,
-        { applicability: "", reason: "", reported: "", observed: "", measure: "" },
-      ]),
-    ),
-    activities: [],
-    findings: "",
-    limitations: "",
-    recommendation: { decision: "", notes: "" },
-    released: null,
-    signed: null,
-    amendments: [],
-    createdAt: now,
-    updatedAt: now,
-  };
-  await assessments.insertOne(doc);
-  await audit(
-    user,
-    `Started the ${input.kind.toLowerCase()} ${need.support} assessment`,
-    client._id,
-  );
-  await changed(client);
-  return { id: doc._id.toHexString() };
-}
-
-async function loadAssessment(user: UserDoc, id: ObjectId) {
-  const { assessments, clients } = await collections();
-  const a = await assessments.findOne({ _id: id });
-  if (!a) throw new UserFacingError("Assessment not found.", 404);
-  const canEdit = await canRead(user, a);
-  const client = await clients.findOne({ _id: a.clientId });
-  if (!client) throw new UserFacingError("Assessment not found.", 404);
-  return { a, client, canEdit };
-}
-
-export async function getAssessment(user: UserDoc, id: ObjectId) {
-  const { a, client, canEdit } = await loadAssessment(user, id);
-  return assessmentDto(a, client.name, canEdit);
-}
-
-export async function saveAssessment(
-  user: UserDoc,
-  id: ObjectId,
-  input: z.infer<typeof assessmentSaveSchema>,
-) {
-  const { assessments } = await collections();
-  const { a, canEdit } = await loadAssessment(user, id);
-  if (!canEdit || !(a.status === "Draft" || a.status === "In Progress")) {
-    throw new UserFacingError("A signed assessment changes only by amendment.", 409);
-  }
-  await assessments.updateOne(
-    { _id: id },
-    { $set: { ...input, status: "In Progress", updatedAt: new Date() } },
-  );
-}
-
-export async function signAssessment(user: UserDoc, id: ObjectId) {
-  const db = await collections();
-  const { a, client, canEdit } = await loadAssessment(user, id);
-  if (!canEdit) throw new UserFacingError("Only the assessing therapist can sign.", 409);
-  if (a.status !== "Draft" && a.status !== "In Progress")
-    throw new UserFacingError("Already signed.", 409);
-  const gaps = assessmentGaps(a);
-  if (gaps.length)
-    throw new UserFacingError(
-      `Before signing: ${gaps.slice(0, 3).join(" ")}${gaps.length > 3 ? ` (+${gaps.length - 3} more)` : ""}`,
-      409,
-    );
-  const now = new Date();
-  await db.assessments.updateOne(
-    { _id: id },
-    { $set: { status: "Signed", signed: { byName: user.name, at: now }, updatedAt: now } },
-  );
-  await audit(user, `Signed the ${a.support} assessment: ${a.recommendation.decision}`, client._id);
-
-  // Lifecycle phase 9: the recommendation decides what happens next.
-  const decision = a.recommendation.decision;
-  const admins = await adminIds();
-  if (decision === "Report only") {
-    await db.clients.updateOne(
-      { _id: client._id, "needs.id": a.needId },
-      { $set: { "needs.$.status": "completed" } },
-    );
-    await notify(admins, {
-      title: `${a.support} complete: ${client.name}`,
-      body: `Assessment-only service signed by ${user.name}. Release the report when ready.`,
-      href: `/care/${client._id.toHexString()}`,
-    });
-  } else if (decision === "Treatment") {
-    const existing = await db.plans.findOne({
-      clientId: client._id,
-      needId: a.needId,
-      status: { $in: ["Draft", "Active", "Under Review", "Revised"] },
-    });
-    if (!existing) await createPlan(user, client, a);
-  } else {
-    await notify(admins, {
-      title: `${decision}: ${client.name}`,
-      body: `${user.name} recommends ${decision.toLowerCase()} after the ${a.support} assessment.${a.recommendation.notes ? ` ${a.recommendation.notes.slice(0, 140)}` : ""}`,
-      href: `/care/${client._id.toHexString()}`,
-    });
-  }
-  await changed(client, user._id);
-  return { decision };
-}
-
 export const amendSchema = z.object({
   reason: z.string().trim().min(5, "Give the reason for the amendment").max(500),
   text: z.string().trim().min(5, "Write the amendment").max(4000),
 });
-
-/** Signed records never change; an amendment is added with its reason, author and time. */
-export async function amendAssessment(
-  user: UserDoc,
-  id: ObjectId,
-  input: z.infer<typeof amendSchema>,
-) {
-  const { assessments } = await collections();
-  const { a, client } = await loadAssessment(user, id);
-  if (!(user.role === "therapist" && user.therapistId?.equals(a.therapistId))) {
-    throw new UserFacingError("Only the assessing therapist can amend.", 409);
-  }
-  if (a.status !== "Signed" && a.status !== "Amended")
-    throw new UserFacingError("Sign it before amending.", 409);
-  await assessments.updateOne(
-    { _id: id },
-    {
-      $set: { status: "Amended", updatedAt: new Date() },
-      $push: { amendments: { ...input, byName: user.name, at: new Date() } },
-    },
-  );
-  await audit(user, `Amended the ${a.support} assessment: ${input.reason}`, client._id);
-  await changed(client);
-}
-
-export const releaseSchema = z.object({
-  summary: z.string().trim().min(20, "Write the summary the participant will read").max(3000),
-});
-
-/** The participant sees the report only once the clinician releases it (E2E-08, E2E-15). */
-export async function releaseAssessment(
-  user: UserDoc,
-  id: ObjectId,
-  input: z.infer<typeof releaseSchema>,
-) {
-  const { assessments } = await collections();
-  const { a, client } = await loadAssessment(user, id);
-  if (!(user.role === "therapist" && user.therapistId?.equals(a.therapistId))) {
-    throw new UserFacingError("Only the assessing therapist can release the report.", 409);
-  }
-  if (!a.signed) throw new UserFacingError("Sign the assessment before releasing it.", 409);
-  await assessments.updateOne(
-    { _id: id },
-    { $set: { released: { summary: input.summary, byName: user.name, at: new Date() } } },
-  );
-  await notify([client.userId], {
-    title: `Your ${a.support} report is ready`,
-    body: `${user.name.split(" ")[0]} has shared the findings with you.`,
-    href: "/mobile/patient",
-  });
-  await audit(user, `Released the ${a.support} report to the participant`, client._id);
-  await changed(client);
-}
 
 /* ---------------------------------------------------------- treatment plans */
 
@@ -990,6 +721,8 @@ export const soapSchema = z.object({
   sign: z.boolean(),
   /** Marks the draft complete and waiting for the clinician's signature. */
   ready: z.boolean().default(false),
+  /** One free-text note kept in subjective (the OT workspace), instead of four SOAP parts. */
+  single: z.boolean().default(false),
 });
 
 /**
@@ -999,7 +732,7 @@ export const soapSchema = z.object({
 export async function writeSoapNote(
   user: UserDoc,
   id: ObjectId,
-  input: z.infer<typeof soapSchema>,
+  input: z.input<typeof soapSchema>,
 ) {
   const { appointments } = await collections();
   const { visit, actsFor } = await visitFor(user, id);
@@ -1011,15 +744,17 @@ export async function writeSoapNote(
   }
   if (input.sign && actsFor !== "therapist")
     throw new UserFacingError("Only the treating clinician can sign.", 409);
-  const text = [
-    input.subjective && `S: ${input.subjective}`,
-    input.objective && `O: ${input.objective}`,
-    input.assessment && `A: ${input.assessment}`,
-    input.plan && `P: ${input.plan}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  if (input.sign) {
+  const text = input.single
+    ? input.subjective
+    : [
+        input.subjective && `S: ${input.subjective}`,
+        input.objective && `O: ${input.objective}`,
+        input.assessment && `A: ${input.assessment}`,
+        input.plan && `P: ${input.plan}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+  if (input.sign && !input.single) {
     const missing = (["subjective", "objective", "assessment", "plan"] as const).filter(
       (k) => input[k].length < 3,
     );
@@ -1052,9 +787,12 @@ export async function writeSoapNote(
   );
   const { client, therapist } = await partiesOf(visit);
   if (input.sign) {
+    // A single note is clinical; the patient only gets a summary when one was written for them.
     await notify([client.userId], {
       title: `Visit summary from ${therapist.name.split(" ")[0]}`,
-      body: `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)}: ${input.forPatient.slice(0, 120)}`,
+      body: input.forPatient
+        ? `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)}: ${input.forPatient.slice(0, 120)}`
+        : `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)} is recorded.`,
       href: "/mobile/patient",
     });
     // Service verified: attended, checked out and signed. It goes to finance's draft invoice.
@@ -1155,109 +893,6 @@ export async function draftSoap(user: UserDoc, id: ObjectId, input: z.infer<type
   }
 }
 
-/* ------------------------------------- assessment review and cancellation */
-
-/** The clinician asks a Clinical Lead to review before signing (T-modules: "request review"). */
-export async function requestAssessmentReview(user: UserDoc, id: ObjectId) {
-  const db = await collections();
-  const { a, client, canEdit } = await loadAssessment(user, id);
-  if (!canEdit || !(a.status === "Draft" || a.status === "In Progress"))
-    throw new UserFacingError("This assessment can't go for review now.", 409);
-  await db.assessments.updateOne(
-    { _id: id },
-    {
-      $set: { status: "Awaiting Review", updatedAt: new Date() },
-      $push: {
-        reviews: {
-          requestedBy: user.name,
-          requestedAt: new Date(),
-          comment: null,
-          reviewedBy: null,
-          reviewedAt: null,
-        },
-      },
-    },
-  );
-  const leads = await db.users
-    .find(
-      { role: "admin", staffRoles: { $in: ["Clinical Lead", "Super Admin"] } },
-      { projection: { _id: 1 } },
-    )
-    .toArray();
-  await notify(
-    leads.map((l) => l._id),
-    {
-      title: `Assessment review requested`,
-      body: `${user.name} asks for a review of the ${a.support} assessment.`,
-      href: `/therapist/assessments/${id.toHexString()}`,
-    },
-  );
-  await audit(user, `Requested a review of the ${a.support} assessment`, client._id);
-  await changed(client);
-}
-
-export const reviewCommentSchema = z.object({
-  comment: z.string().trim().min(3, "Write the review comment").max(2000),
-});
-
-/** A Clinical Lead returns the assessment with comments; the clinician then finishes and signs. */
-export async function completeAssessmentReview(
-  user: UserDoc,
-  id: ObjectId,
-  input: z.infer<typeof reviewCommentSchema>,
-) {
-  const db = await collections();
-  const { a, client } = await loadAssessment(user, id);
-  if (!canReview(user)) throw new UserFacingError("Only a Clinical Lead can review.", 409);
-  if (a.status !== "Awaiting Review")
-    throw new UserFacingError("Nothing is waiting for review.", 409);
-  const reviews = [...(a.reviews ?? [])];
-  const last = reviews.at(-1);
-  if (last)
-    Object.assign(last, { comment: input.comment, reviewedBy: user.name, reviewedAt: new Date() });
-  await db.assessments.updateOne(
-    { _id: id },
-    { $set: { status: "In Progress", reviews, updatedAt: new Date() } },
-  );
-  const t = await db.therapists.findOne({ _id: a.therapistId });
-  if (t)
-    await notify([t.userId], {
-      title: "Assessment reviewed",
-      body: `${user.name}: ${input.comment.slice(0, 140)}`,
-      href: `/therapist/assessments/${id.toHexString()}`,
-    });
-  await audit(user, `Reviewed the ${a.support} assessment`, client._id);
-  await changed(client);
-}
-
-export const cancelAssessmentSchema = z.object({
-  reason: z.string().trim().min(3, "Give the reason").max(500),
-});
-
-/** A draft assessment that won't go ahead is cancelled with its reason ("record reason for not assessed"). */
-export async function cancelAssessment(
-  user: UserDoc,
-  id: ObjectId,
-  input: z.infer<typeof cancelAssessmentSchema>,
-) {
-  const db = await collections();
-  const { a, client, canEdit } = await loadAssessment(user, id);
-  if (!canEdit || !["Draft", "In Progress"].includes(a.status))
-    throw new UserFacingError("Only an unsigned assessment can be cancelled.", 409);
-  await db.assessments.updateOne(
-    { _id: id },
-    {
-      $set: {
-        status: "Cancelled",
-        cancelled: { reason: input.reason, byName: user.name, at: new Date() },
-        updatedAt: new Date(),
-      },
-    },
-  );
-  await audit(user, `Cancelled the ${a.support} assessment: ${input.reason}`, client._id);
-  await changed(client);
-}
-
 /** Opens a plan's review (status Under Review) before the decision is recorded. */
 export async function startPlanReview(user: UserDoc, id: ObjectId) {
   const { plans } = await collections();
@@ -1327,75 +962,5 @@ export async function aiBriefing(user: UserDoc, visitId: ObjectId) {
       },
     },
     900,
-  );
-}
-
-/** AI assessment gap detection: unanswered essentials and values that disagree. Clinician resolves. */
-export async function aiAssessmentCheck(user: UserDoc, id: ObjectId) {
-  const { a, canEdit } = await loadAssessment(user, id);
-  if (!canEdit) throw new UserFacingError("Only the assessing therapist can run this.", 409);
-  const template = templateFor(a.support, a.discipline);
-  const content = template.sections.map((s) => ({ section: s.title, ...a.sections[s.key] }));
-  return ai<{ issues: { section: string; issue: string }[] }>(
-    "assessment-check",
-    `You review allied health assessment drafts for gaps and inconsistencies. ${SAFE} Report: essential items left blank, observed and reported findings that contradict each other, measures without a unit or method, and conclusions in the synthesis not supported by a section. Do not rewrite the assessment.`,
-    JSON.stringify({
-      support: a.support,
-      consent: a.consent.obtained,
-      sections: content,
-      activities: a.activities,
-      findings: a.findings,
-      recommendation: a.recommendation,
-    }),
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["issues"],
-      properties: {
-        issues: {
-          type: "array",
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["section", "issue"],
-            properties: { section: { type: "string" }, issue: { type: "string" } },
-          },
-        },
-      },
-    },
-  );
-}
-
-/** AI report draft: an evidence-linked, plain-language summary from the signed assessment. */
-export async function aiReportDraft(user: UserDoc, id: ObjectId) {
-  const { a } = await loadAssessment(user, id);
-  if (!(user.role === "therapist" && user.therapistId?.equals(a.therapistId)))
-    throw new UserFacingError("Only the assessing therapist can draft the report.", 409);
-  if (!a.signed) throw new UserFacingError("Sign the assessment first.", 409);
-  const template = templateFor(a.support, a.discipline);
-  return ai<{ summary: string; sources: string[] }>(
-    "report-draft",
-    `You draft participant-facing summaries of signed allied health assessments in plain Australian English, 120-200 words, warm and clear. ${SAFE} Leave out risk details and private clinical notes. List which sections each statement came from in sources.`,
-    JSON.stringify({
-      support: a.support,
-      findings: a.findings,
-      recommendation: a.recommendation,
-      sections: template.sections
-        .map((s) => ({
-          section: s.title,
-          observed: a.sections[s.key]?.observed,
-          measure: a.sections[s.key]?.measure,
-        }))
-        .filter((s) => s.observed),
-    }),
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["summary", "sources"],
-      properties: {
-        summary: { type: "string" },
-        sources: { type: "array", items: { type: "string" } },
-      },
-    },
   );
 }

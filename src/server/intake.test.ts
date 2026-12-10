@@ -1,16 +1,22 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import {
+  clinicalReviewOpen,
   defaultIntakeSettings,
   emptySection,
   intakeRules,
   type AddPatientInput,
 } from "@/lib/live/intake";
 import {
+  extraContactsFrom,
+  extraNeeds,
+  extrasIssues,
+  notesFrom,
   draftForExisting,
   existingPatientUpdate,
   forbiddenSections,
   holdsForReferral,
+  withClinicalReview,
   newPatientRecord,
   onRecordOf,
   referralFromBooking,
@@ -29,12 +35,14 @@ function input(over: Partial<AddPatientInput> = {}): AddPatientInput {
     mode: "new",
     idempotencyKey: "6f1c2a8e-4b7d-4c1a-9e2f-3a5b7c9d1e2f",
     core: {
+      urgency: "routine",
+      urgencyNote: "",
       firstName: "Sam",
       lastName: "Example",
       dateOfBirth: "1980-03-14",
       dobSkipReason: "",
       phone: "0400 000 000",
-      email: "",
+      email: "sam@example.test",
       contactMethod: "Phone",
       caller: "patient",
       discipline: "Occupational Therapy",
@@ -449,5 +457,112 @@ describe("holdsForReferral", () => {
     const b = visit();
     expect(holdsForReferral(b, null)).toBe(false);
     expect(b.status).toBe("booked");
+  });
+});
+
+describe("services, contacts, goals and notes added with a patient", () => {
+  const speech = {
+    support: "Speech Therapy" as const,
+    frequency: "Weekly" as const,
+    frequencyOther: "",
+    nursingType: "" as const,
+    details: "",
+  };
+
+  it("adds one waiting service request for each support, skipping the one the visit covers", () => {
+    const list = [{ ...speech }, { ...speech, support: "Occupational Therapy" as const }];
+    const needs = extraNeeds(list, at, "Occupational Therapy");
+    expect(needs).toHaveLength(1);
+    expect(needs[0]).toMatchObject({
+      support: "Speech Therapy",
+      discipline: "Speech Pathology",
+      status: "needs-therapist",
+      therapistId: null,
+    });
+    expect(extraNeeds(list, at)).toHaveLength(2);
+  });
+
+  it("puts a service request and the notes on the new patient record", () => {
+    const withExtras = input({
+      services: [speech],
+      goals: "Walk to the shops",
+      comments: "Dog at home",
+    });
+    const c = newPatientRecord(withExtras, {
+      clientId: new ObjectId(),
+      userId: new ObjectId(),
+      createdBy: new ObjectId(),
+      mrn: "MSR-000001",
+      byName: "Admin",
+      at,
+      therapist,
+      needId: "need-1",
+      outcome: intakeRules(withExtras, defaultIntakeSettings, TODAY),
+    });
+    expect(c.needs.map((n) => n.support)).toEqual(["Occupational Therapy", "Speech Therapy"]);
+    expect(c.notes).toContain("Goals: Walk to the shops");
+    expect(c.notes).toContain("Comments: Dog at home");
+  });
+
+  it("lists contacts as unverified with their duties, and ignores empty rows", () => {
+    const list = extraContactsFrom(
+      [
+        {
+          kind: "Booking contact",
+          role: "Parent or guardian",
+          name: "Pat Example",
+          email: "Pat@Example.Test",
+          phone: "",
+        },
+        { kind: "Signatory", role: "Other", name: " ", email: "", phone: "" },
+      ],
+      "Admin",
+      at,
+    );
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      role: "Parent",
+      email: "pat@example.test",
+      state: "Unverified",
+      responsibilities: ["Booking", "General Communication"],
+    });
+  });
+
+  it("refuses a support with no set therapy type and a contact with no way to reach them", () => {
+    const other = { ...speech, support: "Other" as const, details: "Something" };
+    expect(extrasIssues({ services: [other] }).join(" ")).toMatch(/set therapy type/);
+    expect(
+      extrasIssues({
+        contacts: [{ kind: "Signatory", role: "Other", name: "Pat", email: "", phone: "" }],
+      }),
+    ).toEqual(["Give a phone number or an email"]);
+  });
+
+  it("keeps the reason first in the notes", () => {
+    expect(notesFrom("Hard to dress", { goals: " Dress alone " })).toBe(
+      "Hard to dress\nGoals: Dress alone",
+    );
+  });
+});
+
+describe("clinical review of a risk reported on a direct add", () => {
+  const status = { state: "complete" as const, sections: {}, source: "direct" as const };
+  const risky = { ...emptySection("clinical"), knownRisk: "Yes" as const, riskDetails: "Dog" };
+
+  it("opens a pending review when a risk is reported, and blocks until it is done", () => {
+    const s = withClinicalReview(status, { clinical: risky }, at);
+    expect(s.clinicalReview).toMatchObject({ state: "pending" });
+    expect(clinicalReviewOpen({ intake: s })).toBe(true);
+    expect(
+      clinicalReviewOpen({
+        intake: { clinicalReview: { state: "complete", requestedAt: at } },
+      }),
+    ).toBe(false);
+  });
+
+  it("opens nothing when no risk is reported or the clinical section is off", () => {
+    expect(withClinicalReview(status, { clinical: emptySection("clinical") }, at)).toBe(status);
+    expect(withClinicalReview(status, {}, at)).toBe(status);
+    expect(clinicalReviewOpen(undefined)).toBe(false);
   });
 });
