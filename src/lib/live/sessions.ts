@@ -428,6 +428,8 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     plan: t(3000),
     forPatient: t(800),
     sign: z.boolean(),
+    /** One free-text note (the OT workspace), kept in subjective, instead of four SOAP parts. */
+    single: z.boolean().default(false),
   }),
   z.object({ type: z.literal("verify-ai") }),
   z.object({ type: z.literal("addendum"), reason: t(300).min(5), text: t(3000).min(5) }),

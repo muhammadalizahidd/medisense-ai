@@ -721,6 +721,8 @@ export const soapSchema = z.object({
   sign: z.boolean(),
   /** Marks the draft complete and waiting for the clinician's signature. */
   ready: z.boolean().default(false),
+  /** One free-text note kept in subjective (the OT workspace), instead of four SOAP parts. */
+  single: z.boolean().default(false),
 });
 
 /**
@@ -730,7 +732,7 @@ export const soapSchema = z.object({
 export async function writeSoapNote(
   user: UserDoc,
   id: ObjectId,
-  input: z.infer<typeof soapSchema>,
+  input: z.input<typeof soapSchema>,
 ) {
   const { appointments } = await collections();
   const { visit, actsFor } = await visitFor(user, id);
@@ -742,15 +744,17 @@ export async function writeSoapNote(
   }
   if (input.sign && actsFor !== "therapist")
     throw new UserFacingError("Only the treating clinician can sign.", 409);
-  const text = [
-    input.subjective && `S: ${input.subjective}`,
-    input.objective && `O: ${input.objective}`,
-    input.assessment && `A: ${input.assessment}`,
-    input.plan && `P: ${input.plan}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  if (input.sign) {
+  const text = input.single
+    ? input.subjective
+    : [
+        input.subjective && `S: ${input.subjective}`,
+        input.objective && `O: ${input.objective}`,
+        input.assessment && `A: ${input.assessment}`,
+        input.plan && `P: ${input.plan}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+  if (input.sign && !input.single) {
     const missing = (["subjective", "objective", "assessment", "plan"] as const).filter(
       (k) => input[k].length < 3,
     );
@@ -783,9 +787,12 @@ export async function writeSoapNote(
   );
   const { client, therapist } = await partiesOf(visit);
   if (input.sign) {
+    // A single note is clinical; the patient only gets a summary when one was written for them.
     await notify([client.userId], {
       title: `Visit summary from ${therapist.name.split(" ")[0]}`,
-      body: `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)}: ${input.forPatient.slice(0, 120)}`,
+      body: input.forPatient
+        ? `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)}: ${input.forPatient.slice(0, 120)}`
+        : `Your ${visit.discipline.toLowerCase()} visit on ${slotLabel(visit.start)} is recorded.`,
       href: "/mobile/patient",
     });
     // Service verified: attended, checked out and signed. It goes to finance's draft invoice.

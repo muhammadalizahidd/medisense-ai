@@ -1088,6 +1088,15 @@ export const intervals = { Weekly: 7, Fortnightly: 14, Monthly: 28 } as const;
 export type IntervalName = keyof typeof intervals;
 export const gasLevels = [-2, -1, 0, 1, 2] as const;
 export type GasLevel = (typeof gasLevels)[number];
+
+/** Plain words for each goal attainment level, asked after every session. */
+export const goalProgress: Record<GasLevel, string> = {
+  [-2]: "Worse",
+  [-1]: "No change",
+  0: "Some progress, as expected",
+  1: "Good progress",
+  2: "Much better than expected",
+};
 export const reviewOutcomes = ["Continue plan", "Revise goals", "Discharge"] as const;
 
 /* ------------------------------------------------------------------ the record */
