@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/features/live/bits";
-import { ReferralForm } from "@/features/live/referral-form";
+import { ReferPatientForm } from "@/features/live/intake/refer-patient-form";
 import type { KnownPatient } from "@/lib/live/referral";
 import { currentUser } from "@/server/auth";
 import { collections } from "@/server/db";
@@ -44,7 +44,7 @@ async function knownPatient(): Promise<KnownPatient | null> {
 }
 
 async function AppForm() {
-  return <ReferralForm embedded known={await knownPatient()} />;
+  return <ReferPatientForm embedded known={await knownPatient()} />;
 }
 
 /** The referral form as it appears inside the patient app: phone-first, no page chrome. */
