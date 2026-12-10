@@ -1314,6 +1314,10 @@ export type ReportContext = {
   observations: string[];
   tools: string[];
   recording: string;
+  /** Consent as recorded at intake, in plain words. */
+  consent: string;
+  /** How the patient was seen, from the booking: "home visit", "telehealth". */
+  visit: string;
 };
 
 export type ReportSection = {
@@ -1339,16 +1343,13 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     {
       key: "reason",
       heading: "Reason for referral",
-      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase() || "occupational therapy"}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType ? ` Seen by ${f.visitType.toLowerCase()}.` : ""}`,
+      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase() || "occupational therapy"}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType || c.visit ? ` Seen by ${(f.visitType || c.visit).toLowerCase()}.` : ""}`,
     },
     {
       key: "history",
       heading: "Background and history",
       body: [
         c.referral ? `${c.referral.replace(/\.$/, "")}.` : "",
-        f.historyVerified
-          ? `History verified with ${c.patientFirst}.`
-          : `History not yet verified with ${c.patientFirst}.`,
         `Precautions: ${
           f.precautions
             .filter((x) => x !== "None")
@@ -1363,7 +1364,7 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     {
       key: "consent",
       heading: "Consent and attendance",
-      body: `${f.consentAssess ? "Consent to assessment confirmed by the patient." : "Consent to assessment not recorded."}${f.consentShare ? " Agreed to share information with the referrer and GP." : ""} Present: ${f.present.length ? f.present.join(", ").toLowerCase() : "not recorded"}.${c.recording ? ` ${c.recording}` : ""}`,
+      body: `${c.consent}${f.present.length ? ` Present: ${f.present.join(", ").toLowerCase()}.` : ""}${c.recording ? ` ${c.recording}` : ""}`,
     },
     {
       key: "priorities",
@@ -1469,16 +1470,12 @@ export function reportText(f: OtFlow, c: ReportContext) {
 
 export type Check = { label: string; tab: string; anchor: string };
 
-/** Only what makes the record valid blocks signing; everything else is optional. */
+/**
+ * Only what makes the record valid blocks signing; everything else is optional. Identity and
+ * consent are recorded at intake, so the assessment doesn't ask for them again.
+ */
 export function reportBlockers(f: OtFlow, live: { recording: boolean } = { recording: false }) {
   const out: Check[] = [];
-  if (!f.identity) out.push({ label: "Confirm identity", tab: "checkin", anchor: "ci-consent" });
-  if (!f.consentAssess)
-    out.push({
-      label: "Patient's consent to the assessment",
-      tab: "checkin",
-      anchor: "ci-consent",
-    });
   if (!f.interpretation.trim())
     out.push({ label: "Write your interpretation", tab: "findings", anchor: "fi-interp" });
   if (escalations(f).length && !f.leadTold)
@@ -1494,14 +1491,6 @@ export function reportBlockers(f: OtFlow, live: { recording: boolean } = { recor
 
 export function reportOptional(f: OtFlow, observations: number) {
   const out: Check[] = [];
-  if (!f.present.length) out.push({ label: "Who is present", tab: "checkin", anchor: "ci-visit" });
-  if (!f.visitType) out.push({ label: "Visit type", tab: "checkin", anchor: "ci-visit" });
-  if (f.visitType === "Home visit" && !(f.doorstep.read && f.doorstep.checkIn))
-    out.push({ label: "Doorstep visit checks", tab: "checkin", anchor: "ci-door" });
-  if (!f.consentShare)
-    out.push({ label: "Consent to share information", tab: "checkin", anchor: "ci-consent" });
-  if (!f.historyVerified)
-    out.push({ label: "Verify the referral history", tab: "checkin", anchor: "ci-history" });
   if (!f.scenarios.length) out.push({ label: "Scenario", tab: "scenario", anchor: "" });
   if (!ratedCopm(f).length) out.push({ label: "COPM ratings", tab: "assess", anchor: "core" });
   if (!observations)

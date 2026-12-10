@@ -480,6 +480,9 @@ async function contextFor(client: ClientDoc, a: AssessmentDoc, e: AssessExtDoc) 
     profile: await profileFor(client, a, true),
     observations: e.observations,
     scores: e.scores,
+    consent: e.consent,
+    shareConsent: e.shareConsent ?? "Pending",
+    mode: e.mode,
   });
 }
 

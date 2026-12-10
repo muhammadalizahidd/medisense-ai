@@ -497,7 +497,7 @@ export function CopmTable({
 /* ------------------------------------------------------------------ report */
 
 export function ReportTab() {
-  const { a, f, act, patch, locked, go, flush } = useUnified();
+  const { a, f, act, patch, locked, go } = useUnified();
   const ctx = otContext(a);
   const list = reportSections(f, ctx);
   const copm = ratedCopm(f);
@@ -741,7 +741,6 @@ export function ReportTab() {
                 disabled={blockers.length > 0 || signing}
                 onClick={async () => {
                   setSigning(true);
-                  await flush();
                   await act({ type: "sign" }, "Report signed");
                   setSigning(false);
                 }}

@@ -9,6 +9,10 @@ type Source = {
     "item" | "source" | "performance" | "context" | "notes" | "result" | "reason" | "accepted"
   >[];
   scores: Pick<ScoreDto, "instrument" | "score" | "notes">[];
+  /** Consent and visit mode as intake and booking recorded them. */
+  consent: string;
+  shareConsent: string;
+  mode: string;
 };
 
 /** One observed activity in plain words for the report. */
@@ -30,5 +34,7 @@ export function otContext(s: Source): ReportContext {
     observations: s.observations.filter((o) => o.accepted).map(observationLine),
     tools: s.scores.map((x) => `${x.instrument}: ${x.score}${x.notes ? ` (${x.notes})` : ""}`),
     recording: "",
+    consent: `${s.consent === "Obtained" ? "Consent to assessment recorded at intake." : "Consent to assessment not recorded."}${s.shareConsent === "Obtained" ? " Agreed to share information with the referrer and GP." : ""}`,
+    visit: s.mode === "Home" ? "Home visit" : s.mode,
   };
 }

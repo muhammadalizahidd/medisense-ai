@@ -282,17 +282,19 @@ export function SaveText({
       commit(text);
     },
     onChange: (e: { target: { value: string } }) => {
-      setText(e.target.value);
+      // A number field takes digits only; a plain text field never changes on scroll.
+      const v = type === "number" ? e.target.value.replace(/\D/g, "") : e.target.value;
+      setText(v);
       if (timer.current) clearTimeout(timer.current);
-      const v = e.target.value;
       timer.current = setTimeout(() => commit(v), 900);
     },
   };
   return single ? (
     <input
       {...common}
-      type={type}
+      type="text"
       inputMode={type === "number" ? "numeric" : undefined}
+      pattern={type === "number" ? "[0-9]*" : undefined}
       className={inputClass}
     />
   ) : (

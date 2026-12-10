@@ -25,6 +25,8 @@ const ctx: ReportContext = {
   observations: [],
   tools: [],
   recording: "",
+  consent: "Consent to assessment recorded at intake.",
+  visit: "Home visit",
 };
 
 const flow = (x: Partial<OtFlow> = {}): OtFlow => ({ ...blankFlow(), ...x });
@@ -76,7 +78,7 @@ describe("the unified OT flow", () => {
 
   it("blocks signing only on what makes the record valid", () => {
     const empty = reportBlockers(flow()).map((x) => x.label);
-    expect(empty).toContain("Confirm identity");
+    expect(empty).not.toContain("Confirm identity");
     expect(empty).toContain("Write your interpretation");
     expect(empty).toContain("Tick the confirmation");
     const ready = flow({

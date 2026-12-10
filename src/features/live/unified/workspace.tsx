@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowLeft, FileText, Lock, ShieldAlert } from "lucide-react";
+import { ArrowLeft, CloudOff, FileText, Lock, ShieldAlert } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
+import { toast } from "@/components/ui/toast";
 import { statusTone, type AssessDto } from "@/lib/live/assess";
 import { useResource } from "@/lib/live/client";
 import {
@@ -22,7 +23,7 @@ import { stateTone, type PlanFullDto, type PlanSessionRow } from "@/lib/live/tpl
 import { cn } from "@/lib/cn";
 import { LiveBadge } from "../bits";
 import { dayOnly, ops, when } from "../ops-bits";
-import { AssessTab, CheckInTab, ScenarioTab } from "./assess-tabs";
+import { AssessTab, ScenarioTab } from "./assess-tabs";
 import { CheckList } from "./bits";
 import { UnifiedProvider, useFlowState, type TabId } from "./context";
 import { PlanTab, schedule } from "./plan-tab";
@@ -31,7 +32,6 @@ import { FindingsTab, RemarksTab, ReportTab } from "./report-tabs";
 import { SessionsTab } from "./sessions-tab";
 
 const tabDefs: readonly TabDef<TabId>[] = [
-  { id: "checkin", label: "Check-in" },
   { id: "scenario", label: "Scenario" },
   { id: "assess", label: "Assess" },
   { id: "findings", label: "Findings" },
@@ -58,7 +58,7 @@ export function UnifiedWorkspace({
   reload: () => void;
   base: string;
 }) {
-  const { f, patch, answer, flush } = useFlowState(a, url);
+  const { f, patch, answer, flush, offline, unsaved } = useFlowState(a, url);
   const planUrl = a.planId ? `/api/care/plans/${a.planId}` : null;
   const planRes = useResource<{ plan: PlanFullDto }>(planUrl, (e) => e.type === "care");
   const sessRes = useResource<{ sessions: PlanSessionRow[] }>(
@@ -90,7 +90,13 @@ export function UnifiedWorkspace({
 
   const act = useCallback(
     async (body: unknown, ok?: string) => {
-      await flush();
+      // Actions read the saved answers, so waiting taps go first; offline, nothing is sent.
+      try {
+        await flush();
+      } catch (e) {
+        toast("Not sent yet", { tone: "error", detail: e instanceof Error ? e.message : "" });
+        return false;
+      }
       const res = await ops(url, body, ok ?? "Saved");
       reload();
       reloadPlan();
@@ -161,14 +167,23 @@ export function UnifiedWorkspace({
         actions={<LiveBadge />}
       />
       <Profile a={a} f={f} />
-      <div className="mt-4">
+      {/* Space is kept for the note, so it never pushes the page about. */}
+      <p role="status" className="flex min-h-6 items-center gap-1.5 pt-2 text-caption text-ink-500">
+        {offline && unsaved > 0 && (
+          <>
+            <CloudOff className="size-3.5" aria-hidden="true" />
+            Offline · {unsaved} change{unsaved === 1 ? "" : "s"} kept on this device, saved when
+            you&apos;re back online.
+          </>
+        )}
+      </p>
+      <div className="mt-2">
         <Tabs tabs={tabs} value={tab} onChange={setTab} label="Assessment and treatment" />
       </div>
       <div className="mt-5 grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-8">
           {tabDefs.map((t) => (
             <TabPanel key={t.id} id={t.id} value={tab}>
-              {t.id === "checkin" && <CheckInTab />}
               {t.id === "scenario" && <ScenarioTab />}
               {t.id === "assess" && <AssessTab />}
               {t.id === "findings" && <FindingsTab />}

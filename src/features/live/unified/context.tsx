@@ -1,22 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import type { AssessDto } from "@/lib/live/assess";
-import { api } from "@/lib/live/client";
+import { api, ApiError } from "@/lib/live/client";
 import type { Answer, OtFlow, OtPatch } from "@/lib/live/ot-flow";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 
 export type TabId =
-  | "checkin"
-  | "scenario"
-  | "assess"
-  | "findings"
-  | "report"
-  | "plan"
-  | "sessions"
-  | "progress"
-  | "remarks";
+  "scenario" | "assess" | "findings" | "report" | "plan" | "sessions" | "progress" | "remarks";
 
 type Ctx = {
   a: AssessDto;
@@ -49,61 +41,153 @@ export function useUnified() {
 
 export const UnifiedProvider = UnifiedContext.Provider;
 
+type Op =
+  | { key: string; kind: "patch"; p: OtPatch; saved: boolean }
+  | { key: string; kind: "answer"; id: string; value: Answer | null; saved: boolean };
+
+const applyOp = (f: OtFlow, op: Op): OtFlow => {
+  if (op.kind === "patch") return { ...f, ...op.p };
+  const answers = { ...f.answers };
+  if (op.value === null) delete answers[op.id];
+  else answers[op.id] = op.value;
+  return { ...f, answers };
+};
+
+/** The server's copy already holds what this tap set, so the screen no longer needs it. */
+const reflected = (server: OtFlow, op: Op) =>
+  JSON.stringify(applyOp(server, op)) === JSON.stringify(server);
+
+const bodyOf = (op: Op) =>
+  op.kind === "patch"
+    ? { type: "ot", patch: op.p }
+    : { type: "ot-answer", id: op.id, value: op.value };
+
+/** No connection, or the server was briefly unreachable: keep the tap and send it again later. */
+const retryable = (e: unknown) =>
+  e instanceof ApiError &&
+  (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
+
 /**
- * The flow as the therapist sees it: their latest taps on top of the server's copy, saved in
- * order in the background. A fresh copy from the server replaces the overlay.
+ * The flow as the therapist sees it: every tap shows at once and stays shown. Taps are sent in
+ * order in the background. Without a connection they wait (kept in this browser, so a refresh
+ * doesn't lose them) and go as soon as the connection is back. A tap leaves the overlay only
+ * once the server's copy holds it, so a reload never flashes the old answer.
  */
 export function useFlowState(a: AssessDto, url: string) {
-  const [overlay, setOverlay] = useState<{ base: string; flow: OtFlow } | null>(null);
-  const base = a.updatedAt;
+  const storeKey = `ot-pending:${url}`;
+  const [ops, setOps] = useState<Op[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(storeKey) ?? "[]") as Op[];
+      return kept.map((o) => ({ ...o, saved: false }));
+    } catch {
+      return [];
+    }
+  });
+  const [offline, setOffline] = useState(false);
   const server = a.ot as OtFlow;
-  const f = overlay && overlay.base === base ? overlay.flow : server;
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The queue's own copy, so the sender reads the latest taps without waiting for a render.
+  const opsRef = useRef(ops);
+  const sending = useRef(false);
+  const waiters = useRef<(() => void)[]>([]);
 
-  const send = useCallback(
-    (body: unknown) => {
-      queue.current = queue.current
-        .then(() => api(url, { body }))
-        .catch((e: unknown) => {
+  // Unsent taps survive a refresh; saved ones don't need to.
+  useEffect(() => {
+    const unsent = ops.filter((o) => !o.saved);
+    if (unsent.length) window.localStorage.setItem(storeKey, JSON.stringify(unsent));
+    else window.localStorage.removeItem(storeKey);
+  }, [ops, storeKey]);
+
+  // Saved taps drop out once the server's copy shows them.
+  useEffect(() => {
+    const left = opsRef.current.filter((o) => !(o.saved && reflected(server, o)));
+    if (left.length === opsRef.current.length) return;
+    opsRef.current = left;
+    setOps(left);
+  }, [server]);
+
+  const pump = useCallback(async () => {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      for (;;) {
+        const next = opsRef.current.find((o) => !o.saved);
+        if (!next) break;
+        try {
+          await api(url, { body: bodyOf(next) });
+          setOffline(false);
+          opsRef.current = opsRef.current.map((o) =>
+            o.key === next.key ? { ...o, saved: true } : o,
+          );
+          setOps(opsRef.current);
+        } catch (e) {
+          if (retryable(e)) {
+            setOffline(true);
+            break;
+          }
           toast("Couldn't save that", {
             tone: "error",
             detail: e instanceof Error ? e.message : "",
           });
-          // Drop the overlay so the screen shows what was really saved.
-          setOverlay(null);
-        });
+          // A refused change is taken back, so the screen shows what is really saved.
+          opsRef.current = opsRef.current.filter((o) => o.key !== next.key);
+          setOps(opsRef.current);
+        }
+      }
+    } finally {
+      sending.current = false;
+      if (!opsRef.current.some((o) => !o.saved)) {
+        waiters.current.forEach((w) => w());
+        waiters.current = [];
+      }
+    }
+  }, [url]);
+
+  // Send what is waiting when the connection comes back, and keep trying while it is down.
+  useEffect(() => {
+    const go = () => void pump();
+    window.addEventListener("online", go);
+    const timer = offline ? window.setInterval(go, 5000) : undefined;
+    if (ops.some((o) => !o.saved)) go();
+    return () => {
+      window.removeEventListener("online", go);
+      if (timer) window.clearInterval(timer);
+    };
+  }, [pump, offline, ops]);
+
+  const push = useCallback(
+    (op: Op) => {
+      opsRef.current = [...opsRef.current, op];
+      setOps(opsRef.current);
+      void pump();
     },
-    [url],
+    [pump],
   );
 
   const patch = useCallback(
-    (p: OtPatch) => {
-      setOverlay((o) => ({
-        base,
-        flow: { ...(o && o.base === base ? o.flow : server), ...p },
-      }));
-      send({ type: "ot", patch: p });
-    },
-    [base, server, send],
+    (p: OtPatch) => push({ key: crypto.randomUUID(), kind: "patch", p, saved: false }),
+    [push],
   );
 
   const answer = useCallback(
-    (id: string, value: Answer | null) => {
-      setOverlay((o) => {
-        const cur = o && o.base === base ? o.flow : server;
-        const answers = { ...cur.answers };
-        if (value === null) delete answers[id];
-        else answers[id] = value;
-        return { base, flow: { ...cur, answers } };
-      });
-      send({ type: "ot-answer", id, value });
-    },
-    [base, server, send],
+    (id: string, value: Answer | null) =>
+      push({ key: crypto.randomUUID(), kind: "answer", id, value, saved: false }),
+    [push],
   );
 
   const flush = useCallback(async () => {
-    await queue.current;
-  }, []);
+    if (!opsRef.current.some((o) => !o.saved)) return;
+    if (offline)
+      throw new Error(
+        "You're offline. Your changes are kept and will save once you're back online.",
+      );
+    await new Promise<void>((resolve) => {
+      waiters.current.push(resolve);
+      void pump();
+    });
+  }, [offline, pump]);
 
-  return { f, patch, answer, flush };
+  const f = ops.reduce(applyOp, server);
+  const unsaved = ops.filter((o) => !o.saved).length;
+  return { f, patch, answer, flush, offline, unsaved };
 }
