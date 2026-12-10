@@ -8,7 +8,15 @@ import type { Answer, OtFlow, OtPatch } from "@/lib/live/ot-flow";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 
 export type TabId =
-  "scenario" | "assess" | "findings" | "report" | "plan" | "sessions" | "progress" | "remarks";
+  | "scenario"
+  | "assess"
+  | "notes"
+  | "findings"
+  | "report"
+  | "plan"
+  | "sessions"
+  | "progress"
+  | "remarks";
 
 type Ctx = {
   a: AssessDto;

@@ -269,3 +269,24 @@ function Section({ id }: { id: SectionId }) {
     </UCard>
   );
 }
+
+/** The therapist's clinical notes from the assessment: written once, after the questions. */
+export function ClinicalNotesTab() {
+  const { f, patch, locked } = useUnified();
+  return (
+    <UCard
+      id="cn-notes"
+      title="Clinical notes"
+      sub="Your notes from the assessment, written once it's done. They stay in the clinical record and aren't part of the report."
+    >
+      <SaveText
+        label="Clinical notes"
+        rows={14}
+        value={f.clinicalNotes}
+        disabled={locked}
+        placeholder="What you observed, what the patient and family told you, and anything to follow up."
+        onSave={(t) => patch({ clinicalNotes: t })}
+      />
+    </UCard>
+  );
+}

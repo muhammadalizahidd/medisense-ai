@@ -23,7 +23,7 @@ import { stateTone, type PlanFullDto, type PlanSessionRow } from "@/lib/live/tpl
 import { cn } from "@/lib/cn";
 import { LiveBadge } from "../bits";
 import { dayOnly, ops, when } from "../ops-bits";
-import { AssessTab, ScenarioTab } from "./assess-tabs";
+import { AssessTab, ClinicalNotesTab, ScenarioTab } from "./assess-tabs";
 import { CheckList } from "./bits";
 import { UnifiedProvider, useFlowState, type TabId } from "./context";
 import { applyPlanAction } from "./plan-optimistic";
@@ -35,6 +35,7 @@ import { SessionsTab } from "./sessions-tab";
 const tabDefs: readonly TabDef<TabId>[] = [
   { id: "scenario", label: "Scenario" },
   { id: "assess", label: "Assess" },
+  { id: "notes", label: "Clinical notes" },
   { id: "findings", label: "Findings" },
   { id: "report", label: "Report" },
   { id: "plan", label: "Treatment plan" },
@@ -209,6 +210,7 @@ export function UnifiedWorkspace({
             <TabPanel key={t.id} id={t.id} value={tab}>
               {t.id === "scenario" && <ScenarioTab />}
               {t.id === "assess" && <AssessTab />}
+              {t.id === "notes" && <ClinicalNotesTab />}
               {t.id === "findings" && <FindingsTab />}
               {t.id === "report" && <ReportTab />}
               {t.id === "plan" && <PlanTab />}

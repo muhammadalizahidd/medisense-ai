@@ -1092,10 +1092,10 @@ export type GasLevel = (typeof gasLevels)[number];
 /** Plain words for each goal attainment level, asked after every session. */
 export const goalProgress: Record<GasLevel, string> = {
   [-2]: "Worse",
-  [-1]: "No change",
-  0: "Some progress, as expected",
-  1: "Good progress",
-  2: "Much better than expected",
+  [-1]: "Same",
+  0: "A little better",
+  1: "Better",
+  2: "Much better",
 };
 export const reviewOutcomes = ["Continue plan", "Revise goals", "Discharge"] as const;
 
@@ -1129,6 +1129,8 @@ export type OtFlow = {
     extra: { id: string; heading: string; body: string }[];
   };
   remarks: string;
+  /** The therapist's clinical notes, written once after the assessment questions. */
+  clinicalNotes: string;
   comments: { id: string; text: string; by: string; at: string; inReport: boolean }[];
   review: {
     rescore: Record<string, { p?: number; s?: number }>;
@@ -1164,6 +1166,7 @@ export function blankFlow(): OtFlow {
     confirm: false,
     report: { sections: {}, extra: [] },
     remarks: "",
+    clinicalNotes: "",
     comments: [],
     review: { rescore: {}, comments: "", outcome: "", confirm: false, signed: null },
   };
@@ -1582,6 +1585,7 @@ export const otPatchSchema = z
     leadTold: z.boolean(),
     confirm: z.boolean(),
     remarks: t(6000),
+    clinicalNotes: t(8000),
   })
   .partial();
 export type OtPatch = z.infer<typeof otPatchSchema>;

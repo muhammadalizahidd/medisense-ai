@@ -5,8 +5,9 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { templates } from "@/lib/live/assess";
-import { gasLevels, goalProgress } from "@/lib/live/ot-flow";
+import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
 import { restrictedDisciplines } from "@/lib/live/records";
+import { GAS_UNIT } from "@/lib/live/tplan";
 import {
   checklistFor,
   measurementFlags,
@@ -406,6 +407,49 @@ async function planGoals(db: Awaited<ReturnType<typeof collections>>, a: Appoint
     planState: ext?.state ?? String(anyPlan.status),
     planId: anyPlan._id.toHexString(),
   };
+}
+
+/**
+ * A signed session's goal ratings become the plan's progress: each rated goal gets a history entry
+ * and, unless it is measured in numbers, its current state, so the plan, the patient's profile and
+ * the progress views all show how it moved. Numeric goals keep their measured value.
+ */
+async function recordGoalProgress(
+  db: Awaited<ReturnType<typeof collections>>,
+  u: UserDoc,
+  a: AppointmentDoc,
+  e: SessionExtDoc,
+) {
+  const rated = new Map<string, GasLevel>();
+  for (const i of e.interventions) {
+    if (i.unit !== GAS_UNIT || !/^-?[0-2]$/.test(i.result)) continue;
+    for (const id of i.goalIds) rated.set(id, Number(i.result) as GasLevel);
+  }
+  if (!rated.size) return;
+  const { planId } = await planGoals(db, a);
+  if (!planId) return;
+  const _id = new ObjectId(planId);
+  const plan = await db.plans.findOne({ _id });
+  if (!plan) return;
+  const ext = await db.db
+    .collection<{ _id: ObjectId; goals?: Record<string, { type?: string }> }>("planExt")
+    .findOne({ _id });
+  const at = new Date();
+  const goals = plan.goals.map((g) => {
+    const n = rated.get(g.id);
+    if (n === undefined) return g;
+    const label = goalProgress[n];
+    const numeric = ["Numeric", "Time", "Frequency"].includes(ext?.goals?.[g.id]?.type ?? "");
+    return {
+      ...g,
+      current: numeric ? g.current : label,
+      history: [
+        ...g.history,
+        { value: label, note: `Session ${e.ref}`, at, byName: u.name, visitId: a._id },
+      ],
+    };
+  });
+  await db.plans.updateOne({ _id }, { $set: { goals, updatedAt: at } });
 }
 
 async function assessmentsFor(
@@ -971,6 +1015,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
           ready: false,
         });
         note = action.sign ? "Signed the session note" : "Saved the note as a draft";
+        if (action.sign) await recordGoalProgress(db, u, a, e);
         if (action.sign && !e.verification)
           await task(u, a, client, e.ref, {
             title: `Verify delivered service: ${a.ref ?? e.ref}`,

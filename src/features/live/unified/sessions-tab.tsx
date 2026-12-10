@@ -1,7 +1,17 @@
 "use client";
 
-import { Circle, ExternalLink, Mic, Pause, Play, Square, Video } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  Circle,
+  ExternalLink,
+  Mic,
+  Pause,
+  Play,
+  Square,
+  Video,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AiOnly, useAiText } from "@/components/ai/ai-switch";
 import { AiDraft, Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -10,13 +20,13 @@ import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
 import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
-import { attendeeRoles, followUps, safetyStates, type SessionFull } from "@/lib/live/sessions";
+import { safetyStates, type SessionFull } from "@/lib/live/sessions";
 import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
 import { cn } from "@/lib/cn";
 import { ErrorNote } from "../bits";
 import { th, td } from "../funding-bits";
 import { dayOnly, ops, when } from "../ops-bits";
-import { Lab, Pills, Tick, UCard, alertNote, goodNote, note } from "./bits";
+import { Lab, Pills, Tick, UCard, goodNote, note } from "./bits";
 import { useUnified } from "./context";
 
 const gasLabel = (v: number) => (v > 0 ? `+${v}` : String(v));
@@ -146,6 +156,20 @@ export function SessionsTab() {
 
 /* ------------------------------------------------------------------ one session */
 
+type PostFn = (body: unknown, ok: string) => Promise<boolean>;
+type StepId = "checkin" | "record" | "note" | "goals";
+
+const ENDED = ["Completed", "Partially Completed", "Safety Stop", "No Show", "Cancelled"];
+
+/** Where a session stands decides the step it opens on. */
+function stepFor(s: SessionFull): StepId {
+  const signed = s.record === "Signed" || s.record === "Amended";
+  if (!s.identity && !ENDED.includes(s.attendance)) return "checkin";
+  if (!ENDED.includes(s.attendance)) return "record";
+  if (!signed && s.note.subjective.trim().length < 3) return "note";
+  return "goals";
+}
+
 function SessionSheet({
   id,
   row,
@@ -161,6 +185,7 @@ function SessionSheet({
     url,
     (e) => e.type === "care",
   );
+  const [picked, setPicked] = useState<StepId | null>(null);
   const post = async (body: unknown, ok: string) => {
     const res = await ops(url, body, ok);
     reload();
@@ -173,7 +198,8 @@ function SessionSheet({
       title={s ? `Session · ${dayOnly(s.start)}` : "Session"}
       description={s ? `${s.participant} · ${s.mode} · ${s.ref}` : undefined}
       onClose={onClose}
-      size="lg"
+      size="xl"
+      fluid
     >
       {error && !s ? (
         <ErrorNote message={error} onRetry={reload} />
@@ -183,62 +209,197 @@ function SessionSheet({
           aria-label="Loading the session"
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          <p className="flex flex-wrap items-center gap-2 text-small text-ink-700">
-            <Tag tone={attendanceTone(s.attendance)}>
-              {s.attendance === "No Show" ? "Did not attend" : s.attendance}
-            </Tag>
-            {when(s.start)}
-            <ButtonLink size="sm" variant="ghost" href={`/therapist/sessions/${s.id}`}>
-              Full session <ExternalLink className="size-3" aria-hidden="true" />
-            </ButtonLink>
-          </p>
-          <CheckIn s={s} post={post} />
-          <Attendees s={s} post={post} />
-          {s.mode === "Telehealth" ? (
-            <p className={note}>
-              <Video className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />
-              Video sessions are recorded from the video room, with everyone&apos;s consent.
-            </p>
-          ) : (
-            <Recorder
-              s={s}
-              status={row?.recording ?? "Off"}
-              onChange={() => {
-                reload();
-                reloadPlan();
-              }}
-            />
-          )}
-          <EndSession s={s} post={post} />
-          <AfterSession s={s} post={post} />
-        </div>
+        <SessionSteps
+          s={s}
+          step={picked ?? stepFor(s)}
+          go={setPicked}
+          post={post}
+          recording={row?.recording ?? "Off"}
+          onRecording={() => {
+            reload();
+            reloadPlan();
+          }}
+        />
       )}
     </Sheet>
   );
 }
 
-type PostFn = (body: unknown, ok: string) => Promise<boolean>;
+function SessionSteps({
+  s,
+  step,
+  go,
+  post,
+  recording,
+  onRecording,
+}: {
+  s: SessionFull;
+  step: StepId;
+  go: (next: StepId | null) => void;
+  post: PostFn;
+  recording: string;
+  onRecording: () => void;
+}) {
+  const ended = ENDED.includes(s.attendance);
+  const signed = s.record === "Signed" || s.record === "Amended";
+  // The note as last saved here, so the next step doesn't wait for the session to reload.
+  const [saved, setSaved] = useState<string | null>(null);
+  const text = saved ?? s.note.subjective;
+  const steps: { id: StepId; label: string; done: boolean; open: boolean }[] = [
+    { id: "checkin", label: "Check in", done: Boolean(s.identity), open: true },
+    { id: "record", label: "Record", done: ended, open: Boolean(s.identity) || ended },
+    {
+      id: "note",
+      label: "Note",
+      done: signed || text.trim().length >= 3,
+      open: ended,
+    },
+    { id: "goals", label: "Goals", done: signed, open: ended },
+  ];
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-small text-ink-700">
+        <Tag tone={attendanceTone(s.attendance)}>
+          {s.attendance === "No Show" ? "Did not attend" : s.attendance}
+        </Tag>
+        {when(s.start)}
+        <ButtonLink
+          size="sm"
+          variant="ghost"
+          href={`/therapist/sessions/${s.id}`}
+          className="ml-auto"
+        >
+          Full session <ExternalLink className="size-3" aria-hidden="true" />
+        </ButtonLink>
+      </div>
+      <ol
+        role="tablist"
+        aria-label="Session steps"
+        className="grid grid-cols-2 gap-2 md:grid-cols-4"
+      >
+        {steps.map((x, i) => {
+          const on = x.id === step;
+          return (
+            <li key={x.id} className="flex">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={on}
+                disabled={!x.open}
+                onClick={() => go(x.id)}
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-3 rounded-card border px-4 py-3 text-left transition-colors duration-(--duration-fast) disabled:cursor-not-allowed disabled:opacity-55",
+                  on
+                    ? "border-accent bg-accent-tint"
+                    : "border-border bg-surface hover:enabled:bg-sunken",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-8 flex-none items-center justify-center rounded-full text-small font-semibold",
+                    x.done
+                      ? "bg-healthy-bg text-healthy"
+                      : on
+                        ? "bg-accent-fill text-on-accent"
+                        : "bg-sunken text-ink-700",
+                  )}
+                >
+                  {x.done ? <Check className="size-4" /> : i + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-caption text-ink-500">Step {i + 1}</span>
+                  <span className={cn("block text-section", on ? "text-accent" : "text-ink-900")}>
+                    {x.label}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div role="tabpanel" aria-label={steps.find((x) => x.id === step)?.label}>
+        {step === "checkin" && <CheckIn s={s} post={post} go={go} />}
+        {step === "record" && (
+          <RecordStep s={s} status={recording} onChange={onRecording} post={post} go={go} />
+        )}
+        {step === "note" && <NoteStep s={s} post={post} go={go} onSaved={setSaved} />}
+        {step === "goals" && <GoalsStep s={s} text={text} post={post} go={go} />}
+      </div>
+    </div>
+  );
+}
 
-function CheckIn({ s, post }: { s: SessionFull; post: PostFn }) {
-  const [identity, setIdentity] = useState(false);
-  const [location, setLocation] = useState(false);
-  const [safety, setSafety] = useState<string>("");
+/** One calm panel per step, centred at a readable width. */
+function Panel({
+  title,
+  sub,
+  children,
+  wide = false,
+}: {
+  title: string;
+  sub?: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <section
+      className={cn(
+        "mx-auto w-full rounded-card border border-border bg-surface p-6 md:p-8",
+        wide ? "max-w-5xl" : "max-w-2xl",
+      )}
+    >
+      <h3 className="type-display text-h2 text-ink-900">{title}</h3>
+      {sub && <p className="mt-1 text-body text-ink-700">{sub}</p>}
+      <div className="mt-6">{children}</div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ 1. check in */
+
+function CheckIn({
+  s,
+  post,
+  go,
+}: {
+  s: SessionFull;
+  post: PostFn;
+  go: (n: StepId | null) => void;
+}) {
+  const [here, setHere] = useState(false);
+  const [safety, setSafety] = useState<string>("Clear");
+  const [agrees, setAgrees] = useState(false);
+  const [busy, setBusy] = useState(false);
   if (s.identity)
     return (
-      <p className={goodNote}>
-        Checked in by {s.identity.by} at {when(s.identity.at)}. Safety:{" "}
-        {s.safety.status.toLowerCase()}.
-      </p>
+      <Panel title="Checked in">
+        <p className={goodNote}>
+          Checked in by {s.identity.by} at {when(s.identity.at)}. Safety:{" "}
+          {s.safety.status.toLowerCase()}.
+        </p>
+        {s.attendance === "In Progress" && (
+          <div className="mt-6 flex justify-end">
+            <Button variant="primary" onClick={() => go("record")}>
+              Go to recording <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+      </Panel>
     );
-  if (!s.canEdit) return null;
+  if (!s.canEdit)
+    return (
+      <Panel title="Check in">
+        <p className={note}>Only the treating therapist can start this session.</p>
+      </Panel>
+    );
   return (
-    <UCard title="Start the session">
-      <Tick on={identity} onChange={setIdentity}>
-        Identity confirmed
+    <Panel title={`Start ${s.participant}'s session`} sub="A quick check before you begin.">
+      <Tick on={here} onChange={setHere}>
+        {s.participant} is here, and I&apos;ve confirmed who they are and where we are
       </Tick>
-      <Tick on={location} onChange={setLocation}>
-        Location confirmed
+      <Tick on={agrees} onChange={setAgrees}>
+        {s.participant} agrees to this session being recorded
       </Tick>
       <Lab>Safety today</Lab>
       <Pills
@@ -247,154 +408,70 @@ function CheckIn({ s, post }: { s: SessionFull; post: PostFn }) {
         value={safety}
         onChange={(v) => setSafety(v as string)}
       />
-      <div className="mt-3 flex justify-end">
+      <div className="mt-6 flex justify-end">
         <Button
-          disabled={!identity || !location || !safety}
-          onClick={() =>
-            post(
-              { type: "check-in", identity, location, safety, safetyDetail: "", notes: "" },
+          variant="primary"
+          disabled={!here || !safety || busy}
+          onClick={async () => {
+            setBusy(true);
+            if (agrees) await consent(s, post);
+            const ok = await post(
+              {
+                type: "check-in",
+                identity: true,
+                location: true,
+                safety,
+                safetyDetail: safety === "Clear" ? "" : "Raised at check-in",
+                notes: "",
+              },
               "Session started",
-            )
-          }
+            );
+            setBusy(false);
+            if (ok) go(null);
+          }}
         >
-          Start session
+          Start session <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       </div>
-    </UCard>
+    </Panel>
   );
 }
 
-function Attendees({ s, post }: { s: SessionFull; post: PostFn }) {
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("");
-  const [consent, setConsent] = useState("");
-  const present = s.attendees.filter((a) => a.present);
-  const save = (n: string, r: string, c: string) =>
-    post(
-      {
-        type: "attendee",
-        attendee: {
-          name: n,
-          role: r,
-          present: true,
-          authority: "",
-          recordingConsent: c || "Not asked",
-        },
+/** The participant's agreement to recording, on the record the session already holds for them. */
+const consent = (s: SessionFull, post: PostFn) =>
+  post(
+    {
+      type: "attendee",
+      attendee: {
+        name: s.attendees.find((a) => a.role === "Participant")?.name ?? "Participant",
+        role: "Participant",
+        present: true,
+        authority: "Self",
+        recordingConsent: "Given",
       },
-      "Attendee recorded",
-    );
-  return (
-    <UCard title="Who is here" sub="Recording needs every person present to agree.">
-      {present.length > 0 && (
-        <ul className="mb-3 flex flex-col gap-1.5">
-          {present.map((a) => (
-            <li
-              key={a.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-small"
-            >
-              <span>
-                <span className="font-semibold text-ink-900">
-                  {a.role === "Participant" && a.name === "Participant" ? s.participant : a.name}
-                </span>{" "}
-                <span className="text-ink-500">· {a.role}</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Tag
-                  tone={
-                    a.recordingConsent === "Given"
-                      ? "healthy"
-                      : a.recordingConsent === "Refused"
-                        ? "over"
-                        : "watch"
-                  }
-                >
-                  Recording{" "}
-                  {a.recordingConsent === "Given"
-                    ? "agreed"
-                    : a.recordingConsent === "Refused"
-                      ? "refused"
-                      : "not asked"}
-                </Tag>
-                {s.canEdit && a.recordingConsent !== "Given" && (
-                  <Button size="sm" variant="ghost" onClick={() => save(a.name, a.role, "Given")}>
-                    Agrees
-                  </Button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {s.canEdit && (
-        <>
-          {!present.some((a) => a.role === "Participant") && (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mb-3"
-              onClick={() => save(s.participant, "Participant", "")}
-            >
-              {s.participant} is here
-            </Button>
-          )}
-          <div className="grid gap-2 md:grid-cols-[1fr_auto]">
-            <input
-              className={inputClass}
-              aria-label="Name"
-              placeholder="Someone else who is here"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <Lab>Role</Lab>
-          <Pills
-            label="Role"
-            options={attendeeRoles.filter((r) => r !== "Participant")}
-            value={role}
-            onChange={(v) => setRole(v as string)}
-          />
-          <Lab>Recording</Lab>
-          <Pills
-            label="Recording consent"
-            options={["Given", "Refused", "Not asked"]}
-            value={consent}
-            onChange={(v) => setConsent(v as string)}
-          />
-          <div className="mt-3 flex justify-end">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={name.trim().length < 2 || !role}
-              onClick={async () => {
-                if (await save(name.trim(), role, consent)) {
-                  setName("");
-                  setRole("");
-                  setConsent("");
-                }
-              }}
-            >
-              Add person
-            </Button>
-          </div>
-        </>
-      )}
-    </UCard>
+    },
+    "Recording agreed",
   );
-}
+
+/* ------------------------------------------------------------------ 2. record and end */
 
 /**
  * Records an in-person session's audio in the browser and uploads it in small pieces while it
  * runs, so a dropped connection loses at most a few seconds. Starts only after everyone present
- * has agreed; the server checks the same rule.
+ * has agreed; the server checks the same rule. Ending the session stops and saves it first.
  */
-function Recorder({
+function RecordStep({
   s,
   status,
   onChange,
+  post,
+  go,
 }: {
   s: SessionFull;
   status: string;
   onChange: () => void;
+  post: PostFn;
+  go: (n: StepId | null) => void;
 }) {
   const rec = useRef<MediaRecorder | null>(null);
   const seq = useRef(0);
@@ -402,6 +479,7 @@ function Recorder({
   const uploads = useRef<Promise<unknown>>(Promise.resolve());
   const [state, setState] = useState(status);
   const [secs, setSecs] = useState(0);
+  const [busy, setBusy] = useState(false);
   /** This browser holds the microphone for the recording. */
   const [mine, setMine] = useState(false);
   const live = state === "Recording" || state === "Paused";
@@ -409,6 +487,7 @@ function Recorder({
   const present = s.attendees.filter((a) => a.present);
   const allAgree = present.length > 0 && present.every((a) => a.recordingConsent === "Given");
   const running = s.attendance === "In Progress";
+  const tele = s.mode === "Telehealth";
 
   useEffect(() => {
     if (state !== "Recording") return;
@@ -456,6 +535,7 @@ function Recorder({
     const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     seq.current = 0;
     started.current = Date.now();
+    setSecs(0);
     r.ondataavailable = (ev) => {
       if (!ev.data.size) return;
       const n = seq.current++;
@@ -485,114 +565,185 @@ function Recorder({
     await uploads.current;
     rec.current = null;
     setMine(false);
-    await call({
+    return call({
       action: "stop",
-      durationSec: Math.max(0, Math.round((Date.now() - started.current) / 1000)),
+      durationSec: mine ? Math.max(0, Math.round((Date.now() - started.current) / 1000)) : 0,
     });
   };
 
+  const end = async () => {
+    setBusy(true);
+    if (live && !(await stop())) {
+      setBusy(false);
+      return;
+    }
+    const ok = await post(
+      {
+        type: "end",
+        disposition: "Continue",
+        note: "",
+        partial: false,
+        remaining: "",
+        followUps: [{ type: "None", note: "" }],
+        docMinutes: 10,
+      },
+      "Session ended",
+    );
+    setBusy(false);
+    if (ok) go("note");
+  };
+
   const mm = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const canRecord = running && allAgree && s.canEdit && !tele;
+
   return (
-    <UCard
-      title={
-        <span className="flex items-center gap-2">
-          Recording
-          {state === "Recording" && (
-            <Tag tone="over">
-              <Circle className="size-2 fill-current" aria-hidden="true" /> Recording · {mm}
-            </Tag>
-          )}
-          {state === "Paused" && <Tag tone="watch">Paused</Tag>}
-          {state === "Available" && <Tag tone="healthy">Saved</Tag>}
-        </span>
-      }
-      sub="Off unless you start it. Audio only, kept under the recording retention policy. Never downloadable."
-    >
-      {state === "Available" ? (
-        <div className="flex flex-col gap-2">
-          <audio controls controlsList="nodownload" preload="none" src={url} className="w-full" />
-          <p className="text-caption text-ink-500">
-            Each playback is logged. Clinical Leads manage it on the Recordings page.
+    <Panel title={running ? "Session in progress" : "Recording"}>
+      <div className="flex flex-col items-center gap-5 py-4 text-center">
+        {tele ? (
+          <p className={note}>
+            <Video className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />
+            Video sessions are recorded from the video room, with everyone&apos;s consent.
           </p>
-        </div>
-      ) : live && !mine ? (
-        <p className={alertNote}>
-          A recording was started on another device or before a refresh. Stop it to save what was
-          uploaded.
-          <Button
-            size="sm"
-            variant="secondary"
-            className="ml-2"
-            onClick={() => call({ action: "stop", durationSec: 0 })}
-          >
-            Stop
-          </Button>
-        </p>
-      ) : (
-        <>
-          {!running && <p className="mb-2 text-small text-ink-500">Start the session first.</p>}
-          {running && !allAgree && (
-            <p className="mb-2 text-small text-ink-700">
-              Record each person&apos;s agreement above first.
+        ) : state === "Available" ? (
+          <div className="flex w-full flex-col gap-2">
+            <p className="text-small font-semibold text-healthy">Recording saved</p>
+            <audio controls controlsList="nodownload" preload="none" src={url} className="w-full" />
+            <p className="text-caption text-ink-500">
+              Audio only, never downloadable. Each playback is logged.
             </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {!live && (
-              <Button disabled={!running || !allAgree || !s.canEdit} onClick={start}>
-                <Mic className="size-4" aria-hidden="true" /> Start recording
-              </Button>
-            )}
-            {state === "Recording" && (
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  rec.current?.pause();
-                  await call({ action: "pause" });
-                }}
-              >
-                <Pause className="size-4" aria-hidden="true" /> Pause
-              </Button>
-            )}
-            {state === "Paused" && (
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  if (await call({ action: "resume" })) rec.current?.resume();
-                }}
-              >
-                <Play className="size-4" aria-hidden="true" /> Resume
-              </Button>
-            )}
-            {live && (
-              <Button variant="danger" onClick={stop}>
-                <Square className="size-4" aria-hidden="true" /> Stop and save
-              </Button>
-            )}
           </div>
-        </>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-label={live ? "Stop and save the recording" : "Start recording"}
+              disabled={live ? busy : !canRecord || busy}
+              onClick={live ? () => void stop() : () => void start()}
+              className={cn(
+                "flex size-40 cursor-pointer items-center justify-center rounded-full transition-[background-color,transform] duration-(--duration-fast) active:scale-[0.97] disabled:cursor-not-allowed",
+                live
+                  ? "bg-over text-on-accent ring-12 ring-over-bg"
+                  : canRecord
+                    ? "bg-accent-fill text-on-accent ring-12 ring-accent-tint hover:bg-accent-fill-hover"
+                    : "bg-sunken text-ink-500",
+              )}
+            >
+              {live ? (
+                <Square className="size-12 fill-current" aria-hidden="true" />
+              ) : (
+                <Mic className="size-16" strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+            <div role="status" aria-live="polite" className="min-h-14">
+              {state === "Recording" ? (
+                <>
+                  <p className="type-display text-h2 text-ink-900 tabular-nums">{mm}</p>
+                  <p className="flex items-center justify-center gap-1.5 text-small text-over">
+                    <Circle className="size-2 fill-current" aria-hidden="true" /> Recording · tap to
+                    stop and save
+                  </p>
+                </>
+              ) : state === "Paused" ? (
+                <p className="text-small text-ink-700">Paused · tap to stop and save</p>
+              ) : !running ? (
+                <p className="text-small text-ink-500">Check in first to record.</p>
+              ) : !allAgree ? (
+                <p className="text-small text-ink-700">
+                  Recording needs {s.participant}&apos;s agreement.{" "}
+                  <button
+                    type="button"
+                    className="cursor-pointer font-semibold text-accent hover:underline"
+                    onClick={() => void consent(s, post)}
+                  >
+                    {s.participant} agrees
+                  </button>
+                </p>
+              ) : (
+                <p className="text-small text-ink-700">
+                  Tap to start recording. Audio only, and optional.
+                </p>
+              )}
+            </div>
+            {live && mine && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  if (state === "Recording") {
+                    rec.current?.pause();
+                    await call({ action: "pause" });
+                  } else if (await call({ action: "resume" })) rec.current?.resume();
+                }}
+              >
+                {state === "Recording" ? (
+                  <>
+                    <Pause className="size-4" aria-hidden="true" /> Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="size-4" aria-hidden="true" /> Resume
+                  </>
+                )}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      {running && s.canEdit && (
+        <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-5">
+          <p className="text-caption text-ink-500">
+            {live ? "Ending the session stops and saves the recording." : "Done with the visit?"}
+          </p>
+          <Button variant="primary" disabled={busy} onClick={end}>
+            End session <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
       )}
-    </UCard>
+      {ENDED.includes(s.attendance) && (
+        <div className="mt-6 flex justify-end border-t border-border pt-5">
+          <Button variant="primary" onClick={() => go("note")}>
+            Write the note <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
+    </Panel>
   );
 }
 
-type Suggestion = { goalId: string; level: GasLevel | null; reason: string };
+/* ------------------------------------------------------------------ 3. note */
 
-/**
- * After the session: one note, then how each plan goal moved. AI can read the note and suggest a
- * rating per goal; the therapist picks every rating, and nothing is saved from the suggestion alone.
- */
-function AfterSession({ s, post }: { s: SessionFull; post: PostFn }) {
-  const { plan } = useUnified();
+function NoteStep({
+  s,
+  post,
+  go,
+  onSaved,
+}: {
+  s: SessionFull;
+  post: PostFn;
+  go: (n: StepId | null) => void;
+  onSaved: (text: string) => void;
+}) {
   const [text, setText] = useState(s.note.subjective);
   const [busy, setBusy] = useState(false);
   const signed = s.record === "Signed" || s.record === "Amended";
-  const ended = ["Completed", "Partially Completed"].includes(s.attendance);
-  if (!signed && (!s.canEdit || !ended)) return null;
-  const goals = (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state));
-  const rated = goals.filter((g) => levelOf(s, g.id) !== null).length;
-  const send = async (sign: boolean) => {
+  if (signed)
+    return (
+      <Panel title="Session note">
+        <p className="text-body whitespace-pre-line text-ink-900">
+          {[s.note.subjective, s.note.objective, s.note.assessment, s.note.plan]
+            .filter(Boolean)
+            .join("\n\n") || "–"}
+        </p>
+        {s.note.signedAt && (
+          <div className="mt-5">
+            <Signature name={s.note.by} when={when(s.note.signedAt)} label="Note signed" />
+          </div>
+        )}
+      </Panel>
+    );
+  const save = async () => {
     setBusy(true);
-    await post(
+    const ok = await post(
       {
         type: "note",
         subjective: text,
@@ -600,93 +751,83 @@ function AfterSession({ s, post }: { s: SessionFull; post: PostFn }) {
         assessment: "",
         plan: "",
         forPatient: "",
-        sign,
+        sign: false,
         single: true,
       },
-      sign ? "Note signed" : "Note saved",
+      "Note saved",
     );
+    if (ok) onSaved(text);
     setBusy(false);
+    return ok;
   };
   return (
-    <>
-      <UCard title="Session note" sub="Written by you. Patients never see clinical notes.">
-        {signed ? (
-          <>
-            <p className="text-small whitespace-pre-line text-ink-900">
-              {[s.note.subjective, s.note.objective, s.note.assessment, s.note.plan]
-                .filter(Boolean)
-                .join("\n\n") || "–"}
-            </p>
-            {s.note.signedAt && (
-              <div className="mt-3">
-                <Signature name={s.note.by} when={when(s.note.signedAt)} label="Note signed" />
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <textarea
-              aria-label="Session note"
-              placeholder="What you did, what you saw and what the patient said."
-              className={cn(inputClass, "h-auto min-h-32 py-2")}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="mt-3 flex justify-end">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy || text.trim().length < 3}
-                onClick={() => send(false)}
-              >
-                Save draft
-              </Button>
-            </div>
-          </>
-        )}
-      </UCard>
-      {goals.length > 0 && <GoalCheck s={s} post={post} text={text} locked={signed} />}
-      {!signed && (
-        <UCard title="Sign the session">
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <span className="mr-auto text-caption text-ink-500">
-              {goals.length
-                ? `${rated} of ${goals.length} goals rated. Ratings lock once you sign.`
-                : "Signing locks the note."}
-            </span>
-            <Button disabled={busy || text.trim().length < 3} onClick={() => send(true)}>
-              Sign note
-            </Button>
-          </div>
-        </UCard>
+    <Panel
+      title="Session note"
+      sub="What you did, what you saw and what the patient said. Patients never see clinical notes."
+    >
+      <textarea
+        aria-label="Session note"
+        placeholder="Write the session note…"
+        disabled={!s.canEdit}
+        className={cn(inputClass, "h-auto min-h-72 py-3 text-body leading-relaxed")}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {s.canEdit && (
+        <div className="mt-5 flex items-center justify-end gap-2">
+          <Button variant="ghost" disabled={busy || text.trim().length < 3} onClick={save}>
+            Save draft
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy || text.trim().length < 3}
+            onClick={async () => {
+              if (await save()) go("goals");
+            }}
+          >
+            Next: rate the goals <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
       )}
-    </>
+    </Panel>
   );
 }
+
+/* ------------------------------------------------------------------ 4. goals */
+
+type Suggestion = { goalId: string; level: GasLevel | null; reason: string };
 
 function levelOf(s: SessionFull, goalId: string) {
   const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(goalId));
   return rec && /^-?[0-2]$/.test(rec.result) ? (Number(rec.result) as GasLevel) : null;
 }
 
-function GoalCheck({
+/**
+ * How each plan goal moved this session. AI can read the note and suggest a rating per goal; the
+ * therapist picks every rating, and signing writes them into the plan's progress.
+ */
+function GoalsStep({
   s,
-  post,
   text,
-  locked,
+  post,
+  go,
 }: {
   s: SessionFull;
-  post: PostFn;
   text: string;
-  locked: boolean;
+  post: PostFn;
+  go: (n: StepId | null) => void;
 }) {
   const { plan } = useUnified();
   const [ai, setAi] = useState<Suggestion[] | null>(null);
   const [thinking, setThinking] = useState(false);
+  const [busy, setBusy] = useState(false);
   const aiText = useAiText();
-  if (!plan) return null;
-  const goals = plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const signed = s.record === "Signed" || s.record === "Amended";
+  const locked = signed || !s.canEdit;
+  const goals = (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const rated = goals.filter((g) => levelOf(s, g.id) !== null).length;
   const terms = gasLevels.map((l) => goalProgress[l]);
+
   const rate = (g: (typeof goals)[number], n: GasLevel) => {
     const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(g.id));
     return post(
@@ -710,7 +851,7 @@ function GoalCheck({
           adverseDetail: "",
         },
       },
-      "Goal progress saved",
+      "Goal rated",
     );
   };
   const suggest = async () => {
@@ -726,28 +867,42 @@ function GoalCheck({
     }
     setThinking(false);
   };
+  const sign = async () => {
+    setBusy(true);
+    await post(
+      {
+        type: "note",
+        subjective: text,
+        objective: "",
+        assessment: "",
+        plan: "",
+        forPatient: "",
+        sign: true,
+        single: true,
+      },
+      "Session signed · progress updated",
+    );
+    setBusy(false);
+  };
+
   return (
-    <UCard
+    <Panel
+      wide
       title="How did each goal go?"
       sub="The goals set at the assessment. Rate the difference this session made."
-      action={
-        !locked && (
-          <AiOnly>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={thinking || text.trim().length < 10}
-              onClick={suggest}
-            >
+    >
+      {!locked && text.trim().length >= 10 && (
+        <AiOnly>
+          <div className="mb-5 flex justify-end">
+            <Button size="sm" variant="secondary" disabled={thinking} onClick={suggest}>
               {aiText("Suggest from the note")}
             </Button>
-          </AiOnly>
-        )
-      }
-    >
+          </div>
+        </AiOnly>
+      )}
       {(thinking || ai) && (
         <AiDraft
-          className="mb-4"
+          className="mb-5"
           label="AI goal progress"
           suggestionsOnly
           generating={thinking}
@@ -766,7 +921,7 @@ function GoalCheck({
                       </strong>{" "}
                       <span className="text-ink-700">{x.reason}</span>
                     </span>
-                    {x.level !== null && levelOf(s, g.id) !== x.level && (
+                    {!locked && x.level !== null && levelOf(s, g.id) !== x.level && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -782,68 +937,59 @@ function GoalCheck({
           )}
         </AiDraft>
       )}
-      <div className="flex flex-col gap-4">
-        {goals.map((g, i) => {
-          const v = levelOf(s, g.id);
-          return (
-            <div key={g.id}>
-              <p className="mb-1.5 text-small font-semibold text-ink-900">
-                {i + 1}. {g.title}
-              </p>
-              <Pills
-                label={`${g.title} progress`}
-                options={terms}
-                value={v === null ? "" : goalProgress[v]}
-                disabled={locked}
-                onChange={(t) => {
-                  const n = gasLevels.find((l) => goalProgress[l] === t);
-                  if (n !== undefined) void rate(g, n);
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-    </UCard>
-  );
-}
-
-function EndSession({ s, post }: { s: SessionFull; post: PostFn }) {
-  const [next, setNext] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (!s.canEdit || s.attendance !== "In Progress") return null;
-  return (
-    <UCard title="End the session">
-      <Lab>Next</Lab>
-      <Pills
-        label="Follow-up"
-        options={followUps.map((x) => (x === "None" ? "No follow-up planned" : x))}
-        value={next}
-        onChange={(v) => setNext(v as string)}
-      />
-      <div className="mt-3 flex justify-end">
-        <Button
-          disabled={!next || busy}
-          onClick={async () => {
-            setBusy(true);
-            await post(
-              {
-                type: "end",
-                disposition: "Continue",
-                note: "",
-                partial: false,
-                remaining: "",
-                followUps: [{ type: next === "No follow-up planned" ? "None" : next, note: "" }],
-                docMinutes: 10,
-              },
-              "Session ended",
+      {goals.length ? (
+        <ol className="flex flex-col gap-3">
+          {goals.map((g, i) => {
+            const v = levelOf(s, g.id);
+            return (
+              <li key={g.id} className="rounded-card border border-border p-5">
+                <p className="text-caption text-ink-500">Goal {i + 1}</p>
+                <p className="mt-0.5 mb-3 text-section text-ink-900">{g.title}</p>
+                <Pills
+                  label={`${g.title} progress`}
+                  options={terms}
+                  value={v === null ? "" : goalProgress[v]}
+                  disabled={locked}
+                  onChange={(t) => {
+                    const n = gasLevels.find((l) => goalProgress[l] === t);
+                    if (n !== undefined) void rate(g, n);
+                  }}
+                />
+              </li>
             );
-            setBusy(false);
-          }}
-        >
-          End session
-        </Button>
+          })}
+        </ol>
+      ) : (
+        <p className={note}>The plan has no goals to rate.</p>
+      )}
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+        {signed ? (
+          <>
+            <p className="mr-auto text-small text-healthy">
+              Signed. The ratings are in the plan&apos;s progress.
+            </p>
+            {s.note.signedAt && (
+              <Signature name={s.note.by} when={when(s.note.signedAt)} label="Session signed" />
+            )}
+          </>
+        ) : s.canEdit ? (
+          <>
+            <span className="mr-auto text-caption text-ink-500">
+              {goals.length ? `${rated} of ${goals.length} goals rated. ` : ""}
+              Signing locks the note and ratings and updates the progress.
+            </span>
+            {text.trim().length < 3 ? (
+              <Button variant="secondary" onClick={() => go("note")}>
+                Write the note first
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={busy} onClick={sign}>
+                <Check className="size-4" aria-hidden="true" /> Sign the session
+              </Button>
+            )}
+          </>
+        ) : null}
       </div>
-    </UCard>
+    </Panel>
   );
 }

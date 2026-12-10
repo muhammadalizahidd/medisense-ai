@@ -310,6 +310,7 @@ const patchLabels: Record<string, string> = {
   leadTold: "Clinical Lead told",
   confirm: "report confirmation",
   remarks: "final remarks",
+  clinicalNotes: "clinical notes",
 };
 
 export async function extFor(a: AssessmentDoc) {
