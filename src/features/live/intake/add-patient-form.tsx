@@ -54,6 +54,7 @@ import {
   type IntakeIntent,
 } from "@/lib/live/intake-form";
 import type { ReferralInput } from "@/lib/live/referral";
+import { testPatients, type TestPatient } from "@/lib/live/test-patients";
 import { slotLabel } from "@/lib/live/time";
 import { AllTimes } from "../all-times";
 import { DateField, TextField, Tick } from "../form-bits";
@@ -194,6 +195,45 @@ export function AddPatientForm({
   );
   const existing = mode === "existing";
   const up = (patch: Partial<IntakeForm>) => setF((x) => ({ ...x, ...patch }));
+  // Test patients not yet added; office staff only, and only while test accounts are shown.
+  const unused = useResource<{ ids: string[] }>(
+    scope === "admin" ? "/api/care/patients/test-patients" : null,
+  );
+  const freeTests = testPatients.filter((t) => unused.data?.ids.includes(t.id));
+  const [testId, setTestId] = useState("");
+  function fillTest(id: string) {
+    const t = testPatients.find((x) => x.id === id);
+    if (!t) return;
+    setTestId(id);
+    setF((x) => ({
+      ...x,
+      firstName: t.firstName,
+      lastName: t.lastName,
+      dateOfBirth: t.dateOfBirth,
+      mobile: t.mobile,
+      email: t.email,
+      funding: t.funding,
+      emergencyName: t.emergencyName,
+      emergencyMobile: t.emergencyMobile,
+      referrerName: t.referrerName,
+      referrerPractice: t.referrerPractice,
+      discipline: t.discipline,
+      setting: t.setting,
+      urgency: t.urgency,
+      reasonCode: t.reasonCode,
+      alerts: [...t.alerts],
+      allergyNote: t.allergyNote,
+      street: t.street,
+      suburb: t.suburb,
+      postcode: t.postcode,
+      therapistId: "",
+      start: "",
+    }));
+    setDupes([]);
+    setDupeChoice("open");
+    setDupeNote("");
+    setTried(false);
+  }
 
   // A patient handed in from their record is loaded in full, for what the record already holds.
   const givenId = given?.id;
@@ -300,7 +340,9 @@ export function AddPatientForm({
     setDupeChoice("open");
     setDupeNote("");
     setShowAddress(false);
+    setTestId("");
     options.reload();
+    unused.reload();
   }
 
   /** After adding with no visit: book one for the same patient, keeping what they need. */
@@ -340,6 +382,7 @@ export function AddPatientForm({
           detail: a.summary,
         });
         onAdded?.(a);
+        unused.reload();
         return;
       }
       const r = await api<AddPatientResult>(paths.book, {
@@ -359,6 +402,7 @@ export function AddPatientForm({
       setDone(r);
       toast(r.replayed ? "Already booked" : "Visit booked", { tone: "success", detail: r.summary });
       onDone?.(r);
+      unused.reload();
     } catch (e) {
       setServerError(e instanceof Error ? e.message : "That didn't save. Try again.");
       // A time taken meanwhile offers the next free ones, once the fresh times have loaded.
@@ -477,6 +521,10 @@ export function AddPatientForm({
                 </button>
               ))}
             </div>
+          )}
+
+          {!existing && freeTests.length > 0 && (
+            <TestPatientPicker free={freeTests} chosen={testId} onPick={fillTest} />
           )}
 
           <Section id="patient" n={number("patient")} title="Patient">
@@ -1003,6 +1051,75 @@ export function AddPatientForm({
 }
 
 /* ------------------------------------------------------------------ parts */
+
+/**
+ * Fills the form with one of the twenty test patients. Each is a different person, so none trips
+ * the duplicate check; once one is added it leaves the list.
+ */
+function TestPatientPicker({
+  free,
+  chosen,
+  onPick,
+}: {
+  free: readonly TestPatient[];
+  chosen: string;
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-card border border-dashed border-border-strong bg-surface px-4 py-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center gap-2 text-left"
+      >
+        <span className="rounded-tag border border-border-strong px-1.5 text-caption font-semibold text-ink-700">
+          Testing
+        </span>
+        <span className="min-w-0 flex-1 text-small font-semibold text-ink-900">
+          Fill in a test patient
+        </span>
+        <span className="text-caption text-ink-500">{free.length} of 20 left</span>
+      </button>
+      {open && (
+        <div
+          role="radiogroup"
+          aria-label="Test patients"
+          className="mt-3 grid max-h-64 gap-1.5 overflow-y-auto overscroll-contain @lg:grid-cols-2"
+        >
+          {free.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={chosen === t.id}
+              onClick={() => {
+                onPick(t.id);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex cursor-pointer flex-col rounded-control border px-3 py-2 text-left transition-colors duration-140",
+                chosen === t.id
+                  ? "border-accent-fill bg-accent-tint"
+                  : "border-border bg-surface hover:border-accent-fill",
+              )}
+            >
+              <span className="text-small font-semibold text-ink-900">
+                {t.firstName} {t.lastName}
+              </span>
+              <span className="text-caption text-ink-500">
+                {t.discipline ? therapyLabel(t.discipline) : ""} ·{" "}
+                {t.funding ? formFundingLabel[t.funding] : ""} ·{" "}
+                {t.setting ? formSettingLabel[t.setting] : ""}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Section({
   id,
