@@ -113,7 +113,8 @@ export function PlanTab() {
         sub="A draft plan, built from this assessment. Nothing is active until you and the patient agree it and you sign."
       >
         <Button
-          disabled={busy || !a.canEdit}
+          // A signed report is locked (canEdit is false), but its therapist still starts the plan.
+          disabled={busy || !(a.canEdit || a.canReopen)}
           onClick={async () => {
             setBusy(true);
             try {

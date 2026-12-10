@@ -349,17 +349,16 @@ function Rail({
         ) : !plan ? (
           <p className="text-small text-ink-900">
             Report signed.{" "}
-            {f.nextStep === "Start treatment plan" || f.nextStep === "Follow-up" ? (
-              <button
-                type="button"
-                className="cursor-pointer font-semibold text-accent hover:underline"
-                onClick={() => go("plan")}
-              >
-                Start the treatment plan
-              </button>
-            ) : (
-              `Next step: ${f.nextStep || "none chosen"}.`
-            )}
+            {f.nextStep &&
+              !["Start treatment plan", "Follow-up"].includes(f.nextStep) &&
+              `Next step: ${f.nextStep}. `}
+            <button
+              type="button"
+              className="cursor-pointer font-semibold text-accent hover:underline"
+              onClick={() => go("plan")}
+            >
+              Start the treatment plan
+            </button>
           </p>
         ) : ["Draft", "Pending Review", "Ready for Approval", "Not Started"].includes(
             plan.state,
