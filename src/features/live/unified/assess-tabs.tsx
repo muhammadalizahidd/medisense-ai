@@ -183,7 +183,7 @@ export function ScenarioTab() {
         </div>
       </UCard>
       <div className="flex justify-end">
-        <Button onClick={() => go("assess")} disabled={!f.scenarios.length}>
+        <Button variant="primary" onClick={() => go("assess")} disabled={!f.scenarios.length}>
           Start the questions <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       </div>

@@ -418,7 +418,7 @@ function Rail({
       <section className={cn(card, "flex flex-wrap gap-2")}>
         <ButtonLink
           size="sm"
-          variant="secondary"
+          variant="primary"
           href={`/api/care/assessments/${a.id}/pdf`}
           target="_blank"
           rel="noopener"
