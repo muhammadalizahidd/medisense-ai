@@ -1282,6 +1282,17 @@ export const guides: Record<string, PageGuide> = {
     ["Test a question before relying on the answer.", "Change a policy by adding a new version."],
     "Answers that quote your own approved policies, with the version and section, or say plainly when none applies.",
   ),
+  "/care/reports/sample": g(
+    "Sample report",
+    "A blank occupational therapy assessment report, laid out as the printed page: the Medisense logo and practice details, the confidential heading, the participant details table, the notes and the Reason for Referral section. Items in red are prompts to remove before the report is shared.",
+    [
+      "Read how an assessment report is laid out",
+      "See which details go in the table at the top",
+      "Print the template",
+    ],
+    ["Remove everything in red before sharing.", "Write each section as plain paragraphs."],
+    "A ready layout for an occupational therapy assessment report.",
+  ),
   "/care/system-stats": g(
     "System stats audit",
     "Every number in Medisense for the days you pick, section by section: visits and where they happened, patients, sessions and notes, assessments and plans, funding and billing, staff and HR, tasks and messages. Each section ends with what is waiting right now, so the audit shows what to act on as well as what happened.",

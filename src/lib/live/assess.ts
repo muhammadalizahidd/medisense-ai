@@ -1045,6 +1045,8 @@ export type AssessDto = {
   restricted: boolean;
   canEdit: boolean;
   canCoSign: boolean;
+  /** The assessing therapist may reopen a signed report; it is signed again afterwards. */
+  canReopen: boolean;
   view: "clinical" | "status";
   nextVisit: string | null;
   /** The unified OT flow, when this assessment uses it (clinical view only). */
@@ -1231,6 +1233,7 @@ export const assessActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("amend"), reason: t(400).min(5), text: t(4000).min(5) }),
   z.object({ type: z.literal("cancel"), reason: t(400).min(5) }),
+  z.object({ type: z.literal("reopen"), reason: t(400).min(5) }),
   ...otActions,
 ]);
 export type AssessAction = z.infer<typeof assessActionSchema>;

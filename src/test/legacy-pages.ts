@@ -37,6 +37,7 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/billing": [FIN, FINM],
   "/care/operations": [INTAKE, SCHED, FINM, LEAD, OPS],
   "/care/reports": [INTAKE, FINM, LEAD, OPS, RVW],
+  "/care/reports/sample": [INTAKE, FINM, LEAD, OPS, RVW],
   // System report pages follow the row-level detail their reports need.
   "/care/reports/system/types": [LEAD, OPS, RVW],
   "/care/reports/system/therapy": [LEAD, OPS, RVW],

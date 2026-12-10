@@ -77,6 +77,8 @@ export async function cached<T>(
   load: () => Promise<T>,
   options: { warm?: boolean } = {},
 ): Promise<T> {
+  // No key (a request without a session): never share an answer, just load it.
+  if (!key) return load();
   void watch();
   if (options.warm) warm.set(key, { load, usedAt: Date.now() });
   const hit = store.get(key);
@@ -89,8 +91,12 @@ export function clearCache() {
   store.clear();
 }
 
-/** One entry per address and signed-in person, so nobody sees another person's filtered list. */
+/**
+ * One entry per address and signed-in person, so nobody sees another person's filtered list, and
+ * a cached answer is only ever reused by the same session that passed its permission checks.
+ */
 export function cacheKey(request: Request) {
   const session = /medisense_session=([^;]+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? "";
-  return `${request.url}|${session}`;
+  // Without a session there is nobody to key on, so nothing is cached (see `cached`).
+  return session ? `${request.url}|${session}` : "";
 }

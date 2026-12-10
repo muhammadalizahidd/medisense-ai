@@ -227,6 +227,12 @@ function BackButton({ pathname }: { pathname: string }) {
   );
 }
 
+/**
+ * Pages without the floating Ask: the assistant itself, chats (the send button sits at the bottom
+ * right) and telehealth calls. The top bar field still opens Ask there.
+ */
+const NO_FLOATING_ASK = ["/assistant", "/messages", "/care/messages", "/telehealth"];
+
 export function TopBar() {
   const pathname = usePathname();
   const { section, page } = routeMeta(pathname);
@@ -347,9 +353,10 @@ export function TopBar() {
 
       <WelcomeTour />
       {auditOpen && <AuditDrawer open onClose={() => setAuditOpen(false)} />}
-      {/* A floating Ask on every web page, at the bottom right; not on phone widths for now. Not on the
+      {/* A floating Ask on every web page, at the bottom right; not on phone widths for now, and not
+          where a composer or call controls sit at the bottom right. Not on the
           assistant's own page, and hidden while the panel is open. */}
-      {ai && !assistant.open && pathname !== "/assistant" && (
+      {ai && !assistant.open && !NO_FLOATING_ASK.some((r) => pathname.startsWith(r)) && (
         <button
           type="button"
           data-ai-only

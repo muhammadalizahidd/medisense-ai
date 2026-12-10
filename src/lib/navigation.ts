@@ -166,6 +166,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
         roles: [C],
       },
       { href: "/care/reports", label: "Reports and analytics", icon: ChartColumn, roles: [L, A] },
+      { href: "/care/reports/sample", label: "Sample report", icon: FileText, roles: [L, A] },
       {
         href: "/care/reports/system/types",
         label: "Appointment type reports",
@@ -383,6 +384,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         "/care/reports/system/patients",
         "/care/reports/system/therapists",
         "/care/reports/system/visits",
+        "/care/reports/sample",
       ],
     },
     {
@@ -530,6 +532,10 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   {
     prefix: "/care/billing",
     meta: { section: "Live care", page: "Billing and finance", role: "Admin" },
+  },
+  {
+    prefix: "/care/reports/sample",
+    meta: { section: "Reports and analytics", page: "Sample report", role: "Admin" },
   },
   {
     prefix: "/care/reports/system",

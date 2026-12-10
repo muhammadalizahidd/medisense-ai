@@ -3,15 +3,18 @@ import type { AssessDto } from "@/lib/live/assess";
 import {
   activeSections,
   answerRows,
-  printedSections,
   ratedCopm,
+  reportSections,
   sectionName,
   type OtFlow,
 } from "@/lib/live/ot-flow";
 import { otContext } from "@/lib/live/ot-report";
+import { practitioner, type Discipline } from "@/lib/live/catalogue";
+import { reportPaper } from "@/lib/live/report-paper";
+import type { ReactNode } from "react";
+import { PaperDocument, paperStyles } from "./sample-report";
 import { pdfColour as c } from "../theme";
 import {
-  BulletList,
   Callout,
   DataTable,
   Doc,
@@ -30,6 +33,13 @@ const day = (iso: string) =>
     year: "numeric",
     timeZone: "Australia/Brisbane",
   }).format(new Date(iso));
+
+/** "Occupational therapist" for the signature line, from the assessment's discipline. */
+const practitionerOf = (d: string) =>
+  (practitioner[d as Discipline] ?? "Therapist").replace(
+    /^(\w)(.*)$/,
+    (_, f: string, r: string) => f + r.toLowerCase(),
+  );
 
 const para = { fontSize: 10, lineHeight: 1.55, color: c.ink900, marginBottom: space.sm } as const;
 
@@ -149,31 +159,6 @@ export function AssessmentDocument({ a }: { a: AssessDto }) {
   );
 }
 
-/** Paragraphs and bullet lists from a section's text ("• " starts a bullet). */
-function Body({ text }: { text: string }) {
-  const out: ({ bullets: string[] } | { para: string })[] = [];
-  for (const line of text.split("\n")) {
-    if (line.startsWith("• ")) {
-      const last = out.at(-1);
-      if (last && "bullets" in last) last.bullets.push(line.slice(2));
-      else out.push({ bullets: [line.slice(2)] });
-    } else if (line.trim()) out.push({ para: line.trim() });
-  }
-  return (
-    <>
-      {out.map((b, i) =>
-        "bullets" in b ? (
-          <BulletList key={i} items={b.bullets} />
-        ) : (
-          <Text key={i} style={para}>
-            {b.para}
-          </Text>
-        ),
-      )}
-    </>
-  );
-}
-
 const copmColumns: TableColumn[] = [
   { key: "activity", label: "Activity", align: "left", flex: 2.4, bold: true },
   { key: "area", label: "Area", align: "left", flex: 1.4 },
@@ -187,8 +172,10 @@ const answerColumns: TableColumn[] = [
 ];
 
 /**
- * The unified OT report: the sections the therapist edited, in order and numbered, with the COPM
- * and answers tables, amendments and the signature. Funding never appears in it.
+ * The unified OT report in the sample report's paper layout, matching the Report tab: the details
+ * table from the record, each included section with its standing paragraph and what the therapist
+ * wrote (bold), the COPM and answers tables, then amendments and the signature. Until it is signed,
+ * empty sections show their prompts in red. Funding never appears in it.
  */
 function OtDocument({ a, f }: { a: AssessDto; f: OtFlow }) {
   const ctx = otContext(a);
@@ -196,92 +183,71 @@ function OtDocument({ a, f }: { a: AssessDto; f: OtFlow }) {
   const answers = activeSections(f)
     .map((id) => ({ id, rows: answerRows(id, f) }))
     .filter((x) => x.rows.length);
-  const list = printedSections(f, ctx, { copm: copm.length > 0, answers: answers.length > 0 });
-  const draft = !a.signed;
-  return (
-    <Doc title={`Occupational therapy assessment · ${a.participant}`} author={a.clinician}>
-      <DocPage
-        kind="Assessment report"
-        footer={`${a.ref} · Confidential health information: for the patient and their authorised team only`}
-      >
-        <TitleBlock
-          title="Occupational Therapy Assessment Report"
-          subtitle={`${a.purpose} assessment · ${f.visitType || a.mode} · ${draft ? "Draft" : "Final"}`}
+  const list = reportSections(f, ctx);
+  const tables: Record<string, ReactNode> = {};
+  for (const sec of list) {
+    if (sec.table === "copm" && copm.length) {
+      tables[sec.key] = (
+        <DataTable
+          columns={copmColumns}
+          rows={copm.map((r) => ({
+            activity: r.activity,
+            area: r.area,
+            i: r.importance === null ? "–" : String(r.importance),
+            p: r.performance === null ? "–" : String(r.performance),
+            s: r.satisfaction === null ? "–" : String(r.satisfaction),
+          }))}
         />
-        {draft && (
-          <Callout tone="watch" title="Draft, not signed">
-            This report hasn&apos;t been signed yet and may still change.
-          </Callout>
-        )}
-        <MetaGrid
-          items={[
-            ["Patient", a.participant],
-            ["Record number", a.participantId || "—"],
-            [
-              "Date of birth",
-              a.profile.dateOfBirth
-                ? `${day(a.profile.dateOfBirth)}${a.profile.age !== null ? ` (${a.profile.age})` : ""}`
-                : "—",
-            ],
-            ["Suburb", a.profile.suburb || "—"],
-            ["Therapist", `${a.clinician}, ${a.discipline}`],
-            ["Reference", a.ref],
-            ["Started", day(a.createdAt)],
-            ["Signed", a.signed ? `${a.signed.by}, ${day(a.signed.at)}` : "Not yet"],
-          ]}
-        />
-        {list.map((sec, i) => (
-          <Section key={sec.key} title={`${i + 1}. ${sec.heading}`}>
-            {sec.body.trim() ? (
-              <Body text={sec.body} />
-            ) : sec.must ? (
-              <Text style={[para, { color: c.ink500 }]}>Not yet written.</Text>
-            ) : null}
-            {sec.table === "copm" && copm.length > 0 && (
-              <DataTable
-                columns={copmColumns}
-                rows={copm.map((r) => ({
-                  activity: r.activity,
-                  area: r.area,
-                  i: r.importance === null ? "–" : String(r.importance),
-                  p: r.performance === null ? "–" : String(r.performance),
-                  s: r.satisfaction === null ? "–" : String(r.satisfaction),
-                }))}
-              />
-            )}
-            {sec.table === "answers" &&
-              answers.map((x) => (
-                <View key={x.id} style={{ marginBottom: space.md }}>
-                  <Text style={{ fontSize: 9, fontWeight: 600, color: c.ink700, marginBottom: 4 }}>
-                    {sectionName(x.id)}
-                  </Text>
-                  <DataTable
-                    columns={answerColumns}
-                    rows={x.rows.map(([q, ans]) => ({ q, a: ans }))}
-                  />
-                </View>
-              ))}
-          </Section>
-        ))}
-        {a.amendments.length > 0 && (
-          <Section title={`${list.length + 1}. Amendments`}>
-            {a.amendments.map((m, i) => (
-              <Text key={i} style={para}>
-                {day(m.at)} · {m.by}: {m.reason}. {m.text}
-              </Text>
-            ))}
-          </Section>
-        )}
-        <View wrap={false} style={{ marginTop: space.lg }}>
-          <Text style={{ fontSize: 9, color: c.ink500, marginBottom: space.xs }}>
-            {a.signed ? "Electronically signed" : "To be signed by"}
+      );
+    }
+    if (sec.table === "answers" && answers.length) {
+      tables[sec.key] = answers.map((x) => (
+        <View key={x.id} style={{ marginBottom: space.md }}>
+          <Text style={{ fontSize: 9, fontWeight: 600, color: c.ink700, marginBottom: 4 }}>
+            {sectionName(x.id)}
           </Text>
-          <Text style={{ fontSize: 12, fontWeight: 600, color: c.ink900 }}>{a.clinician}</Text>
-          <Text style={{ fontSize: 9, color: c.ink700 }}>
-            Occupational therapist{a.signed ? ` · ${day(a.signed.at)}` : ""}
-          </Text>
+          <DataTable columns={answerColumns} rows={x.rows.map(([q, ans]) => ({ q, a: ans }))} />
         </View>
-      </DocPage>
-    </Doc>
+      ));
+    }
+  }
+  const paper = reportPaper(a, list, new Set(Object.keys(tables)));
+  return (
+    <PaperDocument
+      title={`${a.discipline} assessment · ${a.participant}`}
+      author={a.clinician}
+      footer={`${a.ref} · Confidential health information`}
+      sample={paper.sample}
+      values={paper.values}
+      prompting={paper.prompting}
+      sections={paper.sections}
+      tables={tables}
+    >
+      {a.amendments.length > 0 && (
+        <View>
+          <View />
+          <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
+            Amendments
+          </Text>
+          {a.amendments.map((m, i) => (
+            <Text key={i} style={paperStyles.body}>
+              {day(m.at)} · {m.by}: {m.reason}. {m.text}
+            </Text>
+          ))}
+        </View>
+      )}
+      <View wrap={false} style={{ marginTop: 28 }}>
+        <Text style={{ fontSize: 9, color: c.ink500, marginBottom: 2 }}>
+          {a.signed ? "Electronically signed" : "To be signed by"}
+        </Text>
+        <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 12, color: c.ink900 }}>
+          {a.clinician}
+        </Text>
+        <Text style={{ fontSize: 9, color: c.ink700 }}>
+          {practitionerOf(a.discipline)}
+          {a.signed ? ` · ${day(a.signed.at)}` : " · Draft, not signed"}
+        </Text>
+      </View>
+    </PaperDocument>
   );
 }

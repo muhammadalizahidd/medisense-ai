@@ -1,9 +1,10 @@
 "use client";
 
-import { ExternalLink, FileText, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { ExternalLink, FileText, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { RuleMark, Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { DateInput } from "@/components/ui/date-picker";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
@@ -47,6 +48,7 @@ import {
   note,
 } from "./bits";
 import { useUnified } from "./context";
+import { ReportDocument } from "./report-document";
 
 /* ------------------------------------------------------------------ findings */
 
@@ -510,142 +512,179 @@ export function ReportTab() {
   const [heading, setHeading] = useState("");
   const [body, setBody] = useState("");
   const [signing, setSigning] = useState(false);
+  // The finished document shows first; the section fields open with Edit report.
+  const [editing, setEditing] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const pdf = `/api/care/assessments/${a.id}/pdf`;
+  const answersTable = answers.map((x) => (
+    <div key={x.id} className="mt-3 first:mt-0">
+      <p className="mb-1 text-caption font-semibold text-ink-700">{sectionName(x.id)}</p>
+      <dl className="grid gap-x-4 gap-y-1 text-small md:grid-cols-[1fr_1fr]">
+        {x.rows.map(([q, ans]) => (
+          <div key={q} className="contents">
+            <dt className="text-ink-500">{q}</dt>
+            <dd className="text-ink-900">{ans}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  ));
+  const tables: Partial<Record<string, ReactNode>> = {};
+  for (const s of list) {
+    if (s.table === "copm" && copm.length) tables[s.key] = <CopmTable rows={copm} />;
+    if (s.table === "answers" && answers.length) tables[s.key] = answersTable;
+  }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-small text-ink-700">
-          Built from your answers. Edit any section, leave out what doesn&apos;t apply, or add your
-          own.
+          {editing
+            ? "Edit any section, leave out what doesn't apply, or add your own. Changes show in the report straight away."
+            : "Your report, built from your answers. Red text shows what is still to write."}
         </p>
-        <ButtonLink size="sm" variant="secondary" href={pdf} target="_blank" rel="noopener">
-          <FileText className="size-3.5" aria-hidden="true" />
-          {a.signed ? "Open PDF" : "Preview PDF"}
-          <ExternalLink className="size-3" aria-hidden="true" />
-        </ButtonLink>
-      </div>
-      {list.map((s, i) => (
-        <UCard
-          key={s.key}
-          className={cn(!s.included && "opacity-60")}
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-ink-500 tabular-nums">{i + 1}.</span> {s.heading}
-              {s.must && <Required />}
-              {s.edited && !s.custom && <Tag tone="outline">Edited</Tag>}
-              {!s.included && <Tag tone="neutral">Left out</Tag>}
-            </span>
-          }
-          action={
-            !locked && (
-              <div className="flex gap-1">
-                {s.custom ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      act(
-                        {
-                          type: "ot-report-extra",
-                          id: s.key,
-                          heading: s.heading,
-                          body: s.body,
-                          remove: true,
-                        },
-                        "Section removed",
-                      )
-                    }
-                  >
-                    <X className="size-3.5" aria-hidden="true" /> Remove
-                  </Button>
-                ) : (
-                  <>
-                    {s.edited && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          act(
-                            { type: "ot-report-section", key: s.key, reset: true },
-                            "Section reset",
-                          )
-                        }
-                      >
-                        <RotateCcw className="size-3.5" aria-hidden="true" /> Reset
-                      </Button>
-                    )}
-                    {!s.must && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          act(
-                            { type: "ot-report-section", key: s.key, included: !s.included },
-                            s.included ? "Section left out" : "Section included",
-                          )
-                        }
-                      >
-                        {s.included ? "Leave out" : "Include"}
-                      </Button>
-                    )}
-                  </>
-                )}
-              </div>
-            )
-          }
-        >
-          {s.key === "interpretation" ? (
-            <p className="text-small whitespace-pre-line text-ink-900">
-              {s.body || (
-                <button
-                  type="button"
-                  className="cursor-pointer font-semibold text-accent hover:underline"
-                  onClick={() => go("findings", "fi-interp")}
-                >
-                  Write it in Findings
-                </button>
+        <div className="flex flex-wrap gap-2">
+          {a.signed && a.canReopen && (
+            <Button size="sm" variant="primary" onClick={() => setReopening(true)}>
+              <Pencil className="size-3.5" aria-hidden="true" /> Edit report
+            </Button>
+          )}
+          {!locked && (
+            <Button
+              size="sm"
+              variant={editing ? "secondary" : "primary"}
+              onClick={() => setEditing((e) => !e)}
+            >
+              {editing ? (
+                <>
+                  <FileText className="size-3.5" aria-hidden="true" /> View report
+                </>
+              ) : (
+                <>
+                  <Pencil className="size-3.5" aria-hidden="true" /> Edit report
+                </>
               )}
-            </p>
-          ) : (
-            <SaveText
-              label={s.heading}
-              rows={Math.min(10, Math.max(2, s.body.split("\n").length + 1))}
-              value={s.body}
-              disabled={locked}
-              onSave={(t) =>
-                act(
-                  s.custom
-                    ? { type: "ot-report-extra", id: s.key, heading: s.heading, body: t }
-                    : { type: "ot-report-section", key: s.key, body: t },
-                  "Saved",
-                )
-              }
-              placeholder={s.table ? "Optional text above the table" : "Nothing yet"}
-            />
+            </Button>
           )}
-          {s.table === "copm" && copm.length > 0 && (
-            <div className="mt-3">
-              <CopmTable rows={copm} />
-            </div>
-          )}
-          {s.table === "answers" &&
-            answers.map((x) => (
-              <div key={x.id} className="mt-3">
-                <p className="mb-1 text-caption font-semibold text-ink-700">{sectionName(x.id)}</p>
-                <dl className="grid gap-x-4 gap-y-1 text-small md:grid-cols-[1fr_1fr]">
-                  {x.rows.map(([q, ans]) => (
-                    <div key={q} className="contents">
-                      <dt className="text-ink-500">{q}</dt>
-                      <dd className="text-ink-900">{ans}</dd>
-                    </div>
-                  ))}
-                </dl>
+          <ButtonLink size="sm" variant="secondary" href={pdf} target="_blank" rel="noopener">
+            <FileText className="size-3.5" aria-hidden="true" />
+            {a.signed ? "Open PDF" : "Preview PDF"}
+            <ExternalLink className="size-3" aria-hidden="true" />
+          </ButtonLink>
+        </div>
+      </div>
+      {!editing && <ReportDocument a={a} sections={list} tables={tables} />}
+      {editing &&
+        list.map((s, i) => (
+          <UCard
+            key={s.key}
+            className={cn(!s.included && "opacity-60")}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-ink-500 tabular-nums">{i + 1}.</span> {s.heading}
+                {s.must && <Required />}
+                {s.edited && !s.custom && <Tag tone="outline">Edited</Tag>}
+                {!s.included && <Tag tone="neutral">Left out</Tag>}
+              </span>
+            }
+            action={
+              !locked && (
+                <div className="flex gap-1">
+                  {s.custom ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        act(
+                          {
+                            type: "ot-report-extra",
+                            id: s.key,
+                            heading: s.heading,
+                            body: s.body,
+                            remove: true,
+                          },
+                          "Section removed",
+                        )
+                      }
+                    >
+                      <X className="size-3.5" aria-hidden="true" /> Remove
+                    </Button>
+                  ) : (
+                    <>
+                      {s.edited && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            act(
+                              { type: "ot-report-section", key: s.key, reset: true },
+                              "Section reset",
+                            )
+                          }
+                        >
+                          <RotateCcw className="size-3.5" aria-hidden="true" /> Reset
+                        </Button>
+                      )}
+                      {!s.must && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            act(
+                              { type: "ot-report-section", key: s.key, included: !s.included },
+                              s.included ? "Section left out" : "Section included",
+                            )
+                          }
+                        >
+                          {s.included ? "Leave out" : "Include"}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )
+            }
+          >
+            {s.key === "interpretation" ? (
+              <p className="text-small whitespace-pre-line text-ink-900">
+                {s.body || (
+                  <button
+                    type="button"
+                    className="cursor-pointer font-semibold text-accent hover:underline"
+                    onClick={() => go("findings", "fi-interp")}
+                  >
+                    Write it in Findings
+                  </button>
+                )}
+              </p>
+            ) : (
+              <SaveText
+                label={s.heading}
+                rows={Math.min(10, Math.max(2, s.body.split("\n").length + 1))}
+                value={s.body}
+                disabled={locked}
+                onSave={(t) =>
+                  act(
+                    s.custom
+                      ? { type: "ot-report-extra", id: s.key, heading: s.heading, body: t }
+                      : { type: "ot-report-section", key: s.key, body: t },
+                    "Saved",
+                  )
+                }
+                placeholder={s.table ? "Optional text above the table" : "Nothing yet"}
+              />
+            )}
+            {s.table === "copm" && copm.length > 0 && (
+              <div className="mt-3">
+                <CopmTable rows={copm} />
               </div>
-            ))}
-        </UCard>
-      ))}
+            )}
+            {s.table === "answers" && answers.length > 0 && (
+              <div className="mt-3">{answersTable}</div>
+            )}
+          </UCard>
+        ))}
 
-      {!locked && (
+      {editing && !locked && (
         <UCard title="Add a section">
           <div className="grid gap-2">
             <input
@@ -681,12 +720,27 @@ export function ReportTab() {
         </UCard>
       )}
 
+      {reopening && (
+        <ReopenDialog
+          signedBy={a.signed?.by ?? ""}
+          signedAt={a.signed ? when(a.signed.at) : ""}
+          onClose={() => setReopening(false)}
+          onReopen={async (reason) => {
+            if (await act({ type: "reopen", reason }, "Report reopened for editing")) {
+              setReopening(false);
+              setEditing(true);
+            }
+          }}
+        />
+      )}
       <UCard id="rp-sign" title={a.signed ? "Signed" : "Sign the report"}>
         {a.signed ? (
           <div className="flex flex-col gap-3">
             <Signature name={a.signed.by} role="Occupational therapist" when={when(a.signed.at)} />
             <p className={goodNote}>
-              Signed reports change only by amendment.{" "}
+              {a.canReopen
+                ? "Need to change something? Edit report reopens every step; you sign the changed report again."
+                : "Signed reports change only by amendment."}{" "}
               {f.nextStep === "Start treatment plan" && (
                 <button
                   type="button"
@@ -836,5 +890,77 @@ export function RemarksTab() {
         </div>
       </UCard>
     </div>
+  );
+}
+
+/** Reopening a signed report keeps the signed version on record and opens every step again. */
+function ReopenDialog({
+  signedBy,
+  signedAt,
+  onClose,
+  onReopen,
+}: {
+  signedBy: string;
+  signedAt: string;
+  onClose: () => void;
+  onReopen: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = reason.trim().length >= 5;
+  return (
+    <Dialog
+      title="Edit the signed report"
+      description={`Signed by ${signedBy} ${signedAt}.`}
+      size="sm"
+      onRequestClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            disabled={!ready || busy}
+            onClick={async () => {
+              setBusy(true);
+              await onReopen(reason.trim());
+              setBusy(false);
+            }}
+          >
+            <Pencil className="size-3.5" aria-hidden="true" />
+            {busy ? "Opening…" : "Open for editing"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <ul className="flex flex-col gap-2 text-small text-ink-700">
+          <li className="flex gap-2">
+            <RotateCcw className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            Every step opens again: Assess, report sections and the next step.
+          </li>
+          <li className="flex gap-2">
+            <FileText className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            The signed version stays on record and the report shows an amendment note.
+          </li>
+          <li className="flex gap-2">
+            <Pencil className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            When you finish, sign the changed report again.
+          </li>
+        </ul>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-small font-semibold text-ink-900">Reason for the change</span>
+          <textarea
+            className={cn(inputClass, "min-h-24")}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="For example: parent shared new school information"
+            autoFocus
+          />
+          <span className="text-caption text-ink-500">
+            Saved with the report&apos;s history. At least 5 characters.
+          </span>
+        </label>
+      </div>
+    </Dialog>
   );
 }

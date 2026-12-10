@@ -251,9 +251,14 @@ export function SaveText({
 }) {
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
+  // A change made while the box isn't focused (Dictate, Write with AI) that the saved value hasn't
+  // caught up with yet. It stays on screen until it has, so the next dictated phrase is added after
+  // it instead of replacing it.
+  const [local, setLocal] = useState<string | null>(null);
+  if (local !== null && value === local) setLocal(null);
   const last = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const shown = focused ? text : value;
+  const shown = focused ? text : (local ?? value);
   const commit = (next: string) => {
     if (timer.current) clearTimeout(timer.current);
     if (next === last.current) return;
@@ -273,8 +278,8 @@ export function SaveText({
     disabled,
     value: shown,
     onFocus: () => {
-      setText(value);
-      last.current = value;
+      setText(local ?? value);
+      if (local === null) last.current = value;
       setFocused(true);
     },
     onBlur: () => {
@@ -285,6 +290,7 @@ export function SaveText({
       // A number field takes digits only; a plain text field never changes on scroll.
       const v = type === "number" ? e.target.value.replace(/\D/g, "") : e.target.value;
       setText(v);
+      if (!focused) setLocal(v);
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => commit(v), 900);
     },

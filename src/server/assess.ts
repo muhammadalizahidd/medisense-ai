@@ -190,6 +190,11 @@ export interface AssessExtDoc {
   dueAt: Date | null;
   /** The unified OT flow (ot-flow.ts), for assessments on that template. */
   ot?: OtFlow;
+  /** Outcome of the version signed before the report was reopened; re-signing with the same
+   * outcome must not route it (tasks, plans) a second time. */
+  reopenedFrom?: Outcome | "";
+  /** Report text of each signed version that was later reopened, oldest first. */
+  signedVersions?: { text: string; by: string; at: Date }[];
 }
 
 export async function exts() {
@@ -614,6 +619,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     canEdit:
       access.edit && !["Finalised", "Amended", "Cancelled", "Pending Review"].includes(status),
     canCoSign: canCoSign(u) && cs && Boolean(a.signed) && !e.coSign,
+    canReopen: access.edit && clinical && isOt(e) && Boolean(a.signed) && status !== "Cancelled",
     view: clinical ? "clinical" : "status",
     nextVisit: iso(next?.start),
     ot: clinical && isOt(e) ? flowOf(e) : null,
@@ -802,9 +808,14 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
     if (!access.edit)
       throw new UserFacingError("Only the assessing therapist can change this assessment.", 409);
     const locked = ["Finalised", "Amended", "Cancelled", "Pending Review"].includes(status);
-    const afterSign = ["release", "amend", "ot-comment", "ot-review", "ot-review-sign"].includes(
-      action.type,
-    );
+    const afterSign = [
+      "release",
+      "amend",
+      "reopen",
+      "ot-comment",
+      "ot-review",
+      "ot-review-sign",
+    ].includes(action.type);
     if (locked && !afterSign)
       throw new UserFacingError("A signed assessment changes only by amendment.", 409);
     switch (action.type) {
@@ -1480,7 +1491,8 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
             },
           },
         );
-        await routeOutcome(u, client, a, e.outcome as Outcome);
+        if (e.reopenedFrom !== e.outcome) await routeOutcome(u, client, a, e.outcome as Outcome);
+        set.reopenedFrom = "";
         note = `Signed by ${u.name}${cs ? " (co-sign required)" : ""}; outcome ${e.outcome}`;
         break;
       }
@@ -1526,6 +1538,49 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           },
         );
         note = `Addendum: ${action.reason}`;
+        reason = action.reason;
+        break;
+      }
+      case "reopen": {
+        // A signed report is never edited in place: the signed version is kept as an amendment
+        // entry, every step opens again, and the changed report is signed again as a new version.
+        if (!a.signed)
+          throw new UserFacingError("The report isn't signed yet; edit it directly.", 409);
+        if (!isOt(e)) throw new UserFacingError("Add an amendment to change this assessment.", 409);
+        const signedOn = a.signed.at.toLocaleDateString("en-AU", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "Australia/Brisbane",
+        });
+        await db.assessments.updateOne(
+          { _id: a._id },
+          {
+            $set: { status: "In Progress", signed: null, updatedAt: now },
+            $push: {
+              amendments: {
+                reason: action.reason,
+                text: `Report reopened for changes. The version signed by ${a.signed.byName} on ${signedOn} is kept in the history; the changed report is signed again.`,
+                byName: u.name,
+                at: now,
+              },
+            },
+          },
+        );
+        set.reopenedFrom = e.outcome;
+        set.submitted = null;
+        set.coSign = null;
+        set.release = { state: "Not released", recipients: [], scope: [], by: null, at: null };
+        if (e.report)
+          await col.updateOne(
+            { _id: a._id },
+            {
+              $push: {
+                signedVersions: { text: e.report.text, by: a.signed.byName, at: a.signed.at },
+              },
+            },
+          );
+        note = `Signed report reopened for changes (signed by ${a.signed.byName}, ${signedOn})`;
         reason = action.reason;
         break;
       }

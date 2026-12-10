@@ -46,6 +46,18 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/reports/system/therapists": ["reports.detail.staff", "reports.detail.scheduling"],
   "/care/reports/system/visits": ["reports.detail.scheduling"],
   "/care/reports/results": ["reports.detail.scheduling"],
+  // A blank template: open to anyone who can open the reports.
+  "/care/reports/sample": [
+    "reports.read.referrals",
+    "reports.read.participants",
+    "reports.read.staff",
+    "reports.read.scheduling",
+    "reports.read.clinical-operations",
+    "reports.read.telehealth",
+    "reports.read.automation",
+    "reports.read.audit",
+    "reports.schedule",
+  ],
   "/care/reports": [
     "reports.read.referrals",
     "reports.read.participants",

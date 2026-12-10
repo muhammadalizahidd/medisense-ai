@@ -1,3 +1,4 @@
+import { cached, cacheKey } from "@/server/cache";
 import { z } from "zod";
 import { currentUser, requireUser } from "@/server/auth";
 import { DatabaseUnavailable } from "@/server/db";
@@ -17,10 +18,11 @@ const OFFLINE: AiFeaturesDto = {
 };
 
 /** Open to anyone, signed in or not, so every screen knows which features to offer. */
-export async function GET() {
+export async function GET(request: Request) {
   return handle(async () => {
     try {
-      return await aiFeatures(await currentUser());
+      // Every screen asks on every load; the switch itself is a settings write, which clears this.
+      return await cached(cacheKey(request), 60_000, async () => aiFeatures(await currentUser()));
     } catch (error) {
       if (error instanceof DatabaseUnavailable) return OFFLINE;
       throw error;
