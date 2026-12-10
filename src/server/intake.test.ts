@@ -35,6 +35,8 @@ function input(over: Partial<AddPatientInput> = {}): AddPatientInput {
     mode: "new",
     idempotencyKey: "6f1c2a8e-4b7d-4c1a-9e2f-3a5b7c9d1e2f",
     core: {
+      urgency: "routine",
+      urgencyNote: "",
       firstName: "Sam",
       lastName: "Example",
       dateOfBirth: "1980-03-14",

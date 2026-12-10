@@ -35,8 +35,11 @@ import type {
   AssessmentChoice,
   ClosureChoice,
   IntakeStatus,
+  ReasonCode,
+  SafetyAlert,
   SectionValues,
   ServiceDelivered,
+  Urgency,
   VisitPurpose,
   VisitSetting,
 } from "@/lib/live/intake";
@@ -370,6 +373,9 @@ export interface ClientNeed {
   /** Booked directly, or opened from a referral. */
   source?: "direct" | "referral";
   openedAt?: Date;
+  /** How soon the patient needs to be seen; absent on older records, which read as routine. */
+  urgency?: Urgency;
+  reasonCode?: ReasonCode;
 }
 
 export interface ClientDoc {
@@ -396,6 +402,8 @@ export interface ClientDoc {
   emergencyContact?: { name: string; relationship: string; phone: string } | null;
   /** From clinical triage: what every therapist must know before a visit. */
   precautions?: string | null;
+  /** Safety alerts ticked at intake; also written into the precautions line. */
+  alerts?: SafetyAlert[];
   /** Payer details from the referral, for invoicing. Finance sees these, not clinical notes. */
   fundingDetails?: {
     payer: string;
@@ -504,6 +512,8 @@ export interface AppointmentDoc {
   status: AppointmentStatus;
   /** True while the appointment occupies the therapist's time (tentative or booked). */
   holdsSlot: boolean;
+  urgency?: Urgency;
+  reasonCode?: ReasonCode;
   /** The first visit of a recurring series; null for a one-off. */
   seriesId?: ObjectId | null;
   /** The visit this one was booked to replace. */

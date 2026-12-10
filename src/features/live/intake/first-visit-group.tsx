@@ -15,7 +15,7 @@ import {
 import type { VisitSetting } from "@/lib/live/intake";
 import type { ReferralSupportInput } from "@/lib/live/referral";
 import { TextField } from "../form-bits";
-import { ClinicianPicker, Group, Pills, lengths, offeredSettings } from "./add-patient-form";
+import { ClinicianPicker, Group, Pills, lengths, offeredSettings } from "./form-parts";
 
 export type FirstVisit = {
   on: boolean;

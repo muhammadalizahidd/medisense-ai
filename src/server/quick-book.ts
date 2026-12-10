@@ -122,6 +122,8 @@ export function quickBookInput(
     ...(input.clientId ? { clientId: input.clientId } : {}),
     idempotencyKey,
     core: {
+      urgency: "routine",
+      urgencyNote: "",
       firstName: name[0] ?? "",
       // One name only: the family name is confirmed at intake, like the rest of the record.
       lastName: name.slice(1).join(" ") || "(to confirm)",

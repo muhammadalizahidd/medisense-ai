@@ -516,6 +516,8 @@ function visitFor(
     clientId: clientId.toHexString(),
     idempotencyKey: v.idempotencyKey,
     core: {
+      urgency: "routine",
+      urgencyNote: "",
       ...input.core,
       discipline,
       visitPurpose: v.visitPurpose,

@@ -287,7 +287,7 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
       {quick && (
         <Sheet
           title="Book a visit"
-          description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
+          description="Book for an existing patient, or add someone new and book them in one go."
           onClose={() => {
             setQuick(false);
             reload();

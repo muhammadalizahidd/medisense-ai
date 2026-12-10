@@ -305,8 +305,8 @@ export function QuickActions() {
           title={sheet === "patient" ? "Add a patient" : "Book a visit"}
           description={
             sheet === "patient"
-              ? "The basics and their first visit. Switch on any other details you have; the rest is left for intake."
-              : "Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
+              ? "The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
+              : "Book for an existing patient, or add someone new and book them in one go."
           }
           onClose={() => setSheet(null)}
           size="lg"

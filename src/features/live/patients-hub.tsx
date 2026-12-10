@@ -157,7 +157,7 @@ export function PatientsHub() {
             {canReferrals && canBook && (
               <Button variant="secondary" onClick={() => setAdding("referral")}>
                 <Plus className="size-4" aria-hidden="true" />
-                Enter a referral
+                Add referral
               </Button>
             )}
             {canBook && (
@@ -190,7 +190,7 @@ export function PatientsHub() {
       )}
       {adding !== null && (
         <Sheet
-          title={adding === "referral" ? "Enter a referral" : "Add a patient"}
+          title={adding === "referral" ? "Add a referral" : "Add a patient"}
           description={
             fill ? (
               <span className="inline-flex flex-wrap items-center gap-2">
@@ -198,9 +198,9 @@ export function PatientsHub() {
                 Read from the referral you pasted. Check every field before you save.
               </span>
             ) : adding === "referral" ? (
-              "For a referral received by phone or email. Record who sent it, then the patient's details; anything left off is saved for intake to finish."
+              "For a referral received by phone or email. Who referred them, the patient and what they need. Booking a visit is optional."
             ) : (
-              "The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+              "The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
             )
           }
           onClose={() => {

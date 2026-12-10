@@ -3,6 +3,7 @@ import type { ObjectId } from "mongodb";
 import { can } from "./permissions";
 import { findTopics, productTopics } from "@/lib/knowledge/product";
 import { money } from "@/lib/live/clinical";
+import { alertsLine, urgencyLabel, type Urgency } from "@/lib/live/intake";
 import { slotLabel, relativeTime } from "@/lib/live/time";
 import { collections } from "./db";
 import { invoiceTotals } from "./finance";
@@ -179,28 +180,45 @@ async function patientList(user: UserDoc, input: Record<string, unknown>): Promi
     ]),
   );
   // "Who needs a therapist?" must list only the waiting services: in the full list they are lost.
-  const waiting = str(input, "focus") === "waiting";
+  const focus = str(input, "focus");
+  const waiting = focus === "waiting" || focus === "urgent";
+  const alertsOnly = focus === "alerts";
   const open = (n: { status: string; therapistId: unknown }) =>
     n.status === "needs-therapist" || !n.therapistId;
+  const order = { urgent: 0, "two-weeks": 1, routine: 2 } as const;
+  const urgencyOf = (p: { needs: { status: string; therapistId: unknown; urgency?: Urgency }[] }) =>
+    p.needs.filter(open).reduce<Urgency>((u, n) => {
+      const next = n.urgency ?? "routine";
+      return order[next] < order[u] ? next : u;
+    }, "routine");
   const items = (await visiblePatients(user))
     .filter((p) => !q || norm(`${p.name} ${p.suburb}`).includes(q))
     .filter((p) => !waiting || p.needs.some(open))
+    .filter((p) => focus !== "urgent" || urgencyOf(p) !== "routine")
+    .filter((p) => !alertsOnly || (p.alerts?.length ?? 0) > 0)
+    .sort((a, b) => (waiting ? order[urgencyOf(a)] - order[urgencyOf(b)] : 0))
     .map((p) => ({
       label: p.name,
-      detail: waiting
-        ? `${p.needs
-            .filter(open)
-            .map((n) => n.support)
-            .join(
-              ", ",
-            )} waiting for a therapist; ${stageOf(p)}; ${p.suburb}, ${p.region}; ${p.funding}`
-        : `${stageOf(p)}; ${p.suburb}, ${p.region}; ${p.funding}; ${p.needs.map((n) => `${n.support} (${n.therapistId ? names.get(n.therapistId.toHexString()) : "no clinician yet"})`).join(", ")}`,
+      detail: alertsOnly
+        ? `Alerts: ${alertsLine(p.alerts ?? [])}; ${p.suburb}, ${p.region}`
+        : waiting
+          ? `${p.needs
+              .filter(open)
+              .map((n) => n.support)
+              .join(
+                ", ",
+              )} waiting for a therapist (${urgencyLabel[urgencyOf(p)].toLowerCase()}); ${stageOf(p)}; ${p.suburb}, ${p.region}; ${p.funding}`
+          : `${stageOf(p)}; ${p.suburb}, ${p.region}; ${p.funding}; ${p.needs.map((n) => `${n.support} (${n.therapistId ? names.get(n.therapistId.toHexString()) : "no clinician yet"})`).join(", ")}${p.alerts?.length ? `; alerts: ${alertsLine(p.alerts)}` : ""}`,
       href: patientHref(user, p._id),
     }));
   return {
-    summary: waiting
-      ? `${items.length} patient${items.length === 1 ? " is" : "s are"} waiting for a therapist for at least one service.`
-      : `${items.length} patient${items.length === 1 ? "" : "s"} you can see.`,
+    summary: alertsOnly
+      ? `${items.length} patient${items.length === 1 ? " has" : "s have"} safety alerts.`
+      : focus === "urgent"
+        ? `${items.length} patient${items.length === 1 ? " needs" : "s need"} to be seen soon (urgent or within 2 weeks) and ${items.length === 1 ? "is" : "are"} still waiting for a therapist.`
+        : waiting
+          ? `${items.length} patient${items.length === 1 ? " is" : "s are"} waiting for a therapist for at least one service, most urgent first.`
+          : `${items.length} patient${items.length === 1 ? "" : "s"} you can see.`,
     items,
   };
 }
@@ -962,10 +980,12 @@ export function liveTools(user: UserDoc | null): LiveTool[] {
       {
         name: "live_patients",
         description:
-          "Live patients the person may see, with stage, region, funding and each service's clinician. focus 'waiting' lists only patients with a service still waiting for a therapist.",
+          "Live patients the person may see, with stage, region, funding, safety alerts and each service's clinician. focus 'waiting' lists patients with a service still waiting for a therapist, most urgent first; 'urgent' only those to be seen urgently or within 2 weeks; 'alerts' those with safety alerts (falls risk, memory loss, lives alone, infection control, allergies).",
         properties: {
           query: prop("Optional name or suburb"),
-          focus: prop("Optional: 'waiting' for patients still waiting for a therapist"),
+          focus: prop(
+            "Optional: 'waiting' (still waiting for a therapist), 'urgent' (urgent or within 2 weeks and unbooked), or 'alerts' (safety alerts)",
+          ),
         },
         run: (i) => patientList(user, i),
       },
@@ -1226,7 +1246,13 @@ export async function liveRecords(user: UserDoc | null, question: string) {
                   : "";
       calls.push({ name: "live_operations", input: { focus } });
     }
-    if (
+    if (/\burgent|within (2|two) weeks|how soon/.test(q))
+      calls.push({ name: "live_patients", input: { focus: "urgent" } });
+    else if (
+      /falls? (risk|alert)|safety alert|lives alone|memory loss|infection control|allerg/.test(q)
+    )
+      calls.push({ name: "live_patients", input: { focus: "alerts" } });
+    else if (
       /(need|needs|waiting|without|no|yet to get|still to get)\b.{0,30}\b(therapist|clinician)|unassigned|not (yet )?(been )?assigned|to be assigned|awaiting (a )?(therapist|clinician|allocation)/.test(
         q,
       )

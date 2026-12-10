@@ -63,7 +63,7 @@ import {
   RequestInfoSheet,
 } from "../referral-detail";
 import { ReferralStatusTag } from "../referral-queue";
-import { Group, Pills, onSections, setPath, type Sections } from "./add-patient-form";
+import { Group, Pills, onSections, setPath, type Sections } from "./form-parts";
 import {
   blankVisit,
   FirstVisitGroup,

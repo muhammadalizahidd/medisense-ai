@@ -48,6 +48,8 @@ const icons: Record<Support, LucideIcon> = {
   "Trauma Therapy": HeartHandshake,
   Nursing: Stethoscope,
   Podiatry: Footprints,
+  Dietetics: Utensils,
+  "Social Work": HeartHandshake,
   Other: Plus,
 };
 

@@ -51,6 +51,65 @@ export const visitPurposeLabel: Record<VisitPurpose, string> = {
  * service already makes; the workflow documents only name the first three.
  */
 export const visitSettings = ["clinic", "home", "telehealth", "community"] as const;
+/** How soon the patient needs to be seen; it sorts waiting lists and free times. */
+export const urgencies = ["routine", "two-weeks", "urgent"] as const;
+export type Urgency = (typeof urgencies)[number];
+export const urgencyLabel: Record<Urgency, string> = {
+  routine: "Routine",
+  "two-weeks": "Within 2 weeks",
+  urgent: "Urgent",
+};
+/** Days within which a visit should happen; routine has no limit. */
+export const urgencyDays: Record<Urgency, number | null> = {
+  routine: null,
+  "two-weeks": 14,
+  urgent: 2,
+};
+
+/** Why the patient is being seen, as intake staff choose it. */
+export const reasonCodes = [
+  "initial-assessment",
+  "follow-up",
+  "home-modifications",
+  "falls",
+  "equipment-review",
+] as const;
+export type ReasonCode = (typeof reasonCodes)[number];
+export const reasonLabel: Record<ReasonCode, string> = {
+  "initial-assessment": "Initial assessment",
+  "follow-up": "Follow-up",
+  "home-modifications": "Home modifications",
+  falls: "Falls",
+  "equipment-review": "Equipment review",
+};
+
+/** Alerts every visiting therapist sees. They warn; they don't start a clinical review. */
+export const safetyAlerts = [
+  "falls-risk",
+  "memory-loss",
+  "lives-alone",
+  "infection-control",
+  "allergies",
+] as const;
+export type SafetyAlert = (typeof safetyAlerts)[number];
+export const safetyAlertLabel: Record<SafetyAlert, string> = {
+  "falls-risk": "Falls risk",
+  "memory-loss": "Memory loss",
+  "lives-alone": "Lives alone",
+  "infection-control": "Infection control",
+  allergies: "Allergies",
+};
+
+/** The alerts as one line for the precautions every therapist reads before visiting. */
+export function alertsLine(alerts: readonly SafetyAlert[], allergyNote = ""): string {
+  return alerts
+    .map((a) =>
+      a === "allergies" && allergyNote.trim()
+        ? `Allergies: ${allergyNote.trim()}`
+        : safetyAlertLabel[a],
+    )
+    .join(" · ");
+}
 export type VisitSetting = (typeof visitSettings)[number];
 export const visitSettingLabel: Record<VisitSetting, string> = {
   clinic: "Clinic",
@@ -148,6 +207,11 @@ export const coreSchema = z.object({
   start: z.iso.datetime(),
   minutes: z.number().int().min(15).max(240),
   reason: required("the reason in the patient's words", 300),
+  /** How soon they need to be seen; older callers leave it out. */
+  urgency: z.enum(urgencies).default("routine"),
+  reasonCode: z.enum(reasonCodes).optional(),
+  /** Why a visit is later than its urgency allows; kept in the audit. */
+  urgencyNote: text(200).default(""),
   /** An existing referral or care plan this visit belongs to. */
   referralId: objectId.optional(),
   planId: objectId.optional(),
@@ -193,7 +257,7 @@ export const sectionSchemas = {
   }),
   emergency: z.object({
     name: required("the emergency contact's name", 120),
-    relationship: required("their relationship to the patient", 60),
+    relationship: text(60),
     phone: phone.refine((v) => v !== "", "Enter the phone number"),
   }),
 } satisfies Record<ToggleSection, z.ZodType>;
@@ -276,6 +340,11 @@ export const intakeExtrasShape = {
   contacts: intakeContactsSchema.optional(),
   goals: text(3000).optional(),
   comments: text(3000).optional(),
+  /** Safety alerts shown to every visiting therapist. */
+  alerts: z.array(z.enum(safetyAlerts)).max(safetyAlerts.length).optional(),
+  allergyNote: text(120).optional(),
+  /** Only the funding stream is known; plan details are left for intake. */
+  fundingLater: z.boolean().optional(),
 };
 
 export const addPatientSchema = z
@@ -311,8 +380,19 @@ export const patientOnlyCoreSchema = coreSchema.pick({
   caller: true,
 });
 
+/** What the patient needs, when they are added without a visit: it opens a service request. */
+export const needRequestSchema = z.object({
+  discipline: z.enum(disciplines),
+  setting: z.enum(visitSettings),
+  urgency: z.enum(urgencies),
+  reasonCode: z.enum(reasonCodes),
+  reason: required("the reason", 300),
+});
+export type NeedRequest = z.infer<typeof needRequestSchema>;
+
 export const addPatientOnlySchema = z.object({
   core: patientOnlyCoreSchema,
+  need: needRequestSchema.optional(),
   sections: sectionsInputSchema,
   notApplicable: z.partialRecord(z.enum(toggleSections), text(200)).default({}),
   duplicateNote: text(200).default(""),
@@ -332,6 +412,8 @@ export type IntakeSettings = {
   requiredAlways: readonly ToggleSection[];
   /** Extra sections needed once the funding stream is known. */
   requiredByFunding: Partial<Record<FundingStream, readonly ToggleSection[]>>;
+  /** Where clinic visits happen; with none set, clinic visits can't be booked. */
+  clinicSite?: { name: string; address: string };
 };
 
 export const defaultIntakeSettings: IntakeSettings = {
@@ -369,6 +451,8 @@ export type IntakeDraft = {
   emailOptional?: boolean;
   /** Sections an existing patient's record already holds, so a rule needn't ask again. */
   onRecord?: readonly ToggleSection[];
+  /** Only the funding stream was given; the plan details stay pending. */
+  fundingLater?: boolean;
 };
 
 /** Whole years between a date of birth and today, both as YYYY-MM-DD. */
@@ -387,15 +471,14 @@ const blank = (v: string) => v.trim() === "";
 export function forcedSections(
   d: IntakeDraft,
   settings: IntakeSettings,
-  today: string,
+  /** Kept for callers; age no longer forces a section (a child's representative stays pending). */
+  _today: string,
 ): ForcedSection[] {
   const out: ForcedSection[] = [];
   const force = (section: ToggleSection, reason: string) => {
     if (!out.some((f) => f.section === section)) out.push({ section, reason });
   };
   if (d.core.setting === "home") force("address", "Needed for a home visit");
-  const age = ageOn(d.core.dateOfBirth, today);
-  if (age !== null && age < 18) force("representative", "Needed for a patient under 18");
   if (d.core.caller === "someone-else") {
     force("representative", "Needed when someone else is booking for the patient");
   }
@@ -430,9 +513,6 @@ export function intakeRules(
   const forced = forcedSections(d, settings, today);
 
   if (blank(d.core.phone)) block(["core", "phone"], "Enter the phone number");
-  if (blank(d.core.email) && !d.emailOptional) {
-    block(["core", "email"], "Enter the email address");
-  }
   if (d.core.setting === "community") {
     if (blank(d.core.place?.name ?? "")) block(["core", "place", "name"], "Name the place");
     if (blank(d.core.place?.address ?? "")) {
@@ -465,7 +545,7 @@ export function intakeRules(
   }
 
   const { funding, clinical, representative } = d.sections;
-  if (funding) blockers.push(...fundingRules(funding, ["sections", "funding"]));
+  if (funding && !d.fundingLater) blockers.push(...fundingRules(funding, ["sections", "funding"]));
   if (clinical) blockers.push(...clinicalRules(clinical, ["sections", "clinical"]));
   if (representative && blank(representative.phone) && blank(representative.email)) {
     block(["sections", "representative", "phone"], "Give the representative's phone or email");
@@ -475,12 +555,22 @@ export function intakeRules(
   const age = ageOn(dob, today);
   for (const s of toggleSections) {
     const na = d.notApplicable[s];
-    if (d.sections[s] || d.onRecord?.includes(s)) items[s] = { state: "complete", reason: "" };
+    if (
+      s === "funding" &&
+      d.sections.funding &&
+      d.fundingLater &&
+      d.sections.funding.source === "NDIS"
+    ) {
+      items[s] = { state: "pending", reason: "Plan details to confirm" };
+    } else if (d.sections[s] || d.onRecord?.includes(s))
+      items[s] = { state: "complete", reason: "" };
     else if (na !== undefined) items[s] = { state: "not-applicable", reason: na.trim() };
     // A direct visit has no referral to record, so its absence isn't something to chase.
     else if (s === "referral") items[s] = { state: "not-applicable", reason: "Direct booking" };
     else if (s === "representative" && d.core.caller === "patient" && age !== null && age >= 18) {
       items[s] = { state: "not-applicable", reason: "Adult booking for themselves" };
+    } else if (s === "representative" && age !== null && age < 18) {
+      items[s] = { state: "pending", reason: "Under 18: a parent or guardian is needed" };
     } else items[s] = { state: "pending", reason: "" };
   }
   items.dateOfBirth = dob
@@ -649,6 +739,8 @@ export type BookingClinicianDto = {
   discipline: Discipline;
   region: string;
   sessionMinutes: number;
+  /** Caseload health score, for Auto-match: Healthy below 60, Watch 60–79, At Risk from 80. */
+  caseloadScore: number;
   slots: string[];
 };
 
@@ -674,6 +766,12 @@ export type PatientMatchDto = {
   pendingIntake: number;
   /** Sections the record already holds. */
   onRecord: ToggleSection[];
+  region: string;
+  /** Clinicians already seeing them, for continuity in Auto-match. */
+  therapistIds: string[];
+  /** Safety alerts on the record. */
+  alerts: SafetyAlert[];
+  funding: string;
 };
 
 export type DuplicateDto = { id: string; name: string; why: string };
@@ -706,6 +804,7 @@ export const intakeSettingsSchema = z.object({
     z.enum(fundingStreams),
     z.array(z.enum(toggleSections)).max(toggleSections.length),
   ),
+  clinicSite: z.object({ name: text(120), address: text(200) }).optional(),
 });
 
 /* ------------------------------------------------------------------ pending intake */

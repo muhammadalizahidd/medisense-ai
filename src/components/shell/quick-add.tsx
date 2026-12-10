@@ -16,7 +16,7 @@ const actions = [
   {
     id: "client",
     label: "Add patient",
-    detail: "Add a patient and book their first visit",
+    detail: "Add a patient; booking a visit is optional",
     icon: UserPlus,
   },
   {
@@ -38,7 +38,7 @@ export function QuickAdd() {
   const { user } = useSession();
   const live = user?.role === "admin";
   const ai = useAiEnabled();
-  // Adding a patient books their first visit, so it's offered only to staff who can book.
+  // Adding a patient can book their first visit, so it is offered only to staff who can book.
   // Therapists and other signed-in roles would only be sent back from the staff form.
   const canAddPatient = !user || (live && user.permissions.includes("schedule.manage"));
   const shown = actions.filter((a) => a.id !== "client" || canAddPatient);
@@ -102,7 +102,7 @@ export function QuickAdd() {
       {sheet === "client" && live && (
         <Sheet
           title="Add a patient"
-          description="The basics and their first visit. Switch on any other details you have; the rest is left for intake."
+          description="The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
           onClose={() => setSheet(null)}
           size="lg"
           fluid
@@ -114,7 +114,7 @@ export function QuickAdd() {
         (live ? (
           <Sheet
             title="Book a visit"
-            description="Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
+            description="Book for an existing patient, or add someone new and book them in one go."
             onClose={() => setSheet(null)}
             size="lg"
             fluid

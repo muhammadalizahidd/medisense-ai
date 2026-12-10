@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { useNow } from "@/lib/live/client";
+import { urgencyLabel } from "@/lib/live/intake";
 import { isOpen, type OpsHubDto, type TaskDto } from "@/lib/live/operations";
 import { cn } from "@/lib/cn";
 import { EmptyNote } from "./bits";
@@ -93,12 +94,18 @@ export function inboxItems(hub: OpsHubDto, now: number): Item[] {
         kind: "matching",
         title: `${m.participant} · ${m.support}`,
         meta: `${m.discipline} · ${m.location} · ${m.region}`,
-        ref: `${m.waitingDays} d waiting`,
-        status: m.blockers.length
-          ? { tone: "watch", label: "Person chooses" }
-          : { tone: "available", label: "Auto eligible" },
+        ref:
+          m.urgency === "routine"
+            ? `${m.waitingDays} d waiting`
+            : `${urgencyLabel[m.urgency]} · ${m.waitingDays} d waiting`,
+        status:
+          m.urgency === "urgent"
+            ? { tone: "over", label: "Urgent" }
+            : m.blockers.length
+              ? { tone: "watch", label: "Person chooses" }
+              : { tone: "available", label: "Auto eligible" },
         action: "Assign",
-        rank: m.waitingDays > 7 ? 1 : 2,
+        rank: m.urgency !== "routine" || m.waitingDays > 7 ? 1 : 2,
         due: null,
         restricted: false,
       });
