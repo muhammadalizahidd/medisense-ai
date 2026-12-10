@@ -2,20 +2,21 @@
 
 import { Circle, ExternalLink, Mic, Pause, Play, Square, Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Signature } from "@/components/ai/provenance";
+import { AiOnly, useAiText } from "@/components/ai/ai-switch";
+import { AiDraft, Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
-import { gasLevels } from "@/lib/live/ot-flow";
+import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
 import { attendeeRoles, followUps, safetyStates, type SessionFull } from "@/lib/live/sessions";
 import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
 import { cn } from "@/lib/cn";
 import { ErrorNote } from "../bits";
 import { th, td } from "../funding-bits";
 import { dayOnly, ops, when } from "../ops-bits";
-import { Lab, Pills, Scale, Tick, UCard, alertNote, goodNote, note } from "./bits";
+import { Lab, Pills, Tick, UCard, alertNote, goodNote, note } from "./bits";
 import { useUnified } from "./context";
 
 const gasLabel = (v: number) => (v > 0 ? `+${v}` : String(v));
@@ -154,7 +155,7 @@ function SessionSheet({
   row: PlanSessionRow | null;
   onClose: () => void;
 }) {
-  const { plan, reloadPlan } = useUnified();
+  const { reloadPlan } = useUnified();
   const url = `/api/care/sessions/${id}`;
   const { data, error, loading, reload } = useResource<{ session: SessionFull }>(
     url,
@@ -209,9 +210,8 @@ function SessionSheet({
               }}
             />
           )}
-          {plan && <GoalRatings s={s} post={post} />}
           <EndSession s={s} post={post} />
-          <SoapNote s={s} post={post} />
+          <AfterSession s={s} post={post} />
         </div>
       )}
     </Sheet>
@@ -575,144 +575,234 @@ function Recorder({
   );
 }
 
-function GoalRatings({ s, post }: { s: SessionFull; post: PostFn }) {
+type Suggestion = { goalId: string; level: GasLevel | null; reason: string };
+
+/**
+ * After the session: one note, then how each plan goal moved. AI can read the note and suggest a
+ * rating per goal; the therapist picks every rating, and nothing is saved from the suggestion alone.
+ */
+function AfterSession({ s, post }: { s: SessionFull; post: PostFn }) {
   const { plan } = useUnified();
+  const [text, setText] = useState(s.note.subjective);
+  const [busy, setBusy] = useState(false);
   const signed = s.record === "Signed" || s.record === "Amended";
-  const can =
-    s.canEdit &&
-    !signed &&
-    ["In Progress", "Completed", "Partially Completed"].includes(s.attendance);
+  const ended = ["Completed", "Partially Completed"].includes(s.attendance);
+  if (!signed && (!s.canEdit || !ended)) return null;
+  const goals = (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const rated = goals.filter((g) => levelOf(s, g.id) !== null).length;
+  const send = async (sign: boolean) => {
+    setBusy(true);
+    await post(
+      {
+        type: "note",
+        subjective: text,
+        objective: "",
+        assessment: "",
+        plan: "",
+        forPatient: "",
+        sign,
+        single: true,
+      },
+      sign ? "Note signed" : "Note saved",
+    );
+    setBusy(false);
+  };
+  return (
+    <>
+      <UCard title="Session note" sub="Written by you. Patients never see clinical notes.">
+        {signed ? (
+          <>
+            <p className="text-small whitespace-pre-line text-ink-900">
+              {[s.note.subjective, s.note.objective, s.note.assessment, s.note.plan]
+                .filter(Boolean)
+                .join("\n\n") || "–"}
+            </p>
+            {s.note.signedAt && (
+              <div className="mt-3">
+                <Signature name={s.note.by} when={when(s.note.signedAt)} label="Note signed" />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <textarea
+              aria-label="Session note"
+              placeholder="What you did, what you saw and what the patient said."
+              className={cn(inputClass, "h-auto min-h-32 py-2")}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="mt-3 flex justify-end">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy || text.trim().length < 3}
+                onClick={() => send(false)}
+              >
+                Save draft
+              </Button>
+            </div>
+          </>
+        )}
+      </UCard>
+      {goals.length > 0 && <GoalCheck s={s} post={post} text={text} locked={signed} />}
+      {!signed && (
+        <UCard title="Sign the session">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <span className="mr-auto text-caption text-ink-500">
+              {goals.length
+                ? `${rated} of ${goals.length} goals rated. Ratings lock once you sign.`
+                : "Signing locks the note."}
+            </span>
+            <Button disabled={busy || text.trim().length < 3} onClick={() => send(true)}>
+              Sign note
+            </Button>
+          </div>
+        </UCard>
+      )}
+    </>
+  );
+}
+
+function levelOf(s: SessionFull, goalId: string) {
+  const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(goalId));
+  return rec && /^-?[0-2]$/.test(rec.result) ? (Number(rec.result) as GasLevel) : null;
+}
+
+function GoalCheck({
+  s,
+  post,
+  text,
+  locked,
+}: {
+  s: SessionFull;
+  post: PostFn;
+  text: string;
+  locked: boolean;
+}) {
+  const { plan } = useUnified();
+  const [ai, setAi] = useState<Suggestion[] | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const aiText = useAiText();
   if (!plan) return null;
   const goals = plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const terms = gasLevels.map((l) => goalProgress[l]);
+  const rate = (g: (typeof goals)[number], n: GasLevel) => {
+    const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(g.id));
+    return post(
+      {
+        type: "intervention",
+        intervention: {
+          id: rec?.id,
+          activity: `Goal attainment: ${g.title}`.slice(0, 160),
+          goalIds: [g.id],
+          minutes: null,
+          dose: { sets: "", reps: "", duration: "", resistance: "" },
+          resultType: "Ordinal",
+          result: String(n),
+          unit: GAS_UNIT,
+          method: "Goal attainment scaling",
+          support: "",
+          response: n >= 0 ? "Improved" : n === -1 ? "No Change" : "Limited",
+          narrative: g.gas[String(n) as keyof typeof g.gas] || goalProgress[n],
+          source: "Observed",
+          adverse: "No",
+          adverseDetail: "",
+        },
+      },
+      "Goal progress saved",
+    );
+  };
+  const suggest = async () => {
+    setThinking(true);
+    try {
+      const res = await api<{ suggestions: Suggestion[] }>(
+        `/api/care/sessions/${s.id}/goal-progress`,
+        { method: "POST", body: { text } },
+      );
+      setAi(res.suggestions);
+    } catch (e) {
+      toast("No suggestion", { tone: "error", detail: e instanceof Error ? e.message : "" });
+    }
+    setThinking(false);
+  };
   return (
     <UCard
-      title="Goal attainment"
-      sub="Rate each goal against the levels agreed in the plan. 0 is the expected outcome."
+      title="How did each goal go?"
+      sub="The goals set at the assessment. Rate the difference this session made."
+      action={
+        !locked && (
+          <AiOnly>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={thinking || text.trim().length < 10}
+              onClick={suggest}
+            >
+              {aiText("Suggest from the note")}
+            </Button>
+          </AiOnly>
+        )
+      }
     >
+      {(thinking || ai) && (
+        <AiDraft
+          className="mb-4"
+          label="AI goal progress"
+          suggestionsOnly
+          generating={thinking}
+          meta="From your note. Pick each rating yourself."
+        >
+          {ai && (
+            <ul className="flex flex-col gap-2 text-small text-ink-900">
+              {goals.map((g, i) => {
+                const x = ai.find((y) => y.goalId === g.id);
+                if (!x) return null;
+                return (
+                  <li key={g.id} className="flex flex-wrap items-start gap-2">
+                    <span className="min-w-0 flex-1">
+                      <strong className="font-semibold">
+                        {i + 1}. {x.level === null ? "Not in the note" : goalProgress[x.level]}
+                      </strong>{" "}
+                      <span className="text-ink-700">{x.reason}</span>
+                    </span>
+                    {x.level !== null && levelOf(s, g.id) !== x.level && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => x.level !== null && void rate(g, x.level)}
+                      >
+                        Use
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </AiDraft>
+      )}
       <div className="flex flex-col gap-4">
         {goals.map((g, i) => {
-          const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(g.id));
-          const v = rec && /^-?[0-2]$/.test(rec.result) ? Number(rec.result) : null;
-          const level = v === null ? "" : g.gas[String(v) as keyof typeof g.gas];
+          const v = levelOf(s, g.id);
           return (
             <div key={g.id}>
               <p className="mb-1.5 text-small font-semibold text-ink-900">
                 {i + 1}. {g.title}
               </p>
-              <Scale
-                label={`${g.title} goal attainment`}
-                values={[...gasLevels]}
-                format={gasLabel}
-                value={v}
-                disabled={!can}
-                onChange={(n) => {
-                  if (n === null) return;
-                  void post(
-                    {
-                      type: "intervention",
-                      intervention: {
-                        id: rec?.id,
-                        activity: `Goal attainment: ${g.title}`.slice(0, 160),
-                        goalIds: [g.id],
-                        minutes: null,
-                        dose: { sets: "", reps: "", duration: "", resistance: "" },
-                        resultType: "Ordinal",
-                        result: String(n),
-                        unit: GAS_UNIT,
-                        method: "Goal attainment scaling",
-                        support: "",
-                        response: n >= 0 ? "Improved" : n === -1 ? "No Change" : "Limited",
-                        narrative: g.gas[String(n) as keyof typeof g.gas] ?? "",
-                        source: "Observed",
-                        adverse: "No",
-                        adverseDetail: "",
-                      },
-                    },
-                    "Goal rating saved",
-                  );
+              <Pills
+                label={`${g.title} progress`}
+                options={terms}
+                value={v === null ? "" : goalProgress[v]}
+                disabled={locked}
+                onChange={(t) => {
+                  const n = gasLevels.find((l) => goalProgress[l] === t);
+                  if (n !== undefined) void rate(g, n);
                 }}
               />
-              {level && <p className="mt-1 text-caption text-ink-700">{level}</p>}
             </div>
           );
         })}
-      </div>
-      {!can && !signed && (
-        <p className="mt-3 text-caption text-ink-500">Start the session to rate goals.</p>
-      )}
-    </UCard>
-  );
-}
-
-const noteParts = [
-  ["subjective", "Subjective"],
-  ["objective", "Objective"],
-  ["assessment", "Assessment"],
-  ["plan", "Plan"],
-  ["forPatient", "Summary for the patient"],
-] as const;
-
-function SoapNote({ s, post }: { s: SessionFull; post: PostFn }) {
-  const [n, setN] = useState({
-    subjective: s.note.subjective,
-    objective: s.note.objective,
-    assessment: s.note.assessment,
-    plan: s.note.plan,
-    forPatient: s.note.forPatient,
-  });
-  const [busy, setBusy] = useState(false);
-  const signed = s.record === "Signed" || s.record === "Amended";
-  if (signed)
-    return (
-      <UCard title="Session note">
-        <dl className="grid gap-2 text-small">
-          {noteParts.map(([k, label]) => (
-            <div key={k}>
-              <dt className="text-caption font-semibold text-ink-500">{label}</dt>
-              <dd className="whitespace-pre-line text-ink-900">{s.note[k] || "–"}</dd>
-            </div>
-          ))}
-        </dl>
-        {s.note.signedAt && (
-          <div className="mt-3">
-            <Signature name={s.note.by} when={when(s.note.signedAt)} label="Note signed" />
-          </div>
-        )}
-      </UCard>
-    );
-  // The note is written after check-out, as the visit record requires.
-  if (!s.canEdit || !["Completed", "Partially Completed"].includes(s.attendance)) return null;
-  const missing = noteParts.filter(([k]) => !n[k].trim()).map(([, label]) => label.toLowerCase());
-  const send = async (sign: boolean) => {
-    setBusy(true);
-    await post({ type: "note", ...n, sign }, sign ? "Note signed" : "Note saved");
-    setBusy(false);
-  };
-  return (
-    <UCard title="Session note" sub="Written by you. The patient sees only the summary for them.">
-      <div className="grid gap-3">
-        {noteParts.map(([k, label]) => (
-          <label key={k} className="grid gap-1">
-            <span className="text-caption font-semibold text-ink-700">{label}</span>
-            <textarea
-              aria-label={label}
-              className={cn(inputClass, "h-auto min-h-16 py-2")}
-              value={n[k]}
-              onChange={(e) => setN({ ...n, [k]: e.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        {missing.length > 0 && (
-          <span className="text-caption text-ink-500">To sign, add: {missing.join(", ")}.</span>
-        )}
-        <Button variant="secondary" disabled={busy} onClick={() => send(false)}>
-          Save draft
-        </Button>
-        <Button disabled={missing.length > 0 || busy} onClick={() => send(true)}>
-          Sign note
-        </Button>
       </div>
     </UCard>
   );

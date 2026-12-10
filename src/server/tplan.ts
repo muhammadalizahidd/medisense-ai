@@ -315,6 +315,24 @@ function defaultGoalExt(g: PlanDoc["goals"][number]): GoalExt {
 function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
   const out: string[] = [];
   if (!["Draft", "Pending Review", "Ready for Approval"].includes(e.state)) return out;
+  if (e.ot) {
+    // The unified OT flow keeps almost everything optional (decided 10 Dec 2026). Signing needs
+    // only a goal, the patient's agreement, acknowledged precautions and sane dates.
+    const goals = p.goals.filter(
+      (g) => !["Discontinued", "Revised"].includes((e.goals[g.id] ?? defaultGoalExt(g)).state),
+    );
+    if (!goals.length) out.push("Add at least one goal.");
+    if (p.reviewDate && e.startDate && p.reviewDate < e.startDate)
+      out.push("The review date is before the start date.");
+    if (e.informed === "Pending" || e.informed === "Capacity / representative review")
+      out.push("Record the informed discussion and agreement.");
+    if (e.informed === "Declined")
+      out.push("The participant declined: record the decline instead of activating.");
+    if ((client.precautions || p.precautions) && !e.riskAcknowledged)
+      out.push("Acknowledge the clinical precautions.");
+    if (cs && !e.coSign) out.push("Send for Clinical Lead review and co-signature.");
+    return out;
+  }
   if (!p.indication.trim()) out.push("Write the primary concern and clinical rationale.");
   if (!e.sources.length && !e.noAssessmentReason)
     out.push("Link a source assessment, or record why none applies.");

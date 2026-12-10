@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { templates } from "@/lib/live/assess";
+import { gasLevels, goalProgress } from "@/lib/live/ot-flow";
 import { restrictedDisciplines } from "@/lib/live/records";
 import {
   checklistFor,
@@ -1364,6 +1365,75 @@ async function aiNote(
       plan: cap(p.plan, 3000),
       forPatient: cap(p.forPatient, 800),
     };
+  } catch (error) {
+    if (error instanceof UserFacingError) throw error;
+    rethrowDisabled(error);
+    if (error instanceof AiError)
+      throw new UserFacingError(`AI isn't available right now: ${error.message}`, 409);
+    throw new UserFacingError("The AI answer couldn't be read. Try again.", 409);
+  }
+}
+
+/**
+ * Suggests, from the therapist's session note, how far each plan goal moved. Suggestions only:
+ * nothing is saved until the therapist picks a rating, and the note itself never changes.
+ */
+export async function aiGoalProgress(u: UserDoc, id: ObjectId, noteText: string) {
+  const { db, a, client } = await load(id);
+  if (viewOf(u, a) !== "edit")
+    throw new UserFacingError("Only the treating clinician changes this session.", 409);
+  const e = await extFor(a);
+  if (!["Completed", "Partially Completed"].includes(attendanceOf(a, e)))
+    throw new UserFacingError("End the session before checking the goals.", 409);
+  const text = noteText.trim() || a.note?.text || "";
+  if (text.length < 10) throw new UserFacingError("Write the session note first.", 409);
+  const { goals } = await planGoals(db, a);
+  if (!goals.length) throw new UserFacingError("This patient's plan has no goals yet.", 409);
+  const scale = gasLevels.map((l) => `${l}: ${goalProgress[l]}`).join("; ");
+  try {
+    const out = await generateJson("session-goal-progress", {
+      system: `From a therapist's session note, suggest how far each plan goal moved in this session, on this scale: ${scale}. Use only what the note says. When the note says nothing about a goal, return null for its level and say so in the reason. Each reason is one short sentence quoting or paraphrasing the note. Never add findings or diagnoses. Call the person 'the participant'. The therapist decides every rating.`,
+      user: `Session note:\n${text.slice(0, 6000)}\n\nGoals:\n${goals.map((g, n) => `[G${n + 1}] id ${g.id}: ${g.title}`).join("\n")}`,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["goals"],
+        properties: {
+          goals: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["id", "level", "reason"],
+              properties: {
+                id: { type: "string" },
+                level: { type: ["integer", "null"] },
+                reason: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      schemaName: "goal_progress",
+      maxTokens: 900,
+    });
+    const parsed = JSON.parse(out.text) as {
+      goals: { id: string; level: number | null; reason: string }[];
+    };
+    const known = new Set(goals.map((g) => g.id));
+    const suggestions = parsed.goals
+      .filter((g) => known.has(g.id))
+      .map((g) => ({
+        goalId: g.id,
+        level: gasLevels.find((l) => l === g.level) ?? null,
+        reason: g.reason.slice(0, 300),
+      }));
+    await audit(
+      u,
+      `${e.ref}: AI suggested goal progress from the session note (suggestions only)`,
+      client._id,
+    );
+    return { suggestions };
   } catch (error) {
     if (error instanceof UserFacingError) throw error;
     rethrowDisabled(error);
