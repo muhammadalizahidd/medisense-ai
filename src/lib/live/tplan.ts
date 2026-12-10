@@ -219,6 +219,23 @@ export type GoalDto = {
   points: MeasurementPoint[];
   share: number | null;
   shared: boolean;
+  /** What each goal attainment level looks like, -2 to +2, in the therapist's words. */
+  gas: GasText;
+  timeframe: string;
+};
+export type GasText = Record<"-2" | "-1" | "0" | "1" | "2", string>;
+export const blankGas = (): GasText => ({ "-2": "", "-1": "", "0": "", "1": "", "2": "" });
+
+/** The unified OT flow's plan details: sessions typed in by the therapist, actions and home program. */
+export type PlanOtDto = {
+  sessions: number | null;
+  minutes: number | null;
+  interval: string;
+  deliveredBy: string[];
+  actions: { id: string; text: string; owner: string }[];
+  homeProgram: string[];
+  notes: string;
+  order: string[];
 };
 export type InterventionDto = {
   id: string;
@@ -305,6 +322,9 @@ export type PlanFullDto = {
   /** When AI last drafted the goals and interventions; the clinician checks them before signing. */
   aiPlan: { at: string; goals: number; interventions: number } | null;
   aiProgress: { text: string; cautions: string[]; at: string } | null;
+  ot: PlanOtDto;
+  /** Sessions booked from this plan. */
+  booked: number;
   contacts: string[];
   restricted: boolean;
   canEdit: boolean;
@@ -312,6 +332,24 @@ export type PlanFullDto = {
   view: "clinical" | "status";
   moves: PlanState[];
 };
+
+/** A session booked from a plan, with the goal attainment ratings its note recorded. */
+export type PlanSessionRow = {
+  id: string;
+  ref: string;
+  start: string;
+  end: string;
+  modality: string;
+  attendance: string;
+  record: string;
+  /** Goal id to GAS level (-2 to +2), from the session's goal ratings. */
+  gas: Record<string, number>;
+  note: string;
+  recording: string;
+};
+
+/** How a session's goal rating is stored: an ordinal result on the "GAS" unit. */
+export const GAS_UNIT = "GAS";
 
 export type PlanRow = {
   id: string | null;
@@ -468,6 +506,33 @@ export const planActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ai-goals"), notes: t(3000).min(10, "Write your notes first") }),
   z.object({ type: z.literal("ai-plan"), notes: t(3000).default("") }),
   z.object({ type: z.literal("ai-progress") }),
+  z.object({
+    type: z.literal("goal-gas"),
+    goalId: t(60),
+    gas: z.object({ "-2": t(200), "-1": t(200), "0": t(200), "1": t(200), "2": t(200) }),
+    timeframe: t(60),
+  }),
+  z.object({ type: z.literal("goal-remove"), goalId: t(60) }),
+  z.object({ type: z.literal("intervention-remove"), id: t(60) }),
+  z.object({
+    type: z.literal("ot-plan"),
+    sessions: z.number().int().min(1).max(60).nullable().optional(),
+    minutes: z.number().int().min(15).max(240).nullable().optional(),
+    interval: z.enum(["", "Weekly", "Fortnightly", "Monthly"]).optional(),
+    deliveredBy: z.array(t(80)).max(6).optional(),
+    actions: z
+      .array(z.object({ id: t(60), text: t(300).min(2), owner: t(60) }))
+      .max(30)
+      .optional(),
+    homeProgram: z.array(t(200)).max(20).optional(),
+    notes: t(3000).optional(),
+    order: z.array(t(60)).max(30).optional(),
+  }),
+  z.object({
+    type: z.literal("book-sessions"),
+    start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the first session date"),
+    time: z.string().regex(/^\d{2}:\d{2}$/, "Choose a start time"),
+  }),
 ]);
 export type PlanAction = z.infer<typeof planActionSchema>;
 

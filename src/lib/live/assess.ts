@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OT_TEMPLATE, otActions, type OtFlow } from "./ot-flow";
 
 /**
  * Module 12: clinical assessments and the assessment builder. Templates are documentation aids,
@@ -199,6 +200,24 @@ const d = (key: string, title: string, items: string[], hint = ""): Domain => ({
 });
 
 export const templates: Template[] = [
+  {
+    // The unified flow (docs/unified-ot-assessment-plan.md): scenario questions, editable report,
+    // treatment plan and sessions in one workspace. Its checks live in ot-flow.ts.
+    id: OT_TEMPLATE,
+    title: "Occupational Therapy · Home and daily living",
+    discipline: "Occupational Therapy",
+    supports: ["Occupational Therapy", "Functional Capacity Assessment"],
+    version: "3.0",
+    instruments: ["copm", "gas", "tug", "barthel", "fesi", "moca"],
+    domains: [
+      d(
+        "observed",
+        "Observed function",
+        ["Self-care", "Meal preparation", "Mobility", "Medicines"],
+        "Watch the activity where it happens",
+      ),
+    ],
+  },
   {
     id: "ot-fca",
     title: "Occupational Therapy · Functional Capacity Assessment",
@@ -726,8 +745,38 @@ export const instruments: Instrument[] = [
     licence: "Free to use",
     scale: "Seconds",
     direction: "Lower is better",
-    disciplines: ["Physiotherapy", "Exercise Physiology"],
+    disciplines: ["Physiotherapy", "Exercise Physiology", "Occupational Therapy"],
     note: "No falls diagnosis from one result",
+  },
+  {
+    id: "barthel",
+    name: "Barthel Index",
+    edition: "100-point",
+    licence: "Free to use",
+    scale: "0 to 100, entered by the clinician",
+    direction: "Higher is better",
+    disciplines: ["Occupational Therapy", "Physiotherapy"],
+    note: "Manual entry; no dependency band is applied",
+  },
+  {
+    id: "fesi",
+    name: "FES-I",
+    edition: "16-item",
+    licence: "Free to use",
+    scale: "16 to 64, entered by the clinician",
+    direction: "Lower is better",
+    disciplines: ["Occupational Therapy", "Physiotherapy"],
+    note: "Concern about falling; no automatic band",
+  },
+  {
+    id: "moca",
+    name: "MoCA",
+    edition: "8.1",
+    licence: "Licensed",
+    scale: "0 to 30, entered by the clinician",
+    direction: "Higher is better",
+    disciplines: ["Occupational Therapy"],
+    note: "Trained administrators only; no cut-off applied",
   },
   {
     id: "berg",
@@ -909,6 +958,20 @@ export type AssessDto = {
   canCoSign: boolean;
   view: "clinical" | "status";
   nextVisit: string | null;
+  /** The unified OT flow, when this assessment uses it (clinical view only). */
+  ot: OtFlow | null;
+  needId: string;
+  /** The treatment plan for this service, once one exists. */
+  planId: string | null;
+  profile: {
+    age: number | null;
+    dateOfBirth: string | null;
+    suburb: string;
+    reason: string;
+    referral: string;
+    precautions: string;
+    therapistSafety: string;
+  };
   contacts: string[];
   createdAt: string;
   updatedAt: string;
@@ -1056,6 +1119,7 @@ export const assessActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("amend"), reason: t(400).min(5), text: t(4000).min(5) }),
   z.object({ type: z.literal("cancel"), reason: t(400).min(5) }),
+  ...otActions,
 ]);
 export type AssessAction = z.infer<typeof assessActionSchema>;
 

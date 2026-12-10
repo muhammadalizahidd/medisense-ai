@@ -1,0 +1,905 @@
+"use client";
+
+import { CalendarPlus, ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Signature } from "@/components/ai/provenance";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
+import { inputClass } from "@/components/ui/sheet";
+import { Tag } from "@/components/ui/tag";
+import { toast } from "@/components/ui/toast";
+import { api } from "@/lib/live/client";
+import { cn } from "@/lib/cn";
+import {
+  actionOwners,
+  areaOf,
+  deliveredByOptions,
+  gasFromScores,
+  gasLevels,
+  homeProgramOptions,
+  interventionGroups,
+  intervals,
+  ratedCopm,
+  sessionDates,
+  type IntervalName,
+} from "@/lib/live/ot-flow";
+import { stateTone, type GoalDto, type PlanFullDto } from "@/lib/live/tplan";
+import { todayInput } from "@/lib/live/time";
+import { dayOnly, when } from "../ops-bits";
+import {
+  AddPill,
+  Lab,
+  Pills,
+  Required,
+  SaveText,
+  Scale,
+  Tick,
+  UCard,
+  alertNote,
+  goodNote,
+  note,
+} from "./bits";
+import { useUnified } from "./context";
+
+const timeframes = ["4 weeks", "6 weeks", "8 weeks", "12 weeks"] as const;
+const lengths = [30, 45, 60, 90] as const;
+const gasKey = (v: number) => String(v) as keyof GoalDto["gas"];
+const gasLabel = (v: number) => (v > 0 ? `+${v}` : String(v));
+
+const isDraft = (p: PlanFullDto) =>
+  ["Not Started", "Draft", "Pending Review", "Ready for Approval"].includes(p.state);
+
+/** The schedule the therapist typed: dates from the start, and a review a week after the last. */
+export function schedule(p: PlanFullDto) {
+  const every = intervals[p.ot.interval as IntervalName] ?? 7;
+  const dates = p.startDate && p.ot.sessions ? sessionDates(p.startDate, p.ot.sessions, every) : [];
+  const last = dates.at(-1);
+  const review = last ? (sessionDates(last, 2, 7)[1] ?? "") : "";
+  return { dates, review, every };
+}
+
+/** A goal as the plan's goal action takes it, with some fields changed. */
+function goalBody(g: GoalDto, change: Partial<Record<string, string>>) {
+  return {
+    type: "goal",
+    goal: {
+      id: g.id,
+      title: g.title,
+      description: g.description,
+      category: g.category,
+      ownership: g.ownership,
+      priority: g.priority,
+      horizon: g.horizon,
+      horizonReason: g.horizonReason,
+      type: g.type,
+      direction: g.direction,
+      baseline: g.baseline,
+      target: g.target,
+      unit: g.unit,
+      instrument: g.instrument,
+      context: g.context,
+      reviewFrequency: g.reviewFrequency,
+      targetDate: g.targetDate,
+      baselineAlternative: "",
+      ...change,
+    },
+  };
+}
+
+export function PlanTab() {
+  const { a, plan, planLoading, reload, go } = useUnified();
+  const [busy, setBusy] = useState(false);
+  if (!a.signed)
+    return (
+      <p className={note}>
+        Sign the assessment report first. The treatment plan builds on its findings.{" "}
+        <button
+          type="button"
+          className="cursor-pointer font-semibold text-accent hover:underline"
+          onClick={() => go("report", "rp-sign")}
+        >
+          Go to the report
+        </button>
+      </p>
+    );
+  if (a.planId && (planLoading || !plan))
+    return (
+      <div className="h-64 animate-pulse rounded-card bg-sunken" aria-label="Loading the plan" />
+    );
+  if (!plan)
+    return (
+      <UCard
+        title="Start the treatment plan"
+        sub="A draft plan, built from this assessment. Nothing is active until you and the patient agree it and you sign."
+      >
+        <Button
+          disabled={busy || !a.canEdit}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api("/api/care/plans", { body: { clientId: a.clientId, needId: a.needId } });
+              toast("Draft plan started");
+              reload();
+            } catch (e) {
+              toast("Couldn't start the plan", {
+                tone: "error",
+                detail: e instanceof Error ? e.message : "",
+              });
+            }
+            setBusy(false);
+          }}
+        >
+          <Plus className="size-4" aria-hidden="true" /> Start the plan
+        </Button>
+      </UCard>
+    );
+  return isDraft(plan) ? <PlanEditor p={plan} /> : <PlanSummary p={plan} />;
+}
+
+function PlanHead({ p }: { p: PlanFullDto }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="flex flex-wrap items-center gap-2 text-small text-ink-700">
+        <span className="font-mono">{p.ref}</span> v{p.version}
+        <Tag tone={stateTone[p.state]}>{p.state}</Tag>
+      </p>
+      <div className="flex gap-2">
+        <ButtonLink
+          size="sm"
+          variant="secondary"
+          href={`/api/care/plans/${p.id}/pdf`}
+          target="_blank"
+          rel="noopener"
+        >
+          <FileText className="size-3.5" aria-hidden="true" />{" "}
+          {p.signed ? "Plan PDF" : "Preview PDF"}
+        </ButtonLink>
+        <ButtonLink size="sm" variant="ghost" href={`/therapist/plans/${p.id}`}>
+          Full plan <ExternalLink className="size-3" aria-hidden="true" />
+        </ButtonLink>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ draft */
+
+function PlanEditor({ p }: { p: PlanFullDto }) {
+  const { a, f, planAct } = useUnified();
+  const first = a.participant.split(" ")[0] ?? a.participant;
+  const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const copm = ratedCopm(f).filter((r) => !live.some((g) => g.title === r.activity));
+  const { dates, review } = schedule(p);
+  const [own, setOwn] = useState("");
+  const [signing, setSigning] = useState(false);
+
+  const header = (change: Record<string, unknown>) => {
+    const next = {
+      type: "header",
+      planType: "Initial",
+      rationale: p.rationale || f.interpretation,
+      priorities: p.priorities,
+      setting: f.visitType === "Telehealth" ? "Telehealth" : "Home",
+      startDate: p.startDate,
+      reviewDate: p.reviewDate,
+      expectedEnd: p.expectedEnd,
+      informed: p.informed,
+      informedNotes: p.informedNotes,
+      riskAcknowledged: p.riskAcknowledged,
+      frequency: p.frequency,
+      duration: p.duration,
+      noAssessmentReason: p.noAssessmentReason,
+      ...change,
+    };
+    return planAct(next, "Saved");
+  };
+
+  const addGoal = async (title: string, baseline: number | null, importance: number | null) => {
+    const id = crypto.randomUUID();
+    const target = baseline === null ? null : Math.min(10, baseline + 3);
+    const area = areaOf[title] ?? "";
+    const ok = await planAct(
+      {
+        type: "goal",
+        goal: {
+          id,
+          title: title.slice(0, 120),
+          description:
+            baseline === null
+              ? `${first} will improve their ${title.toLowerCase()}.`
+              : `${first} will rate their performance in ${title.toLowerCase()} at ${target}/10, from ${baseline}/10 now.`,
+          category: /self/i.test(area) ? "Self-care" : "Participation",
+          ownership: "Shared decision",
+          priority: (importance ?? 5) >= 8 ? "High" : (importance ?? 5) >= 5 ? "Medium" : "Low",
+          horizon: "Short-term",
+          horizonReason: "",
+          type: "Numeric",
+          direction: "Increase",
+          baseline: baseline === null ? "" : String(baseline),
+          target: target === null ? "" : String(target),
+          unit: "/10",
+          instrument: "COPM",
+          context: "",
+          reviewFrequency: "Every 4 sessions",
+          targetDate: "",
+          baselineAlternative: baseline === null ? "Rated at the first session" : "",
+        },
+      },
+      "Goal added",
+    );
+    if (ok)
+      await planAct(
+        {
+          type: "goal-gas",
+          goalId: id,
+          gas: gasFromScores(baseline, target),
+          timeframe: "6 weeks",
+        },
+        "Goal attainment levels drafted",
+      );
+  };
+
+  const sign = async () => {
+    setSigning(true);
+    // The plan's own rules decide; this only sends what the tab already shows.
+    const ok =
+      (await header({
+        rationale: p.rationale || f.interpretation,
+        reviewDate: p.reviewDate || review,
+        expectedEnd: dates.at(-1) ?? p.expectedEnd,
+        frequency: p.ot.interval ? `${p.ot.interval}, ${p.ot.sessions ?? 0} sessions` : p.frequency,
+        duration: p.ot.minutes ? `${p.ot.minutes} minutes` : p.duration,
+      })) &&
+      (p.state === "Ready for Approval" ||
+        (await planAct({ type: "move", to: "Ready for Approval", reason: "" }, "Plan checked"))) &&
+      (await planAct({ type: "sign" }, "Plan signed and active"));
+    setSigning(false);
+    return ok;
+  };
+
+  const coSign = p.blockers.some((b) => b.startsWith("Send for Clinical Lead"));
+  const local = [
+    !live.length && "Add at least one goal",
+    !p.ot.sessions && "Type the number of sessions",
+    !p.ot.interval && "Choose how often",
+    !p.startDate && "Choose the first session date",
+    !p.interventions.length && "Choose at least one intervention",
+    p.informed !== "Agreed" && `Record that ${first} agrees to the plan`,
+    a.profile.precautions && !p.riskAcknowledged && "Acknowledge the precautions",
+  ].filter((x): x is string => Boolean(x));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PlanHead p={p} />
+      <UCard title="Why this plan" sub="From your clinical interpretation. Edit it for the plan.">
+        <SaveText
+          label="Plan rationale"
+          rows={3}
+          value={p.rationale || f.interpretation}
+          onSave={(t) => header({ rationale: t })}
+        />
+      </UCard>
+
+      <UCard
+        id="pl-goals"
+        title={
+          <>
+            Goals
+            <Required />
+          </>
+        }
+        sub="Set with the patient. Each goal has its own goal attainment levels."
+      >
+        {copm.length > 0 && (
+          <div className="mb-4">
+            <Lab>From the COPM priorities</Lab>
+            <div className="flex flex-wrap gap-2">
+              {copm.map((r) => (
+                <AddPill
+                  key={r.activity}
+                  onClick={() => addGoal(r.activity, r.performance, r.importance)}
+                >
+                  <Plus className="size-3" aria-hidden="true" /> {r.activity} ({r.performance}/10)
+                </AddPill>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="flex flex-col gap-4">
+          {live.map((g, i) => (
+            <GoalCard key={g.id} p={p} g={g} n={i + 1} />
+          ))}
+        </div>
+        <div className="mt-4 flex gap-2">
+          <input
+            className={inputClass}
+            aria-label="Your own goal"
+            placeholder="Or write your own goal"
+            value={own}
+            onChange={(e) => setOwn(e.target.value)}
+          />
+          <Button
+            variant="secondary"
+            disabled={own.trim().length < 3}
+            onClick={async () => {
+              await addGoal(own.trim(), null, null);
+              setOwn("");
+            }}
+          >
+            Add goal
+          </Button>
+        </div>
+      </UCard>
+
+      <UCard
+        id="pl-sessions"
+        title={
+          <>
+            Sessions
+            <Required />
+          </>
+        }
+        sub="How many sessions you recommend, and how often. They're booked once the plan is signed."
+      >
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <Lab>Number of sessions</Lab>
+            <SaveText
+              single
+              type="number"
+              label="Number of sessions"
+              value={p.ot.sessions ? String(p.ot.sessions) : ""}
+              placeholder="For example 6"
+              onSave={(t) => {
+                const n = Math.round(Number(t));
+                planAct(
+                  { type: "ot-plan", sessions: t.trim() && n >= 1 && n <= 60 ? n : null },
+                  "Saved",
+                );
+              }}
+            />
+          </div>
+          <div>
+            <Lab>First session</Lab>
+            <DateInput
+              aria-label="First session"
+              value={p.startDate}
+              min={todayInput()}
+              onChange={(e) => header({ startDate: e.target.value })}
+            />
+          </div>
+        </div>
+        <Lab>How often</Lab>
+        <Pills
+          label="How often"
+          options={Object.keys(intervals)}
+          value={p.ot.interval}
+          onChange={(v) => planAct({ type: "ot-plan", interval: v as string }, "Saved")}
+        />
+        <Lab>Session length</Lab>
+        <Pills
+          label="Session length"
+          options={lengths.map((m) => `${m} minutes`)}
+          value={p.ot.minutes ? `${p.ot.minutes} minutes` : ""}
+          onChange={(v) =>
+            planAct(
+              { type: "ot-plan", minutes: v ? Number(String(v).split(" ")[0]) : null },
+              "Saved",
+            )
+          }
+        />
+        <Lab>Delivered by</Lab>
+        <Pills
+          multi
+          label="Delivered by"
+          options={deliveredByOptions}
+          value={p.ot.deliveredBy}
+          onChange={(v) => planAct({ type: "ot-plan", deliveredBy: v as string[] }, "Saved")}
+        />
+        {dates.length > 0 && (
+          <div className={cn(note, "mt-4")}>
+            <p className="mb-2 font-semibold text-ink-900">
+              {dates.length} sessions, {p.ot.interval.toLowerCase() || "weekly"}
+              {p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}
+            </p>
+            <p className="flex flex-wrap gap-1.5">
+              {dates.map((d, i) => (
+                <span
+                  key={d}
+                  className="rounded-tag border border-border bg-surface px-2 py-0.5 text-caption tabular-nums"
+                >
+                  {i + 1}. {dayOnly(`${d}T00:00:00+10:00`)}
+                </span>
+              ))}
+            </p>
+            <p className="mt-2 text-caption">
+              Review: {review ? dayOnly(`${review}T00:00:00+10:00`) : "–"}, a week after the last
+              session.
+            </p>
+          </div>
+        )}
+      </UCard>
+
+      <ActionsCard p={p} />
+
+      <UCard id="pl-agree" title="Agreement">
+        <Tick
+          on={p.informed === "Agreed"}
+          onChange={(v) => header({ informed: v ? "Agreed" : "Pending" })}
+        >
+          {first} agrees to this plan, its goals and the number of sessions
+        </Tick>
+        {a.profile.precautions && (
+          <Tick on={p.riskAcknowledged} onChange={(v) => header({ riskAcknowledged: v })}>
+            I have considered the precautions: {a.profile.precautions}
+          </Tick>
+        )}
+      </UCard>
+
+      <UCard id="pl-sign" title="Sign the plan">
+        {local.length > 0 ? (
+          <ul className="mb-3 flex flex-col gap-1 text-small text-ink-900">
+            {local.map((x) => (
+              <li key={x} className="flex items-center gap-2">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-watch-dot" /> {x}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          p.blockers.filter((b) => !b.startsWith("Send for Clinical Lead")).length > 0 && (
+            <ul className="mb-3 flex flex-col gap-1 text-small text-ink-900">
+              {p.blockers.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          )
+        )}
+        {coSign && (
+          <p className={cn(alertNote, "mb-3")}>
+            This plan needs a Clinical Lead review before it&apos;s signed.{" "}
+            <button
+              type="button"
+              className="cursor-pointer font-semibold text-accent hover:underline"
+              onClick={() =>
+                planAct({ type: "move", to: "Pending Review", reason: "" }, "Sent for review")
+              }
+            >
+              Send for review
+            </button>
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-3">
+          {local.length > 0 && (
+            <span className="text-caption text-ink-500">Finish the items above to sign.</span>
+          )}
+          <Button
+            disabled={local.length > 0 || signing || (coSign && p.state !== "Ready for Approval")}
+            onClick={sign}
+          >
+            Sign plan
+          </Button>
+        </div>
+      </UCard>
+    </div>
+  );
+}
+
+function GoalCard({ p, g, n }: { p: PlanFullDto; g: GoalDto; n: number }) {
+  const { planAct } = useUnified();
+  const draft = isDraft(p);
+  const mine = p.interventions.filter((i) => i.goalIds.includes(g.id));
+  const toggle = async (name: string) => {
+    const existing = p.interventions.find((i) => i.name === name);
+    if (existing && existing.goalIds.includes(g.id)) {
+      const rest = existing.goalIds.filter((id) => id !== g.id);
+      if (!rest.length)
+        return planAct({ type: "intervention-remove", id: existing.id }, "Intervention removed");
+      return planAct(
+        { type: "intervention", intervention: { ...existing, goalIds: rest } },
+        "Saved",
+      );
+    }
+    if (existing)
+      return planAct(
+        {
+          type: "intervention",
+          intervention: { ...existing, goalIds: [...existing.goalIds, g.id] },
+        },
+        "Saved",
+      );
+    return planAct(
+      {
+        type: "intervention",
+        intervention: {
+          name,
+          goalIds: [g.id],
+          rationale: "",
+          mode: p.setting === "Telehealth" ? "Telehealth" : "In person",
+          sessionsPerWeek: 1,
+          minutes: p.ot.minutes ?? 60,
+          weeks: 6,
+          dosage: {
+            sets: "",
+            reps: "",
+            distance: "",
+            time: "",
+            resistance: "",
+            assistance: "",
+            prompts: "",
+          },
+          home: null,
+          precautions: "",
+          stopCriteria: "",
+          status: "Planned",
+        },
+      },
+      "Intervention added",
+    );
+  };
+  return (
+    <article className="rounded-card border border-border p-4">
+      <header className="mb-2 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-caption text-ink-500">Goal {n}</p>
+          <h3 className="text-section font-semibold text-ink-900">{g.title}</h3>
+          <p className="text-small text-ink-700">{g.description}</p>
+        </div>
+        {draft && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Remove goal ${g.title}`}
+            onClick={() => planAct({ type: "goal-remove", goalId: g.id }, "Goal removed")}
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </Button>
+        )}
+      </header>
+      {g.unit === "/10" && (
+        <div className="grid items-center gap-2 md:grid-cols-[140px_1fr]">
+          <span className="text-caption text-ink-700">Target (baseline {g.baseline || "–"})</span>
+          <Scale
+            label={`${g.title} target`}
+            values={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+            value={g.target ? Number(g.target) : null}
+            disabled={!draft}
+            onChange={async (v) => {
+              if (v === null) return;
+              const base = g.baseline ? Number(g.baseline) : null;
+              if (await planAct(goalBody(g, { target: String(v) }), "Target saved"))
+                await planAct(
+                  {
+                    type: "goal-gas",
+                    goalId: g.id,
+                    gas: gasFromScores(base, v),
+                    timeframe: g.timeframe,
+                  },
+                  "Goal attainment levels updated",
+                );
+            }}
+          />
+        </div>
+      )}
+      <Lab>Timeframe</Lab>
+      <Pills
+        label="Timeframe"
+        options={timeframes}
+        value={g.timeframe}
+        disabled={!draft}
+        onChange={(v) =>
+          planAct({ type: "goal-gas", goalId: g.id, gas: g.gas, timeframe: v as string }, "Saved")
+        }
+      />
+      <Lab aside="what each level looks like">Goal attainment levels</Lab>
+      <div className="flex flex-col gap-1.5">
+        {[...gasLevels].reverse().map((v) => (
+          <div key={v} className="grid items-center gap-2 md:grid-cols-[48px_1fr]">
+            <span
+              className={cn(
+                "text-small font-semibold tabular-nums",
+                v === 0 ? "text-accent" : "text-ink-700",
+              )}
+            >
+              {gasLabel(v)}
+            </span>
+            <SaveText
+              single
+              label={`Goal attainment level ${gasLabel(v)}`}
+              value={g.gas[gasKey(v)]}
+              disabled={!draft}
+              placeholder={v === 0 ? "Expected outcome" : ""}
+              onSave={(t) =>
+                planAct(
+                  {
+                    type: "goal-gas",
+                    goalId: g.id,
+                    gas: { ...g.gas, [gasKey(v)]: t },
+                    timeframe: g.timeframe,
+                  },
+                  "Saved",
+                )
+              }
+            />
+          </div>
+        ))}
+      </div>
+      <Lab>Interventions</Lab>
+      {draft ? (
+        <div className="flex flex-col gap-2">
+          {Object.entries(interventionGroups).map(([group, list]) => (
+            <div key={group}>
+              <p className="mb-1 text-caption text-ink-500">{group}</p>
+              <Pills
+                multi
+                label={group}
+                options={list}
+                value={mine.map((x) => x.name)}
+                onChange={(next) => {
+                  const now = next as string[];
+                  const changed = list.find(
+                    (x) => now.includes(x) !== mine.some((m) => m.name === x),
+                  );
+                  if (changed) void toggle(changed);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-small text-ink-900">{mine.map((x) => x.name).join(", ") || "None"}</p>
+      )}
+    </article>
+  );
+}
+
+function ActionsCard({ p }: { p: PlanFullDto }) {
+  const { planAct } = useUnified();
+  const [text, setText] = useState("");
+  const [owner, setOwner] = useState("");
+  const [own, setOwn] = useState("");
+  return (
+    <UCard title="Actions and home program" sub="Stays editable after signing.">
+      {p.ot.actions.length > 0 && (
+        <ul className="mb-3 flex flex-col gap-1.5">
+          {p.ot.actions.map((x) => (
+            <li
+              key={x.id}
+              className="flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-small"
+            >
+              <span>
+                {x.text} <span className="text-ink-500">· {x.owner || "Not assigned"}</span>
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Remove ${x.text}`}
+                onClick={() =>
+                  planAct(
+                    { type: "ot-plan", actions: p.ot.actions.filter((y) => y.id !== x.id) },
+                    "Action removed",
+                  )
+                }
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        className={inputClass}
+        aria-label="New action"
+        placeholder="An action, for example: Ask the GP to review blood pressure"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <Pills
+          label="Who"
+          options={actionOwners}
+          value={owner}
+          onChange={(v) => setOwner(v as string)}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={text.trim().length < 2}
+          onClick={async () => {
+            if (
+              await planAct(
+                {
+                  type: "ot-plan",
+                  actions: [...p.ot.actions, { id: crypto.randomUUID(), text: text.trim(), owner }],
+                },
+                "Action added",
+              )
+            ) {
+              setText("");
+              setOwner("");
+            }
+          }}
+        >
+          Add action
+        </Button>
+      </div>
+      <Lab>Home program</Lab>
+      <Pills
+        multi
+        label="Home program"
+        options={[...new Set([...homeProgramOptions, ...p.ot.homeProgram])]}
+        value={p.ot.homeProgram}
+        onChange={(v) => planAct({ type: "ot-plan", homeProgram: v as string[] }, "Saved")}
+      />
+      <div className="mt-2 flex gap-2">
+        <input
+          className={inputClass}
+          aria-label="Your own home activity"
+          placeholder="Add your own"
+          value={own}
+          onChange={(e) => setOwn(e.target.value)}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!own.trim()}
+          onClick={async () => {
+            if (
+              await planAct(
+                { type: "ot-plan", homeProgram: [...p.ot.homeProgram, own.trim()] },
+                "Added",
+              )
+            )
+              setOwn("");
+          }}
+        >
+          Add
+        </Button>
+      </div>
+      <Lab>Notes</Lab>
+      <SaveText
+        label="Plan notes"
+        rows={3}
+        value={p.ot.notes}
+        onSave={(t) => planAct({ type: "ot-plan", notes: t }, "Saved")}
+      />
+    </UCard>
+  );
+}
+
+/* ------------------------------------------------------------------ signed */
+
+function PlanSummary({ p }: { p: PlanFullDto }) {
+  const { planAct, go, sessions } = useUnified();
+  const { dates } = schedule(p);
+  const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const left = Math.max(0, (p.ot.sessions ?? 0) - p.booked);
+  const [start, setStart] = useState(() => dates.find((d) => d >= todayInput()) ?? todayInput());
+  const [time, setTime] = useState("10:00");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ booked: number; skipped: string[] } | null>(null);
+  const bookable = ["Active", "Under Review"].includes(p.state);
+  return (
+    <div className="flex flex-col gap-4">
+      <PlanHead p={p} />
+      {p.signed && (
+        <Signature
+          name={p.signed.by}
+          role={p.discipline}
+          when={when(p.signed.at)}
+          label="Plan signed"
+        />
+      )}
+      <UCard
+        id="pl-book"
+        title="Book the sessions"
+        sub={`${p.ot.sessions ?? 0} planned · ${p.booked} booked${p.ot.interval ? ` · ${p.ot.interval.toLowerCase()}` : ""}${p.ot.minutes ? ` · ${p.ot.minutes} minutes` : ""}`}
+      >
+        {left > 0 && bookable ? (
+          <>
+            <div className="grid gap-3 md:grid-cols-[1fr_160px_auto] md:items-end">
+              <div>
+                <Lab>First session</Lab>
+                <DateInput
+                  aria-label="First session date"
+                  value={start}
+                  min={todayInput()}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </div>
+              <div>
+                <Lab>Time</Lab>
+                <input
+                  type="time"
+                  className={inputClass}
+                  aria-label="Start time"
+                  value={time}
+                  step={900}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </div>
+              <Button
+                disabled={busy || !start || !time}
+                onClick={async () => {
+                  setBusy(true);
+                  const r = await planAct(
+                    { type: "book-sessions", start, time },
+                    "Sessions booked",
+                  );
+                  setBusy(false);
+                  if (r)
+                    setResult({
+                      booked: Array.isArray(r.booked) ? r.booked.length : 0,
+                      skipped: Array.isArray(r.skipped) ? (r.skipped as string[]) : [],
+                    });
+                }}
+              >
+                <CalendarPlus className="size-4" aria-hidden="true" /> Book {left} session
+                {left === 1 ? "" : "s"}
+              </Button>
+            </div>
+            <p className="mt-2 text-caption text-ink-500">
+              Same day and time {p.ot.interval.toLowerCase() || "each week"}; where you&apos;re
+              busy, the nearest free time. Clashes are never double-booked.
+            </p>
+          </>
+        ) : (
+          <p className={goodNote}>
+            {left === 0
+              ? "All planned sessions are booked."
+              : "Booking opens once the plan is active."}{" "}
+            <button
+              type="button"
+              className="cursor-pointer font-semibold text-accent hover:underline"
+              onClick={() => go("sessions")}
+            >
+              See sessions ({sessions.length})
+            </button>
+          </p>
+        )}
+        {result && result.skipped.length > 0 && (
+          <p className={cn(alertNote, "mt-3")}>
+            {result.skipped.length} session{result.skipped.length === 1 ? "" : "s"} couldn&apos;t be
+            placed near {result.skipped.map((d) => dayOnly(d)).join(", ")}. Book{" "}
+            {result.skipped.length === 1 ? "it" : "them"} from the Schedule.
+          </p>
+        )}
+      </UCard>
+      <UCard title="Goals">
+        <div className="flex flex-col gap-3">
+          {live.map((g, i) => (
+            <article key={g.id} className="rounded-card border border-border p-4">
+              <p className="text-caption text-ink-500">
+                Goal {i + 1}
+                {g.timeframe ? ` · within ${g.timeframe}` : ""}
+              </p>
+              <h3 className="text-section font-semibold text-ink-900">{g.title}</h3>
+              <p className="text-small text-ink-700">
+                Baseline {g.baseline || "–"}
+                {g.unit} · target {g.target || "–"}
+                {g.unit}
+              </p>
+              <dl className="mt-2 grid gap-x-3 gap-y-1 text-small md:grid-cols-[40px_1fr]">
+                {[...gasLevels]
+                  .reverse()
+                  .filter((v) => g.gas[gasKey(v)])
+                  .map((v) => (
+                    <div key={v} className="contents">
+                      <dt className="font-semibold text-ink-700 tabular-nums">{gasLabel(v)}</dt>
+                      <dd className="text-ink-900">{g.gas[gasKey(v)]}</dd>
+                    </div>
+                  ))}
+              </dl>
+              <p className="mt-2 text-caption text-ink-500">
+                {p.interventions
+                  .filter((x) => x.goalIds.includes(g.id))
+                  .map((x) => x.name)
+                  .join(", ")}
+              </p>
+            </article>
+          ))}
+        </div>
+      </UCard>
+      <ActionsCard p={p} />
+    </div>
+  );
+}

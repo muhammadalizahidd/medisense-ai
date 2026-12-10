@@ -759,7 +759,8 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         set.attendees = [...rest, action.attendee];
         note = `Attendee recorded: ${action.attendee.role}`;
         // A new attendee during a recording needs their consent before recording continues (AT-40).
-        if (modeOf(a) === "Telehealth" && action.attendee.recordingConsent !== "Given") {
+        // In person too: the session recorder keeps its state on the same record as the video room.
+        if (action.attendee.present && action.attendee.recordingConsent !== "Given") {
           const tele = await db.telehealth.findOne({ appointmentId: a._id });
           if (tele && ["Recording", "Paused"].includes(tele.recording.status)) {
             await db.telehealth.updateOne(
@@ -970,6 +971,9 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         break;
       case "end": {
         if (!live) throw new UserFacingError("Only a session in progress can end.", 409);
+        const rec = await db.telehealth.findOne({ appointmentId: a._id });
+        if (rec && ["Recording", "Paused"].includes(rec.recording.status))
+          throw new UserFacingError("Stop the recording before ending the session.", 409);
         // Closing is a decision, not a skipped box: a follow-up, or "No follow-up planned".
         const none = action.followUps.some((x) => x.type === "None");
         const planned = action.followUps.filter((x) => x.type !== "None");

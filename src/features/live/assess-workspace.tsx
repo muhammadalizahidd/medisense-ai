@@ -57,6 +57,7 @@ import { FCard, th, td } from "./funding-bits";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
 import { todayInput } from "@/lib/live/time";
 import { DateInput } from "@/components/ui/date-picker";
+import { UnifiedWorkspace } from "./unified/workspace";
 
 const tabs = [
   { id: "overview", label: "Overview" },
@@ -95,6 +96,9 @@ export function AssessWorkspace({
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data) return <Skeleton className="h-[720px]" />;
   const a = data.assessment;
+  // The OT home template runs as one workspace from check-in to progress review.
+  if (a.ot && a.view === "clinical")
+    return <UnifiedWorkspace a={a} url={url} reload={reload} base={base} />;
   const post: Post = async (body, ok, detail) => {
     const res = await ops(url, body, ok, detail);
     if (res) reload();

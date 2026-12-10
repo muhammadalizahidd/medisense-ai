@@ -1,0 +1,142 @@
+import "server-only";
+import { MongoServerError, ObjectId } from "mongodb";
+import { addDays, atBrisbane } from "@/lib/live/time";
+import { nextAptRef } from "./apt-ref";
+import { collections } from "./db";
+import { UserFacingError } from "./http";
+import { publish } from "./live";
+import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
+import type { AppointmentDoc, PlanDoc, UserDoc } from "./models";
+import { attendanceOf, recordOf, sessionExts } from "./sessions";
+import { nextFreeNear } from "./visits";
+
+/**
+ * Books the sessions a signed treatment plan asks for, from the first date and time the therapist
+ * chose: the same weekday and time where they're free, the nearest free time otherwise. Sessions
+ * already booked from the plan count towards the total, so booking again only fills the gaps.
+ * Sessions that can't be placed are reported, never dropped silently.
+ */
+export async function bookPlanSessions(
+  u: UserDoc,
+  p: PlanDoc,
+  o: {
+    start: string;
+    time: string;
+    sessions: number;
+    everyDays: number;
+    minutes: number | null;
+    telehealth: boolean;
+  },
+) {
+  const db = await collections();
+  const therapist = await db.therapists.findOne({ _id: p.therapistId });
+  if (!therapist) throw new UserFacingError("The plan's therapist wasn't found.", 409);
+  if (u.role !== "therapist" || !u.therapistId?.equals(p.therapistId))
+    throw new UserFacingError("Only the treating therapist books the plan's sessions.", 409);
+  const already = await db.appointments.countDocuments({
+    planId: p._id,
+    status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
+  });
+  const left = o.sessions - already;
+  if (left <= 0) return { booked: [] as Date[], skipped: [] as Date[] };
+
+  const [y, m, d] = o.start.split("-").map(Number) as [number, number, number];
+  const [hh, mm] = o.time.split(":").map(Number) as [number, number];
+  const first = atBrisbane(new Date(Date.UTC(y, m - 1, d)), hh * 60 + mm);
+  if (first.getTime() < Date.now())
+    throw new UserFacingError("Choose a first session in the future.");
+  // A session length set on the plan wins over the therapist's usual length.
+  const length = o.minutes ?? therapist.sessionMinutes;
+  const t = { ...therapist, sessionMinutes: length };
+  const held = await db.appointments
+    .find({ therapistId: therapist._id, holdsSlot: true, start: { $gte: new Date() } })
+    .toArray();
+  const booked: Date[] = [];
+  const skipped: Date[] = [];
+  let seriesId: ObjectId | null = null;
+  for (let k = 0; k < left; k += 1) {
+    const wanted = addDays(first, k * o.everyDays);
+    const start = nextFreeNear(t, wanted, held);
+    if (!start) {
+      skipped.push(wanted);
+      continue;
+    }
+    const visit: AppointmentDoc = {
+      _id: new ObjectId(),
+      therapistId: therapist._id,
+      clientId: p.clientId,
+      discipline: therapist.discipline,
+      start,
+      end: new Date(start.getTime() + length * 60_000),
+      status: "booked",
+      holdsSlot: true,
+      seriesId,
+      replaces: null,
+      cancellation: null,
+      modality: o.telehealth ? "Telehealth" : "In person",
+      needId: p.needId,
+      planId: p._id,
+      purpose: "Treatment Session",
+      visitPurpose: "follow-up",
+      ref: await nextAptRef(),
+      createdAt: new Date(),
+    };
+    seriesId ??= visit._id;
+    if (k === 0) visit.seriesId = visit._id;
+    try {
+      await db.appointments.insertOne(visit);
+      held.push(visit);
+      booked.push(start);
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === 11000) skipped.push(wanted);
+      else throw error;
+    }
+  }
+  const { users } = await collections();
+  await publish(
+    (
+      await users
+        .find({ role: { $in: ["admin", "therapist"] } }, { projection: { _id: 1 } })
+        .toArray()
+    ).map((x) => x._id),
+    "care",
+    { clientId: p.clientId.toHexString(), plan: p._id.toHexString() },
+  );
+  return { booked, skipped };
+}
+
+/** The sessions booked from a plan, oldest first, for the unified workspace's Sessions tab. */
+export async function planSessions(planId: ObjectId): Promise<PlanSessionRow[]> {
+  const db = await collections();
+  const visits = await db.appointments
+    .find({ planId, status: { $ne: "rescheduled" } })
+    .sort({ start: 1 })
+    .limit(80)
+    .toArray();
+  const ids = visits.map((v) => v._id);
+  const [exts, calls] = await Promise.all([
+    (await sessionExts()).find({ _id: { $in: ids } }).toArray(),
+    db.telehealth.find({ appointmentId: { $in: ids } }).toArray(),
+  ]);
+  return visits.map((v) => {
+    const e = exts.find((x) => x._id.equals(v._id));
+    const gas: Record<string, number> = {};
+    for (const i of e?.interventions ?? []) {
+      if (i.unit !== GAS_UNIT || !/^-?[0-2]$/.test(i.result)) continue;
+      for (const g of i.goalIds) gas[g] = Number(i.result);
+    }
+    const call = calls.find((c) => c.appointmentId.equals(v._id));
+    return {
+      id: v._id.toHexString(),
+      ref: v.ref ?? e?.ref ?? "",
+      start: v.start.toISOString(),
+      end: v.end.toISOString(),
+      modality: v.modality ?? "In person",
+      attendance: attendanceOf(v, e ?? { safetyStop: false, partial: null }),
+      record: recordOf(v),
+      gas,
+      note: v.note?.assessment || v.note?.text?.slice(0, 200) || "",
+      recording: call?.recording.deleted ? "Deleted per policy" : (call?.recording.status ?? "Off"),
+    };
+  });
+}
