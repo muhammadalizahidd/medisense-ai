@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, CloudOff, FileText, Lock, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CloudOff, FileText, Lock, ShieldAlert } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { RuleMark } from "@/components/ai/provenance";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
@@ -192,6 +192,7 @@ export function UnifiedWorkspace({
               {t.id === "sessions" && <SessionsTab />}
               {t.id === "progress" && <ProgressTab />}
               {t.id === "remarks" && <RemarksTab />}
+              <StepNav at={t.id} go={go} needs={a.signed ? [] : blockers} />
             </TabPanel>
           ))}
         </div>
@@ -200,6 +201,50 @@ export function UnifiedWorkspace({
         </aside>
       </div>
     </UnifiedProvider>
+  );
+}
+
+/**
+ * Back and Next under every tab, so the assessment runs as numbered steps. Next is never blocked:
+ * almost everything is optional, and the few things signing needs are named here instead.
+ */
+function StepNav({
+  at,
+  go,
+  needs,
+}: {
+  at: TabId;
+  go: (t: TabId, anchor?: string) => void;
+  needs: { label: string; tab: string }[];
+}) {
+  const i = tabDefs.findIndex((t) => t.id === at);
+  const prev = tabDefs[i - 1];
+  const next = tabDefs[i + 1];
+  const here = needs.filter((n) => n.tab === at).map((n) => n.label);
+  return (
+    <nav
+      aria-label="Steps"
+      className="mt-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3"
+    >
+      {prev ? (
+        <Button variant="ghost" size="sm" onClick={() => go(prev.id)}>
+          <ArrowLeft className="size-3.5" aria-hidden="true" /> {prev.label}
+        </Button>
+      ) : (
+        <span />
+      )}
+      <p className="min-w-0 flex-1 text-caption text-ink-500">
+        Step {i + 1} of {tabDefs.length}
+        {here.length
+          ? ` · needed to sign: ${here.join(", ").toLowerCase()}`
+          : " · everything here is optional"}
+      </p>
+      {next && (
+        <Button variant="primary" size="sm" onClick={() => go(next.id)}>
+          Next: {next.label} <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Button>
+      )}
+    </nav>
   );
 }
 

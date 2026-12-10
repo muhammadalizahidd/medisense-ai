@@ -1,8 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { RuleMark } from "@/components/ai/provenance";
-import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import {
@@ -26,7 +24,7 @@ import { useUnified } from "./context";
 /* ------------------------------------------------------------------ scenario */
 
 export function ScenarioTab() {
-  const { f, patch, locked, go } = useUnified();
+  const { f, patch, locked } = useUnified();
   return (
     <div className="flex flex-col gap-4">
       <UCard
@@ -63,11 +61,6 @@ export function ScenarioTab() {
           })}
         </div>
       </UCard>
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={() => go("assess")} disabled={!f.scenarios.length}>
-          Start the questions <ArrowRight className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
     </div>
   );
 }
@@ -249,11 +242,6 @@ export function AssessTab() {
         ) : (
           <p className="text-small text-ink-500">No flags from the answers yet.</p>
         )}
-        <div className="mt-4 flex justify-end">
-          <Button variant="secondary" onClick={() => go("findings")}>
-            Go to findings <ArrowRight className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
       </UCard>
     </div>
   );
