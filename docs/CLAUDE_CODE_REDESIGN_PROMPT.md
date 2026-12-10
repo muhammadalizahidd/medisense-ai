@@ -16,14 +16,14 @@ Three things fix that, and this pack gives you all three:
 
 ## What's in the pack
 
-| File | Where it goes | What it does |
-|---|---|---|
-| `src/app/globals.css` | replace yours (keep a backup) | All design tokens for Tailwind v4: colours per theme, accents, radius, shadows, type scale, density, motion. Compiles with Tailwind 4. |
-| `src/app/theme-script.tsx` | new | Applies the saved appearance to `<html>` before first paint; migrates the old `data-palette`; follows the system setting. |
-| `src/app/fonts.ts` | new | Loads the 6 typeface sets with `next/font` (only Instrument is preloaded). |
-| `CLAUDE.design.md` | repo root | The design rules. Add `@CLAUDE.design.md` to your `CLAUDE.md`. |
-| `scripts/check-design.mjs` | new | Fails on raw hex, gradients, Tailwind palette colours, `blue:` and sparkle icons. |
-| `design-reference/*.dc.html` | repo root | The approved boards from the canvas. Claude Code reads the markup; you can open them in a browser for a look (fonts load from Google). |
+| File                         | Where it goes                 | What it does                                                                                                                           |
+| ---------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/globals.css`        | replace yours (keep a backup) | All design tokens for Tailwind v4: colours per theme, accents, radius, shadows, type scale, density, motion. Compiles with Tailwind 4. |
+| `src/app/theme-script.tsx`   | new                           | Applies the saved appearance to `<html>` before first paint; migrates the old `data-palette`; follows the system setting.              |
+| `src/app/fonts.ts`           | new                           | Loads the 6 typeface sets with `next/font` (only Instrument is preloaded).                                                             |
+| `CLAUDE.design.md`           | repo root                     | The design rules. Add `@CLAUDE.design.md` to your `CLAUDE.md`.                                                                         |
+| `scripts/check-design.mjs`   | new                           | Fails on raw hex, gradients, Tailwind palette colours, `blue:` and sparkle icons.                                                      |
+| `design-reference/*.dc.html` | repo root                     | The approved boards from the canvas. Claude Code reads the markup; you can open them in a browser for a look (fonts load from Google). |
 
 **Reference boards:** `Main` (direction) · `Tokens` · `Themes` · `Accents` · `Appearance` · `Type` · `TherapistHome` · `Referral` · `Soap`. The `…Blue`, `…Navy`, `…Warm` and `…Midnight` files are the same screens in other themes.
 
@@ -110,27 +110,27 @@ When done: run typecheck, tests and npm run check:design; screenshot at 1440 and
 
 **Order and reference boards:**
 
-| # | Route | Reference |
-|---|---|---|
-| 4.1 | `/therapist` (My new patients) | `TherapistHome.dc.html` |
-| 4.2 | `/care/referrals/[id]` (all five Next-step states) | `Referral.dc.html` |
-| 4.3 | Session note sheet (SOAP) + signed / amended states | `Soap.dc.html` |
-| 4.4 | `/care/referrals` queue | Referral (table, tags, checks) |
-| 4.5 | `/care` Patient onboarding | Referral (queue) + TherapistHome (live banner) |
-| 4.6 | `/care/[clientId]` admin record + **match picker** | Referral (header, tabs, rail) |
-| 4.7 | `/care/therapists`, `/care/therapists/[id]`, Add therapist sheet | Referral, Soap (sheet) |
-| 4.8 | `/care/billing`, `/care/billing/[id]` (+ print layout) | Referral (table), Type (invoice rows) |
-| 4.9 | `/telehealth/recordings` | Referral; danger zone per §9 |
-| 4.10 | `/profile` + **Appearance** section | `Appearance.dc.html` (see Prompt 7) |
-| 4.11 | `/therapist/patients/[id]` | Referral + TherapistHome |
-| 4.12 | `/therapist/assessments/[id]` | Soap (fields, AI) + Referral (sticky rail) |
-| 4.13 | `/therapist/plans/[id]` | Soap + Referral |
-| 4.14 | Visit sheet, Discharge sheet, Cancel/change sheet, Reason sheet, Visit list rows | Soap (sheet anatomy) |
-| 4.15 | `/telehealth/room/[visitId]` (always-dark stage) | §11 tokens `call-*` |
-| 4.16 | `/messages` | TherapistHome (toast) |
-| 4.17 | `/login`, `/refer`, `/refer/app`, `/refer/track/[token]`, `/join/[token]` | Referral (stepper), Soap (fields) |
-| 4.18 | `/mobile/patient` (all tabs, overlays, phone frame) | patient card in `Type.dc.html`; §11 |
-| 4.19 | `/` Overview, then the remaining sample modules (§3.3 of the brief), one per prompt | TherapistHome (landing), Tokens (charts) |
+| #    | Route                                                                               | Reference                                      |
+| ---- | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 4.1  | `/therapist` (My new patients)                                                      | `TherapistHome.dc.html`                        |
+| 4.2  | `/care/referrals/[id]` (all five Next-step states)                                  | `Referral.dc.html`                             |
+| 4.3  | Session note sheet (SOAP) + signed / amended states                                 | `Soap.dc.html`                                 |
+| 4.4  | `/care/referrals` queue                                                             | Referral (table, tags, checks)                 |
+| 4.5  | `/care` Patient onboarding                                                          | Referral (queue) + TherapistHome (live banner) |
+| 4.6  | `/care/[clientId]` admin record + **match picker**                                  | Referral (header, tabs, rail)                  |
+| 4.7  | `/care/therapists`, `/care/therapists/[id]`, Add therapist sheet                    | Referral, Soap (sheet)                         |
+| 4.8  | `/care/billing`, `/care/billing/[id]` (+ print layout)                              | Referral (table), Type (invoice rows)          |
+| 4.9  | `/telehealth/recordings`                                                            | Referral; danger zone per §9                   |
+| 4.10 | `/profile` + **Appearance** section                                                 | `Appearance.dc.html` (see Prompt 7)            |
+| 4.11 | `/therapist/patients/[id]`                                                          | Referral + TherapistHome                       |
+| 4.12 | `/therapist/assessments/[id]`                                                       | Soap (fields, AI) + Referral (sticky rail)     |
+| 4.13 | `/therapist/plans/[id]`                                                             | Soap + Referral                                |
+| 4.14 | Visit sheet, Discharge sheet, Cancel/change sheet, Reason sheet, Visit list rows    | Soap (sheet anatomy)                           |
+| 4.15 | `/telehealth/room/[visitId]` (always-dark stage)                                    | §11 tokens `call-*`                            |
+| 4.16 | `/messages`                                                                         | TherapistHome (toast)                          |
+| 4.17 | `/login`, `/refer`, `/refer/app`, `/refer/track/[token]`, `/join/[token]`           | Referral (stepper), Soap (fields)              |
+| 4.18 | `/mobile/patient` (all tabs, overlays, phone frame)                                 | patient card in `Type.dc.html`; §11            |
+| 4.19 | `/` Overview, then the remaining sample modules (§3.3 of the brief), one per prompt | TherapistHome (landing), Tokens (charts)       |
 
 ## Prompt 5: design critique pass (after every 3–4 screens)
 

@@ -5,7 +5,8 @@ const now = new Date("2026-12-04T02:00:00Z");
 
 describe("custom report requests", () => {
   it("reads settings, the date and the grouping from the words", () => {
-    const q = "Show Home visits and Telehealth by appointment status for 4 December 2026 in Brisbane";
+    const q =
+      "Show Home visits and Telehealth by appointment status for 4 December 2026 in Brisbane";
     expect(asksForCustom(q)).toBe(true);
     const { query } = parseCustomQuery(q, null, now);
     expect(query.from).toBe("2026-12-04");
@@ -29,7 +30,11 @@ describe("custom report requests", () => {
   });
 
   it("filters by discipline short names", () => {
-    const { query } = parseCustomQuery("break down OT visits by therapist for last week", null, now);
+    const { query } = parseCustomQuery(
+      "break down OT visits by therapist for last week",
+      null,
+      now,
+    );
     expect(query.disciplines).toEqual(["Occupational Therapy"]);
     expect(query.groupBy).toEqual(["therapist"]);
   });

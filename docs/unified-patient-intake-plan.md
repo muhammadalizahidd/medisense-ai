@@ -37,27 +37,27 @@ Also:
 
 ### 2.1 New flow (keep)
 
-| Step | Where | Notes |
-|---|---|---|
-| Identity and contact | core: first and last name, DOB (skippable with a reason), phone **and** email (both required since 7 Dec), contact method, who's calling | `coreSchema`, `patientOnlyCoreSchema` in `src/lib/live/intake.ts` |
-| Duplicate check | live, `/api/care/patients/duplicates`; "Use this patient" or "different person" with a reason | `findPatientDuplicates` |
-| Optional sections | address, representative, funding, referral (who referred), clinical, communication, consents, emergency | `toggleSections`, `sectionSchemas`; left off = saved as a **pending intake item** |
-| Rules | `intakeRules()`: home visit forces address, under-18 or someone-else caller forces representative, clinic settings force referral or consent | runs in browser and on server |
-| Visit (optional) | therapy type, purpose, setting, verified clinician, time (today onwards), length, reason | `addPatientAndBook` in one transaction, idempotent |
-| Record built | `newPatientRecord`: profile, contacts, consents, intake status, one need (course of care) assigned to the clinician, precautions from the clinical section | richer than the old flow |
-| Notifications | therapist (new visit) and existing patient (visit booked) only | **no notification when a patient is created** |
+| Step                 | Where                                                                                                                                                      | Notes                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Identity and contact | core: first and last name, DOB (skippable with a reason), phone **and** email (both required since 7 Dec), contact method, who's calling                   | `coreSchema`, `patientOnlyCoreSchema` in `src/lib/live/intake.ts`                 |
+| Duplicate check      | live, `/api/care/patients/duplicates`; "Use this patient" or "different person" with a reason                                                              | `findPatientDuplicates`                                                           |
+| Optional sections    | address, representative, funding, referral (who referred), clinical, communication, consents, emergency                                                    | `toggleSections`, `sectionSchemas`; left off = saved as a **pending intake item** |
+| Rules                | `intakeRules()`: home visit forces address, under-18 or someone-else caller forces representative, clinic settings force referral or consent               | runs in browser and on server                                                     |
+| Visit (optional)     | therapy type, purpose, setting, verified clinician, time (today onwards), length, reason                                                                   | `addPatientAndBook` in one transaction, idempotent                                |
+| Record built         | `newPatientRecord`: profile, contacts, consents, intake status, one need (course of care) assigned to the clinician, precautions from the clinical section | richer than the old flow                                                          |
+| Notifications        | therapist (new visit) and existing patient (visit booked) only                                                                                             | **no notification when a patient is created**                                     |
 
 ### 2.2 Old flow (retire the screens, keep the useful parts)
 
-| Phase | What happens | Code |
-|---|---|---|
-| Submit | Public, family, patient or staff form (multi-step `referral-form.tsx`). Reference, MRN and tracking link. Completeness gaps and duplicates run at once. **Admins are notified.** | `submitReferral` |
-| Intake review | Take ownership, set region, decide duplicates, request information (emails the referrer, who answers on the tracking page), AI referral check | `referralAction` `take-ownership`, `set-region`, `duplicate`, `request-info`; `aiReferralReview` |
-| Clinical triage | Admin sends to triage (Clinical Leads and Super Admins notified). Only a user with `referrals.triage` decides: Accepted, Waitlisted, Declined, More information. A reported risk needs a risk action **and** a precaution before Accepted. | `to-triage`, `triage` |
-| Funding review | Verified or exception (with reason), service agreement Signed / Sent / Not required, consent recorded | `funding` |
-| Accept | Blocked by `acceptBlockers` (triage accepted, funding recorded, consent recorded, agreement not "Sent", region set, duplicate decided). Per support: accept, waitlist or decline with reason; choose discipline for "Other". Creates the patient (or adds services to the existing one), one **needs-therapist** service per accepted support, precautions from triage, funding details, notes (diagnosis, goals, comments). Documents and the funding plan draft follow the patient. Held visits are confirmed. Accepted email to the referrer. Family link. | `accept`, `needFor`, `planFromReferral`, `emailAccepted`, `linkReferredPatient` |
-| After | Match a therapist per service, book the first visit, send the welcome (MRN, app access) | `first-visit-flow.tsx`, `sendWelcome` |
-| Other | Waitlist, resume, decline, withdraw, document review and replacement, start a waitlisted service later | `referralAction` |
+| Phase           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Code                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Submit          | Public, family, patient or staff form (multi-step `referral-form.tsx`). Reference, MRN and tracking link. Completeness gaps and duplicates run at once. **Admins are notified.**                                                                                                                                                                                                                                                                                                                                                                              | `submitReferral`                                                                                 |
+| Intake review   | Take ownership, set region, decide duplicates, request information (emails the referrer, who answers on the tracking page), AI referral check                                                                                                                                                                                                                                                                                                                                                                                                                 | `referralAction` `take-ownership`, `set-region`, `duplicate`, `request-info`; `aiReferralReview` |
+| Clinical triage | Admin sends to triage (Clinical Leads and Super Admins notified). Only a user with `referrals.triage` decides: Accepted, Waitlisted, Declined, More information. A reported risk needs a risk action **and** a precaution before Accepted.                                                                                                                                                                                                                                                                                                                    | `to-triage`, `triage`                                                                            |
+| Funding review  | Verified or exception (with reason), service agreement Signed / Sent / Not required, consent recorded                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `funding`                                                                                        |
+| Accept          | Blocked by `acceptBlockers` (triage accepted, funding recorded, consent recorded, agreement not "Sent", region set, duplicate decided). Per support: accept, waitlist or decline with reason; choose discipline for "Other". Creates the patient (or adds services to the existing one), one **needs-therapist** service per accepted support, precautions from triage, funding details, notes (diagnosis, goals, comments). Documents and the funding plan draft follow the patient. Held visits are confirmed. Accepted email to the referrer. Family link. | `accept`, `needFor`, `planFromReferral`, `emailAccepted`, `linkReferredPatient`                  |
+| After           | Match a therapist per service, book the first visit, send the welcome (MRN, app access)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `first-visit-flow.tsx`, `sendWelcome`                                                            |
+| Other           | Waitlist, resume, decline, withdraw, document review and replacement, start a waitlisted service later                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `referralAction`                                                                                 |
 
 ### 2.3 What the rest of the system reads from these
 
@@ -82,32 +82,32 @@ Also:
 
 "Keep" means the behaviour moves into the new modal. "Drop" means it goes with the old page.
 
-| Capability | Old | New today | Decision |
-|---|---|---|---|
-| Patient created with profile, contacts, consents, intake status | partly (lazy backfill, no intake status, no emergency contact) | yes | New record builder for both |
-| Real email on the patient's app account | yes (checks it isn't taken) | **no**: `pending-…@intake.medisense.invalid` placeholder, though email is now required | **Fix**: use the real email, with the same "already in use" check and a link-to-existing option |
-| Notification: patient created | n/a | **none** | **Add** (§5) |
-| Notification: new referral | yes, admins | n/a | Keep (unchanged, `submitReferral`) |
-| Duplicate check | yes, at submit, decided by admin | yes, live | Keep the new live check. In referral mode, show the referral's stored duplicates too |
-| Completeness gaps | yes (`completenessGaps`) | pending items only | Keep. Show gaps in the right rail in referral mode |
-| Request information from the referrer | yes (email plus tracking page answer) | no | **Keep** as a referral-mode action |
-| AI referral check | yes (`aiReferralReview`) | no | Keep as an optional right-rail card (respects the AI switch: `<AiOnly>`) |
-| Documents (NDIS plan, reports), review and replace | yes | no | **Keep**: a Documents section in referral mode, carried to the patient on accept. Upload in direct mode is phase 4 (optional) |
-| Several services requested, each with frequency | yes (`supports[]`) | one discipline, tied to the visit | **Add** a "Services requested" section: a list of support plus frequency, with accept / waitlist / decline per row in referral mode |
-| Goals and comments | yes | no (only the visit reason) | **Add** "Goals" and "Notes" text to the clinical or a new "Goals" section |
-| Support coordinator, signatory, booking contact | yes | representative only | **Add** contact rows (role: Signatory, Booking contact, Support coordinator) to the representative section, or a "Contacts" section |
-| Service location (school, daycare, community) with on-site contact | yes | setting plus place name and address | Keep the new setting; add the on-site contact fields for community |
-| Clinical triage (Clinical Lead only, risk needs plan and precaution) | yes | no; the clinical section only stores answers | **Add** a "Clinical review" section (§4.4). Business rule unchanged |
-| Funding verification, service agreement, consent recorded | yes | consents section records two consents; no verification or agreement | **Add** to the funding section in referral mode, and when funding is NDIS or Aged Care in direct mode (§4.5) |
-| Region | admin sets it | from postcode, else "Brisbane North" | Keep automatic; show it in the rail with a change link |
-| Waitlist, resume, decline, withdraw | yes | no | Keep as referral-mode actions |
-| Welcome message (MRN, app access) | yes, after matching | no | **Add** to both, sent after create (or offered as a button on the done screen) |
-| Funding plan draft | yes (`planFromReferral`) | no | **Add** for direct adds with a funding section |
-| Held (tentative) visits confirmed on accept | yes | n/a | Keep |
-| Family link for a family-sent referral | yes | n/a | Keep |
-| Therapist allotment | separate step (care board) | at booking (verified clinicians only) | Keep both: book now, or leave the service "needs therapist" for the care board |
-| Multi-step referral page | yes | n/a | **Drop** |
-| Staff "Enter a referral" multi-step form at `/care/new` | yes | n/a | **Drop** for staff: the modal with the Referral section on replaces it. The public, patient and family referral forms stay |
+| Capability                                                           | Old                                                            | New today                                                                              | Decision                                                                                                                            |
+| -------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Patient created with profile, contacts, consents, intake status      | partly (lazy backfill, no intake status, no emergency contact) | yes                                                                                    | New record builder for both                                                                                                         |
+| Real email on the patient's app account                              | yes (checks it isn't taken)                                    | **no**: `pending-…@intake.medisense.invalid` placeholder, though email is now required | **Fix**: use the real email, with the same "already in use" check and a link-to-existing option                                     |
+| Notification: patient created                                        | n/a                                                            | **none**                                                                               | **Add** (§5)                                                                                                                        |
+| Notification: new referral                                           | yes, admins                                                    | n/a                                                                                    | Keep (unchanged, `submitReferral`)                                                                                                  |
+| Duplicate check                                                      | yes, at submit, decided by admin                               | yes, live                                                                              | Keep the new live check. In referral mode, show the referral's stored duplicates too                                                |
+| Completeness gaps                                                    | yes (`completenessGaps`)                                       | pending items only                                                                     | Keep. Show gaps in the right rail in referral mode                                                                                  |
+| Request information from the referrer                                | yes (email plus tracking page answer)                          | no                                                                                     | **Keep** as a referral-mode action                                                                                                  |
+| AI referral check                                                    | yes (`aiReferralReview`)                                       | no                                                                                     | Keep as an optional right-rail card (respects the AI switch: `<AiOnly>`)                                                            |
+| Documents (NDIS plan, reports), review and replace                   | yes                                                            | no                                                                                     | **Keep**: a Documents section in referral mode, carried to the patient on accept. Upload in direct mode is phase 4 (optional)       |
+| Several services requested, each with frequency                      | yes (`supports[]`)                                             | one discipline, tied to the visit                                                      | **Add** a "Services requested" section: a list of support plus frequency, with accept / waitlist / decline per row in referral mode |
+| Goals and comments                                                   | yes                                                            | no (only the visit reason)                                                             | **Add** "Goals" and "Notes" text to the clinical or a new "Goals" section                                                           |
+| Support coordinator, signatory, booking contact                      | yes                                                            | representative only                                                                    | **Add** contact rows (role: Signatory, Booking contact, Support coordinator) to the representative section, or a "Contacts" section |
+| Service location (school, daycare, community) with on-site contact   | yes                                                            | setting plus place name and address                                                    | Keep the new setting; add the on-site contact fields for community                                                                  |
+| Clinical triage (Clinical Lead only, risk needs plan and precaution) | yes                                                            | no; the clinical section only stores answers                                           | **Add** a "Clinical review" section (§4.4). Business rule unchanged                                                                 |
+| Funding verification, service agreement, consent recorded            | yes                                                            | consents section records two consents; no verification or agreement                    | **Add** to the funding section in referral mode, and when funding is NDIS or Aged Care in direct mode (§4.5)                        |
+| Region                                                               | admin sets it                                                  | from postcode, else "Brisbane North"                                                   | Keep automatic; show it in the rail with a change link                                                                              |
+| Waitlist, resume, decline, withdraw                                  | yes                                                            | no                                                                                     | Keep as referral-mode actions                                                                                                       |
+| Welcome message (MRN, app access)                                    | yes, after matching                                            | no                                                                                     | **Add** to both, sent after create (or offered as a button on the done screen)                                                      |
+| Funding plan draft                                                   | yes (`planFromReferral`)                                       | no                                                                                     | **Add** for direct adds with a funding section                                                                                      |
+| Held (tentative) visits confirmed on accept                          | yes                                                            | n/a                                                                                    | Keep                                                                                                                                |
+| Family link for a family-sent referral                               | yes                                                            | n/a                                                                                    | Keep                                                                                                                                |
+| Therapist allotment                                                  | separate step (care board)                                     | at booking (verified clinicians only)                                                  | Keep both: book now, or leave the service "needs therapist" for the care board                                                      |
+| Multi-step referral page                                             | yes                                                            | n/a                                                                                    | **Drop**                                                                                                                            |
+| Staff "Enter a referral" multi-step form at `/care/new`              | yes                                                            | n/a                                                                                    | **Drop** for staff: the modal with the Referral section on replaces it. The public, patient and family referral forms stay          |
 
 ## 4. Target design
 
@@ -117,12 +117,12 @@ Keep `AddPatientForm` as the single component (rename the export to `PatientInta
 it stays cheap; keep the file). Replace the loose props (`initialMode`, `modeTabs`,
 `withVisit`, `visitOptional`, `scope`) with one `mode` prop plus context:
 
-| Mode | Opened from | Shows | Primary action |
-|---|---|---|---|
-| `add` | Add patient (Quick add, Overview, Patients, admin app) | core, sections, "Book a visit now" switch (on) | Add patient (and book) |
-| `book` | Book visit, Calendar, patient record, care board | Existing / New tabs, visit required | Book visit |
+| Mode       | Opened from                                                   | Shows                                                                                                                         | Primary action         |
+| ---------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `add`      | Add patient (Quick add, Overview, Patients, admin app)        | core, sections, "Book a visit now" switch (on)                                                                                | Add patient (and book) |
+| `book`     | Book visit, Calendar, patient record, care board              | Existing / New tabs, visit required                                                                                           | Book visit             |
 | `referral` | Referral notification, Referrals list, `/care/referrals/[id]` | everything pre-filled from the referral, plus Services requested, Clinical review, Funding check, Documents, referral actions | Accept referral (§4.3) |
-| `complete` | Patient record "Complete intake", clinical record | the patient's pending sections only, no visit | Save intake |
+| `complete` | Patient record "Complete intake", clinical record             | the patient's pending sections only, no visit                                                                                 | Save intake            |
 
 `scope: "therapist"` stays as is for therapist booking (own patients, own routes).
 
@@ -151,20 +151,20 @@ bodies; check `completeIntake` in `intake.ts:1114` and reuse it as the server ca
 `referralToIntakeDraft(r: ReferralInput): IntakeDraftValues` in a new
 `src/lib/live/referral-intake.ts` with unit tests. Mapping:
 
-| Referral field | Modal field |
-|---|---|
-| `participant.firstName/lastName/dateOfBirth/email/phone` | core |
-| `participant.address` | address section (on) |
-| `booking.method` | core contact method |
-| submitter role relationship to patient | core "who's calling" (`someone-else` unless role is Participant) |
-| `funding` (same `fundingSchema`) | funding section (on) |
-| `signatory`, `booking`, `supportCoordinator` | contacts (§3: representative section gains contact rows) |
-| `location.type`, address, on-site contact | visit setting, place, on-site contact |
-| `clinical` (same `clinicalSchema`) | clinical section (on) |
-| `supports[]` | Services requested list |
-| `goals`, `comments` | Goals and notes |
-| `consent.privacy`, `shareWithClinicians` | consents section: privacy notice and general care marked "Given by referrer"; staff confirm |
-| `submitter` | referral section (on, read-only in referral mode) |
+| Referral field                                           | Modal field                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `participant.firstName/lastName/dateOfBirth/email/phone` | core                                                                                        |
+| `participant.address`                                    | address section (on)                                                                        |
+| `booking.method`                                         | core contact method                                                                         |
+| submitter role relationship to patient                   | core "who's calling" (`someone-else` unless role is Participant)                            |
+| `funding` (same `fundingSchema`)                         | funding section (on)                                                                        |
+| `signatory`, `booking`, `supportCoordinator`             | contacts (§3: representative section gains contact rows)                                    |
+| `location.type`, address, on-site contact                | visit setting, place, on-site contact                                                       |
+| `clinical` (same `clinicalSchema`)                       | clinical section (on)                                                                       |
+| `supports[]`                                             | Services requested list                                                                     |
+| `goals`, `comments`                                      | Goals and notes                                                                             |
+| `consent.privacy`, `shareWithClinicians`                 | consents section: privacy notice and general care marked "Given by referrer"; staff confirm |
+| `submitter`                                              | referral section (on, read-only in referral mode)                                           |
 
 Staff may correct any pre-filled field; the stored referral keeps what was sent (`data`), and the
 patient record gets the corrected values. Audit records what changed.
@@ -244,35 +244,35 @@ Clinical Triage → Funding Review → Accepted.
 Use `notify()` and `publish()` from `src/server/live.ts`. No clinical details in any notification
 (rule from `referrals.ts` triage: "No clinical details in the notification itself").
 
-| Event | Who | Title | Link |
-|---|---|---|---|
-| Patient added (direct, `addPatientOnly` and `addPatientAndBook` new) | admins with `schedule.manage` or `referrals.process`, except the person who added them | `New patient: {name} ({MRN})` | `/care/{clientId}` |
-| Patient added with reported risk | Clinical Leads and Super Admins | `Clinical review needed: {MRN}` | `/care/{clientId}?intake=review` (opens the modal) |
-| Referral received | admins (exists) | unchanged | change href to open the modal: `/care/referrals/{id}` keeps working (§6) |
-| Sent to clinical review | Clinical Leads and Super Admins (exists) | unchanged | same |
-| Referral accepted | admins; the assigned therapist if a visit was booked; the patient (app) | `Referral {ref} accepted` / `New visit: …` | `/care/{clientId}` |
-| Visit booked | therapist and patient (exists) | unchanged | unchanged |
-| Welcome | patient (email or text, through `queueMessage`) | existing WELCOME template | n/a |
+| Event                                                                | Who                                                                                    | Title                                      | Link                                                                     |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| Patient added (direct, `addPatientOnly` and `addPatientAndBook` new) | admins with `schedule.manage` or `referrals.process`, except the person who added them | `New patient: {name} ({MRN})`              | `/care/{clientId}`                                                       |
+| Patient added with reported risk                                     | Clinical Leads and Super Admins                                                        | `Clinical review needed: {MRN}`            | `/care/{clientId}?intake=review` (opens the modal)                       |
+| Referral received                                                    | admins (exists)                                                                        | unchanged                                  | change href to open the modal: `/care/referrals/{id}` keeps working (§6) |
+| Sent to clinical review                                              | Clinical Leads and Super Admins (exists)                                               | unchanged                                  | same                                                                     |
+| Referral accepted                                                    | admins; the assigned therapist if a visit was booked; the patient (app)                | `Referral {ref} accepted` / `New visit: …` | `/care/{clientId}`                                                       |
+| Visit booked                                                         | therapist and patient (exists)                                                         | unchanged                                  | unchanged                                                                |
+| Welcome                                                              | patient (email or text, through `queueMessage`)                                        | existing WELCOME template                  | n/a                                                                      |
 
 Add a test that each create path calls `notify` with the expected recipients (mock `./live`).
 
 ## 6. Entry points and routes
 
-| Entry point | Today | After |
-|---|---|---|
-| Quick add → New patient (`components/shell/quick-add.tsx:103`) | `BookVisitPanel initial="new"` in `Sheet` | `mode="add"`, `size="lg"` |
-| Quick add → Add referral (`quick-add.tsx:78`) | `router.push("/care/new")` | opens `mode="add"` with the Referral section switched on |
-| Overview tiles (`overview-top.tsx:255, 293, 311`) | `/care/new`, `BookVisitPanel` | same as above, `size="lg"` |
-| Patients hub (`patients-hub.tsx:150-158`) | `BookVisitPanel initial="new"` | `mode="add"`, `size="lg"` |
-| Referrals tab (`referral-queue.tsx`) | rows link to `/care/referrals/[id]` | rows open the modal in `mode="referral"` |
-| `/care/referrals/[id]` page | `ReferralDetail` multi-step | a slim page: referral facts, status history, audit trail, documents, plus an **Open intake** button that opens the modal (and opens it on load). Notification links keep working |
-| `/care/new` | `ReferralForm mode="staff"` | redirect to `/care?add=referral` (the Patients hub, `src/app/care/page.tsx`; opens the modal). Keep the AI extraction banner by moving `AiReferralBanner` into the modal's Referral section as "Fill from a referral document" (AI-only) |
-| Patient record (`client-detail.tsx:201, 217`) | `CompleteIntakeSheet`, `BookVisitPanel` | `mode="complete"` and `mode="book"`, `size="lg"`; add **Add a service** (`mode="book"` with the Services section) |
-| Clinical record pages (`record-page.tsx`, `clinical-hub.tsx`) | none | add the same **Complete intake** and **Clinical review** buttons when items are pending |
-| Care board (`care-board.tsx:475`), Calendar (`schedule-board.tsx:295`) | `BookVisitPanel` | `mode="book"`, `size="lg"` |
-| Session follow-up (`visit-closure.tsx`) and therapist app | `scope="therapist"` | unchanged |
-| Admin app (`admin-app.tsx:209`) | `AppSheet` | `mode="add"`; keep `AppSheet` |
-| Operations hub actions (`ops-review`, `operations-hub.ts:784-788`) | fire `to-triage` / `triage` | link to the modal in referral mode instead of acting inline |
+| Entry point                                                            | Today                                     | After                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quick add → New patient (`components/shell/quick-add.tsx:103`)         | `BookVisitPanel initial="new"` in `Sheet` | `mode="add"`, `size="lg"`                                                                                                                                                                                                                |
+| Quick add → Add referral (`quick-add.tsx:78`)                          | `router.push("/care/new")`                | opens `mode="add"` with the Referral section switched on                                                                                                                                                                                 |
+| Overview tiles (`overview-top.tsx:255, 293, 311`)                      | `/care/new`, `BookVisitPanel`             | same as above, `size="lg"`                                                                                                                                                                                                               |
+| Patients hub (`patients-hub.tsx:150-158`)                              | `BookVisitPanel initial="new"`            | `mode="add"`, `size="lg"`                                                                                                                                                                                                                |
+| Referrals tab (`referral-queue.tsx`)                                   | rows link to `/care/referrals/[id]`       | rows open the modal in `mode="referral"`                                                                                                                                                                                                 |
+| `/care/referrals/[id]` page                                            | `ReferralDetail` multi-step               | a slim page: referral facts, status history, audit trail, documents, plus an **Open intake** button that opens the modal (and opens it on load). Notification links keep working                                                         |
+| `/care/new`                                                            | `ReferralForm mode="staff"`               | redirect to `/care?add=referral` (the Patients hub, `src/app/care/page.tsx`; opens the modal). Keep the AI extraction banner by moving `AiReferralBanner` into the modal's Referral section as "Fill from a referral document" (AI-only) |
+| Patient record (`client-detail.tsx:201, 217`)                          | `CompleteIntakeSheet`, `BookVisitPanel`   | `mode="complete"` and `mode="book"`, `size="lg"`; add **Add a service** (`mode="book"` with the Services section)                                                                                                                        |
+| Clinical record pages (`record-page.tsx`, `clinical-hub.tsx`)          | none                                      | add the same **Complete intake** and **Clinical review** buttons when items are pending                                                                                                                                                  |
+| Care board (`care-board.tsx:475`), Calendar (`schedule-board.tsx:295`) | `BookVisitPanel`                          | `mode="book"`, `size="lg"`                                                                                                                                                                                                               |
+| Session follow-up (`visit-closure.tsx`) and therapist app              | `scope="therapist"`                       | unchanged                                                                                                                                                                                                                                |
+| Admin app (`admin-app.tsx:209`)                                        | `AppSheet`                                | `mode="add"`; keep `AppSheet`                                                                                                                                                                                                            |
+| Operations hub actions (`ops-review`, `operations-hub.ts:784-788`)     | fire `to-triage` / `triage`               | link to the modal in referral mode instead of acting inline                                                                                                                                                                              |
 
 Add the new query handling (`?add=referral`, `?intake=review`) to one small client hook so every
 page opens the modal the same way. Register new routes in

@@ -20,10 +20,10 @@ therapy app concept (reference B: sign-in, home with a next-visit card and a 3×
 task, and an exercise screen). The colours come in **two app themes** with their own switch,
 separate from the website's appearance menu:
 
-| Theme            | Source                                         | Feeling                                     |
-| ---------------- | ---------------------------------------------- | ------------------------------------------- |
-| **Green**        | References A and B (deep green, mint surfaces) | Clinical calm, soft and trustworthy         |
-| **Medisense**    | medisense.com.au (magenta, aqua, orange)       | The real brand: bright, friendly, confident |
+| Theme         | Source                                         | Feeling                                     |
+| ------------- | ---------------------------------------------- | ------------------------------------------- |
+| **Green**     | References A and B (deep green, mint surfaces) | Clinical calm, soft and trustworthy         |
+| **Medisense** | medisense.com.au (magenta, aqua, orange)       | The real brand: bright, friendly, confident |
 
 The sign-in screen copies reference B's sign-in exactly in structure and proportion. Everything
 reference B doesn't show (calendars, slot pickers, lists, message rows, profiles) follows
@@ -127,25 +127,25 @@ reference A.
 
 Starting values, measured from the references. Adjust only to pass contrast (§3.3).
 
-| Token                  | Green                   | Medisense                        |
-| ---------------------- | ----------------------- | -------------------------------- |
-| `page`                 | `#F3F7F5`               | `#EEF9FB` (the site's pale aqua) |
-| `surface`              | `#FFFFFF`               | `#FFFFFF`                        |
-| `sunken`               | `#EAF1ED`               | `#E3F4F7`                        |
-| `border`               | `#E1EAE5`               | `#D9EEF2`                        |
-| `border-strong`        | `#C6D4CC`               | `#BCDDE4`                        |
-| `ink-900`              | `#14211B`               | `#1B1A2E`                        |
-| `ink-700`              | `#3C4A43`               | `#3E3D55`                        |
-| `ink-500`              | `#5F6E67`               | `#5E5D75`                        |
-| `ink-400`              | `#8A9892`               | `#8A89A0`                        |
-| `accent` (text, links) | `#17663B`               | `#C2124F`                        |
-| `accent-fill` (buttons)| `#1D7A47`               | `#D4145F` (site pink, darkened for 4.5:1 with white) |
-| `accent-fill-hover`    | `#17663B`               | `#B8104F`                        |
-| `accent-tint`          | `#E4F2E9`               | `#FCE4EE`                        |
-| `on-accent`            | `#FFFFFF`               | `#FFFFFF`                        |
-| `app-2` / `-tint` / `-ink` | `#3F8A78` / `#E2F0EC` / `#235A4D` (reference A teal) | `#27B5D9` / `#DDF4FA` / `#0B6A82` (site aqua) |
-| `app-3` / `-tint` / `-ink` | `#E9A23B` / `#FCF1DE` / `#8A5A10` (warm highlight) | `#F26A21` / `#FEE9DC` / `#A8460F` (site orange) |
-| `kind-blue` etc.       | keep current hues       | keep current hues                |
+| Token                      | Green                                                | Medisense                                            |
+| -------------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| `page`                     | `#F3F7F5`                                            | `#EEF9FB` (the site's pale aqua)                     |
+| `surface`                  | `#FFFFFF`                                            | `#FFFFFF`                                            |
+| `sunken`                   | `#EAF1ED`                                            | `#E3F4F7`                                            |
+| `border`                   | `#E1EAE5`                                            | `#D9EEF2`                                            |
+| `border-strong`            | `#C6D4CC`                                            | `#BCDDE4`                                            |
+| `ink-900`                  | `#14211B`                                            | `#1B1A2E`                                            |
+| `ink-700`                  | `#3C4A43`                                            | `#3E3D55`                                            |
+| `ink-500`                  | `#5F6E67`                                            | `#5E5D75`                                            |
+| `ink-400`                  | `#8A9892`                                            | `#8A89A0`                                            |
+| `accent` (text, links)     | `#17663B`                                            | `#C2124F`                                            |
+| `accent-fill` (buttons)    | `#1D7A47`                                            | `#D4145F` (site pink, darkened for 4.5:1 with white) |
+| `accent-fill-hover`        | `#17663B`                                            | `#B8104F`                                            |
+| `accent-tint`              | `#E4F2E9`                                            | `#FCE4EE`                                            |
+| `on-accent`                | `#FFFFFF`                                            | `#FFFFFF`                                            |
+| `app-2` / `-tint` / `-ink` | `#3F8A78` / `#E2F0EC` / `#235A4D` (reference A teal) | `#27B5D9` / `#DDF4FA` / `#0B6A82` (site aqua)        |
+| `app-3` / `-tint` / `-ink` | `#E9A23B` / `#FCF1DE` / `#8A5A10` (warm highlight)   | `#F26A21` / `#FEE9DC` / `#A8460F` (site orange)      |
+| `kind-blue` etc.           | keep current hues                                    | keep current hues                                    |
 
 Where each colour goes, so the Medisense theme reads as the brand and not as "pink everywhere":
 
@@ -225,13 +225,13 @@ Flat, original SVG illustrations whose fills are CSS variables, so they recolour
 and hair tones fixed (a small natural palette), clothing in `accent-fill` and `app-2`, plants and
 blobs in `accent-tint` and `app-2-tint`.
 
-| Name            | Where                       | Content                                                   |
-| --------------- | --------------------------- | --------------------------------------------------------- |
-| `CareTogether`  | Sign-in slide 1             | Therapist and older patient seated, holding a resistance band, two plants |
-| `VisitsArt`     | Sign-in slide 2             | Calendar card with a tick and a small clock                |
-| `ProgressArt`   | Sign-in slide 3             | Rising bars with a small flag and a heart                  |
-| `ExerciseArt`   | Exercise header, thumbnails | One figure in four poses (arm raise, band pull, stretch, step) chosen by activity name keywords, with a plain figure as the fallback |
-| `EmptyArt`      | Empty states                | A small calm scene per kind: no visits, no messages, no documents |
+| Name           | Where                       | Content                                                                                                                              |
+| -------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `CareTogether` | Sign-in slide 1             | Therapist and older patient seated, holding a resistance band, two plants                                                            |
+| `VisitsArt`    | Sign-in slide 2             | Calendar card with a tick and a small clock                                                                                          |
+| `ProgressArt`  | Sign-in slide 3             | Rising bars with a small flag and a heart                                                                                            |
+| `ExerciseArt`  | Exercise header, thumbnails | One figure in four poses (arm raise, band pull, stretch, step) chosen by activity name keywords, with a plain figure as the fallback |
+| `EmptyArt`     | Empty states                | A small calm scene per kind: no visits, no messages, no documents                                                                    |
 
 Keep each under 6KB. Give them `role="img"` and an `aria-label` only where they carry meaning
 (sign-in slides); elsewhere `aria-hidden`.
@@ -535,16 +535,16 @@ Branch `feat/patient-app-redesign` from the mobile layout work **after it is com
 1–4 of `mobile-design.md` are still uncommitted on `feat/mobile-layout`). One commit per phase,
 `pnpm check && pnpm build` before each, screenshots in both themes.
 
-| Phase | Commit                                                        | Content                                                                 |
-| ----- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 0     | `feat(patient-app): app themes, type and shared parts`        | §3, §4: theme attribute + script, both token sets, contrast script, switch in frame and Me, Jakarta, logo, illustrations, new parts, tab bar look |
-| 1     | `feat(patient-app): sign-in in the new design`                | §6.1                                                                    |
-| 2     | `feat(patient-app): home and exercises tab navigation`        | §5, §6.2                                                                |
-| 3     | `feat(patient-app): visits, visit and booking screens`        | §6.3                                                                    |
-| 4     | `feat(patient-app): exercises list and exercise screen`       | §6.4                                                                    |
-| 5     | `feat(patient-app): care plan, messages and me`               | §6.5–§6.7                                                               |
-| 6     | `feat(patient-app): motion, states and finish review`         | §7, §8, `impeccable-finish-reviewer` fixes, optional §6.8               |
-| 7     | `docs(design): record the patient app themes`                 | §12                                                                     |
+| Phase | Commit                                                  | Content                                                                                                                                           |
+| ----- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | `feat(patient-app): app themes, type and shared parts`  | §3, §4: theme attribute + script, both token sets, contrast script, switch in frame and Me, Jakarta, logo, illustrations, new parts, tab bar look |
+| 1     | `feat(patient-app): sign-in in the new design`          | §6.1                                                                                                                                              |
+| 2     | `feat(patient-app): home and exercises tab navigation`  | §5, §6.2                                                                                                                                          |
+| 3     | `feat(patient-app): visits, visit and booking screens`  | §6.3                                                                                                                                              |
+| 4     | `feat(patient-app): exercises list and exercise screen` | §6.4                                                                                                                                              |
+| 5     | `feat(patient-app): care plan, messages and me`         | §6.5–§6.7                                                                                                                                         |
+| 6     | `feat(patient-app): motion, states and finish review`   | §7, §8, `impeccable-finish-reviewer` fixes, optional §6.8                                                                                         |
+| 7     | `docs(design): record the patient app themes`           | §12                                                                                                                                               |
 
 **Blocking question for the client:** the Medisense logo file (§4.1). Everything else can go
 ahead without it.
