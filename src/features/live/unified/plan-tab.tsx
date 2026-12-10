@@ -542,7 +542,7 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
               </div>
             )}
             {live.length > 0 ? (
-              <div className="grid items-start gap-4 xl:grid-cols-2">
+              <div className="flex flex-col gap-4">
                 {live.map((g, i) => (
                   <GoalVisual
                     key={g.id}
@@ -1171,7 +1171,7 @@ function PlanSummary({ p }: { p: PlanFullDto }) {
             }
           >
             {live.length > 0 ? (
-              <div className="grid items-start gap-4 xl:grid-cols-2">
+              <div className="flex flex-col gap-4">
                 {live.map((g, i) => (
                   <GoalVisual
                     key={g.id}

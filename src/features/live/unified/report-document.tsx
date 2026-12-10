@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { MedisenseLogo } from "@/components/ui/brand";
+import { cn } from "@/lib/cn";
 import type { AssessDto } from "@/lib/live/assess";
+import type { GoalProgressTable } from "@/lib/live/goal-progress";
 import { reportPaper, type ReportPaper } from "@/lib/live/report-paper";
 
 type Section = { key: string; heading: string; body: string; included: boolean; custom?: boolean };
@@ -14,14 +16,19 @@ export function ReportDocument({
   a,
   sections,
   tables,
+  progress = null,
 }: {
   a: AssessDto;
   sections: Section[];
   /** Tables drawn under a section (the COPM ratings, the answers), by section key. */
   tables: Partial<Record<string, ReactNode>>;
+  /** How each plan goal moved, session by session, once sessions have been rated. */
+  progress?: GoalProgressTable | null;
 }) {
   return (
-    <PaperView paper={reportPaper(a, sections, new Set(Object.keys(tables)))} tables={tables} />
+    <PaperView paper={reportPaper(a, sections, new Set(Object.keys(tables)))} tables={tables}>
+      {progress && <GoalProgressSection table={progress} />}
+    </PaperView>
   );
 }
 
@@ -127,5 +134,49 @@ export function PaperView({
       ))}
       {children}
     </article>
+  );
+}
+
+/** The report's session-by-session goal progress, in the paper style of the other sections. */
+export function GoalProgressSection({ table }: { table: GoalProgressTable }) {
+  const cell = "border border-ink-700 px-1.5 py-1 text-left align-top";
+  return (
+    <section className="mt-8">
+      <h3 className="border border-ink-700 bg-sunken py-0.5 text-center text-body font-semibold tracking-wider">
+        Goal Progress
+      </h3>
+      <p className="mt-4 text-small leading-relaxed italic">
+        How each goal moved, as rated by the treating therapist at the end of each session.
+      </p>
+      <table className="mt-3 w-full border-collapse text-small">
+        <thead>
+          <tr className="bg-sunken">
+            <th scope="col" className={cell}>
+              Session
+            </th>
+            {table.goals.map((g, i) => (
+              <th key={g} scope="col" className={cell}>
+                Goal {i + 1}: {g}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r) => (
+            <tr key={r.session}>
+              <th scope="row" className={cn(cell, "font-normal")}>
+                {r.session}
+                <span className="block text-caption text-ink-500">{r.date}</span>
+              </th>
+              {r.cells.map((c, i) => (
+                <td key={table.goals[i]} className={cn(cell, "font-semibold")}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

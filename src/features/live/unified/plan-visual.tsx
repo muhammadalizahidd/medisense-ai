@@ -274,11 +274,11 @@ export function GoalVisual({
       </div>
 
       {!open && (
-        <>
-          <div className="mt-4">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr] lg:gap-8">
+          <div>
             <Ladder g={g} prompt={editable} />
           </div>
-          <div className="mt-4 border-t border-border pt-3">
+          <div className="border-t border-border pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
             <p className="mb-1.5 text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
               How we will get there
             </p>
@@ -299,7 +299,7 @@ export function GoalVisual({
               </p>
             )}
           </div>
-        </>
+        </div>
       )}
       {open && <div className="mt-4 border-t border-border pt-4">{children}</div>}
     </article>

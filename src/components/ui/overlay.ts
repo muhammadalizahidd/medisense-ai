@@ -39,8 +39,9 @@ const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   xl: "sm:max-w-[min(96vw,92rem)]",
 };
 
-export const overlayPanel = (size: OverlaySize = "lg") =>
-  `dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-raised shadow-overlay sm:h-auto sm:max-h-[90dvh] sm:rounded-sheet ${OVERLAY_WIDTH[size]}`;
+/** `tall` holds a fixed height near the full screen, so a stepped flow doesn't resize as it moves. */
+export const overlayPanel = (size: OverlaySize = "lg", tall = false) =>
+  `dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-raised shadow-overlay ${tall ? "sm:h-[94dvh] sm:max-h-[94dvh]" : "sm:h-auto sm:max-h-[90dvh]"} sm:rounded-sheet ${OVERLAY_WIDTH[size]}`;
 
 export const OVERLAY_PANEL = overlayPanel();
 

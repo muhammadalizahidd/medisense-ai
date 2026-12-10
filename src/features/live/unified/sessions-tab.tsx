@@ -200,6 +200,7 @@ function SessionSheet({
       onClose={onClose}
       size="xl"
       fluid
+      tall
     >
       {error && !s ? (
         <ErrorNote message={error} onRetry={reload} />

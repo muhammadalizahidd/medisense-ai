@@ -28,6 +28,7 @@ export function Sheet({
   above = false,
   size = "md",
   fluid = false,
+  tall = false,
 }: {
   title: string;
   description?: ReactNode;
@@ -40,6 +41,8 @@ export function Sheet({
   size?: OverlaySize;
   /** Lets a wide form use the full width instead of the usual reading measure. */
   fluid?: boolean;
+  /** A fixed height near the full screen, for stepped flows that shouldn't scroll. */
+  tall?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -94,7 +97,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={overlayPanel(size)}
+        className={overlayPanel(size, tall)}
       >
         <OverlayCrumbs title={title} below={below} onClose={onClose} />
         <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">

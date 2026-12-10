@@ -11,6 +11,7 @@ import {
 import { otContext } from "@/lib/live/ot-report";
 import { practitioner, type Discipline } from "@/lib/live/catalogue";
 import { reportPaper } from "@/lib/live/report-paper";
+import type { GoalProgressTable } from "@/lib/live/goal-progress";
 import type { ReactNode } from "react";
 import { PaperDocument, paperStyles } from "./sample-report";
 import { pdfColour as c } from "../theme";
@@ -62,8 +63,15 @@ const ability = (p: string) =>
  * section, the outcome and the signature. Clinical notes and risks stay out unless the report says
  * them; it is the report the clinician reviewed.
  */
-export function AssessmentDocument({ a }: { a: AssessDto }) {
-  if (a.ot) return <OtDocument a={a} f={a.ot} />;
+export function AssessmentDocument({
+  a,
+  progress = null,
+}: {
+  a: AssessDto;
+  /** How each plan goal moved, session by session (OT reports). */
+  progress?: GoalProgressTable | null;
+}) {
+  if (a.ot) return <OtDocument a={a} f={a.ot} progress={progress} />;
   const sections = new Map(a.domains.map((d) => [d.key, d.title]));
   const rows = a.observations
     .filter((o) => o.accepted)
@@ -177,7 +185,15 @@ const answerColumns: TableColumn[] = [
  * wrote (bold), the COPM and answers tables, then amendments and the signature. Until it is signed,
  * empty sections show their prompts in red. Funding never appears in it.
  */
-function OtDocument({ a, f }: { a: AssessDto; f: OtFlow }) {
+function OtDocument({
+  a,
+  f,
+  progress,
+}: {
+  a: AssessDto;
+  f: OtFlow;
+  progress: GoalProgressTable | null;
+}) {
   const ctx = otContext(a);
   const copm = ratedCopm(f);
   const answers = activeSections(f)
@@ -223,6 +239,32 @@ function OtDocument({ a, f }: { a: AssessDto; f: OtFlow }) {
       sections={paper.sections}
       tables={tables}
     >
+      {progress && (
+        <View>
+          <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
+            Goal Progress
+          </Text>
+          <Text style={paperStyles.body}>
+            How each goal moved, as rated by the treating therapist at the end of each session.
+          </Text>
+          <DataTable
+            striped={false}
+            columns={[
+              { key: "s", label: "Session", align: "left", flex: 1 },
+              ...progress.goals.map((g, i) => ({
+                key: `g${i}`,
+                label: `Goal ${i + 1}: ${g}`,
+                align: "left" as const,
+                flex: 1.4,
+              })),
+            ]}
+            rows={progress.rows.map((r) => ({
+              s: `${r.session} · ${r.date}`,
+              ...Object.fromEntries(r.cells.map((c, i) => [`g${i}`, c])),
+            }))}
+          />
+        </View>
+      )}
       {a.amendments.length > 0 && (
         <View>
           <View />

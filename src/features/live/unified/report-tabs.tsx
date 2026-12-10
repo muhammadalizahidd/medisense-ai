@@ -32,7 +32,7 @@ import {
   supportsUsed,
 } from "@/lib/live/ot-flow";
 import { otContext } from "@/lib/live/ot-report";
-import { when } from "../ops-bits";
+import { dayOnly, when } from "../ops-bits";
 import { th, td } from "../funding-bits";
 import {
   AddPill,
@@ -49,6 +49,7 @@ import {
 } from "./bits";
 import { useUnified } from "./context";
 import { ReportDocument } from "./report-document";
+import { goalProgressTable } from "@/lib/live/goal-progress";
 
 /* ------------------------------------------------------------------ findings */
 
@@ -499,7 +500,12 @@ export function CopmTable({
 /* ------------------------------------------------------------------ report */
 
 export function ReportTab() {
-  const { a, f, act, patch, locked, go } = useUnified();
+  const { a, f, act, patch, locked, go, plan, sessions } = useUnified();
+  const progress = goalProgressTable(
+    (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state)),
+    sessions,
+    dayOnly,
+  );
   const ctx = otContext(a);
   const list = reportSections(f, ctx);
   const copm = ratedCopm(f);
@@ -572,7 +578,7 @@ export function ReportTab() {
           </ButtonLink>
         </div>
       </div>
-      {!editing && <ReportDocument a={a} sections={list} tables={tables} />}
+      {!editing && <ReportDocument a={a} sections={list} tables={tables} progress={progress} />}
       {editing &&
         list.map((s, i) => (
           <UCard
