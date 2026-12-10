@@ -8,8 +8,9 @@ import type { QuickBookOptionsDto } from "@/lib/live/quick-book";
 import { collections } from "./db";
 import { addPatientAndBook } from "./intake";
 import { UserFacingError } from "./http";
-import { openSlots } from "./matching";
+import { isVerified, openSlots } from "./matching";
 import type { ClientDoc, TherapistDoc, UserDoc } from "./models";
+import { ensureStaff } from "./staff";
 
 /** The service a quick booking asks for: the clinician's own treatment service. */
 function supportFor(t: TherapistDoc): Support {
@@ -28,13 +29,17 @@ const bookableNeeds = (c: Pick<ClientDoc, "needs" | "discharged">) =>
  * existing patient, only the clinicians already assigned to them, so matching rules stay in force.
  */
 export async function quickBookOptions(clientId?: string | null): Promise<QuickBookOptionsDto> {
-  const { therapists, appointments, clients } = await collections();
+  const { therapists, appointments, clients, db } = await collections();
   const client = clientId ? await clients.findOne({ _id: new ObjectId(clientId) }) : null;
   if (clientId && !client) throw new UserFacingError("Patient not found.", 404);
   const own = client
     ? bookableNeeds(client).flatMap((n) => (n.therapistId ? [n.therapistId] : []))
     : null;
-  const team = (await therapists.find({ active: { $ne: false } }).toArray())
+  const active = await Promise.all(
+    (await therapists.find({ active: { $ne: false } }).toArray()).map((t) => ensureStaff(db, t)),
+  );
+  const team = active
+    .filter((t) => isVerified(t))
     .filter((t) => !own || own.some((id) => id.equals(t._id)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const held = await appointments.find({ holdsSlot: true, start: { $gte: new Date() } }).toArray();
@@ -117,6 +122,8 @@ export function quickBookInput(
     ...(input.clientId ? { clientId: input.clientId } : {}),
     idempotencyKey,
     core: {
+      urgency: "routine",
+      urgencyNote: "",
       firstName: name[0] ?? "",
       // One name only: the family name is confirmed at intake, like the rest of the record.
       lastName: name.slice(1).join(" ") || "(to confirm)",
@@ -161,6 +168,6 @@ export async function quickBook(admin: UserDoc, input: z.infer<typeof quickBookS
   if (!parsed.success) {
     throw new UserFacingError(parsed.error.issues[0]?.message ?? "Check the booking details.", 400);
   }
-  const r = await addPatientAndBook(admin, parsed.data, false);
+  const r = await addPatientAndBook(admin, parsed.data, false, { emailOptional: true });
   return { ref: r.ref, mrn: r.mrn, clientId: r.clientId, summary: r.summary };
 }

@@ -58,7 +58,7 @@ export const workflowGuides: WorkflowGuide[] = [
         {
           label: "Assess",
           detail:
-            "Patient record → Clinical work → Start assessment. Fill each section, run the AI consistency check, ask the Clinical Lead to review if needed, then sign.",
+            "Patient record → Clinical work → Start assessment. It opens a four-step flow: check-in and consent, assess, findings, then notes and sign. A Clinical Lead can review it before you sign.",
         },
         {
           label: "Plan",

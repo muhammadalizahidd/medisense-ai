@@ -1,7 +1,15 @@
 import { ObjectId } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { addDays, brisbaneDay, brisbaneMinutes, isoWeekday } from "@/lib/live/time";
-import { availabilitySummary, isAway, openSlots, rankTherapists, slotsFrom } from "./matching";
+import {
+  allOpenSlots,
+  availabilitySummary,
+  isAway,
+  isVerified,
+  openSlots,
+  rankTherapists,
+  slotsFrom,
+} from "./matching";
 import type { TherapistDoc } from "./models";
 
 const key = (d: Date) => brisbaneDay(d).toISOString().slice(0, 10);
@@ -20,6 +28,12 @@ const therapist = (over: Partial<TherapistDoc> = {}): TherapistDoc => ({
   sessionMinutes: 60,
   weekly: [1, 3, 4].map((weekday) => ({ weekday, start: 540, end: 900 })),
   timeOff: [],
+  credentials: {
+    registration: "OCC0000000001",
+    registrationExpiry: "2099-01-01",
+    screeningExpiry: "2099-01-01",
+    assessmentScopes: [],
+  },
   userId: new ObjectId(),
   ...over,
 });
@@ -68,6 +82,33 @@ describe("availability in matching", () => {
   });
 });
 
+describe("verified clinicians only", () => {
+  const expired = {
+    registration: "OCC0000000002",
+    registrationExpiry: "2020-01-01",
+    screeningExpiry: "2099-01-01",
+    assessmentScopes: [],
+  };
+
+  it("treats a clinician with in-date registration and screening as verified", () => {
+    expect(isVerified(therapist())).toBe(true);
+  });
+
+  it("does not treat missing or expired credentials as verified", () => {
+    expect(isVerified(therapist({ credentials: undefined }))).toBe(false);
+    expect(isVerified(therapist({ credentials: expired }))).toBe(false);
+  });
+
+  it("leaves unverified clinicians out of the matches instead of listing them", () => {
+    const ranked = rankTherapists(
+      [therapist({ name: "Verified" }), therapist({ name: "Unverified", credentials: expired })],
+      new Map(),
+      "Brisbane North",
+    );
+    expect(ranked.map((m) => m.name)).toEqual(["Verified"]);
+  });
+});
+
 describe("slotsFrom: free times from a Calendar click", () => {
   // Every weekday rostered, so the day a week from tomorrow is always a working day.
   const t = therapist({
@@ -96,5 +137,31 @@ describe("slotsFrom: free times from a Calendar click", () => {
   it("offers nothing after the clinician's hours end", () => {
     const at = new Date(day.getTime() + 15 * 60 * 60_000 - 10 * 3_600_000);
     expect(slotsFrom(t, [], at)).toEqual([]);
+  });
+});
+
+describe("today's availability", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Monday 7 Dec 2026, 8:00 am in Brisbane (UTC+10).
+  const monday8am = new Date("2026-12-06T22:00:00Z");
+  const everyDay = therapist({
+    weekly: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, start: 540, end: 1020 })),
+  });
+
+  it("offers what is left of today, an hour or more ahead", () => {
+    vi.useFakeTimers({ now: monday8am });
+    const slots = allOpenSlots(everyDay, [], { days: 1, from: monday8am });
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((s) => key(s) === "2026-12-07")).toBe(true);
+    expect(Math.min(...slots.map((s) => s.getTime()))).toBeGreaterThanOrEqual(
+      monday8am.getTime() + 60 * 60_000,
+    );
+  });
+
+  it("can still start from tomorrow", () => {
+    vi.useFakeTimers({ now: monday8am });
+    const slots = allOpenSlots(everyDay, [], { days: 1, from: monday8am, includeToday: false });
+    expect(slots.every((s) => key(s) === "2026-12-08")).toBe(true);
   });
 });

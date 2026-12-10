@@ -42,12 +42,14 @@ import {
 } from "@/lib/live/progress";
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { ProgressDashboard } from "./progress-dashboard";
 import { FCard, td, th } from "./funding-bits";
 import { dayOnly, ops, tableBox, tableHead, textArea, when } from "./ops-bits";
 import { todayInput } from "@/lib/live/time";
 import { DateInput } from "@/components/ui/date-picker";
 
 const tabs = [
+  { id: "dashboard", label: "Dashboard" },
   { id: "outcomes", label: "Outcomes" },
   { id: "record", label: "Record observation" },
   { id: "review", label: "Reassessment" },
@@ -84,7 +86,11 @@ export function EpisodeWorkspace({
     p.view === "status"
       ? tabs.filter((t) => ["outcomes", "reports", "discharge", "history"].includes(t.id))
       : tabs;
-  const current = visible.some((t) => t.id === tab) ? tab : "outcomes";
+  const current = visible.some((t) => t.id === tab)
+    ? tab
+    : p.view === "status"
+      ? "outcomes"
+      : "dashboard";
   const k = p.timeline.length;
   const openReview = p.reviews.find((r) => !["Finalised", "Abandoned"].includes(r.state));
   return (
@@ -152,6 +158,9 @@ export function EpisodeWorkspace({
           onChange={(t: T) => setTab(t)}
         />
       </div>
+      <TabPanel id="dashboard" value={current}>
+        <ProgressDashboard p={p} go={setTab} />
+      </TabPanel>
       <TabPanel id="outcomes" value={current}>
         <Outcomes p={p} post={post} go={setTab} />
       </TabPanel>

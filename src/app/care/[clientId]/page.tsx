@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
-import { ClientDetail } from "@/features/live/client-detail";
+import { PatientProfile } from "@/features/live/profile/patient-profile";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
@@ -12,7 +12,7 @@ async function CareClientPageContent({ params }: { params: Promise<{ clientId: s
   if (!(await requirePageUser(`/care/${clientId}`, "admin"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <ClientDetail clientId={clientId} />
+      <PatientProfile clientId={clientId} base="/care" />
     </PageContainer>
   );
 }

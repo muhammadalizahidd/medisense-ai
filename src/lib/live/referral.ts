@@ -209,6 +209,32 @@ export function resolveContacts(r: ReferralInput, bookingSameAsSignatory: boolea
 export const sameContact = (a: ReferralInput["signatory"], b: ReferralInput["signatory"]) =>
   a.role === b.role && a.name === b.name && a.email === b.email && a.phone === b.phone;
 
+/** What each requested support needs beyond its name: shared by the referral and the intake modal. */
+export function supportRules(
+  list: readonly ReferralSupportInput[],
+  at: (string | number)[],
+): RuleIssue[] {
+  const out: RuleIssue[] = [];
+  const issue = (path: (string | number)[], message: string) =>
+    out.push({ path: [...at, ...path], message });
+  const blank = (v: string) => v.trim() === "";
+  list.forEach((s, i) => {
+    if (s.support === "Nursing" && !s.nursingType) {
+      issue([i, "nursingType"], "Choose the type of nursing support");
+    }
+    if (s.support === "Nursing" && s.nursingType === "Other" && blank(s.details)) {
+      issue([i, "details"], "Describe the nursing support needed");
+    }
+    if (s.support === "Other" && blank(s.details)) {
+      issue([i, "details"], "Describe the support needed");
+    }
+    if (s.frequency === "Other" && blank(s.frequencyOther)) {
+      issue([i, "frequencyOther"], "Describe how often");
+    }
+  });
+  return out;
+}
+
 /**
  * The answers that depend on other answers, such as an NDIS number once NDIS is chosen. Zod skips
  * a refinement while any field in the object fails, and consent fails until the last step, so the
@@ -231,20 +257,7 @@ export function referralRules(r: ReferralInput): RuleIssue[] {
     issue(["location", "address", "street"], "Enter the address of the service location");
   }
   out.push(...clinicalRules(r.clinical, ["clinical"]));
-  r.supports.forEach((s, i) => {
-    if (s.support === "Nursing" && !s.nursingType) {
-      issue(["supports", i, "nursingType"], "Choose the type of nursing support");
-    }
-    if (s.support === "Nursing" && s.nursingType === "Other" && blank(s.details)) {
-      issue(["supports", i, "details"], "Describe the nursing support needed");
-    }
-    if (s.support === "Other" && blank(s.details)) {
-      issue(["supports", i, "details"], "Describe the support needed");
-    }
-    if (s.frequency === "Other" && blank(s.frequencyOther)) {
-      issue(["supports", i, "frequencyOther"], "Describe how often");
-    }
-  });
+  out.push(...supportRules(r.supports, ["supports"]));
   if (blank(r.participant.email) && blank(r.booking.email)) {
     issue(["booking", "email"], "Give an email for the participant or the booking contact");
   }

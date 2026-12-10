@@ -1,192 +1,211 @@
 import "server-only";
-import { Binary, ObjectId } from "mongodb";
+import { Binary, type ObjectId } from "mongodb";
 import { z } from "zod";
+import { recordingControls, recordingTransition } from "@/lib/live/assess";
 import { RECORDING_RETENTION_DAYS } from "@/lib/live/telehealth";
+import { recordedSeconds, type AssessRecording } from "./assess";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit } from "./live";
 import type { UserDoc } from "./models";
-import { can } from "./permissions";
-import { sessionExts } from "./sessions";
-import { callFor } from "./telehealth";
+import {
+  canDeleteRecording,
+  canPlayRecording,
+  extFor,
+  load,
+  modeOf,
+  sessionExts,
+  viewOf,
+} from "./sessions";
 
-/**
- * Recording an in-person session (docs/unified-ot-assessment-plan.md, WP7). Assessments are never
- * recorded; sessions are, only after everyone present has agreed. Audio arrives in small pieces
- * while the session runs, so nothing is lost if the connection drops, and is kept with the same
- * retention, access log and Clinical Lead controls as video visit recordings. Download stays off.
+/*
+ * The voice recording of a session (audio only). It starts when the clinician checks in, with
+ * the recording left on, and ends with the session. Audio arrives in small parts, so a long
+ * session survives a dropped connection. Only the treating clinician records; they and a Clinical
+ * Lead who manages recordings may play it, and every play is written to its log.
  */
 
-type Chunk = { _id: ObjectId; appointmentId: ObjectId; seq: number; data: Binary; mime: string };
+interface ChunkDoc {
+  _id: string;
+  appointmentId: ObjectId;
+  seq: number;
+  data: Binary;
+  at: Date;
+}
+
+export const MAX_CHUNK_BYTES = 1_000_000;
+const MAX_CHUNKS = 20_000;
+
+export const recordingControlSchema = z.object({ type: z.enum(recordingControls) });
+export const recordingDeleteSchema = z.object({
+  reason: z.string().trim().min(5, "Say why the recording is being deleted.").max(400),
+});
 
 async function chunks() {
   const { db } = await collections();
-  return db.collection<Chunk>("recordingChunks");
+  return db.collection<ChunkDoc>("sessionAudio");
 }
 
-/** 3 MB a piece keeps each upload well under the hosting platform's request limit. */
-export const MAX_CHUNK_BYTES = 3 * 1024 * 1024;
-
-export const recorderSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("start") }),
-  z.object({ action: z.literal("pause") }),
-  z.object({ action: z.literal("resume") }),
-  z.object({
-    action: z.literal("stop"),
-    durationSec: z
-      .number()
-      .int()
-      .min(0)
-      .max(6 * 3600),
-  }),
-]);
-
-const isLead = (u: UserDoc) => u.role === "admin" && can(u, "recordings.manage");
-
-async function own(u: UserDoc, id: ObjectId) {
-  const db = await collections();
-  const visit = await db.appointments.findOne({ _id: id });
-  if (!visit) throw new UserFacingError("Session not found.", 404);
-  const mine = u.role === "therapist" && u.therapistId?.equals(visit.therapistId);
-  return { db, visit, mine };
+async function ensureIndex() {
+  await (await chunks()).createIndex({ appointmentId: 1, seq: 1 }, { unique: true });
 }
 
-export async function recorderAction(
+/** The one recording move at a time: start, pause, resume or stop. */
+export async function sessionRecordingControl(
   u: UserDoc,
   id: ObjectId,
-  input: z.infer<typeof recorderSchema>,
+  control: (typeof recordingControls)[number],
 ) {
-  const { db, visit, mine } = await own(u, id);
-  if (!mine) throw new UserFacingError("Only the session's therapist records it.", 409);
-  if (visit.modality === "Telehealth")
-    throw new UserFacingError("Record a video session from the video room.", 409);
-  const call = await callFor(visit);
+  const { a } = await load(id);
+  if (viewOf(u, a) !== "edit")
+    throw new UserFacingError("Only the treating clinician can record this session.", 409);
+  const e = await extFor(a);
+  if (modeOf(a) === "Telehealth")
+    throw new UserFacingError(
+      "This is a telehealth visit: the room records it, so there is no second recording.",
+      409,
+    );
+  const current = e.recording && !e.recording.deleted ? e.recording : null;
+  const next = recordingTransition(current?.status ?? null, control, {
+    consent: e.recordingConsent ? "Obtained" : "Pending",
+    started: Boolean(a.checkIn) && !a.checkOut,
+  });
+  if ("error" in next) throw new UserFacingError(next.error.replace("assessment", "session"), 409);
+
   const now = new Date();
-  const status = call.recording.status;
-  if (input.action === "start") {
-    if (visit.status !== "booked" || !visit.checkIn)
-      throw new UserFacingError("Check in before recording.", 409);
-    if (["Recording", "Paused", "Available", "Processing"].includes(status))
-      throw new UserFacingError("This session already has a recording.", 409);
-    const e = await (await sessionExts()).findOne({ _id: id });
-    const present = (e?.attendees ?? []).filter((a) => a.present);
-    if (!present.length || present.some((a) => a.recordingConsent !== "Given"))
-      throw new UserFacingError(
-        "Everyone present must agree to recording first. Record each person's consent.",
-        409,
-      );
-    await db.telehealth.updateOne(
-      { _id: call._id },
-      {
-        $set: {
-          recordingAllowed: true,
-          "consents.recording": { given: true, by: u.name, at: now },
-          "recording.status": "Recording",
-          "recording.segments": [{ start: now, end: now }],
-        },
-        $push: { events: { at: now, text: `Recording started by ${u.name} (in person)` } },
-      },
-    );
-    await audit(u, "Started recording an in-person session", visit.clientId);
-    return { ok: true, status: "Recording" };
+  const base: AssessRecording = current ?? {
+    status: "recording",
+    consentBy: e.recordingConsent?.by ?? "",
+    segments: [],
+    durationSec: 0,
+    chunkCount: 0,
+    byteSize: 0,
+    mime: "audio/webm",
+    retentionUntil: new Date(now.getTime() + RECORDING_RETENTION_DAYS * 86_400_000),
+    deleted: null,
+    accessLog: [],
+  };
+  const segments = base.segments.map((s) => ({ ...s }));
+  if (control === "start" || control === "resume") segments.push({ start: now, end: null });
+  else {
+    const open = segments.at(-1);
+    if (open && !open.end) open.end = now;
   }
-  if (input.action === "pause" || input.action === "resume") {
-    const from = input.action === "pause" ? "Recording" : "Paused";
-    if (status !== from)
-      throw new UserFacingError(`The recording isn't ${from.toLowerCase()}.`, 409);
-    if (input.action === "resume") {
-      const e = await (await sessionExts()).findOne({ _id: id });
-      if ((e?.attendees ?? []).some((a) => a.present && a.recordingConsent !== "Given"))
-        throw new UserFacingError("Someone present hasn't agreed to recording.", 409);
-    }
-    await db.telehealth.updateOne(
-      { _id: call._id },
-      {
-        $set: { "recording.status": input.action === "pause" ? "Paused" : "Recording" },
-        $push: { events: { at: now, text: `Recording ${input.action}d by ${u.name}` } },
-      },
-    );
-    return { ok: true, status: input.action === "pause" ? "Paused" : "Recording" };
-  }
-  if (status !== "Recording" && status !== "Paused")
-    throw new UserFacingError("Nothing is being recorded.", 409);
-  const pieces = await (await chunks()).countDocuments({ appointmentId: id });
-  await db.telehealth.updateOne(
-    { _id: call._id },
+  const updated: AssessRecording = { ...base, status: next.status, segments };
+  updated.durationSec = recordedSeconds(updated, now);
+  const label = { start: "started", pause: "paused", resume: "resumed", stop: "stopped" }[control];
+  if (control === "start") await ensureIndex();
+  await (
+    await sessionExts()
+  ).updateOne(
+    { _id: a._id },
     {
-      $set: {
-        "recording.status": "Available",
-        "recording.availableAt": now,
-        "recording.durationSec": input.durationSec,
-        "recording.retentionUntil": new Date(now.getTime() + RECORDING_RETENTION_DAYS * 86_400_000),
-        "recording.segments": [{ start: call.recording.segments[0]?.start ?? now, end: now }],
-        "recording.media": {
-          video: null,
-          audio: pieces ? `/api/care/sessions/${id.toHexString()}/recording` : null,
-        },
-      },
-      $push: { events: { at: now, text: `Recording stopped by ${u.name}` } },
+      $set: { recording: updated },
+      $push: { timeline: { at: now, by: u.name, action: `Voice recording ${label}`, reason: "" } },
     },
   );
-  await audit(u, `Stopped recording an in-person session (${input.durationSec} s)`, visit.clientId);
-  return { ok: true, status: "Available" };
+  await audit(u, `Session ${e.ref}: voice recording ${label}`, a.clientId);
+  return { ok: true, status: next.status };
 }
 
-/** One piece of audio, in order, while the session is being recorded. */
-export async function addChunk(
+/**
+ * Stores one part. Sending the same number twice changes nothing, so a retry is always safe. A part
+ * that arrives just after the session ended is still kept: the last ten seconds are not lost.
+ */
+export async function putSessionChunk(
   u: UserDoc,
   id: ObjectId,
   seq: number,
+  bytes: Buffer,
   mime: string,
-  body: ArrayBuffer,
 ) {
-  const { db, visit, mine } = await own(u, id);
-  if (!mine) throw new UserFacingError("Only the session's therapist records it.", 409);
-  if (!Number.isInteger(seq) || seq < 0 || seq > 2000)
-    throw new UserFacingError("Bad piece number.");
-  if (!body.byteLength) return { ok: true };
-  if (body.byteLength > MAX_CHUNK_BYTES) throw new UserFacingError("That piece is too large.", 400);
-  if (!/^audio\/(webm|ogg|mp4)/.test(mime)) throw new UserFacingError("Audio only.", 400);
-  const call = await db.telehealth.findOne({ appointmentId: visit._id });
-  if (!call || !["Recording", "Paused"].includes(call.recording.status))
-    throw new UserFacingError("Recording isn't running.", 409);
-  await (
+  if (!Number.isInteger(seq) || seq < 0 || seq >= MAX_CHUNKS)
+    throw new UserFacingError("That audio part is out of range.");
+  if (!bytes.length) throw new UserFacingError("That audio part was empty.");
+  if (bytes.length > MAX_CHUNK_BYTES)
+    throw new UserFacingError("That audio part is too large.", 400);
+  if (!/^audio\/(webm|mp4|ogg)/.test(mime)) throw new UserFacingError("Only audio is accepted.");
+  const { a } = await load(id);
+  if (viewOf(u, a) !== "edit")
+    throw new UserFacingError("Only the treating clinician can record this session.", 409);
+  const e = await extFor(a);
+  if (!e.recording || e.recording.deleted)
+    throw new UserFacingError("There is no recording to add this to.", 409);
+
+  const res = await (
     await chunks()
   ).updateOne(
-    { appointmentId: id, seq },
-    {
-      $setOnInsert: {
-        _id: new ObjectId(),
-        appointmentId: id,
-        seq,
-        data: new Binary(new Uint8Array(body)),
-        mime: mime.split(";")[0] ?? "audio/webm",
-      },
-    },
+    { _id: `${id.toHexString()}:${seq}` },
+    { $setOnInsert: { appointmentId: id, seq, data: new Binary(bytes), at: new Date() } },
     { upsert: true },
   );
-  return { ok: true };
+  const added = res.upsertedCount > 0;
+  if (added)
+    await (
+      await sessionExts()
+    ).updateOne(
+      { _id: a._id },
+      {
+        $inc: { "recording.chunkCount": 1, "recording.byteSize": bytes.length },
+        $set: { "recording.mime": mime.split(";")[0]! },
+      },
+    );
+  return { ok: true, stored: added };
 }
 
-/** The recording's audio for playback: the treating therapist or a Clinical Lead, logged each time. */
-export async function playback(u: UserDoc, id: ObjectId) {
-  const { db, visit, mine } = await own(u, id);
-  const lead = isLead(u);
-  if (!mine && !lead) throw new UserFacingError("Recording not found.", 404);
-  const call = await db.telehealth.findOne({ appointmentId: visit._id });
-  if (!call || call.recording.deleted || call.recording.status !== "Available")
-    throw new UserFacingError("The recording isn't available.", 404);
-  if (call.recording.restricted && !lead)
-    throw new UserFacingError("Access to this recording is restricted.", 409);
-  await db.telehealth.updateOne(
-    { _id: call._id },
+/** The joined audio for playback, and a line in the access log for whoever asked. */
+export async function readSessionAudio(u: UserDoc, id: ObjectId, purpose: string) {
+  const { a } = await load(id);
+  if (!canPlayRecording(u, viewOf(u, a)))
+    throw new UserFacingError("You can't play this recording.", 409);
+  const e = await extFor(a);
+  if (!e.recording || e.recording.deleted) throw new UserFacingError("There is no recording.", 404);
+  if (e.recording.status !== "stopped")
+    throw new UserFacingError("Play it once the recording has ended.", 409);
+  const parts = await (await chunks()).find({ appointmentId: id }).sort({ seq: 1 }).toArray();
+  if (!parts.length) throw new UserFacingError("No audio was saved.", 404);
+  const now = new Date();
+  await (
+    await sessionExts()
+  ).updateOne(
+    { _id: a._id },
+    { $push: { "recording.accessLog": { byName: u.name, purpose, action: "Played", at: now } } },
+  );
+  await audit(u, `Session ${e.ref}: played the voice recording`, a.clientId);
+  return {
+    bytes: Buffer.concat(parts.map((p) => Buffer.from(p.data.buffer))),
+    mime: e.recording.mime,
+  };
+}
+
+/** Removes the audio but keeps the fact, who removed it and why. Clinical Lead only. */
+export async function deleteSessionRecording(u: UserDoc, id: ObjectId, reason: string) {
+  if (!canDeleteRecording(u))
+    throw new UserFacingError("Only a Clinical Lead can delete a recording.", 409);
+  const { a } = await load(id);
+  const e = await extFor(a);
+  if (!e.recording || e.recording.deleted)
+    throw new UserFacingError("There is no recording to delete.", 404);
+  if (e.recording.status !== "stopped")
+    throw new UserFacingError("Wait until the recording has ended.", 409);
+  const now = new Date();
+  await (await chunks()).deleteMany({ appointmentId: id });
+  await (
+    await sessionExts()
+  ).updateOne(
+    { _id: a._id },
     {
+      $set: {
+        "recording.deleted": { reason, byName: u.name, at: now },
+        "recording.chunkCount": 0,
+        "recording.byteSize": 0,
+      },
       $push: {
-        accessLog: { byName: u.name, purpose: "Playback", action: "Played", at: new Date() },
+        "recording.accessLog": { byName: u.name, purpose: reason, action: "Deleted", at: now },
+        timeline: { at: now, by: u.name, action: "Voice recording deleted", reason },
       },
     },
   );
-  const list = await (await chunks()).find({ appointmentId: id }, { sort: { seq: 1 } }).toArray();
-  if (!list.length) throw new UserFacingError("The recording has no audio.", 404);
-  return { mime: list[0]?.mime ?? "audio/webm", parts: list.map((c) => c.data.buffer) };
+  await audit(u, `Session ${e.ref}: voice recording deleted (${reason})`, a.clientId);
+  return { ok: true };
 }

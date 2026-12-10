@@ -21,6 +21,7 @@ import {
   type SessionRow,
   type Verification,
 } from "@/lib/live/sessions";
+import { recordedSeconds, recordingDto, type AssessRecording } from "./assess";
 import { abortVisit, amendNote, checkIn, checkOut, writeSoapNote } from "./clinical";
 import { collections } from "./db";
 import { noteStatusOf } from "./dto";
@@ -70,6 +71,10 @@ export interface SessionExtDoc {
   brief: { text: string; sources: string[]; at: Date } | null;
   incident: { severity: string; detail: string; at: Date; ref: string } | null;
   timeline: { at: Date; by: string; action: string; reason: string }[];
+  /** The voice recording; the audio itself lives in `sessionAudio`. */
+  recording?: AssessRecording | null;
+  /** Agreed at check-in by the treating clinician on behalf of everyone present. */
+  recordingConsent?: { by: string; at: Date } | null;
   seeded?: boolean;
 }
 
@@ -154,7 +159,7 @@ export function blankSessionExt(a: AppointmentDoc, ref: string): SessionExtDoc {
   };
 }
 
-async function extFor(a: AppointmentDoc) {
+export async function extFor(a: AppointmentDoc) {
   const col = await sessionExts();
   const found = await col.findOne({ _id: a._id });
   if (found) return found;
@@ -186,6 +191,11 @@ export function viewOf(u: UserDoc, a: AppointmentDoc): View {
   if (isFinance(u)) return "finance";
   return "status";
 }
+
+/** The treating clinician, and a Clinical Lead who manages recordings, may play a session's audio. */
+export const canPlayRecording = (u: UserDoc, v: View) =>
+  v === "edit" || (v === "lead" && can(u, "recordings.manage"));
+export const canDeleteRecording = (u: UserDoc) => u.role === "admin" && can(u, "recordings.manage");
 
 /* ------------------------------------------------------------------ derived */
 
@@ -340,7 +350,7 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
 
 /* ------------------------------------------------------------------ detail */
 
-async function load(id: ObjectId) {
+export async function load(id: ObjectId) {
   const db = await collections();
   const a = await db.appointments.findOne({ _id: id });
   if (!a) throw new UserFacingError("Session not found.", 404);
@@ -595,6 +605,13 @@ export async function sessionDetail(u: UserDoc, id: ObjectId): Promise<SessionFu
     canEdit: v === "edit",
     canVerify: isFinance(u),
     therapistId: a.therapistId.toHexString(),
+    recording: clinical
+      ? recordingDto(e.recording, canPlayRecording(u, v), canDeleteRecording(u))
+      : null,
+    recordingConsent:
+      clinical && e.recordingConsent
+        ? { by: e.recordingConsent.by, at: e.recordingConsent.at.toISOString() }
+        : null,
     booking: visitBookingOf(
       a,
       client,
@@ -789,6 +806,9 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
             "Confirm the participant's identity and location before starting.",
           );
         set.identity = { identity: true, location: true, by: u.name, at: now };
+        // On unless switched off here. The room records telehealth visits, so they never get a second one.
+        if (action.record !== false && modeOf(a) !== "Telehealth")
+          set.recordingConsent = { by: u.name, at: now };
         set.safety = {
           status: action.safety,
           detail: action.safetyDetail,
@@ -982,6 +1002,13 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         if (!none && !planned.length)
           throw new UserFacingError("Record a follow-up, or choose No follow-up planned.", 400);
         await checkOut(u, a._id, {});
+        // The recording ends with the session, so it is complete and playable without a further click.
+        if (e.recording && !e.recording.deleted && e.recording.status !== "stopped") {
+          const segments = e.recording.segments.map((x) => (x.end ? x : { ...x, end: now }));
+          const closed: AssessRecording = { ...e.recording, status: "stopped", segments };
+          closed.durationSec = recordedSeconds(closed, now);
+          set.recording = closed;
+        }
         set.disposition = action.disposition;
         set.dispositionNote = action.note;
         set.docMinutes = action.docMinutes;

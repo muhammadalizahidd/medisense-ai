@@ -4,17 +4,17 @@ The Medisense redesign from the Claude Design pack, built in phases 1–8. Prese
 
 ## What changed
 
-| Phase | Commit | Summary |
-|---|---|---|
-| Pack | `5e5e5e3` | Design rules (`CLAUDE.design.md`), reference boards (`design-reference/`), design lint, fonts and theme script as delivered |
-| 1 Foundation | `44d15e5` | New `globals.css` (13 themes × 15 accents × 6 typefaces, density, text size); fonts and theme script wired in; old palette mechanism removed; token renames |
-| Dev fix | `44aa102` | Browser reload loop fixed (Turbopack persistent dev cache off) |
-| 2 Components | `d1fd70e` | Buttons, tags, AI / Rule / Signature language, panels, metric band, tables, tabs, sheet, toasts, avatars, charts |
-| 3 Shell | `aa52674` | Sidebar (Live care first, Sample groups fold), 60px top bar with ⌘K, compact and landing page headers |
-| 4 Screens | `ab59a9a` | Sans panel titles, responsive tables, precaution callouts, print layout, old hooks removed |
-| 6 Wording | none | Checked: "patient", "Did not attend", Healthy / Watch / At Risk, sample figures unchanged |
-| 7 Appearance | `38ce10a` | Appearance in My profile and the top-bar menu; custom accent with contrast checks; saved to the profile |
-| 8 Sweep | this commit | Legacy colour aliases migrated and removed; `/design-check` removed |
+| Phase        | Commit      | Summary                                                                                                                                                     |
+| ------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pack         | `5e5e5e3`   | Design rules (`CLAUDE.design.md`), reference boards (`design-reference/`), design lint, fonts and theme script as delivered                                 |
+| 1 Foundation | `44d15e5`   | New `globals.css` (13 themes × 15 accents × 6 typefaces, density, text size); fonts and theme script wired in; old palette mechanism removed; token renames |
+| Dev fix      | `44aa102`   | Browser reload loop fixed (Turbopack persistent dev cache off)                                                                                              |
+| 2 Components | `d1fd70e`   | Buttons, tags, AI / Rule / Signature language, panels, metric band, tables, tabs, sheet, toasts, avatars, charts                                            |
+| 3 Shell      | `aa52674`   | Sidebar (Live care first, Sample groups fold), 60px top bar with ⌘K, compact and landing page headers                                                       |
+| 4 Screens    | `ab59a9a`   | Sans panel titles, responsive tables, precaution callouts, print layout, old hooks removed                                                                  |
+| 6 Wording    | none        | Checked: "patient", "Did not attend", Healthy / Watch / At Risk, sample figures unchanged                                                                   |
+| 7 Appearance | `38ce10a`   | Appearance in My profile and the top-bar menu; custom accent with contrast checks; saved to the profile                                                     |
+| 8 Sweep      | this commit | Legacy colour aliases migrated and removed; `/design-check` removed                                                                                         |
 
 ## Components added or changed
 

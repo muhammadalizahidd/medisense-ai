@@ -10,6 +10,12 @@ import {
   instruments,
   templateById,
   templatesFor,
+  consentTitles,
+  startIssues,
+  type ConsentKey,
+  type RecordingDto,
+  type RecordingStatus,
+  type RoomDto,
   type AssessAction,
   type AssessDto,
   type AssessRow,
@@ -52,6 +58,68 @@ type Obs = Omit<ObservationDto, "date"> & { date: Date };
 type Meas = Omit<MeasurementDto, "date"> & { date: Date };
 type Score = Omit<ScoreDto, "date"> & { date: Date };
 
+export interface AssessRecording {
+  status: RecordingStatus;
+  consentBy: string;
+  segments: { start: Date; end: Date | null }[];
+  durationSec: number;
+  chunkCount: number;
+  byteSize: number;
+  mime: string;
+  retentionUntil: Date | null;
+  deleted: { reason: string; byName: string; at: Date } | null;
+  accessLog: { byName: string; purpose: string; action: string; at: Date }[];
+}
+
+/** Seconds recorded so far; an open segment counts up to now. */
+export function recordedSeconds(r: AssessRecording, now = new Date()) {
+  return Math.round(
+    r.segments.reduce((sum, s) => sum + ((s.end ?? now).getTime() - s.start.getTime()) / 1000, 0),
+  );
+}
+
+export function recordingDto(
+  r: AssessRecording | null | undefined,
+  canPlay: boolean,
+  canDelete: boolean,
+): RecordingDto | null {
+  if (!r) return null;
+  return {
+    status: r.status,
+    durationSec: r.status === "stopped" ? r.durationSec : recordedSeconds(r),
+    chunkCount: r.chunkCount,
+    byteSize: r.byteSize,
+    mime: r.mime,
+    retentionUntil: r.retentionUntil?.toISOString() ?? null,
+    deleted: r.deleted ? { ...r.deleted, at: r.deleted.at.toISOString() } : null,
+    canPlay,
+    canDelete,
+    accessLog: canPlay ? r.accessLog.map((l) => ({ ...l, at: l.at.toISOString() })) : [],
+  };
+}
+
+/** The room for a telehealth assessment: the linked one, else the patient's latest with this therapist. */
+async function roomOf(a: AssessmentDoc, e: AssessExtDoc): Promise<RoomDto | null> {
+  const { telehealth } = await collections();
+  const doc = e.roomId
+    ? await telehealth.findOne({ _id: e.roomId })
+    : await telehealth.findOne(
+        { clientId: a.clientId, therapistId: a.therapistId, state: { $ne: "Not started" } },
+        { sort: { _id: -1 } },
+      );
+  if (!doc) return null;
+  const r = doc.recording;
+  return {
+    sessionId: doc._id.toHexString(),
+    linked: Boolean(e.roomId),
+    state: doc.state,
+    consentGiven: Boolean(doc.consents.recording?.given),
+    recordingStatus: r.deleted ? "Deleted per policy" : r.status,
+    durationSec: r.durationSec,
+    at: (doc.admittedAt ?? doc.waitingSince ?? doc._id.getTimestamp()).toISOString(),
+  };
+}
+
 export interface AssessExtDoc {
   _id: ObjectId;
   ref: string;
@@ -64,6 +132,16 @@ export interface AssessExtDoc {
   respondents: { id: string; name: string; role: string; permission: string }[];
   consent: string;
   photoConsent: string;
+  /** Added with the check-in step; older documents lack these, so readers default them. */
+  shareConsent?: string;
+  recordingConsent?: string;
+  consentLog?: Partial<Record<ConsentKey, { by: string; at: Date }>>;
+  checkIn?: { at: Date; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
+  startedAt?: Date | null;
+  /** The voice recording of the assessment; the audio itself lives in `assessAudio`. */
+  recording?: AssessRecording | null;
+  /** The telehealth room whose recording belongs to this assessment. */
+  roomId?: ObjectId | null;
   risk: string;
   riskNote: string;
   excluded: string[];
@@ -114,7 +192,7 @@ export interface AssessExtDoc {
   ot?: OtFlow;
 }
 
-async function exts() {
+export async function exts() {
   const { db } = await collections();
   return db.collection<AssessExtDoc>("assessExt");
 }
@@ -149,6 +227,11 @@ export function blankExt(
     respondents: [],
     consent: a.consent.obtained ? "Obtained" : "Pending",
     photoConsent: "Pending",
+    shareConsent: "Pending",
+    recordingConsent: "Pending",
+    consentLog: {},
+    checkIn: null,
+    startedAt: null,
     risk: "Unknown",
     riskNote: "",
     excluded: [],
@@ -224,7 +307,7 @@ const patchLabels: Record<string, string> = {
   remarks: "final remarks",
 };
 
-async function extFor(a: AssessmentDoc) {
+export async function extFor(a: AssessmentDoc) {
   const col = await exts();
   const found = await col.findOne({ _id: a._id });
   if (found) return found;
@@ -239,7 +322,7 @@ async function extFor(a: AssessmentDoc) {
 const canView = (u: UserDoc) => u.role === "admin" && can(u, "assessments.view");
 const canCoSign = (u: UserDoc) => u.role === "admin" && can(u, "assessments.cosign");
 
-function viewOf(
+export function viewOf(
   u: UserDoc,
   a: AssessmentDoc,
 ): { view: "clinical" | "status" | "none"; edit: boolean } {
@@ -253,6 +336,9 @@ function viewOf(
 }
 
 /* ------------------------------------------------------------------ derived state */
+
+/** The sections of step 1 are always part of an assessment; every section after them is optional. */
+const isStepOne = (key: string) => ["identity", "consent", "safety"].includes(key);
 
 function domainsOf(e: AssessExtDoc): Domain[] {
   const tpl = templateById(e.templateId);
@@ -285,6 +371,7 @@ function statusOf(a: AssessmentDoc, e: AssessExtDoc, coSignRequired: boolean): A
   if (a.status === "Signed") return coSignRequired && !e.coSign ? "Pending Review" : "Finalised";
   if (e.submitted) return "Pending Signature";
   if (e.visits.at(-1)?.paused) return "Paused";
+  if (e.startedAt) return "In Progress";
   if (
     e.observations.length ||
     e.measurements.length ||
@@ -292,7 +379,7 @@ function statusOf(a: AssessmentDoc, e: AssessExtDoc, coSignRequired: boolean): A
     Object.keys(e.ot?.answers ?? {}).length
   )
     return "In Progress";
-  if (e.respondents.length || e.risk !== "Unknown") return "Ready";
+  if (e.respondents.length || e.risk !== "Unknown" || e.checkIn) return "Ready";
   return "Requested";
 }
 
@@ -306,11 +393,6 @@ function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
     out.push(`Consent is ${e.consent.toLowerCase()}: record it before finalising.`);
   if (e.risk === "Unknown") out.push("Complete the risk and safety review.");
   if (e.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
-  const included = domainsOf(e).filter((d) => d.essential || !e.excluded.includes(d.key));
-  for (const d of included) {
-    if (domainState(e, d.key) === "Not started")
-      out.push(`${d.title}: record findings or mark Unable to assess with a reason.`);
-  }
   if (e.observations.some((o) => o.aiSuggested && !o.accepted))
     out.push("Review the AI-suggested observations: accept or discard each one.");
   if (!e.outcome) out.push("Choose the assessment outcome.");
@@ -319,7 +401,7 @@ function blockersOf(e: AssessExtDoc, a: AssessmentDoc) {
   return out;
 }
 
-async function load(id: ObjectId) {
+export async function load(id: ObjectId) {
   const db = await collections();
   const a = await db.assessments.findOne({ _id: id });
   if (!a) throw new UserFacingError("Assessment not found.", 404);
@@ -415,7 +497,7 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
   const status = statusOf(a, e, cs);
   const domains = domainsOf(e).map((d) => ({
     ...d,
-    included: Boolean(d.essential) || !e.excluded.includes(d.key),
+    included: !isStepOne(d.key) || !e.excluded.includes(d.key),
     state: domainState(e, d.key),
     reason: e.unable[d.key]
       ? `${e.unable[d.key]!.reason}${e.unable[d.key]!.note ? `: ${e.unable[d.key]!.note}` : ""}`
@@ -465,6 +547,26 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     respondents: clinical ? e.respondents : [],
     consent: e.consent,
     photoConsent: e.photoConsent,
+    shareConsent: e.shareConsent ?? "Pending",
+    recordingConsent: e.recordingConsent ?? "Pending",
+    consentLog: clinical
+      ? Object.fromEntries(
+          Object.entries(e.consentLog ?? {}).map(([k, v]) => [
+            k,
+            { by: v.by, at: v.at.toISOString() },
+          ]),
+        )
+      : {},
+    checkIn: clinical && e.checkIn ? { ...e.checkIn, at: e.checkIn.at.toISOString() } : null,
+    startedAt: e.startedAt ? e.startedAt.toISOString() : null,
+    room: clinical && e.mode === "Telehealth" ? await roomOf(a, e) : null,
+    recording: clinical
+      ? recordingDto(
+          e.recording,
+          access.edit || can(u, "recordings.manage"),
+          can(u, "recordings.manage"),
+        )
+      : null,
     risk: clinical ? e.risk : e.risk === "Unknown" ? "Unknown" : "Reviewed",
     riskNote: clinical ? e.riskNote : "",
     domains: clinical ? domains : domains.map((d) => ({ ...d, items: [], reason: "" })),
@@ -949,6 +1051,46 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         note = `Progress report signed: ${f.review.outcome}`;
         break;
       }
+      case "consent": {
+        const log = { ...(e.consentLog ?? {}) };
+        // Recorded as given or not given: the entry names who recorded it, not who gave it.
+        if (action.state === "Obtained") log[action.key] = { by: u.name, at: now };
+        else delete log[action.key];
+        set.consentLog = log;
+        if (action.key === "assessment") set.consent = action.state;
+        else if (action.key === "sharing") set.shareConsent = action.state;
+        else set.recordingConsent = action.state;
+        note = `${consentTitles[action.key]} consent: ${action.state.toLowerCase()}`;
+        break;
+      }
+      case "checkin":
+        set.checkIn = {
+          at: e.checkIn?.at ?? now,
+          identityConfirmed: action.identityConfirmed,
+          safeToProceed: action.safeToProceed,
+          by: u.name,
+        };
+        note = `Check-in: identity ${action.identityConfirmed ? "confirmed" : "not confirmed"}, ${action.safeToProceed ? "safe to go ahead" : "not yet safe to go ahead"}`;
+        break;
+      case "start": {
+        const issues = startIssues({ consent: e.consent, risk: e.risk });
+        if (issues.length) throw new UserFacingError(issues[0]!, 409);
+        if (!e.startedAt) set.startedAt = now;
+        if (!e.checkIn)
+          set.checkIn = { at: now, identityConfirmed: false, safeToProceed: false, by: u.name };
+        note = "Assessment started";
+        break;
+      }
+      case "linkroom": {
+        if (e.mode !== "Telehealth")
+          throw new UserFacingError("Only telehealth assessments use the room recording.", 409);
+        const room = await roomOf(a, e);
+        if (!room)
+          throw new UserFacingError("There is no telehealth room for this patient yet.", 409);
+        set.roomId = new ObjectId(room.sessionId);
+        note = `Telehealth room recording linked (${room.recordingStatus})`;
+        break;
+      }
       case "respondent":
         set.respondents = [
           ...e.respondents,
@@ -956,13 +1098,28 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         ];
         note = `Respondent added: ${action.name} (${action.role})`;
         break;
+      case "respondent-update": {
+        if (!e.respondents.some((r) => r.id === action.id))
+          throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.map((r) =>
+          r.id === action.id
+            ? { ...r, name: action.name, role: action.role, permission: action.permission }
+            : r,
+        );
+        note = `Present: updated ${action.name} (${action.role})`;
+        break;
+      }
+      case "respondent-remove": {
+        const gone = e.respondents.find((r) => r.id === action.id);
+        if (!gone) throw new UserFacingError("That person is not on the list.", 404);
+        set.respondents = e.respondents.filter((r) => r.id !== action.id);
+        note = `Present: removed ${gone.name} (${gone.role})`;
+        break;
+      }
       case "domain": {
         const d = domainsOf(e).find((x) => x.key === action.key);
-        if (d?.essential && !action.included)
-          throw new UserFacingError(
-            "Identity, consent, safety and the clinical summary can't be removed.",
-            409,
-          );
+        if (isStepOne(action.key) && !action.included)
+          throw new UserFacingError("Who is here, consent and safety can't be left out.", 409);
         set.excluded = action.included
           ? e.excluded.filter((k) => k !== action.key)
           : [...new Set([...e.excluded, action.key])];
@@ -1247,6 +1404,16 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           reviewedBy: u.name,
         };
         note = "Report reviewed and edited by the clinician";
+        break;
+      case "report-draft":
+        // The clinician's own wording, kept as it is typed. Editing after a review asks for a new one.
+        set.report = {
+          ...(e.report ?? { sections: [], aiDrafted: false, aiDisclosure: false }),
+          text: action.text,
+          at: e.report?.at ?? now,
+          reviewedBy: null,
+        };
+        note = "Report narrative saved as a draft";
         break;
       case "outcome":
         set.outcome = action.outcome;

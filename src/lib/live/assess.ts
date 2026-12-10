@@ -34,6 +34,86 @@ export const respondentRoles = [
   "Other",
 ] as const;
 export const consentStates = ["Obtained", "Declined", "Pending", "Not applicable"] as const;
+export const consentKeys = ["assessment", "sharing", "recording"] as const;
+export type ConsentKey = (typeof consentKeys)[number];
+export const consentTitles: Record<ConsentKey, string> = {
+  assessment: "Assessment",
+  sharing: "Sharing information",
+  recording: "Voice recording",
+};
+
+/**
+ * What still stops an assessment from starting. The same rules run in the browser (to show the
+ * list) and on the server (to refuse), so the two can never disagree.
+ */
+export function startIssues(s: { consent: string; risk: string }): string[] {
+  const out: string[] = [];
+  if (s.consent === "Declined") out.push("Consent was declined, so the assessment can't start.");
+  else if (s.consent !== "Obtained" && s.consent !== "Not applicable")
+    out.push("Switch on the assessment consent.");
+  if (s.risk === "Unknown") out.push("Complete the safety screen.");
+  if (s.risk === "Concern") out.push("A safety concern is open: escalate it or record the review.");
+  return out;
+}
+
+export const recordingControls = ["start", "pause", "resume", "stop"] as const;
+export type RecordingControl = (typeof recordingControls)[number];
+export type RecordingStatus = "recording" | "paused" | "stopped";
+
+/**
+ * The moves a recording may make. Shared so the bar shows only buttons that will work and the
+ * server refuses the rest: a recording needs the patient's yes and a started assessment, and once
+ * stopped it never restarts (a second recording would hide a gap in the first).
+ */
+export function recordingTransition(
+  current: RecordingStatus | null,
+  control: RecordingControl,
+  ok: { consent: string; started: boolean },
+): { status: RecordingStatus } | { error: string } {
+  if (control === "start") {
+    if (current) return { error: "This assessment already has a recording." };
+    if (ok.consent !== "Obtained") return { error: "Voice recording has not been agreed." };
+    if (!ok.started) return { error: "Start the assessment before recording." };
+    return { status: "recording" };
+  }
+  if (control === "pause")
+    return current === "recording" ? { status: "paused" } : { error: "Nothing is recording." };
+  if (control === "resume")
+    return current === "paused"
+      ? { status: "recording" }
+      : { error: "The recording isn't paused." };
+  return current === "recording" || current === "paused"
+    ? { status: "stopped" }
+    : { error: "Nothing is recording." };
+}
+
+export type RecordingDto = {
+  status: RecordingStatus;
+  durationSec: number;
+  chunkCount: number;
+  byteSize: number;
+  mime: string;
+  retentionUntil: string | null;
+  deleted: { reason: string; byName: string; at: string } | null;
+  /** Only for people who may play it; everyone else sees that a recording exists. */
+  canPlay: boolean;
+  /** A Clinical Lead may delete it, with a reason. */
+  canDelete: boolean;
+  accessLog: { byName: string; purpose: string; action: string; at: string }[];
+};
+
+/** The telehealth room that holds this visit's recording, so a telehealth assessment never records twice. */
+export type RoomDto = {
+  sessionId: string;
+  /** True once the clinician has tied this room to the assessment. */
+  linked: boolean;
+  state: string;
+  consentGiven: boolean;
+  recordingStatus: string;
+  durationSec: number;
+  at: string;
+};
+
 export const riskReviews = ["Reviewed", "Concern", "Unknown", "Escalated"] as const;
 export const statuses = [
   "Requested",
@@ -915,6 +995,15 @@ export type AssessDto = {
   respondents: { id: string; name: string; role: string; permission: string }[];
   consent: string;
   photoConsent: string;
+  shareConsent: string;
+  recordingConsent: string;
+  /** Who gave each consent and when, for the ones that are Obtained. */
+  consentLog: Partial<Record<ConsentKey, { by: string; at: string }>>;
+  checkIn: { at: string; identityConfirmed: boolean; safeToProceed: boolean; by: string } | null;
+  startedAt: string | null;
+  recording: RecordingDto | null;
+  /** Telehealth visits only: the room's own recording, shown instead of the voice recorder. */
+  room: RoomDto | null;
   risk: string;
   riskNote: string;
   domains: (Domain & {
@@ -1015,11 +1104,32 @@ export const assessActionSchema = z.discriminatedUnion("type", [
     riskNote: t(800),
   }),
   z.object({
+    type: z.literal("consent"),
+    key: z.enum(consentKeys),
+    state: z.enum(consentStates),
+    givenBy: t(120).optional(),
+  }),
+  z.object({
+    type: z.literal("checkin"),
+    identityConfirmed: z.boolean(),
+    safeToProceed: z.boolean(),
+  }),
+  z.object({ type: z.literal("start") }),
+  z.object({ type: z.literal("linkroom") }),
+  z.object({
     type: z.literal("respondent"),
     name: t(120).min(2),
     role: z.enum(respondentRoles),
     permission: t(200),
   }),
+  z.object({
+    type: z.literal("respondent-update"),
+    id: t(64),
+    name: t(120).min(2),
+    role: z.enum(respondentRoles),
+    permission: t(200),
+  }),
+  z.object({ type: z.literal("respondent-remove"), id: t(64) }),
   z.object({ type: z.literal("domain"), key: t(60), included: z.boolean() }),
   z.object({
     type: z.literal("unable"),
@@ -1106,8 +1216,10 @@ export const assessActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("outcome"),
     outcome: z.enum(outcomes),
-    note: t(1500).min(5, "Explain the outcome"),
+    // The rationale is optional so the choice can be saved the moment it is made.
+    note: t(1500),
   }),
+  z.object({ type: z.literal("report-draft"), text: t(20000) }),
   z.object({ type: z.literal("submit") }),
   z.object({ type: z.literal("sign") }),
   z.object({ type: z.literal("co-sign"), note: t(600) }),

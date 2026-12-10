@@ -1,5 +1,7 @@
 # Patient intake and direct booking: functional and technical plan
 
+> Partly superseded by `docs/unified-patient-intake-plan.md`: Add patient, Book visit and referral intake now share one form (`features/live/intake/add-patient-form.tsx`, `referral-intake.tsx`).
+
 Sources: `docs/Medisense-Patient-Appointment-Workflow.docx` (the appointment spec) and `docs/Medisense-Occupational-Therapy-Workflow.docx` (the OT spec). Written 5 Dec 2026 against `feat/staff-apps-redesign` after merging `backup/env/staging` (810d6f2).
 
 ## 1. What we are building, in one paragraph

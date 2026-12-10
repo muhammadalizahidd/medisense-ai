@@ -124,7 +124,8 @@ export async function ops<T = Record<string, unknown>>(
 ) {
   try {
     const res = await api<T>(url, { body });
-    toast(ok, { tone: "success", detail });
+    // An empty message is a quiet save (autosave): only a failure is announced.
+    if (ok) toast(ok, { tone: "success", detail });
     return res;
   } catch (e) {
     toast("Couldn't do that", { tone: "error", detail: e instanceof Error ? e.message : "" });

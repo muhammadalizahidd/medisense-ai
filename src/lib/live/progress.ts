@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RecordingDto } from "./assess";
 
 /* Module 16: Progress Monitoring & Clinical Reports. Shared by the server, the API and the screens. */
 
@@ -309,6 +310,17 @@ export type EpisodeRow = {
   restricted: boolean;
 };
 
+/** One delivered session of the course of care, with its voice recording when there is one. */
+export type EpisodeSession = {
+  id: string;
+  ref: string;
+  at: string;
+  therapist: string;
+  minutes: number | null;
+  noteStatus: string;
+  recording: RecordingDto | null;
+};
+
 export type EpisodeFull = {
   id: string;
   view: "edit" | "lead" | "status";
@@ -321,6 +333,7 @@ export type EpisodeFull = {
   planId: string | null;
   goals: GoalProgress[];
   observations: Observation[];
+  sessions: EpisodeSession[];
   reviews: ReviewDto[];
   reports: ReportRow[];
   discharge: {

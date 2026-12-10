@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
-import { AssessWorkspace } from "@/features/live/assess-workspace";
+import { AssessmentFlow } from "@/features/live/assessment/assessment-flow";
 import { requirePageUser } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "Assessment · Medisense" };
@@ -12,7 +12,7 @@ async function PageContent({ params }: { params: Promise<{ id: string }> }) {
   if (!(await requirePageUser(`/therapist/assessments/${id}`, "therapist"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <AssessWorkspace id={id} base="/therapist/assessments" />
+      <AssessmentFlow id={id} base="/therapist/assessments" />
     </PageContainer>
   );
 }

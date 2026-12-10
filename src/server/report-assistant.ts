@@ -27,6 +27,19 @@ import type { UserDoc } from "./models";
 import { can } from "./permissions";
 import { systemReportTable } from "./system-reports";
 
+/** People read "Fri, 4 Dec", not "2026-12-04"; hours and minutes stay out of the chat card. */
+const dayFmt = new Intl.DateTimeFormat("en-AU", {
+  timeZone: "UTC",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+const plainLabel = (v: unknown) => {
+  const t = String(v);
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? dayFmt.format(new Date(`${t}T00:00:00Z`)) : t;
+};
+const skipInCard = (label: string) => /hour|minute|^day$/i.test(label);
+
 /**
  * Built-in reports from Ask Medisense. Everything here is worked out by code, not by the model:
  * which report, the dates (in Brisbane), the clinician and the totals all come from the same
@@ -203,10 +216,10 @@ export async function answerReportRequest(
           .slice(0, 6)
           .map((r) => {
             const cells = table.columns
-              .map((c, i) => (i === 0 ? null : `${c.label} ${r[i]}`))
+              .map((c, i) => (i === 0 || skipInCard(c.label) ? null : `${c.label} ${r[i]}`))
               .filter(Boolean)
               .slice(0, 5);
-            return { label: String(r[0]), detail: cells.join(" · ") };
+            return { label: plainLabel(r[0]), detail: cells.join(" · ") };
           })
       : [];
 
@@ -223,7 +236,7 @@ export async function answerReportRequest(
         title: report.title,
         period: table.period,
         filters,
-        totals: table.totals.slice(0, 4),
+        totals: table.totals.filter((t) => !skipInCard(t.label)).slice(0, 4),
         rows: table.rows.length,
         generatedAt: table.generatedAt,
         viewHref,
@@ -308,10 +321,11 @@ async function answerCustom(
     .filter((row) => row[0] !== "Total")
     .slice(0, 8)
     .map((row) => ({
-      label: String(row[0]),
+      label: plainLabel(row[0]),
       detail: r.columns
         .slice(1)
-        .map((c, i) => `${c} ${row[i + 1]}`)
+        .map((c, i) => (skipInCard(c) ? null : `${c} ${row[i + 1]}`))
+        .filter(Boolean)
         .join(" · "),
     }));
   const t = (label: string) => r.totals.find((x) => x.label === label)?.value ?? "0";
@@ -329,7 +343,7 @@ async function answerCustom(
         title: r.title,
         period: r.filters[0]?.replace(/^Dates: /, "") ?? "",
         filters: r.filters,
-        totals: r.totals.slice(0, 4),
+        totals: r.totals.filter((t) => !skipInCard(t.label)).slice(0, 4),
         rows: totalRow ? r.rows.length - 1 : r.rows.length,
         generatedAt: r.generatedAt,
         viewHref: `/care/reports/results/${r.id}`,

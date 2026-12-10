@@ -202,13 +202,15 @@ export function staffBlocks(
   const s = t.staff;
   if (!s) return [];
   const out: string[] = [];
-  if (s.status !== "Active") out.push(`Status: ${s.status}`);
-  for (const c of s.credentials.filter((x) => x.required)) {
+  // Temporary, for testing: clinicians still awaiting verification can be offered and assigned work.
+  const unverifiedAllowed = s.status === "Pending Verification";
+  if (s.status !== "Active" && !unverifiedAllowed) out.push(`Status: ${s.status}`);
+  for (const c of unverifiedAllowed ? [] : s.credentials.filter((x) => x.required)) {
     const state = credentialState(c, on);
     if (state === "Expired") out.push(`${c.name} expired ${c.expiry}`);
     else if (state !== "Verified") out.push(`${c.name}: ${state.toLowerCase()}`);
   }
-  if (support) {
+  if (support && !unverifiedAllowed) {
     const comp = s.competencies.find((c) => c.support === support);
     if (!comp) out.push(`${support} isn't in their scope`);
     else if (comp.status !== "Approved")

@@ -53,6 +53,7 @@ import {
   type LucideIcon,
   BotMessageSquare,
   Sun,
+  ChartColumnBig,
 } from "lucide-react";
 
 export type Role = "Leadership" | "Admin" | "Supervisor" | "Clinician";
@@ -114,7 +115,19 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/hr/leave", label: "Leave and absence", icon: CalendarOff, roles: [L, A] },
       { href: "/care/hr/timesheets", label: "Timesheets", icon: Timer, roles: [L, A] },
       { href: "/care/operations", label: "Work and approvals", icon: Workflow, roles: [L, A] },
-      { href: "/care/audits", label: "Operations audit", icon: ClipboardCheck, roles: [L, A] },
+      { href: "/care/audits", label: "Live check", icon: ClipboardCheck, roles: [L, A] },
+      {
+        href: "/care/system-stats",
+        label: "System stats audit",
+        icon: ChartPie,
+        roles: [L, A],
+      },
+      {
+        href: "/care/system-audit",
+        label: "System comparison",
+        icon: ChartColumnBig,
+        roles: [L, A],
+      },
       {
         href: "/care/referrals/automation",
         label: "Referral automation",
@@ -272,6 +285,8 @@ type Section = {
   live?: boolean;
   /** Folded until opened: the pages that are still there but not part of the everyday work. */
   more?: boolean;
+  /** Sits at the foot of the menu, apart from the everyday work (audits and settings). */
+  bottom?: boolean;
 };
 
 const roleLayouts: Partial<Record<Role, Section[]>> = {
@@ -309,7 +324,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     {
       group: "Home",
       live: true,
-      hrefs: ["/admin/home", "/care/messages", "/care/operations", "/care/audits"],
+      hrefs: ["/admin/home", "/care/messages", "/care/operations"],
     },
     {
       group: "Care",
@@ -371,8 +386,16 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       ],
     },
     {
+      // The audits and the settings sit at the foot of the menu, apart from the everyday work.
+      group: "Operations and audits",
+      live: true,
+      bottom: true,
+      hrefs: ["/care/system-stats", "/care/system-audit", "/care/audits"],
+    },
+    {
       group: "Settings",
       live: true,
+      bottom: true,
       hrefs: ["/care/ai-oversight", "/care/policies", "/care/users"],
     },
     // The mobile apps sit in the header (AppLinks in top-bar.tsx), not in this menu.
@@ -410,11 +433,18 @@ export function navigationFor(
 ) {
   const layout = roleLayouts[role];
   const items = navigation.flatMap((g) => g.items);
-  const sections: { group: string; items: NavItem[]; live: boolean; more?: boolean }[] = layout
-    ? layout.map(({ group, hrefs, live, more }) => ({
+  const sections: {
+    group: string;
+    items: NavItem[];
+    live: boolean;
+    more?: boolean;
+    bottom?: boolean;
+  }[] = layout
+    ? layout.map(({ group, hrefs, live, more, bottom }) => ({
         group,
         live: Boolean(live),
         more: Boolean(more),
+        bottom: Boolean(bottom),
         items: hrefs
           .map((entry) => {
             const href = typeof entry === "string" ? entry : entry.href;
@@ -531,7 +561,35 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/audits",
-    meta: { section: "Live care", page: "Operations audit", role: "Admin" },
+    meta: { section: "Operations and audits", page: "Live check", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/areas",
+    meta: { section: "Operations and audits", page: "Areas checked", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/actions",
+    meta: { section: "Operations and audits", page: "To-do list", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/history",
+    meta: { section: "Operations and audits", page: "Report history", role: "Admin" },
+  },
+  {
+    prefix: "/care/system-stats",
+    meta: { section: "Operations and audits", page: "System stats audit", role: "Admin" },
+  },
+  {
+    prefix: "/care/system-audit",
+    meta: { section: "Operations and audits", page: "System comparison", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit/settings",
+    meta: { section: "Operations and audits", page: "Report settings", role: "Admin" },
+  },
+  {
+    prefix: "/care/daily-audit",
+    meta: { section: "Operations and audits", page: "Daily report", role: "Admin" },
   },
   {
     prefix: "/care/policies",

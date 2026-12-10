@@ -82,9 +82,9 @@ export const statusTone: Record<
 };
 
 /** The participant's Module 03 record, and one way to change it. */
-export function useParticipant(clientId: string, onChanged?: () => void) {
+export function useParticipant(clientId: string, onChanged?: () => void, enabled = true) {
   const resource = useResource<{ profile: ParticipantProfileDto }>(
-    `/api/care/clients/${clientId}/profile`,
+    enabled ? `/api/care/clients/${clientId}/profile` : null,
     (event) =>
       event.type === "care" && (!event.payload.clientId || event.payload.clientId === clientId),
   );

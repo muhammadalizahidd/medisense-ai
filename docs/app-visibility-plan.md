@@ -7,6 +7,7 @@ Status: plan only, nothing built. Surface: Roles & permissions in User control, 
 In each role's dialog, a Super Admin or any admin with role-management rights can switch three apps on or off: mobile, admin and therapist.
 
 When an app is off for a role:
+
 1. It does not appear in that person's sidebar, menu or app switcher.
 2. It cannot be opened by any route or link, including typed addresses, deep links and API calls behind it.
 
@@ -26,13 +27,15 @@ When an app is off for a role:
 **One source of truth.** A pure function, `appsFor(user)`, returns `{ admin, therapist, mobile }` from the held permissions. It lives in `src/lib/permissions/apps.ts` with no UI imports, so the sidebar, proxy and server guards all share it.
 
 **Enforcement, three layers (all required):**
-1. *Proxy* (`src/proxy.ts`): extend `/api/auth/me` to return `apps`, and extend the cached session lookup to hold them. A request to a disabled app redirects to the profile.
-2. *Server pages and layouts*: `requirePageUser` and the app layouts check the same `appsFor` result, so a page can't render if the proxy was bypassed.
-3. *API routes*: each route behind a disabled app returns 403 through `mustCan`, using a new `app.*` check, so direct API calls fail too.
+
+1. _Proxy_ (`src/proxy.ts`): extend `/api/auth/me` to return `apps`, and extend the cached session lookup to hold them. A request to a disabled app redirects to the profile.
+2. _Server pages and layouts_: `requirePageUser` and the app layouts check the same `appsFor` result, so a page can't render if the proxy was bypassed.
+3. _API routes_: each route behind a disabled app returns 403 through `mustCan`, using a new `app.*` check, so direct API calls fail too.
 
 **Navigation.** The sidebar, mobile tab bar and workspace menu filter items by `appsFor`, the same way they filter pages by permission today. The "where to land" logic (`homeFor`) picks the first enabled app, then falls back to the profile (the rule from the last change).
 
 **Edge cases to handle:**
+
 - Everything off: the person lands on their profile, which stays open to every signed-in person. The editor warns that a role with no apps can only edit their own profile.
 - A signed-in session whose role changes: the 20-second proxy cache means the change takes effect within 20 seconds. The page guard catches anything during that window.
 - Therapist-role accounts (`role: therapist`) are not staff roles. Their apps must come from somewhere; see question 2.
@@ -40,16 +43,16 @@ When an app is off for a role:
 
 ## 4. Steps
 
-| # | Work | Files |
-|---|---|---|
-| 1 | Catalogue: "Apps" group, three permission ids, built-in defaults that match today | `src/lib/permissions/catalogue.ts` and golden tests |
-| 2 | `appsFor(user)` and its unit tests | `src/lib/permissions/apps.ts` (new) |
-| 3 | `/api/auth/me` returns `apps`; proxy caches and enforces | `src/app/api/auth/me/route.ts`, `src/proxy.ts`, `src/lib/access.ts` |
-| 4 | Page and layout guards use `appsFor` | `src/server/page-auth.ts`, mobile and therapist layouts |
-| 5 | API guards for each app | `src/server/permissions.ts` and the affected routes, plus a route-permission test |
-| 6 | Navigation filters: sidebar, tab bar, workspace menu, landing page | `src/lib/navigation.ts`, `src/components/shell/*` |
-| 7 | Roles editor: Apps section in the role dialog, Super Admin locks | `src/features/live/role-dialog.tsx`, `permission-group-card.tsx` |
-| 8 | Verify: each app on and off for a built-in role and a custom role; deep links; typed addresses; API calls | Tests plus browser check |
+| #   | Work                                                                                                      | Files                                                                             |
+| --- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1   | Catalogue: "Apps" group, three permission ids, built-in defaults that match today                         | `src/lib/permissions/catalogue.ts` and golden tests                               |
+| 2   | `appsFor(user)` and its unit tests                                                                        | `src/lib/permissions/apps.ts` (new)                                               |
+| 3   | `/api/auth/me` returns `apps`; proxy caches and enforces                                                  | `src/app/api/auth/me/route.ts`, `src/proxy.ts`, `src/lib/access.ts`               |
+| 4   | Page and layout guards use `appsFor`                                                                      | `src/server/page-auth.ts`, mobile and therapist layouts                           |
+| 5   | API guards for each app                                                                                   | `src/server/permissions.ts` and the affected routes, plus a route-permission test |
+| 6   | Navigation filters: sidebar, tab bar, workspace menu, landing page                                        | `src/lib/navigation.ts`, `src/components/shell/*`                                 |
+| 7   | Roles editor: Apps section in the role dialog, Super Admin locks                                          | `src/features/live/role-dialog.tsx`, `permission-group-card.tsx`                  |
+| 8   | Verify: each app on and off for a built-in role and a custom role; deep links; typed addresses; API calls | Tests plus browser check                                                          |
 
 Estimated size: about 8 files changed for the core, plus route guards.
 

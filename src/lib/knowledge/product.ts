@@ -39,13 +39,13 @@ export const productTopics: ProductTopic[] = [
       {
         label: "3. Intake review",
         detail:
-          "The Intake Officer checks gaps, requests information through the tracking link, sets the region and sends it to triage.",
+          "The Intake Officer opens the referral in the one intake form, checks gaps, requests information through the tracking link, sets the region and sends it to clinical review.",
         href: "/care/referrals",
       },
       {
         label: "4. Clinical triage",
         detail:
-          "A Clinical Lead accepts, waitlists, declines or asks for more. A reported risk (Yes or Unknown) must be managed and given a precaution before acceptance.",
+          "A Clinical Lead records the clinical review in the same intake form: accept, waitlist, decline or ask for more. A reported risk (Yes or Unknown) must be managed and given a precaution before acceptance.",
         href: "/care/referrals",
       },
       {
@@ -107,7 +107,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /referral|refer\b|intake|tracking link|reference|msr-|needs information|waitlist|duplicate|completeness/,
     summary:
-      "Referrals arrive through the public form (/refer) or are entered by staff (Enter a referral). Each gets a reference and a private tracking link that shows progress only, never personal details. The referral moves through: Submitted → Under Admin Review → Needs Information (if asked) → Clinical Triage → Funding Review → Accepted, or Waitlisted, Declined or Withdrawn. Closed after discharge.",
+      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Add referral, Add patient and Book visit all use the same short intake form: patient, funding and contact (emergency contact, referrer), what they need (therapy, home visit, clinic or telehealth, how soon, reason, optional safety alerts), address, therapist (search or Auto-match, which only orders the list), time, and consent. Booking is optional when adding a patient: without a visit, what they need waits for a therapist, most urgent first. Anything the form doesn't ask (NDIS plan details, a child's representative, communication needs) is left pending for Complete intake. Each gets a reference and a private tracking link that shows progress only, never personal details. The referral moves through: Submitted → Under Admin Review → Needs Information (if asked) → Clinical Triage → Funding Review → Accepted, or Waitlisted, Declined or Withdrawn. Closed after discharge.",
     steps: [
       {
         label: "Form",
@@ -174,7 +174,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /assessment|assess|fca|functional capacity|template|safeguard|sign(ing)? the assessment|reassess|amend/,
     summary:
-      "The treating therapist starts an assessment from Clinical work on the patient record. Templates follow the requirements: the OT/FCA bank (14 sections) or the discipline's parameter bank. Statuses: Draft, In Progress, Awaiting Review, Signed, Amended, Cancelled.",
+      "The treating therapist starts an assessment from Clinical work on the patient record. It opens a four-step flow (check-in and consent, assess, findings, notes and sign), with a voice recording only if the patient agrees; telehealth visits use the video room's recording. Templates follow the requirements: the OT/FCA bank (14 sections) or the discipline's parameter bank. Statuses: Draft, In Progress, Awaiting Review, Signed, Amended, Cancelled.",
     steps: [
       {
         label: "Fill it in",
@@ -697,7 +697,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /assessment|template|instrument|copm|whodas|tug|berg|fca|functional capacity|reassessment|baseline|co-?sign|outcome|unable to assess|evidence/,
     summary:
-      "Every assessment from request to signed report, at Live care › Assessments: a queue, then a workspace with plan and template, findings by section, measures and scores, evidence, visits, review, an AI report draft and approval and sharing.",
+      "Every assessment from request to signed report, at Live care › Assessments: a queue, then a four-step flow: check-in with three consents and a safety screen, section cards for the assessment, a findings check with jump links, then visit notes, an optional AI report draft, sign-off and a What next card for the plan and follow-up. Voice recording starts with the assessment only if the patient agreed (telehealth uses the room recording).",
     steps: [
       {
         label: "Queue",

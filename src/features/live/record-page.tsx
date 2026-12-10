@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordIntakeActions } from "./intake/record-intake-actions";
 import { AiOnly } from "@/components/ai/ai-switch";
 import {
   AlertTriangle,
@@ -122,6 +123,11 @@ export function RecordPage({
         actions={<LiveBadge />}
       />
       <Identity r={r} />
+      {base === "/care/records" && r.access !== "finance" && (
+        <div className="mb-4 empty:hidden">
+          <RecordIntakeActions clientId={clientId} />
+        </div>
+      )}
       {r.needsPurpose && (
         <PurposeGate
           onOpen={(purpose) =>

@@ -125,6 +125,12 @@ const cases: Case[] = [
     needs: "schedule.manage",
   },
   {
+    name: "POST /patients/add",
+    load: () => import("./patients/add/route"),
+    method: "POST",
+    needs: "schedule.manage",
+  },
+  {
     name: "POST /patients/book",
     load: () => import("./patients/book/route"),
     method: "POST",
@@ -153,6 +159,24 @@ const cases: Case[] = [
     load: () => import("./patients/[id]/intake/route"),
     method: "POST",
     needs: ["referrals.process", "schedule.manage"],
+  },
+  {
+    name: "POST /referrals/[id]/accept-intake",
+    load: () => import("./referrals/[id]/accept-intake/route"),
+    method: "POST",
+    needs: "referrals.process",
+  },
+  {
+    name: "POST /patients/[id]/services",
+    load: () => import("./patients/[id]/services/route"),
+    method: "POST",
+    needs: "schedule.manage",
+  },
+  {
+    name: "POST /patients/[id]/clinical-review",
+    load: () => import("./patients/[id]/clinical-review/route"),
+    method: "POST",
+    needs: "referrals.triage",
   },
   {
     name: "GET /intake/settings",

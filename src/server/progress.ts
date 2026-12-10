@@ -10,6 +10,7 @@ import {
   reportTemplates,
   type EpisodeAction,
   type EpisodeFull,
+  type EpisodeSession,
   type EpisodeRow,
   type EpisodeState,
   type GoalProgress,
@@ -22,7 +23,9 @@ import {
   type ReviewDto,
 } from "@/lib/live/progress";
 import { restrictedDisciplines } from "@/lib/live/records";
+import { recordingDto, type AssessRecording } from "./assess";
 import { collections } from "./db";
+import { noteStatusOf } from "./dto";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
 import type { ClientDoc, PlanDoc, UserDoc } from "./models";
@@ -475,6 +478,46 @@ async function loadEpisode(key: string) {
   return { db, s, client, need, ep, clientId, needId };
 }
 
+/** Delivered sessions of this course of care, newest first, each with its voice recording if one was made. */
+async function sessionsOf(
+  db: Awaited<ReturnType<typeof collections>>,
+  u: UserDoc,
+  v: "edit" | "lead" | "status",
+  clientId: ObjectId,
+  needId: string,
+): Promise<EpisodeSession[]> {
+  const visits = await db.appointments
+    .find({ clientId, needId, status: "completed" })
+    .sort({ start: -1 })
+    .limit(40)
+    .toArray();
+  if (!visits.length) return [];
+  const exts = await db.db
+    .collection<{ _id: ObjectId; ref: string; recording?: AssessRecording | null }>("sessionExt")
+    .find({ _id: { $in: visits.map((a) => a._id) } })
+    .toArray();
+  const names = new Map(
+    (
+      await db.therapists
+        .find({ _id: { $in: visits.map((a) => a.therapistId) } }, { projection: { name: 1 } })
+        .toArray()
+    ).map((t) => [t._id.toHexString(), t.name]),
+  );
+  const manage = u.role === "admin" && can(u, "recordings.manage");
+  return visits.map((a) => {
+    const e = exts.find((x) => x._id.equals(a._id));
+    return {
+      id: a._id.toHexString(),
+      ref: e?.ref ?? a.ref ?? "",
+      at: a.start.toISOString(),
+      therapist: names.get(a.therapistId.toHexString()) ?? "",
+      minutes: a.checkOut?.minutes ?? null,
+      noteStatus: noteStatusOf(a),
+      recording: recordingDto(e?.recording, v === "edit" || (v === "lead" && manage), manage),
+    };
+  });
+}
+
 export async function episodeDetail(u: UserDoc, key: string): Promise<EpisodeFull> {
   const { db, s, client, need, ep, clientId, needId } = await loadEpisode(key);
   const v = viewOf(u, need.therapistId, need.discipline);
@@ -490,6 +533,7 @@ export async function episodeDetail(u: UserDoc, key: string): Promise<EpisodeFul
     await db.assessments.findOne({ clientId, needId }, { projection: { _id: 1 } }),
   );
   const reports = await reportRows(u, { episodeId: key });
+  const sessions = clinical ? await sessionsOf(db, u, v, clientId, needId) : [];
   const d = ep?.discharge;
   const checklist = DISCHARGE_ITEMS.map((item) => ({ item, done: Boolean(d?.checklist[item]) }));
   return {
@@ -519,6 +563,7 @@ export async function episodeDetail(u: UserDoc, key: string): Promise<EpisodeFul
           obsDto(o, goals.find((g) => g.id === o.goalId)?.title ?? "Not linked to a goal"),
         )
       : [],
+    sessions,
     reviews: (ep?.reviews ?? []).map((r) => ({
       ...r,
       items: clinical ? r.items : [],

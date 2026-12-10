@@ -252,7 +252,7 @@ type Action = { label: string; icon: LucideIcon } & (
 const actions: Action[] = [
   { label: "New patient", icon: UserPlus, sheet: "patient" },
   { label: "Book appointment", icon: CalendarPlus, sheet: "visit" },
-  { label: "Add referral", icon: FileInput, href: "/care/new" },
+  { label: "Add referral", icon: FileInput, href: "/care?add=referral" },
   { label: "Add clinical note", icon: FileCheck2, href: "/case-notes/mia-robinson" },
   { label: "Create care plan", icon: Layers, href: "/patients" },
   { label: "Log session", icon: CirclePlay, href: "/sessions/oliver-grant" },
@@ -290,7 +290,9 @@ export function QuickActions() {
             key={a.label}
             type="button"
             onClick={() =>
-              a.sheet === "patient" && !live ? router.push("/care/new") : setSheet(a.sheet ?? null)
+              a.sheet === "patient" && !live
+                ? router.push("/care?add=patient")
+                : setSheet(a.sheet ?? null)
             }
             className={actionTile}
           >
@@ -303,12 +305,14 @@ export function QuickActions() {
           title={sheet === "patient" ? "Add a patient" : "Book a visit"}
           description={
             sheet === "patient"
-              ? "The basics and their first visit. Switch on any other details you have; the rest is left for intake."
-              : "Find the patient or add someone new. Only the basics are needed now; intake can finish the rest."
+              ? "The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
+              : "Book for an existing patient, or add someone new and book them in one go."
           }
           onClose={() => setSheet(null)}
+          size="lg"
+          fluid
         >
-          <BookVisitPanel initial={sheet === "patient" ? "new" : "existing"} />
+          <BookVisitPanel mode={sheet === "patient" ? "add" : "book"} />
         </Sheet>
       )}
       {sheet === "visit" && !live && (

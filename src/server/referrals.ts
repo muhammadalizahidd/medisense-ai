@@ -48,6 +48,7 @@ import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { UserFacingError } from "./http";
 import { adminIds, notify, publish } from "./live";
+import { releaseHeldVisits } from "./held-visits";
 import type {
   ClientDoc,
   ClientNeed,
@@ -84,7 +85,7 @@ export function regionForPostcode(postcode: string): Region | null {
   return null;
 }
 
-const fullName = (r: ReferralInput) =>
+export const fullName = (r: ReferralInput) =>
   `${r.participant.firstName} ${r.participant.lastName}`.trim();
 const norm = (v: string) => v.trim().toLowerCase();
 
@@ -148,7 +149,12 @@ async function storeFiles(
   return docs;
 }
 
-async function log(actor: string, actorId: ObjectId | null, action: string, referral: ReferralDoc) {
+export async function log(
+  actor: string,
+  actorId: ObjectId | null,
+  action: string,
+  referral: ReferralDoc,
+) {
   const { audit } = await collections();
   await audit.insertOne({
     _id: new ObjectId(),
@@ -359,7 +365,7 @@ async function tellInfoNeeded(r: ReferralDoc, items: string[], message: string) 
 }
 
 /** Emails for an accepted referral: the participant's side, and a referrer with a portal account. */
-async function emailAccepted(r: ReferralDoc, services: string[]) {
+export async function emailAccepted(r: ReferralDoc, services: string[]) {
   if (!mailConfigured()) return;
   const d = r.data;
   const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
@@ -396,7 +402,7 @@ async function emailAccepted(r: ReferralDoc, services: string[]) {
   }
 }
 
-async function setStatus(
+export async function setStatus(
   referral: ReferralDoc,
   to: ReferralStatus,
   byName: string,
@@ -554,9 +560,9 @@ export async function listReferrals() {
 }
 
 /** Makes the clinical triage decision: the referrals.triage permission. */
-const isClinical = (user: UserDoc) => can(user, "referrals.triage");
+export const isClinical = (user: UserDoc) => can(user, "referrals.triage");
 
-async function loadReferral(id: ObjectId) {
+export async function loadReferral(id: ObjectId) {
   const { referrals } = await collections();
   const referral = await referrals.findOne({ _id: id });
   if (!referral) throw new UserFacingError("Referral not found.", 404);
@@ -1094,7 +1100,7 @@ export async function referralAction(admin: UserDoc, id: ObjectId, action: Refer
 }
 
 /** Who the invoices go to, from the referral's funding answers. */
-function fundingDetailsOf(input: ReferralInput) {
+export function fundingDetailsOf(input: ReferralInput) {
   const f = input.funding;
   const payer =
     f.source !== "NDIS"
@@ -1133,7 +1139,7 @@ export function acceptBlockers(r: ReferralDoc): string[] {
  * existing one intake confirmed), with a separate service request for each support asked for.
  */
 /** The service request a requested support becomes on the patient record. */
-function needFor(
+export function needFor(
   r: ReferralDoc,
   s: ReferralDoc["data"]["supports"][number],
   discipline: Discipline | undefined,
@@ -1363,16 +1369,13 @@ async function accept(
     at: new Date(),
   });
   // Visits held while this referral was reviewed are confirmed now (it was recorded at booking).
-  const confirmed = await db.appointments.updateMany(
-    { referralId: r._id, status: "tentative" },
-    { $set: { status: "booked" } },
-  );
-  if (confirmed.modifiedCount) {
+  const released = await releaseHeldVisits(r._id, admin);
+  if (released.confirmed + released.requested) {
     await db.audit.insertOne({
       _id: new ObjectId(),
       actorId: admin._id,
       actorName: admin.name,
-      action: `Confirmed ${plural(confirmed.modifiedCount, "held visit")} after accepting referral ${r.reference}`,
+      action: `Released ${plural(released.confirmed + released.requested, "held visit")} after accepting referral ${r.reference}${released.requested ? ` (${released.requested} sent to the clinician to accept)` : ""}`,
       clientId,
       referralId: r._id,
       at: new Date(),

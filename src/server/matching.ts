@@ -62,13 +62,29 @@ export function isAway(t: TherapistDoc, day: Date) {
   return (t.timeOff ?? []).some((off) => off.from <= key && key <= off.to);
 }
 
+/** The hours worked on a day: a one-off date's hours if set, otherwise the weekly hours. */
+function hoursOn(t: TherapistDoc, day: Date) {
+  const key = day.toISOString().slice(0, 10);
+  return (
+    t.extraDays?.find((x) => x.day === key) ?? t.weekly.find((w) => w.weekday === isoWeekday(day))
+  );
+}
+
+/** Earliest and latest minute slots can fall in on a day, widened by any one-off hours. */
+function windowOn(t: TherapistDoc, day: Date): Interval {
+  const extra = t.extraDays?.find((x) => x.day === day.toISOString().slice(0, 10));
+  return extra
+    ? { start: Math.min(OPEN_MINUTES, extra.start), end: Math.max(CLOSE_MINUTES, extra.end) }
+    : { start: OPEN_MINUTES, end: CLOSE_MINUTES };
+}
+
 /** True when the therapist works then, isn't away, is inside opening hours and has no visit too close. */
 export function isSlotFree(t: TherapistDoc, start: Date, appointments: AppointmentDoc[]) {
   const day = brisbaneDay(start);
   if (isAway(t, day)) return false;
   const minutes = brisbaneMinutes(start);
   const slot = { start: minutes, end: minutes + t.sessionMinutes };
-  const hours = t.weekly.find((w) => w.weekday === isoWeekday(day));
+  const hours = hoursOn(t, day);
   if (!hours || slot.start < hours.start || slot.end > hours.end) return false;
   if (start.getTime() < Date.now() + 60 * 60_000) return false;
   return ![...caseloadVisits(t, day), ...bookedOn(day, appointments)].some((busy) =>
@@ -84,9 +100,10 @@ export function slotsFrom(t: TherapistDoc, appointments: AppointmentDoc[], at: D
   const day = brisbaneDay(at);
   const fromMinutes = Math.ceil(brisbaneMinutes(at) / STEP) * STEP;
   const slots: Date[] = [];
+  const win = windowOn(t, day);
   for (
-    let m = Math.max(OPEN_MINUTES, fromMinutes);
-    m + t.sessionMinutes <= CLOSE_MINUTES && slots.length < limit;
+    let m = Math.max(win.start, fromMinutes);
+    m + t.sessionMinutes <= win.end && slots.length < limit;
     m += STEP
   ) {
     const start = atBrisbane(day, m);
@@ -95,18 +112,19 @@ export function slotsFrom(t: TherapistDoc, appointments: AppointmentDoc[], at: D
   return slots;
 }
 
-/** Open first-visit times from tomorrow, at most `perDay` a day so the choice spans the week. */
+/** Open first-visit times from today (what is left of it), at most `perDay` a day so the choice spans the week. */
 export function openSlots(
   t: TherapistDoc,
   appointments: AppointmentDoc[],
   { limit = 8, perDay = 2, from = new Date() } = {},
 ) {
   const slots: Date[] = [];
-  const first = addDays(brisbaneDay(from), 1);
+  const first = brisbaneDay(from);
   for (let d = 0; d < SEARCH_DAYS && slots.length < limit; d += 1) {
     const day = addDays(first, d);
     let today = 0;
-    for (let m = OPEN_MINUTES; m + t.sessionMinutes <= CLOSE_MINUTES; m += STEP) {
+    const win = windowOn(t, day);
+    for (let m = win.start; m + t.sessionMinutes <= win.end; m += STEP) {
       const start = atBrisbane(day, m);
       if (isSlotFree(t, start, appointments)) {
         slots.push(start);
@@ -120,20 +138,22 @@ export function openSlots(
 }
 
 /**
- * Every open first-visit start from tomorrow for `days` days, for the "show all dates" calendar.
+ * Every open first-visit start from today for `days` days, for the "show all dates" calendar.
  * Unlike `openSlots` it has no per-day limit, so each free half hour is offered.
  */
 export function allOpenSlots(
   t: TherapistDoc,
   appointments: AppointmentDoc[],
-  { days = 90, from = new Date() } = {},
+  { days = 90, from = new Date(), includeToday = true } = {},
 ) {
   const slots: Date[] = [];
-  const first = addDays(brisbaneDay(from), 1);
+  // Today's remaining times are offered too: a slot less than an hour away is already refused.
+  const first = includeToday ? brisbaneDay(from) : addDays(brisbaneDay(from), 1);
   for (let d = 0; d < days; d += 1) {
     const day = addDays(first, d);
     if (isAway(t, day)) continue;
-    for (let m = OPEN_MINUTES; m + t.sessionMinutes <= CLOSE_MINUTES; m += STEP) {
+    const win = windowOn(t, day);
+    for (let m = win.start; m + t.sessionMinutes <= win.end; m += STEP) {
       const start = atBrisbane(day, m);
       if (isSlotFree(t, start, appointments)) slots.push(start);
     }
@@ -170,6 +190,17 @@ export function ineligibility(
   return out;
 }
 
+/** Today in Brisbane, as the credential checks compare dates. */
+export const brisbaneToday = () => new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Verified means an active staff status with every required credential, registration and
+ * screening in date. Anyone else is left out of patient allotment and booking, not shown greyed.
+ */
+export function isVerified(t: TherapistDoc, today = brisbaneToday()) {
+  return ineligibility(t, null, today).length === 0;
+}
+
 export function rankTherapists(
   candidates: TherapistDoc[],
   appointmentsByTherapist: Map<string, AppointmentDoc[]>,
@@ -178,77 +209,82 @@ export function rankTherapists(
   location: string | null = null,
   postcode: string | null = null,
 ): MatchDto[] {
-  const today = new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
-  const matches = candidates.map((t): MatchDto => {
-    const blocked = ineligibility(t, support, today, location, postcode);
-    const slots = blocked.length
-      ? []
-      : openSlots(t, appointmentsByTherapist.get(t._id.toHexString()) ?? []);
-    const status = caseloadStatus(t.caseloadScore);
-    const free = t.capacity - t.activeClients;
-    const reasons: MatchDto["reasons"] = blocked.map((label) => ({ label, tone: "warn" as const }));
-    let score = blocked.length ? -1000 : 0;
-    if (!blocked.length && t.credentials) {
-      reasons.push({ label: "Registration and screening current", tone: "good" });
-    }
-    if (!blocked.length && outsideCoverage(t, location, postcode)) {
-      score -= 25;
-      reasons.push({ label: `Outside coverage (${postcode}): needs approval`, tone: "warn" });
-    }
+  const today = brisbaneToday();
+  const matches = candidates
+    .filter((t) => isVerified(t, today))
+    .map((t): MatchDto => {
+      const blocked = ineligibility(t, support, today, location, postcode);
+      const slots = blocked.length
+        ? []
+        : openSlots(t, appointmentsByTherapist.get(t._id.toHexString()) ?? []);
+      const status = caseloadStatus(t.caseloadScore);
+      const free = t.capacity - t.activeClients;
+      const reasons: MatchDto["reasons"] = blocked.map((label) => ({
+        label,
+        tone: "warn" as const,
+      }));
+      let score = blocked.length ? -1000 : 0;
+      if (!blocked.length && t.credentials) {
+        reasons.push({ label: "Registration and screening current", tone: "good" });
+      }
+      if (!blocked.length && outsideCoverage(t, location, postcode)) {
+        score -= 25;
+        reasons.push({ label: `Outside coverage (${postcode}): needs approval`, tone: "warn" });
+      }
 
-    if (t.region === clientRegion) {
-      score += 30;
-      reasons.push({ label: `Works in ${t.region}`, tone: "good" });
-    } else {
-      reasons.push({ label: `Based in ${t.region}`, tone: "neutral" });
-    }
+      if (t.region === clientRegion) {
+        score += 30;
+        reasons.push({ label: `Works in ${t.region}`, tone: "good" });
+      } else {
+        reasons.push({ label: `Based in ${t.region}`, tone: "neutral" });
+      }
 
-    if (free > 0) {
-      score += Math.min(free, 8) * 3;
-      reasons.push({ label: `${free} ${free === 1 ? "place" : "places"} free`, tone: "good" });
-    } else {
-      score -= 20;
-      reasons.push({ label: "Caseload full", tone: "warn" });
-    }
+      if (free > 0) {
+        score += Math.min(free, 8) * 3;
+        reasons.push({ label: `${free} ${free === 1 ? "place" : "places"} free`, tone: "good" });
+      } else {
+        score -= 20;
+        reasons.push({ label: "Caseload full", tone: "warn" });
+      }
 
-    if (status === "At Risk") {
-      score -= 40;
-      reasons.push({ label: "At Risk caseload", tone: "warn" });
-    } else if (status === "Watch") {
-      score -= 10;
-      reasons.push({ label: "Watch caseload", tone: "neutral" });
-    } else {
-      score += 10;
-      reasons.push({ label: "Healthy caseload", tone: "good" });
-    }
+      if (status === "At Risk") {
+        score -= 40;
+        reasons.push({ label: "At Risk caseload", tone: "warn" });
+      } else if (status === "Watch") {
+        score -= 10;
+        reasons.push({ label: "Watch caseload", tone: "neutral" });
+      } else {
+        score += 10;
+        reasons.push({ label: "Healthy caseload", tone: "good" });
+      }
 
-    const firstSlot = slots[0];
-    if (firstSlot) {
-      const days = Math.round((firstSlot.getTime() - Date.now()) / 86_400_000);
-      if (days <= 2) score += 20;
-      else if (days <= 5) score += 10;
-    } else {
-      score -= 50;
-      reasons.push({ label: "No times in the next 2 weeks", tone: "warn" });
-    }
+      const firstSlot = slots[0];
+      if (firstSlot) {
+        const days = Math.round((firstSlot.getTime() - Date.now()) / 86_400_000);
+        if (days <= 2) score += 20;
+        else if (days <= 5) score += 10;
+      } else {
+        score -= 50;
+        reasons.push({ label: "No times in the next 2 weeks", tone: "warn" });
+      }
 
-    return {
-      therapistId: t._id.toHexString(),
-      name: t.name,
-      discipline: t.discipline,
-      region: t.region,
-      seniority: t.seniority,
-      status,
-      activeClients: t.activeClients,
-      capacity: t.capacity,
-      sessionMinutes: t.sessionMinutes,
-      score,
-      reasons,
-      eligible: blocked.length === 0,
-      slots: slots.map((s) => s.toISOString()),
-      availability: availabilitySummary(t),
-    };
-  });
+      return {
+        therapistId: t._id.toHexString(),
+        name: t.name,
+        discipline: t.discipline,
+        region: t.region,
+        seniority: t.seniority,
+        status,
+        activeClients: t.activeClients,
+        capacity: t.capacity,
+        sessionMinutes: t.sessionMinutes,
+        score,
+        reasons,
+        eligible: blocked.length === 0,
+        slots: slots.map((s) => s.toISOString()),
+        availability: availabilitySummary(t),
+      };
+    });
   return matches.sort((a, b) => b.score - a.score);
 }
 

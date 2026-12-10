@@ -405,7 +405,7 @@ function Recorder({
   /** This browser holds the microphone for the recording. */
   const [mine, setMine] = useState(false);
   const live = state === "Recording" || state === "Paused";
-  const url = `/api/care/sessions/${s.id}/recording`;
+  const url = `/api/care/sessions/${s.id}/ot-recording`;
   const present = s.attendees.filter((a) => a.present);
   const allAgree = present.length > 0 && present.every((a) => a.recordingConsent === "Given");
   const running = s.attendance === "In Progress";

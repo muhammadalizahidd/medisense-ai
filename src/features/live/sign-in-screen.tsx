@@ -69,6 +69,7 @@ export function SignInScreen({
   // Set once a temporary password is accepted, so the heading matches the "choose" step.
   const [choosing, setChoosing] = useState<SessionUser | null>(pendingUser);
   const [quick, setQuick] = useState(false);
+  const [who, setWho] = useState<"staff" | "patient">("staff");
   const staffArea = Boolean(
     next &&
     STAFF_AREAS.some((p) => next === p || next.startsWith(`${p}/`) || next.startsWith(`${p}?`)),
@@ -178,6 +179,8 @@ export function SignInScreen({
               variant="welcome"
               initialEmail={prefill?.email}
               staffOnly={staffArea}
+              initialWho={who}
+              onWhoChange={setWho}
               pendingUser={pendingUser}
               onChoosePassword={setChoosing}
               onSignedIn={(user) => enter(next ?? homeFor(user.role, user.staffRoles))}
@@ -213,19 +216,21 @@ export function SignInScreen({
                   : "Medisense portal accounts, set up for quick access. Choose one to fill in its email, then enter the password your Medisense admin gave you."}
               </p>
               <ul className="si-accounts">
-                {testAccounts.map((a) => (
-                  <li key={a.id}>
-                    <button
-                      type="button"
-                      aria-pressed={prefill?.email === a.id}
-                      onClick={() => void pick(a)}
-                      className="si-account"
-                    >
-                      <strong>{a.name}</strong>
-                      <small>{a.role}</small>
-                    </button>
-                  </li>
-                ))}
+                {testAccounts
+                  .filter((a) => (a.role === "Patient") === (!staffArea && who === "patient"))
+                  .map((a) => (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        aria-pressed={prefill?.email === a.id}
+                        onClick={() => void pick(a)}
+                        className="si-account"
+                      >
+                        <strong>{a.name}</strong>
+                        <small>{a.role}</small>
+                      </button>
+                    </li>
+                  ))}
               </ul>
             </div>
           )}

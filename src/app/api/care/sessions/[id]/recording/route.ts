@@ -1,67 +1,64 @@
-import { NextResponse } from "next/server";
 import { requireUser } from "@/server/auth";
-import { handle, parseId, readJson, UserFacingError } from "@/server/http";
 import {
-  addChunk,
+  deleteSessionRecording,
   MAX_CHUNK_BYTES,
-  playback,
-  recorderAction,
-  recorderSchema,
+  sessionRecordingControl,
+  putSessionChunk,
+  readSessionAudio,
+  recordingControlSchema,
+  recordingDeleteSchema,
 } from "@/server/session-recording";
+import { audioResponse } from "@/server/audio-response";
+import { handle, parseId, readJson, UserFacingError } from "@/server/http";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Start, pause, resume or stop recording an in-person session. */
+/** Start, pause, resume or stop the voice recording of a session. */
 export async function POST(request: Request, { params }: Params) {
   return handle(async () => {
     const user = await requireUser("therapist");
-    return recorderAction(
-      user,
-      parseId((await params).id),
-      await readJson(request, recorderSchema),
-    );
+    const { type } = await readJson(request, recordingControlSchema);
+    return sessionRecordingControl(user, parseId((await params).id), type);
   });
 }
 
-/** One piece of the recording's audio, numbered by the x-seq header. */
+/** One chunk of audio; the number makes a retry harmless. */
 export async function PUT(request: Request, { params }: Params) {
   return handle(async () => {
     const user = await requireUser("therapist");
-    const length = Number(request.headers.get("content-length") ?? 0);
-    if (length > MAX_CHUNK_BYTES) throw new UserFacingError("That piece is too large.", 400);
-    return addChunk(
+    const seq = Number(request.headers.get("x-chunk-seq"));
+    const bytes = Buffer.from(await request.arrayBuffer());
+    if (bytes.length > MAX_CHUNK_BYTES)
+      throw new UserFacingError("That audio part is too large.", 400);
+    return putSessionChunk(
       user,
       parseId((await params).id),
-      Number(request.headers.get("x-seq")),
+      seq,
+      bytes,
       request.headers.get("content-type") ?? "",
-      await request.arrayBuffer(),
     );
   });
 }
 
-/** Playback, streamed piece by piece. No download: the response is marked inline. */
-export async function GET(_: Request, { params }: Params) {
-  let failure: unknown = null;
+/** The recording for playback. The reason is written to the access log. */
+export async function GET(request: Request, { params }: Params) {
   try {
     const user = await requireUser("admin", "therapist");
-    const { mime, parts } = await playback(user, parseId((await params).id));
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const p of parts) controller.enqueue(new Uint8Array(p));
-        controller.close();
-      },
-    });
-    return new NextResponse(stream, {
-      headers: {
-        "Content-Type": mime,
-        "Content-Disposition": "inline",
-        "Cache-Control": "no-store",
-      },
-    });
+    const purpose = new URL(request.url).searchParams.get("purpose")?.slice(0, 200) || "Review";
+    const { bytes, mime } = await readSessionAudio(user, parseId((await params).id), purpose);
+    return audioResponse(request, bytes, mime);
   } catch (error) {
-    failure = error;
+    // The shared wrapper builds JSON errors, which is right for a failed fetch here too.
+    return handle(async () => {
+      throw error;
+    });
   }
+}
+
+export async function DELETE(request: Request, { params }: Params) {
   return handle(async () => {
-    throw failure;
+    const user = await requireUser("admin");
+    const { reason } = await readJson(request, recordingDeleteSchema);
+    return deleteSessionRecording(user, parseId((await params).id), reason);
   });
 }

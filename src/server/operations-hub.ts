@@ -326,6 +326,7 @@ async function matchingCases(): Promise<MatchCaseDto[]> {
         location: n.location ?? "Home",
         region: c.region,
         waitingDays: Math.max(0, Math.floor((Date.now() - c.createdAt.getTime()) / 86_400_000)),
+        urgency: n.urgency ?? "routine",
         risk,
         precaution: Boolean(c.precautions),
         blockers,
@@ -334,7 +335,9 @@ async function matchingCases(): Promise<MatchCaseDto[]> {
       });
     }
   }
-  return out.sort((a, b) => b.waitingDays - a.waitingDays);
+  // Urgent first, then within two weeks, then the longest wait.
+  const order = { urgent: 0, "two-weeks": 1, routine: 2 } as const;
+  return out.sort((a, b) => order[a.urgency] - order[b.urgency] || b.waitingDays - a.waitingDays);
 }
 
 export async function caseMatches(u: UserDoc, clientId: ObjectId, needId: string) {

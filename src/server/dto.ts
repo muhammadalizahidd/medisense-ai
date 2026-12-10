@@ -196,6 +196,7 @@ export function assignmentDto(
     firstVisit: firstVisit.toISOString(),
     declineReason: a.declineReason,
     createdAt: a.createdAt.toISOString(),
+    kind: a.kind ?? "case",
   };
 }
 

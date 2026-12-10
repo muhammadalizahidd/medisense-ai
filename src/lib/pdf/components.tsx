@@ -78,6 +78,20 @@ const s = StyleSheet.create({
     color: c.ink500,
     fontSize: size.tiny,
   },
+  logoHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 0.75,
+    borderBottomColor: c.border,
+    marginBottom: space.lg,
+  },
+  coverBrand: {
+    marginTop: space.sm,
+    fontSize: 14,
+    fontWeight: 700,
+    letterSpacing: 3,
+    color: c.navy,
+  },
   title: { fontSize: size.title, fontWeight: 600, color: c.navy, lineHeight: 1.2 },
   subtitle: { marginTop: 4, fontSize: size.body, color: c.ink700, lineHeight: 1.4 },
   titleBlock: { marginBottom: space.lg },
@@ -188,8 +202,11 @@ export function DocPage({
   kind,
   footer,
   orientation = "portrait",
+  band = true,
   children,
 }: {
+  /** False drops the navy band for a cleaner page (the cover carries the brand instead). */
+  band?: boolean;
   /** What this is: "Report", "Invoice". Shown on the right of the band. */
   kind: string;
   /** Left side of the footer: when the data is from and who may see it. */
@@ -199,14 +216,20 @@ export function DocPage({
   children: ReactNode;
 }) {
   return (
-    <Page size="A4" orientation={orientation} style={s.page}>
-      <View style={s.band} fixed>
-        <View style={s.brandRow}>
-          <LogoMark />
-          <Text style={s.brand}>MEDISENSE</Text>
+    <Page
+      size="A4"
+      orientation={orientation}
+      style={[s.page, band ? {} : { paddingTop: size.page.side }]}
+    >
+      {band && (
+        <View style={s.band} fixed>
+          <View style={s.brandRow}>
+            <LogoMark />
+            <Text style={s.brand}>MEDISENSE</Text>
+          </View>
+          <Text style={s.bandNote}>{kind}</Text>
         </View>
-        <Text style={s.bandNote}>{kind}</Text>
-      </View>
+      )}
       {children}
       <View style={s.footerRule} fixed />
       <Text style={s.footerLeft} fixed>
@@ -218,6 +241,25 @@ export function DocPage({
         render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
       />
     </Page>
+  );
+}
+
+/**
+ * The top fifth of a report's first page: the Medisense mark centred in that space, both ways, with
+ * a hairline under it. The report starts right below on the same page.
+ */
+export function LogoHeader({
+  orientation = "portrait",
+}: {
+  orientation?: "portrait" | "landscape";
+}) {
+  const pageHeight = orientation === "landscape" ? 595.28 : 841.89;
+  return (
+    <View style={[s.logoHeader, { height: pageHeight * 0.2 - size.page.side }]}>
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
+      <Image src={PDF_MARK_PNG} style={{ width: 56, height: 42 }} />
+      <Text style={s.coverBrand}>MEDISENSE</Text>
+    </View>
   );
 }
 
@@ -237,7 +279,11 @@ export function TitleBlock({ title, subtitle }: { title: string; subtitle?: stri
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={s.section}>
-      <View style={s.sectionHead} minPresenceAhead={110}>
+      {/* react-pdf only moves an element to the next page when something comes before it in the
+          same parent, so this empty marker lets the heading follow its table instead of sitting
+          alone at the foot of a page. */}
+      <View />
+      <View style={s.sectionHead} minPresenceAhead={110} wrap={false}>
         <View style={s.rule} />
         <Text style={s.sectionTitle}>{title}</Text>
       </View>
@@ -529,6 +575,52 @@ export function BarChart({ data, labelWidth = 64 }: { data: Bar[]; labelWidth?: 
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Tiles four to a row, since a row holds four. */
+export function TileRows({ tiles }: { tiles: Tile[] }) {
+  const rows: Tile[][] = [];
+  for (let i = 0; i < tiles.length; i += 4) rows.push(tiles.slice(i, i + 4));
+  return (
+    <View wrap={false}>
+      {rows.map((row, i) => (
+        <View key={i} style={i ? { marginTop: space.sm } : undefined}>
+          <StatTiles tiles={row} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A table under the tiles. A short one moves whole to the next page, so its heading row never sits
+ * alone at the foot of a page.
+ */
+export function Block({
+  rows,
+  children,
+  breakable = false,
+}: {
+  rows: number;
+  children: ReactNode;
+  /** For a table straight under a section heading: it may break so the heading keeps company. */
+  breakable?: boolean;
+}) {
+  if (rows <= (breakable ? 8 : 20))
+    return (
+      <View style={{ marginTop: space.md }} wrap={false}>
+        {children}
+      </View>
+    );
+  // A long table may break, but only after its heading row and a few rows: the empty marker gives
+  // react-pdf something before the check, which it needs before it will move anything.
+  return (
+    <View style={{ marginTop: space.md }}>
+      <View />
+      <View minPresenceAhead={90} />
+      {children}
     </View>
   );
 }

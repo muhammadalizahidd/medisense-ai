@@ -81,10 +81,10 @@ export const groupDimensions = [
 ] as const;
 export type GroupDimension = (typeof groupDimensions)[number];
 export const dimensionLabels: Record<GroupDimension, string> = {
-  setting: "Setting",
-  status: "Attendance status",
-  discipline: "Discipline",
-  purpose: "Visit purpose",
+  setting: "Where (home, school, telehealth)",
+  status: "Did it go ahead",
+  discipline: "Therapy",
+  purpose: "What the visit was for",
   therapist: "Therapist",
   date: "Date",
 };
