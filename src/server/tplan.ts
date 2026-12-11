@@ -597,6 +597,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
       shared: e.sharing.shared,
       restricted: restrictedDisciplines.includes(discipline),
       updatedAt: p.updatedAt.toISOString(),
+      planned: e.ot?.sessions ?? 0,
     });
   }
   // Episodes accepted for treatment with no plan yet (section 3: Not Started).
@@ -627,6 +628,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
         shared: false,
         restricted: restrictedDisciplines.includes(n.discipline),
         updatedAt: c.createdAt.toISOString(),
+        planned: 0,
       });
     }
   }

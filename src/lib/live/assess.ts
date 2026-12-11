@@ -570,6 +570,11 @@ export type AssessRow = {
   /** The patient's suburb and funding stream, for the Clinical work list. */
   place: string;
   program: string;
+  /** The service it belongs to, which links it to its treatment plan. */
+  needId: string | null;
+  signedAt: string | null;
+  /** The end-of-treatment review is signed. */
+  reviewed: boolean;
 };
 
 /* ------------------------------------------------------------------ actions */

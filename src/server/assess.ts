@@ -736,6 +736,9 @@ export async function assessQueue(
       updatedAt: a.updatedAt.toISOString(),
       place: c?.suburb ?? "",
       program: c?.funding ?? "",
+      needId: a.needId ?? null,
+      signedAt: a.signed?.at.toISOString() ?? null,
+      reviewed: isOt(e) && Boolean(e.ot?.review?.signed),
     });
   }
   return rows;

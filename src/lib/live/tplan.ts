@@ -374,6 +374,8 @@ export type PlanRow = {
   shared: boolean;
   restricted: boolean;
   updatedAt: string;
+  /** Sessions the plan sets out, 0 when not set yet. */
+  planned: number;
 };
 
 /* ------------------------------------------------------------------ actions */
