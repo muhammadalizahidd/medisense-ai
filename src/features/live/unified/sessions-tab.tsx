@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Circle, Mic, Pause, Play, Square, Video } from "lucide-react";
+import { ArrowRight, Check, Circle, CloudOff, Mic, Pause, Play, Square, Video } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiOnly, useAiText } from "@/components/ai/ai-switch";
 import { AiDraft, Signature } from "@/components/ai/provenance";
@@ -18,6 +18,9 @@ import { th, td } from "../funding-bits";
 import { dayOnly, ops, when } from "../ops-bits";
 import { Lab, Pills, Tick, UCard, goodNote, note } from "./bits";
 import { useUnified } from "./context";
+import { applySessionAction } from "./session-optimistic";
+import { useQueued } from "./use-queued";
+import { useOnline, useOutbox } from "@/lib/live/outbox";
 
 const gasLabel = (v: number) => (v > 0 ? `+${v}` : String(v));
 
@@ -163,6 +166,72 @@ export type StepId = "checkin" | "record" | "note" | "goals";
 
 const ENDED = ["Completed", "Partially Completed", "Safety Stop", "No Show", "Cancelled"];
 
+/** Session changes that can wait on the device while offline; signing always needs the server. */
+const offlineSession = new Set(["attendee", "check-in", "end", "note", "intervention"]);
+
+const sessionLabel: Record<string, string> = {
+  attendee: "Recording agreement",
+  "check-in": "Check-in",
+  end: "End of session",
+  note: "Session note",
+  intervention: "Goal rating",
+};
+
+/**
+ * One session as the window shows it: every change applies at once and is sent in order, or kept
+ * on this device while offline. Signing the note needs the server's checks, so it waits for a
+ * connection instead.
+ */
+export function useSessionRecord(id: string, onChange: () => void) {
+  const url = `/api/care/sessions/${id}`;
+  const { data, error, loading, reload } = useResource<{ session: SessionFull }>(
+    url,
+    (e) => e.type === "care",
+  );
+  const q = useQueued(url, data?.session ?? null, applySessionAction, reload);
+  const { run } = q;
+  const post: PostFn = async (body, ok) => {
+    const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+    const type = typeof b.type === "string" ? b.type : "";
+    if (!offlineSession.has(type) || b.sign === true) {
+      const res = await ops(url, body, ok);
+      reload();
+      onChange();
+      return Boolean(res);
+    }
+    const goal =
+      b.intervention && typeof b.intervention === "object" && "goalIds" in b.intervention
+        ? String((b.intervention.goalIds as unknown[])[0] ?? "")
+        : "";
+    const r = await run(body, {
+      label: sessionLabel[type] ?? "Session change",
+      ok,
+      // Only the latest note text and the latest rating per goal need to go.
+      merge: type === "note" ? "note" : type === "intervention" ? `gas:${goal}` : undefined,
+    });
+    onChange();
+    return r !== null;
+  };
+  return { s: q.view, error, loading, reload, post };
+}
+
+/** Says when session changes are waiting on this device for the connection. */
+export function WaitingNote() {
+  const box = useOutbox();
+  const n = box.offline ? box.entries.length : 0;
+  return (
+    <p role="status" className="mb-3 flex min-h-5 items-center gap-1.5 text-caption text-ink-500">
+      {n > 0 && (
+        <>
+          <CloudOff className="size-3.5" aria-hidden="true" />
+          Offline · {n} change{n === 1 ? "" : "s"} kept on this device, saved when you&apos;re back
+          online.
+        </>
+      )}
+    </p>
+  );
+}
+
 /** Where a session stands decides the step it opens on. */
 export function stepFor(s: SessionFull): StepId {
   const signed = s.record === "Signed" || s.record === "Amended";
@@ -182,19 +251,8 @@ function SessionSheet({
   onClose: () => void;
 }) {
   const { reload: reloadPlan } = useContext(SessionPlan);
-  const url = `/api/care/sessions/${id}`;
-  const { data, error, loading, reload } = useResource<{ session: SessionFull }>(
-    url,
-    (e) => e.type === "care",
-  );
+  const { s, error, loading, reload, post } = useSessionRecord(id, reloadPlan);
   const [picked, setPicked] = useState<StepId | null>(null);
-  const post = async (body: unknown, ok: string) => {
-    const res = await ops(url, body, ok);
-    reload();
-    reloadPlan();
-    return Boolean(res);
-  };
-  const s = data?.session;
   return (
     <Sheet
       title={s ? `Session · ${dayOnly(s.start)}` : "Session"}
@@ -212,17 +270,20 @@ function SessionSheet({
           aria-label="Loading the session"
         />
       ) : (
-        <SessionSteps
-          s={s}
-          step={picked ?? stepFor(s)}
-          go={setPicked}
-          post={post}
-          recording={row?.recording ?? "Off"}
-          onRecording={() => {
-            reload();
-            reloadPlan();
-          }}
-        />
+        <>
+          <WaitingNote />
+          <SessionSteps
+            s={s}
+            step={picked ?? stepFor(s)}
+            go={setPicked}
+            post={post}
+            recording={row?.recording ?? "Off"}
+            onRecording={() => {
+              reload();
+              reloadPlan();
+            }}
+          />
+        </>
       )}
     </Sheet>
   );
@@ -813,6 +874,7 @@ function GoalsStep({
   go: (n: StepId | null) => void;
 }) {
   const plan = useContext(SessionPlan);
+  const online = useOnline();
   const [ai, setAi] = useState<Suggestion[] | null>(null);
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -829,7 +891,8 @@ function GoalsStep({
       {
         type: "intervention",
         intervention: {
-          id: rec?.id,
+          // A rating made offline has a placeholder id until the server gives it a real one.
+          id: rec?.id.startsWith("local-") ? undefined : rec?.id,
           activity: `Goal attainment: ${g.title}`.slice(0, 160),
           goalIds: [g.id],
           minutes: null,
@@ -971,16 +1034,18 @@ function GoalsStep({
           <>
             <span className="mr-auto text-caption text-ink-500">
               {goals.length ? `${rated} of ${goals.length} goals rated. ` : ""}
-              {goals.length
-                ? "Signing locks the note and ratings and updates the progress."
-                : "Signing locks the note."}
+              {!online
+                ? "Waiting for a connection to sign. Your note and ratings are kept on this device."
+                : goals.length
+                  ? "Signing locks the note and ratings and updates the progress."
+                  : "Signing locks the note."}
             </span>
             {text.trim().length < 3 ? (
               <Button variant="secondary" onClick={() => go("note")}>
                 Write the note first
               </Button>
             ) : (
-              <Button variant="primary" disabled={busy} onClick={sign}>
+              <Button variant="primary" disabled={busy || !online} onClick={sign}>
                 <Check className="size-4" aria-hidden="true" /> Sign the session
               </Button>
             )}

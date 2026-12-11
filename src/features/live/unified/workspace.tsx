@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, CloudOff, FileText, Lock, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { TabPanel, Tabs, useTab, type TabDef } from "@/components/ui/tabs";
@@ -26,6 +26,8 @@ import { AssessTab, ClinicalNotesTab, ScenarioTab } from "./assess-tabs";
 import { CheckList } from "./bits";
 import { UnifiedProvider, useFlowState, type TabId } from "./context";
 import { applyPlanAction } from "./plan-optimistic";
+import { useOutboxFailures, useQueued } from "./use-queued";
+import { send } from "@/lib/live/outbox";
 import { PlanTab, schedule } from "./plan-tab";
 import { ProgressTab } from "./progress-tab";
 import { FindingsTab, RemarksTab, ReportTab } from "./report-tabs";
@@ -51,6 +53,31 @@ const sentence = (d: string) => d.charAt(0) + d.slice(1).toLowerCase();
  * plan, recorded sessions and progress in one window, with the patient over the top. AI never
  * writes anything here; rules suggest and are labelled; the therapist decides and signs.
  */
+/** Assessment actions that are plain edits, so they can be kept on the device while offline. */
+const offlineActs = new Set([
+  "ot-comment",
+  "ot-observation-remove",
+  "ot-report-extra",
+  "ot-report-section",
+  "ot-review",
+  "observe",
+  "score",
+]);
+
+/** Plan actions that are plain edits, so they can be kept on the device while offline. */
+const offlineEdits = new Set([
+  "header",
+  "ot-plan",
+  "goal",
+  "goal-gas",
+  "goal-remove",
+  "goal-state",
+  "intervention",
+  "intervention-remove",
+  "barrier",
+  "measure",
+]);
+
 export function UnifiedWorkspace({
   a,
   url,
@@ -70,19 +97,12 @@ export function UnifiedWorkspace({
     (e) => e.type === "care",
   );
   const serverPlan = planRes.data?.plan ?? null;
-  // Plan changes show at once and are sent in order; each drops out once the server's copy
-  // (fetched after it was saved) arrives, so nothing flickers back while it's on its way.
-  const [pending, setPending] = useState<{ id: number; body: unknown; done: boolean }[]>([]);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const seq = useRef(0);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server copy now holds them
-    setPending((x) => (x.some((y) => y.done) ? x.filter((y) => !y.done) : x));
-  }, [planRes.data]);
-  const plan = useMemo(
-    () => (serverPlan ? pending.reduce((p, x) => applyPlanAction(p, x.body), serverPlan) : null),
-    [serverPlan, pending],
-  );
+  // Plan edits show at once and are sent in order; offline they wait on this device and go
+  // when the connection is back (src/lib/live/outbox.ts).
+  const { reload: reloadPlanOnly } = planRes;
+  const queued = useQueued(planUrl, serverPlan, applyPlanAction, reloadPlanOnly);
+  const plan = queued.view;
+  const box = useOutboxFailures();
   const sessions = useMemo(() => sessRes.data?.sessions ?? [], [sessRes.data]);
   const [tab, setTab] = useTab(tabDefs);
   const locked = Boolean(a.signed) || !a.canEdit;
@@ -107,6 +127,28 @@ export function UnifiedWorkspace({
 
   const act = useCallback(
     async (body: unknown, ok?: string) => {
+      const type = body && typeof body === "object" && "type" in body ? String(body.type) : "";
+      // Comments, observations, scores and report wording are kept on the device while offline;
+      // signing, submitting and reopening need the server's checks and stay online-only.
+      if (offlineActs.has(type)) {
+        try {
+          const r = await send(url, body, { label: "Assessment change" });
+          if (r.queued)
+            toast("Kept on this device", {
+              tone: "info",
+              detail: "It will save when you're back online.",
+            });
+          else {
+            if (ok !== "") toast(ok ?? "Saved", { tone: "success" });
+            reload();
+            reloadPlan();
+          }
+          return true;
+        } catch (e) {
+          toast("Couldn't do that", { tone: "error", detail: e instanceof Error ? e.message : "" });
+          return false;
+        }
+      }
       // Actions read the saved answers, so waiting taps go first; offline, nothing is sent.
       try {
         await flush();
@@ -121,26 +163,31 @@ export function UnifiedWorkspace({
     },
     [flush, url, reload, reloadPlan],
   );
+  const { run: runPlan } = queued;
   const planAct = useCallback(
-    async (body: unknown, ok?: string) => {
+    async (body: unknown, ok?: string): Promise<Record<string, unknown> | null> => {
       if (!planUrl) return null;
-      const id = ++seq.current;
-      setPending((x) => [...x, { id, body, done: false }]);
-      // The change is already on screen, so a routine save is quiet; failures still show.
-      const run = queue.current.then(() => ops(planUrl, body, !ok || ok === "Saved" ? "" : ok));
-      queue.current = run.catch(() => undefined);
-      const res = await run.catch(() => undefined);
-      // A refused change goes straight away; a saved one waits for the fresh copy.
-      setPending((x) =>
-        res ? x.map((y) => (y.id === id ? { ...y, done: true } : y)) : x.filter((y) => y.id !== id),
-      );
+      const type = body && typeof body === "object" && "type" in body ? String(body.type) : "";
+      // Edits can wait for the connection. Signing, booking and review steps need the server's
+      // checks there and then, so they go now or not at all.
+      if (offlineEdits.has(type)) {
+        const r = await runPlan(body, {
+          label: "Plan change",
+          ok: !ok || ok === "Saved" ? undefined : ok,
+        });
+        reloadSessions();
+        return r;
+      }
+      const res = await ops(planUrl, body, !ok || ok === "Saved" ? "" : ok);
       reloadPlan();
-      if (body && typeof body === "object" && "type" in body && body.type === "sign") reload();
+      if (type === "sign") reload();
       return res ?? null;
     },
-    [planUrl, reloadPlan, reload],
+    [planUrl, runPlan, reloadPlan, reloadSessions, reload],
   );
 
+  // Answers, plan edits and session changes all wait the same way while offline.
+  const waitingCount = (offline ? unsaved : 0) + (box.offline ? box.entries.length : 0);
   const blockers = reportBlockers(f);
   const done = sessions.filter((s) => ["Completed", "Partially Completed"].includes(s.attendance));
   const tabs = tabDefs.map((t) => ({
@@ -178,11 +225,11 @@ export function UnifiedWorkspace({
       <AssessHeader a={a} f={f} plan={plan} done={done.length} base={base} />
       {/* Space is kept for the note, so it never pushes the page about. */}
       <p role="status" className="flex min-h-6 items-center gap-1.5 pt-2 text-caption text-ink-500">
-        {offline && unsaved > 0 && (
+        {waitingCount > 0 && (
           <>
             <CloudOff className="size-3.5" aria-hidden="true" />
-            Offline · {unsaved} change{unsaved === 1 ? "" : "s"} kept on this device, saved when
-            you&apos;re back online.
+            Offline · {waitingCount} change{waitingCount === 1 ? "" : "s"} kept on this device,
+            saved when you&apos;re back online.
           </>
         )}
       </p>

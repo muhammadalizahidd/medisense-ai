@@ -1,15 +1,21 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { useResource } from "@/lib/live/client";
-import type { SessionFull } from "@/lib/live/sessions";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
-import { ops } from "../ops-bits";
-import { SessionPlan, SessionSteps, stepFor, type StepId } from "./sessions-tab";
+import {
+  SessionPlan,
+  SessionSteps,
+  WaitingNote,
+  stepFor,
+  useSessionRecord,
+  type StepId,
+} from "./sessions-tab";
+import { useOutboxFailures } from "./use-queued";
 
 /**
  * One session on its own page, in the same four-step window the assessment's Sessions tab opens
@@ -22,12 +28,11 @@ export function SessionPage({
   id: string;
   base: "/therapist/sessions" | "/care/sessions";
 }) {
-  const url = `/api/care/sessions/${id}`;
-  const { data, error, loading, reload } = useResource<{ session: SessionFull }>(
-    url,
-    (e) => e.type === "care",
-  );
-  const planId = data?.session.planId ?? null;
+  // The plan is known only once the session loads, so its refresh is looked up when needed.
+  const refreshPlan = useRef<() => void>(() => undefined);
+  const after = useCallback(() => refreshPlan.current(), []);
+  const { s: session, error, loading, reload, post } = useSessionRecord(id, after);
+  const planId = session?.planId ?? null;
   const planUrl = planId ? `/api/care/plans/${planId}` : null;
   const plan = useResource<{ plan: PlanFullDto }>(planUrl, (e) => e.type === "care");
   const rows = useResource<{ sessions: PlanSessionRow[] }>(
@@ -35,19 +40,19 @@ export function SessionPage({
     (e) => e.type === "care",
   );
   const [picked, setPicked] = useState<StepId | null>(null);
-  if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  if (loading || !data) return <Skeleton className="h-[760px]" />;
-  const s = data.session;
-  const reloadPlan = () => {
-    plan.reload();
-    rows.reload();
-  };
-  const post = async (body: unknown, ok: string) => {
-    const res = await ops(url, body, ok);
-    reload();
-    reloadPlan();
-    return Boolean(res);
-  };
+  const { reload: reloadPlanRes } = plan;
+  const { reload: reloadRows } = rows;
+  const reloadPlan = useCallback(() => {
+    reloadPlanRes();
+    reloadRows();
+  }, [reloadPlanRes, reloadRows]);
+  useEffect(() => {
+    refreshPlan.current = reloadPlan;
+  }, [reloadPlan]);
+  useOutboxFailures();
+  if (error && !session) return <ErrorNote message={error} onRetry={reload} />;
+  if (loading || !session) return <Skeleton className="h-[760px]" />;
+  const s = session;
   const row = rows.data?.sessions.find((r) => r.id === s.id) ?? null;
   return (
     <>
@@ -79,6 +84,7 @@ export function SessionPage({
       />
       <section className="rounded-card border border-border bg-surface p-6">
         <SessionPlan.Provider value={{ goals: plan.data?.plan.goals ?? [], reload: reloadPlan }}>
+          <WaitingNote />
           <SessionSteps
             s={s}
             step={picked ?? stepFor(s)}

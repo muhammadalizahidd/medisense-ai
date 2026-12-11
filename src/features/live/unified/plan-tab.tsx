@@ -37,6 +37,7 @@ import {
   type IntervalName,
 } from "@/lib/live/ot-flow";
 import { stateTone, type GoalDto, type PlanFullDto } from "@/lib/live/tplan";
+import { useOnline } from "@/lib/live/outbox";
 import { todayInput } from "@/lib/live/time";
 import { dayOnly, when } from "../ops-bits";
 import {
@@ -519,6 +520,7 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
   };
 
   const coSign = p.blockers.some((b) => b.startsWith("Send for Clinical Lead"));
+  const online = useOnline();
   const local = [
     !live.length && "Add at least one goal",
     !p.ot.sessions && "Type the number of sessions",
@@ -783,11 +785,19 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
           </p>
         )}
         <div className="flex items-center justify-end gap-3">
-          {local.length > 0 && (
+          {local.length > 0 ? (
             <span className="text-caption text-ink-500">Finish the items above to sign.</span>
+          ) : (
+            !online && (
+              <span className="text-caption text-ink-500">
+                Waiting for a connection to sign: signing checks the plan and books the sessions.
+              </span>
+            )
           )}
           <Button
-            disabled={local.length > 0 || signing || (coSign && p.state !== "Ready for Approval")}
+            disabled={
+              local.length > 0 || signing || !online || (coSign && p.state !== "Ready for Approval")
+            }
             onClick={sign}
           >
             {p.ot.sessions ? "Sign plan and book sessions" : "Sign plan"}
