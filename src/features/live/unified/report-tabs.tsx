@@ -49,6 +49,9 @@ import {
 } from "./bits";
 import { useUnified } from "./context";
 import { ReportDocument } from "./report-document";
+import { practitioner, type Discipline } from "@/lib/live/catalogue";
+
+const sentence = (d: string) => d.charAt(0) + d.slice(1).toLowerCase();
 import { goalProgressTable } from "@/lib/live/goal-progress";
 
 /* ------------------------------------------------------------------ findings */
@@ -742,7 +745,11 @@ export function ReportTab() {
       <UCard id="rp-sign" title={a.signed ? "Signed" : "Sign the report"}>
         {a.signed ? (
           <div className="flex flex-col gap-3">
-            <Signature name={a.signed.by} role="Occupational therapist" when={when(a.signed.at)} />
+            <Signature
+              name={a.signed.by}
+              role={sentence(practitioner[a.discipline as Discipline] ?? "Therapist")}
+              when={when(a.signed.at)}
+            />
             <p className={goodNote}>
               {a.canReopen
                 ? "Need to change something? Edit report reopens every step; you sign the changed report again."

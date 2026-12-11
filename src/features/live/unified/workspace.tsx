@@ -43,6 +43,9 @@ const tabDefs: readonly TabDef<TabId>[] = [
   { id: "remarks", label: "Remarks" },
 ];
 
+/** "Occupational Therapy" reads as "Occupational therapy" after a name. */
+const sentence = (d: string) => d.charAt(0) + d.slice(1).toLowerCase();
+
 /**
  * The unified OT workspace (docs/unified-ot-assessment-plan.md): assessment, report, treatment
  * plan, recorded sessions and progress in one window, with the patient over the top. AI never
@@ -337,7 +340,7 @@ function AssessHeader({
             {flags.length > 0 && <Tag tone="over">Escalation flag</Tag>}
           </div>
           <h1 className="mt-3 text-h2 font-bold text-ink-900">
-            {a.participant} · Occupational therapy
+            {a.participant} · {sentence(a.discipline)}
           </h1>
           <p className="mt-1 text-body text-ink-500">
             {[

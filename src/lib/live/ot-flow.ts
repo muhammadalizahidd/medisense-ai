@@ -8,7 +8,8 @@ import { z } from "zod";
  * signed without the therapist, and no flag is a diagnosis.
  */
 
-export const OT_TEMPLATE = "ot-home";
+export { OT_TEMPLATE } from "./templates";
+import { OT_TEMPLATE, templates } from "./templates";
 
 /* ------------------------------------------------------------------ question bank */
 
@@ -917,14 +918,96 @@ export const sections: Record<
   },
 };
 
-/** Every question by id, follow-ups included. */
+/* ------------------------------------------------------------------ question banks */
+
+/**
+ * One discipline's questions in the unified workspace. Occupational therapy has its own scenarios
+ * and the COPM; every other discipline asks about the areas of its assessment template, each item
+ * rated on the same assistance scale, so every patient runs through the same workspace.
+ */
+export type BankSection = { id: string; name: string; desc: string; note?: string; qs: Question[] };
+export type Bank = {
+  id: string;
+  discipline: string;
+  coreId: string;
+  core: Question[];
+  sections: BankSection[];
+  /** Occupational therapy's COPM priorities and ratings. */
+  copm: boolean;
+};
+
+/** How an item went, the scale the assessment templates have always used. */
+export const levelOptions = [
+  "Independent",
+  "Modified independent",
+  "Supervision",
+  "Verbal prompting",
+  "Partial physical assistance",
+  "Full assistance / dependent",
+  "Not assessed",
+] as const;
+
+const otBank: Bank = {
+  id: OT_TEMPLATE,
+  discipline: "Occupational Therapy",
+  coreId: "core",
+  core: coreQuestions,
+  sections: scenarioIds.map((id) => ({ id, ...sections[id] })),
+  copm: true,
+};
+
+/** A template's areas as sections: each item a rating, then notes for the area. */
+export const itemId = (template: string, domain: string, item: string) =>
+  `${template}:${domain}:${keyOf(item)}`;
+export const notesId = (template: string, domain: string) => `${template}:${domain}:notes`;
+export const concernsId = (template: string) => `${template}:concerns`;
+export const goalsId = (template: string) => `${template}:goals`;
+
+const banks = new Map<string, Bank>([[OT_TEMPLATE, otBank]]);
+for (const t of templates) {
+  if (t.id === OT_TEMPLATE) continue;
+  banks.set(t.id, {
+    id: t.id,
+    discipline: t.discipline,
+    coreId: `${t.id}:core`,
+    core: [
+      { id: concernsId(t.id), t: "What matters most to the patient right now?", type: "text" },
+      { id: goalsId(t.id), t: "Their goals for therapy, in their own words", type: "text" },
+    ],
+    sections: t.domains.map((d) => ({
+      id: `${t.id}:${d.key}`,
+      name: d.title,
+      desc: d.hint || d.items.slice(0, 4).join(", "),
+      qs: [
+        ...d.items.map((item) =>
+          one(itemId(t.id, d.key, item), item, levelOptions, d.hint ? { hint: d.hint } : {}),
+        ),
+        { id: notesId(t.id, d.key), t: `Notes on ${d.title.toLowerCase()}`, type: "text" },
+      ],
+    })),
+    copm: false,
+  });
+}
+
+/** The bank an assessment's template uses; occupational therapy's when it has none of its own. */
+export const bankFor = (template: string | undefined) => banks.get(template ?? "") ?? otBank;
+export const bankOf = (f: Pick<OtFlow, "bank">) => bankFor(f.bank);
+
+const sectionIndex = new Map<string, BankSection>();
+const coreIndex = new Map<string, Bank>();
+for (const b of banks.values()) {
+  coreIndex.set(b.coreId, b);
+  for (const x of b.sections) sectionIndex.set(x.id, x);
+}
+
+/** Every question by id, follow-ups included, across every bank. */
 export const questionById: Record<string, Question> = {};
 (function register(qs: Question[]) {
   for (const q of qs) {
     questionById[q.id] = q;
     if (q.f) Object.values(q.f).forEach(register);
   }
-})([...coreQuestions, ...Object.values(sections).flatMap((s) => s.qs)]);
+})([...banks.values()].flatMap((b) => [...b.core, ...b.sections.flatMap((x) => x.qs)]));
 
 /* ------------------------------------------------------------------ lists */
 
@@ -1104,6 +1187,8 @@ export const reviewOutcomes = ["Continue plan", "Revise goals", "Discharge"] as 
 export type Answer = string | string[] | number;
 
 export type OtFlow = {
+  /** The question bank: the assessment's template. Occupational therapy's when older records lack it. */
+  bank: string;
   present: string[];
   visitType: string;
   doorstep: { read: boolean; checkIn: boolean };
@@ -1113,7 +1198,8 @@ export type OtFlow = {
   consentPhotos: boolean;
   historyVerified: boolean;
   precautions: string[];
-  scenarios: Scenario[];
+  /** The areas assessed: the bank's scenarios (OT) or template areas (everyone else). */
+  scenarios: string[];
   answers: Record<string, Answer>;
   recsAgreed: string[];
   interpretation: string;
@@ -1142,8 +1228,9 @@ export type OtFlow = {
 };
 
 /** Nothing chosen: the therapist selects everything themselves. */
-export function blankFlow(): OtFlow {
+export function blankFlow(bank: string = OT_TEMPLATE): OtFlow {
   return {
+    bank,
     present: [],
     visitType: "",
     doorstep: { read: false, checkIn: false },
@@ -1174,15 +1261,15 @@ export function blankFlow(): OtFlow {
 
 /* ------------------------------------------------------------------ engine */
 
-export function copmOptions(f: Pick<OtFlow, "scenarios" | "answers">) {
-  const scen = f.scenarios.length ? f.scenarios : scenarioIds;
-  const set = new Set(scen.flatMap((s) => related[s]));
+export function copmOptions(f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
+  const scen: readonly string[] = f.scenarios.length ? f.scenarios : scenarioIds;
+  const set = new Set(scen.flatMap((s) => related[s as Scenario] ?? []));
   const chosen = f.answers.copm;
   if (Array.isArray(chosen)) chosen.forEach((x) => set.add(x));
   return allActivities.filter((x) => set.has(x));
 }
 
-export const optionsOf = (q: Question, f: Pick<OtFlow, "scenarios" | "answers">) =>
+export const optionsOf = (q: Question, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) =>
   q.copm ? copmOptions(f) : (q.o ?? []);
 
 export function selectedOf(q: Question, answers: Record<string, Answer>): string[] {
@@ -1192,7 +1279,7 @@ export function selectedOf(q: Question, answers: Record<string, Answer>): string
   return [];
 }
 
-export function visible(q: Question, f: Pick<OtFlow, "scenarios" | "answers">) {
+export function visible(q: Question, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
   if (q.scen && f.scenarios.length && !q.scen.some((s) => f.scenarios.includes(s))) return false;
   if (q.act) {
     const chosen = f.answers.copm;
@@ -1204,7 +1291,7 @@ export function visible(q: Question, f: Pick<OtFlow, "scenarios" | "answers">) {
 /** Each visible question and the follow-ups its answers open, in order. */
 export function walk(
   qs: Question[],
-  f: Pick<OtFlow, "scenarios" | "answers">,
+  f: Pick<OtFlow, "scenarios" | "answers" | "bank">,
   fn: (q: Question) => void,
 ) {
   for (const q of qs) {
@@ -1214,24 +1301,34 @@ export function walk(
   }
 }
 
-export type SectionId = "core" | Scenario;
+export type SectionId = string;
 export const sectionQuestions = (id: SectionId) =>
-  id === "core" ? coreQuestions : sections[id].qs;
+  coreIndex.get(id)?.core ?? sectionIndex.get(id)?.qs ?? [];
 export const sectionName = (id: SectionId) =>
-  id === "core" ? "Core questions" : sections[id].name;
-export const activeSections = (f: Pick<OtFlow, "scenarios">): SectionId[] => [
-  "core",
-  ...f.scenarios,
+  coreIndex.has(id) ? "Core questions" : (sectionIndex.get(id)?.name ?? id);
+export const sectionNote = (id: SectionId) =>
+  coreIndex.has(id)
+    ? coreIndex.get(id)?.copm
+      ? "Occupational profile and priorities."
+      : "Concerns and goals, in the patient's words."
+    : sectionIndex.get(id)?.note;
+export const activeSections = (f: Pick<OtFlow, "scenarios" | "bank">): SectionId[] => [
+  bankOf(f).coreId,
+  ...f.scenarios.filter((s) => sectionIndex.has(s)),
 ];
 
 const answered = (a: Answer | undefined) =>
   a !== undefined && a !== "" && !(Array.isArray(a) && !a.length);
 
-export function sectionProgress(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers">) {
+export function sectionProgress(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
   let total = 0;
   let done = 0;
-  walk(sectionQuestions(id), f, (q) => {
-    if (q.type === "text") return;
+  // Free-text questions count only in a section that has nothing else (the core questions of
+  // disciplines other than occupational therapy), so it doesn't read 0 of 0.
+  const qs = sectionQuestions(id);
+  const textOnly = qs.every((q) => q.type === "text");
+  walk(qs, f, (q) => {
+    if (q.type === "text" && !textOnly) return;
     total += 1;
     if (answered(f.answers[q.id])) done += 1;
   });
@@ -1241,7 +1338,7 @@ export function sectionProgress(id: SectionId, f: Pick<OtFlow, "scenarios" | "an
 export type RuleItem = { text: string; from: string[] };
 
 /** Flags and suggested recommendations from what the therapist recorded. Suggestions only. */
-export function ruleResults(f: Pick<OtFlow, "scenarios" | "answers">) {
+export function ruleResults(f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
   const flags = new Map<string, Set<string>>();
   const recs = new Map<string, Set<string>>();
   const add = (m: Map<string, Set<string>>, k: string, from: string) => {
@@ -1267,7 +1364,7 @@ export function ruleResults(f: Pick<OtFlow, "scenarios" | "answers">) {
 }
 
 export const isEscalation = (flag: string) => flag.startsWith("Escalate");
-export const escalations = (f: Pick<OtFlow, "scenarios" | "answers">) =>
+export const escalations = (f: Pick<OtFlow, "scenarios" | "answers" | "bank">) =>
   ruleResults(f).flags.filter((x) => isEscalation(x.text));
 
 export type CopmRow = {
@@ -1305,7 +1402,7 @@ export const average = (list: (number | null | undefined)[]) => {
 };
 
 /** The answers of a section as question and answer pairs, COPM ratings left to their table. */
-export function answerRows(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers">) {
+export function answerRows(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
   const out: [string, string][] = [];
   walk(sectionQuestions(id), f, (q) => {
     if (q.id === "copm" || /^c[IPS]/.test(q.id)) return;
@@ -1347,15 +1444,21 @@ const bullets = (l: string[]) => l.map((x) => `• ${x}`).join("\n");
 export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] {
   const { recs, flags } = ruleResults(f);
   const agreed = recs.filter((r) => f.recsAgreed.includes(r.text)).map((r) => r.text);
-  const areas = f.scenarios.map((s) => sections[s].name.toLowerCase());
-  const priorities = f.answers.c1;
+  const bank = bankOf(f);
+  const areas = f.scenarios.map((s) => sectionName(s).toLowerCase());
+  const concerns = f.answers[concernsId(bank.id)];
+  const priorities = bank.copm
+    ? f.answers.c1
+    : typeof concerns === "string" && concerns.trim()
+      ? [concerns.trim().replace(/[.\s]+$/, "")]
+      : [];
   const included = f.comments.filter((x) => x.inReport).map((x) => x.text);
   const limits = f.limits.filter((x) => x !== "None");
   return [
     {
       key: "reason",
       heading: "Reason for referral",
-      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase() || "occupational therapy"}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType || c.visit ? ` Seen by ${(f.visitType || c.visit).toLowerCase()}.` : ""}`,
+      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase() || bank.discipline.toLowerCase()}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType || c.visit ? ` Seen by ${(f.visitType || c.visit).toLowerCase()}.` : ""}`,
     },
     {
       key: "history",
@@ -1380,7 +1483,7 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     },
     {
       key: "priorities",
-      heading: "Occupational priorities",
+      heading: bank.copm ? "Occupational priorities" : "Priorities",
       body:
         Array.isArray(priorities) && priorities.length
           ? `What matters most to ${c.patientFirst}: ${priorities.join(", ").toLowerCase()}.`
@@ -1574,7 +1677,7 @@ export const otPatchSchema = z
     consentPhotos: z.boolean(),
     historyVerified: z.boolean(),
     precautions: list(),
-    scenarios: z.array(z.enum(scenarioIds)).max(6),
+    scenarios: z.array(t(80)).max(16),
     recsAgreed: list(60),
     interpretation: t(4000),
     strengths: list(),

@@ -33,7 +33,6 @@ import {
   blankFlow,
   escalations,
   generatedSections,
-  OT_TEMPLATE,
   optionsOf,
   outcomeFor,
   questionById,
@@ -255,18 +254,21 @@ export function blankExt(
     release: { state: "Not released", recipients: [], scope: [], by: null, at: null },
     history: [],
     dueAt: null,
-    ...(tpl?.id === OT_TEMPLATE ? { ot: blankFlow() } : {}),
+    // Every assessment runs in the unified workspace, with its own template's questions.
+    ot: blankFlow(tpl?.id ?? "custom"),
   };
 }
 
-const isOt = (e: Pick<AssessExtDoc, "templateId">) => e.templateId === OT_TEMPLATE;
+/** The assessment runs in the unified workspace (all of them, since the 11 Dec 2026 migration). */
+const isOt = (e: Pick<AssessExtDoc, "ot">) => Boolean(e.ot);
 /** Older records may miss fields added later; fill them from a blank flow. */
 const flowOf = (e: AssessExtDoc): OtFlow => {
-  const b = blankFlow();
+  const b = blankFlow(e.templateId);
   const f = e.ot ?? b;
   return {
     ...b,
     ...f,
+    bank: f.bank || e.templateId,
     doorstep: { ...b.doorstep, ...f.doorstep },
     report: { ...b.report, ...f.report },
     review: { ...b.review, ...f.review },
@@ -852,7 +854,8 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
             a,
             action.riskNote || "Safety concern recorded during assessment",
           );
-        if (action.templateId === OT_TEMPLATE && !e.ot) set.ot = blankFlow();
+        if (!e.ot) set.ot = blankFlow(action.templateId);
+        else if (!Object.keys(e.ot.answers).length) set.ot = { ...e.ot, bank: action.templateId };
         break;
       }
       case "ot": {

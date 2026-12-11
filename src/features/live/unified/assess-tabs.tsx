@@ -5,14 +5,14 @@ import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import {
   activeSections,
+  bankOf,
   keyOf,
   optionsOf,
   ruleResults,
-  scenarioIds,
   sectionName,
+  sectionNote,
   sectionProgress,
   sectionQuestions,
-  sections,
   selectedOf,
   visible,
   type Question,
@@ -25,14 +25,15 @@ import { useUnified } from "./context";
 
 export function ScenarioTab() {
   const { f, patch, locked } = useUnified();
+  const bank = bankOf(f);
   return (
     <div className="flex flex-col gap-4">
       <UCard
-        title="What is this assessment about?"
+        title={bank.copm ? "What is this assessment about?" : "Which areas will you assess?"}
         sub="Pick one or more. Only the questions for what you pick are shown."
       >
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {scenarioIds.map((id) => {
+          {bank.sections.map(({ id, name, desc }) => {
             const on = f.scenarios.includes(id);
             return (
               <button
@@ -52,10 +53,8 @@ export function ScenarioTab() {
                     : "border-border-strong bg-surface hover:bg-sunken",
                 )}
               >
-                <span className="block text-small font-semibold text-ink-900">
-                  {sections[id].name}
-                </span>
-                <span className="mt-1 block text-caption text-ink-500">{sections[id].desc}</span>
+                <span className="block text-small font-semibold text-ink-900">{name}</span>
+                <span className="mt-1 block text-caption text-ink-500">{desc}</span>
               </button>
             );
           })}
@@ -198,7 +197,7 @@ export function AssessTab() {
             className="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
             onClick={() => go("scenario")}
           >
-            Pick a scenario
+            {bankOf(f).copm ? "Pick a scenario" : "Pick the areas"}
           </button>{" "}
           to add its questions.
         </p>
@@ -254,7 +253,7 @@ function Section({ id }: { id: SectionId }) {
     <UCard
       id={`sec-${id}`}
       title={sectionName(id)}
-      sub={id === "core" ? "Occupational profile and priorities." : sections[id].note}
+      sub={sectionNote(id)}
       action={
         <Tag tone={p.total && p.done === p.total ? "healthy" : "outline"}>
           {p.done} of {p.total} answered
