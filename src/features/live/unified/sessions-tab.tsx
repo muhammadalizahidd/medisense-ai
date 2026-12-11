@@ -1,27 +1,17 @@
 "use client";
 
-import {
-  ArrowRight,
-  Check,
-  Circle,
-  ExternalLink,
-  Mic,
-  Pause,
-  Play,
-  Square,
-  Video,
-} from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, Check, Circle, Mic, Pause, Play, Square, Video } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiOnly, useAiText } from "@/components/ai/ai-switch";
 import { AiDraft, Signature } from "@/components/ai/provenance";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Sheet, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
 import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
 import { safetyStates, type SessionFull } from "@/lib/live/sessions";
-import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
+import { GAS_UNIT, type PlanFullDto, type PlanSessionRow } from "@/lib/live/tplan";
 import { cn } from "@/lib/cn";
 import { ErrorNote } from "../bits";
 import { th, td } from "../funding-bits";
@@ -42,9 +32,19 @@ const attendanceTone = (s: string) =>
           ? "neutral"
           : "outline";
 
+/**
+ * The plan goals a session rates and how to refresh the plan after a change. The assessment's
+ * Sessions tab and the standalone session page both provide it, so they share one window.
+ */
+export const SessionPlan = createContext<{ goals: PlanFullDto["goals"]; reload: () => void }>({
+  goals: [],
+  reload: () => undefined,
+});
+
 export function SessionsTab() {
-  const { plan, sessions, go } = useUnified();
+  const { plan, sessions, go, reloadPlan } = useUnified();
   const [open, setOpen] = useState<string | null>(null);
+
   if (!plan)
     return (
       <p className={note}>
@@ -144,11 +144,13 @@ export function SessionsTab() {
         )}
       </UCard>
       {open && (
-        <SessionSheet
-          id={open}
-          row={sessions.find((s) => s.id === open) ?? null}
-          onClose={() => setOpen(null)}
-        />
+        <SessionPlan.Provider value={{ goals: plan.goals, reload: reloadPlan }}>
+          <SessionSheet
+            id={open}
+            row={sessions.find((s) => s.id === open) ?? null}
+            onClose={() => setOpen(null)}
+          />
+        </SessionPlan.Provider>
       )}
     </div>
   );
@@ -157,12 +159,12 @@ export function SessionsTab() {
 /* ------------------------------------------------------------------ one session */
 
 type PostFn = (body: unknown, ok: string) => Promise<boolean>;
-type StepId = "checkin" | "record" | "note" | "goals";
+export type StepId = "checkin" | "record" | "note" | "goals";
 
 const ENDED = ["Completed", "Partially Completed", "Safety Stop", "No Show", "Cancelled"];
 
 /** Where a session stands decides the step it opens on. */
-function stepFor(s: SessionFull): StepId {
+export function stepFor(s: SessionFull): StepId {
   const signed = s.record === "Signed" || s.record === "Amended";
   if (!s.identity && !ENDED.includes(s.attendance)) return "checkin";
   if (!ENDED.includes(s.attendance)) return "record";
@@ -179,7 +181,7 @@ function SessionSheet({
   row: PlanSessionRow | null;
   onClose: () => void;
 }) {
-  const { reloadPlan } = useUnified();
+  const { reload: reloadPlan } = useContext(SessionPlan);
   const url = `/api/care/sessions/${id}`;
   const { data, error, loading, reload } = useResource<{ session: SessionFull }>(
     url,
@@ -226,7 +228,7 @@ function SessionSheet({
   );
 }
 
-function SessionSteps({
+export function SessionSteps({
   s,
   step,
   go,
@@ -264,14 +266,6 @@ function SessionSteps({
           {s.attendance === "No Show" ? "Did not attend" : s.attendance}
         </Tag>
         {when(s.start)}
-        <ButtonLink
-          size="sm"
-          variant="ghost"
-          href={`/therapist/sessions/${s.id}`}
-          className="ml-auto"
-        >
-          Full session <ExternalLink className="size-3" aria-hidden="true" />
-        </ButtonLink>
       </div>
       <ol
         role="tablist"
@@ -818,14 +812,14 @@ function GoalsStep({
   post: PostFn;
   go: (n: StepId | null) => void;
 }) {
-  const { plan } = useUnified();
+  const plan = useContext(SessionPlan);
   const [ai, setAi] = useState<Suggestion[] | null>(null);
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const aiText = useAiText();
   const signed = s.record === "Signed" || s.record === "Amended";
   const locked = signed || !s.canEdit;
-  const goals = (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const goals = plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
   const rated = goals.filter((g) => levelOf(s, g.id) !== null).length;
   const terms = gasLevels.map((l) => goalProgress[l]);
 
@@ -961,13 +955,13 @@ function GoalsStep({
           })}
         </ol>
       ) : (
-        <p className={note}>The plan has no goals to rate.</p>
+        <p className={note}>No treatment plan goals to rate for this visit. Sign the note below.</p>
       )}
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
         {signed ? (
           <>
             <p className="mr-auto text-small text-healthy">
-              Signed. The ratings are in the plan&apos;s progress.
+              {goals.length ? "Signed. The ratings are in the plan\u2019s progress." : "Signed."}
             </p>
             {s.note.signedAt && (
               <Signature name={s.note.by} when={when(s.note.signedAt)} label="Session signed" />
@@ -977,7 +971,9 @@ function GoalsStep({
           <>
             <span className="mr-auto text-caption text-ink-500">
               {goals.length ? `${rated} of ${goals.length} goals rated. ` : ""}
-              Signing locks the note and ratings and updates the progress.
+              {goals.length
+                ? "Signing locks the note and ratings and updates the progress."
+                : "Signing locks the note."}
             </span>
             {text.trim().length < 3 ? (
               <Button variant="secondary" onClick={() => go("note")}>
