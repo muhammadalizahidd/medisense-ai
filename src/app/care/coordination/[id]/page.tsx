@@ -6,7 +6,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { CoordTask } from "@/features/live/coord-task";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Treatment plan � Medisense" };
+export const metadata: Metadata = { title: "Coordination task · Medisense" };
 
 async function PageContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

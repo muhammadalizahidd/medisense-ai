@@ -12,6 +12,7 @@ import {
   reportSections,
   ruleResults,
   sectionProgress,
+  intervalText,
   sessionDates,
   type OtFlow,
   type ReportContext,
@@ -149,5 +150,19 @@ describe("plan helpers", () => {
     expect(sessionDates("2026-12-14", 2, 14)).toEqual(["2026-12-14", "2026-12-28"]);
     expect(sessionDates("not a date", 3, 7)).toEqual([]);
     expect(sessionDates("2026-12-14", 0, 7)).toEqual([]);
+  });
+
+  it("puts weekly sessions on the chosen weekdays", () => {
+    // 14 Dec 2026 is a Monday; Monday (1) and Thursday (4).
+    expect(sessionDates("2026-12-14", 4, 7, [1, 4])).toEqual([
+      "2026-12-14",
+      "2026-12-17",
+      "2026-12-21",
+      "2026-12-24",
+    ]);
+    // A first date between chosen days starts at the next one.
+    expect(sessionDates("2026-12-15", 2, 7, [1, 4])).toEqual(["2026-12-17", "2026-12-21"]);
+    expect(intervalText("Weekly", [4, 1])).toBe("Weekly (Mon, Thu)");
+    expect(intervalText("Fortnightly", [1])).toBe("Fortnightly");
   });
 });

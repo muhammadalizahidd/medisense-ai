@@ -1,5 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import { gasLevels } from "@/lib/live/ot-flow";
+import { gasLevels, intervalText } from "@/lib/live/ot-flow";
 import { planPaper } from "@/lib/live/plan-paper";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { pdfColour as c } from "../theme";
@@ -79,7 +79,7 @@ export function PlanDocument({ p, sessions }: { p: PlanFullDto; sessions: PlanSe
             [
               "Sessions",
               p.ot.sessions
-                ? `${p.ot.sessions}${p.ot.interval ? `, ${p.ot.interval.toLowerCase()}` : ""}`
+                ? `${p.ot.sessions}${p.ot.interval ? `, ${intervalText(p.ot.interval, p.ot.days).toLowerCase()}` : ""}`
                 : "Not set",
             ],
             ["Session length", p.ot.minutes ? `${p.ot.minutes} minutes` : "Not set"],

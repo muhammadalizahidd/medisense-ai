@@ -31,7 +31,9 @@ import {
   interventionGroups,
   intervals,
   ratedCopm,
+  intervalText,
   sessionDates,
+  weekdays,
   type IntervalName,
 } from "@/lib/live/ot-flow";
 import { stateTone, type GoalDto, type PlanFullDto } from "@/lib/live/tplan";
@@ -65,7 +67,9 @@ const isDraft = (p: PlanFullDto) =>
 /** The schedule the therapist typed: dates from the start, and a review a week after the last. */
 export function schedule(p: PlanFullDto) {
   const every = intervals[p.ot.interval as IntervalName] ?? 7;
-  const dates = p.startDate && p.ot.sessions ? sessionDates(p.startDate, p.ot.sessions, every) : [];
+  const days = p.ot.interval === "Weekly" ? (p.ot.days ?? []) : [];
+  const dates =
+    p.startDate && p.ot.sessions ? sessionDates(p.startDate, p.ot.sessions, every, days) : [];
   const last = dates.at(-1);
   const review = last ? (sessionDates(last, 2, 7)[1] ?? "") : "";
   return { dates, review, every };
@@ -479,7 +483,9 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
         rationale: p.rationale || f.interpretation,
         reviewDate: p.reviewDate || review,
         expectedEnd: dates.at(-1) ?? p.expectedEnd,
-        frequency: p.ot.interval ? `${p.ot.interval}, ${p.ot.sessions ?? 0} sessions` : p.frequency,
+        frequency: p.ot.interval
+          ? `${intervalText(p.ot.interval, p.ot.days)}, ${p.ot.sessions ?? 0} sessions`
+          : p.frequency,
         duration: p.ot.minutes ? `${p.ot.minutes} minutes` : p.duration,
       })) &&
       (p.state === "Ready for Approval" ||
@@ -495,7 +501,6 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
     !p.ot.sessions && "Type the number of sessions",
     !p.ot.interval && "Choose how often",
     !p.startDate && "Choose the first session date",
-    !p.interventions.length && "Choose at least one intervention",
     p.informed !== "Agreed" && `Record that ${first} agrees to the plan`,
     a.profile.precautions && !p.riskAcknowledged && "Acknowledge the precautions",
   ].filter((x): x is string => Boolean(x));
@@ -639,6 +644,31 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
               value={p.ot.interval}
               onChange={(v) => planAct({ type: "ot-plan", interval: v as string }, "Saved")}
             />
+            {p.ot.interval === "Weekly" && (
+              <>
+                <Lab>Which days</Lab>
+                <Pills
+                  multi
+                  label="Which days"
+                  options={weekdays.map(([, name]) => name)}
+                  value={weekdays.filter(([n]) => p.ot.days?.includes(n)).map(([, name]) => name)}
+                  onChange={(v) =>
+                    planAct(
+                      {
+                        type: "ot-plan",
+                        days: weekdays
+                          .filter(([, name]) => (v as string[]).includes(name))
+                          .map(([n]) => n),
+                      },
+                      "Saved",
+                    )
+                  }
+                />
+                <p className="mt-1 text-caption text-ink-500">
+                  Leave empty to keep the first session&apos;s day each week.
+                </p>
+              </>
+            )}
             <Lab>Session length</Lab>
             <Pills
               label="Session length"
@@ -902,7 +932,7 @@ function GoalEditor({ p, g }: { p: PlanFullDto; g: GoalDto }) {
           </div>
         ))}
       </div>
-      <Lab>Interventions</Lab>
+      <Lab>Interventions (optional)</Lab>
       {draft ? (
         <div className="flex flex-col gap-2">
           {Object.entries(interventionGroups).map(([group, list]) => (
@@ -1126,8 +1156,10 @@ function PlanSummary({ p }: { p: PlanFullDto }) {
                   </Button>
                 </div>
                 <p className="mt-2 text-caption text-ink-500">
-                  Same day and time {p.ot.interval.toLowerCase() || "each week"}; where you&apos;re
-                  busy, the nearest free time. Clashes are never double-booked.
+                  {p.ot.interval === "Weekly" && p.ot.days?.length
+                    ? `${intervalText(p.ot.interval, p.ot.days)} at the same time`
+                    : `Same day and time ${p.ot.interval.toLowerCase() || "each week"}`}
+                  ; where you&apos;re busy, the nearest free time. Clashes are never double-booked.
                 </p>
               </>
             ) : (

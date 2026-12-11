@@ -1168,6 +1168,21 @@ export const deliveredByOptions = [
   "Carer with OT guidance",
 ] as const;
 export const intervals = { Weekly: 7, Fortnightly: 14, Monthly: 28 } as const;
+/** Weekday names by Date.getUTCDay() number, Monday first as the plan lists them. */
+export const weekdays = [
+  [1, "Mon"],
+  [2, "Tue"],
+  [3, "Wed"],
+  [4, "Thu"],
+  [5, "Fri"],
+  [6, "Sat"],
+  [0, "Sun"],
+] as const;
+/** "Weekly (Mon, Thu)" when weekly sessions fall on chosen days, else the interval alone. */
+export function intervalText(interval: string, days: number[] = []) {
+  const names = weekdays.filter(([n]) => days.includes(n)).map(([, name]) => name);
+  return interval === "Weekly" && names.length ? `Weekly (${names.join(", ")})` : interval;
+}
 export type IntervalName = keyof typeof intervals;
 export const gasLevels = [-2, -1, 0, 1, 2] as const;
 export type GasLevel = (typeof gasLevels)[number];
@@ -1650,9 +1665,18 @@ export function gasFromScores(baseline: number | null, target: number | null) {
 export type GasText = Record<"-2" | "-1" | "0" | "1" | "2", string>;
 
 /** Session dates for a run of sessions; the review is a week after the last. */
-export function sessionDates(start: string, count: number, everyDays: number) {
+export function sessionDates(start: string, count: number, everyDays: number, days: number[] = []) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || count < 1) return [];
   const [y, m, d] = start.split("-").map(Number) as [number, number, number];
+  // Weekly on chosen days: every chosen weekday from the first session date on.
+  if (everyDays === 7 && days.length) {
+    const out: string[] = [];
+    for (let i = 0; out.length < Math.min(count, 60) && i < 7 * 60; i += 1) {
+      const t = new Date(Date.UTC(y, m - 1, d + i));
+      if (days.includes(t.getUTCDay())) out.push(t.toISOString().slice(0, 10));
+    }
+    return out;
+  }
   return Array.from({ length: Math.min(count, 60) }, (_, i) => {
     const t = new Date(Date.UTC(y, m - 1, d + i * everyDays));
     return t.toISOString().slice(0, 10);

@@ -6,7 +6,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { EpisodeWorkspace } from "@/features/live/episode-workspace";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Treatment plan � Medisense" };
+export const metadata: Metadata = { title: "Progress · Medisense" };
 
 async function PageContent({ params }: { params: Promise<{ episode: string }> }) {
   const id = decodeURIComponent((await params).episode);

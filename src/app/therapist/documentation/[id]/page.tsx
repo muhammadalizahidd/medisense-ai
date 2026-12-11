@@ -6,7 +6,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { DocWorkspace } from "@/features/live/doc-workspace";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Treatment plan � Medisense" };
+export const metadata: Metadata = { title: "Clinical note · Medisense" };
 
 async function PageContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

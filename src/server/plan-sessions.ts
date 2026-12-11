@@ -1,5 +1,6 @@
 import "server-only";
-import { MongoServerError, ObjectId } from "mongodb";
+import { MongoServerError, ObjectId, type Filter } from "mongodb";
+import { sessionDates } from "@/lib/live/ot-flow";
 import { addDays, atBrisbane } from "@/lib/live/time";
 import { nextAptRef } from "./apt-ref";
 import { collections } from "./db";
@@ -9,6 +10,29 @@ import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
 import type { AppointmentDoc, PlanDoc, UserDoc } from "./models";
 import { attendanceOf, recordOf, sessionExts } from "./sessions";
 import { nextFreeNear } from "./visits";
+
+/**
+ * The visits that belong to a plan: those booked from it, and treatment visits for the same patient
+ * and service booked anywhere else (the calendar, intake, a follow-up) since the plan was made.
+ * The session record finds its plan the same way, so a visit rated there is counted here too.
+ */
+export function planVisits(
+  p: Pick<PlanDoc, "_id" | "clientId" | "needId" | "therapistId" | "createdAt">,
+): Filter<AppointmentDoc> {
+  return {
+    $or: [
+      { planId: p._id },
+      {
+        planId: null,
+        clientId: p.clientId,
+        start: { $gte: p.createdAt },
+        $or: [{ needId: p.needId }, { needId: null, therapistId: p.therapistId }],
+        purpose: { $nin: ["Initial Assessment", "Assessment Continuation"] },
+        visitPurpose: { $nin: ["assessment", "first-visit"] },
+      },
+    ],
+  };
+}
 
 /**
  * Books the sessions a signed treatment plan asks for, from the first date and time the therapist
@@ -24,6 +48,8 @@ export async function bookPlanSessions(
     time: string;
     sessions: number;
     everyDays: number;
+    /** Weekly sessions on these weekdays (0 Sunday); empty keeps the first session's day. */
+    days: number[];
     minutes: number | null;
     telehealth: boolean;
   },
@@ -34,7 +60,7 @@ export async function bookPlanSessions(
   if (u.role !== "therapist" || !u.therapistId?.equals(p.therapistId))
     throw new UserFacingError("Only the treating therapist books the plan's sessions.", 409);
   const already = await db.appointments.countDocuments({
-    planId: p._id,
+    ...planVisits(p),
     status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
   });
   const left = o.sessions - already;
@@ -54,8 +80,12 @@ export async function bookPlanSessions(
   const booked: Date[] = [];
   const skipped: Date[] = [];
   let seriesId: ObjectId | null = null;
-  for (let k = 0; k < left; k += 1) {
-    const wanted = addDays(first, k * o.everyDays);
+  // The same dates the plan shows: every chosen weekday, or one every few days from the first.
+  const offsets = sessionDates(o.start, left, o.everyDays, o.days).map((day) =>
+    Math.round((Date.parse(day) - Date.UTC(y, m - 1, d)) / 86_400_000),
+  );
+  for (const offset of offsets) {
+    const wanted = addDays(first, offset);
     const start = nextFreeNear(t, wanted, held);
     if (!start) {
       skipped.push(wanted);
@@ -82,7 +112,7 @@ export async function bookPlanSessions(
       createdAt: new Date(),
     };
     seriesId ??= visit._id;
-    if (k === 0) visit.seriesId = visit._id;
+    visit.seriesId ??= visit._id;
     try {
       await db.appointments.insertOne(visit);
       held.push(visit);
@@ -108,8 +138,10 @@ export async function bookPlanSessions(
 /** The sessions booked from a plan, oldest first, for the unified workspace's Sessions tab. */
 export async function planSessions(planId: ObjectId): Promise<PlanSessionRow[]> {
   const db = await collections();
+  const plan = await db.plans.findOne({ _id: planId });
+  if (!plan) return [];
   const visits = await db.appointments
-    .find({ planId, status: { $ne: "rescheduled" } })
+    .find({ ...planVisits(plan), status: { $ne: "rescheduled" } })
     .sort({ start: 1 })
     .limit(80)
     .toArray();

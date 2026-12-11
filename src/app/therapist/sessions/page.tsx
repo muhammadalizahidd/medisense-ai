@@ -5,7 +5,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { SessionList } from "@/features/live/session-list";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Treatment plans � Medisense" };
+export const metadata: Metadata = { title: "My sessions · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/therapist/sessions", "therapist"))) return <OfflinePage />;

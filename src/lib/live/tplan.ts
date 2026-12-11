@@ -231,6 +231,8 @@ export type PlanOtDto = {
   sessions: number | null;
   minutes: number | null;
   interval: string;
+  /** Weekdays (0 Sunday to 6 Saturday) for weekly sessions; empty means the first session's day. */
+  days?: number[];
   deliveredBy: string[];
   actions: { id: string; text: string; owner: string }[];
   homeProgram: string[];
@@ -519,6 +521,7 @@ export const planActionSchema = z.discriminatedUnion("type", [
     sessions: z.number().int().min(1).max(60).nullable().optional(),
     minutes: z.number().int().min(15).max(240).nullable().optional(),
     interval: z.enum(["", "Weekly", "Fortnightly", "Monthly"]).optional(),
+    days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     deliveredBy: z.array(t(80)).max(6).optional(),
     actions: z
       .array(z.object({ id: t(60), text: t(300).min(2), owner: t(60) }))

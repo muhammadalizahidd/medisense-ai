@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
-import { gasLevels } from "@/lib/live/ot-flow";
+import { gasLevels, intervalText } from "@/lib/live/ot-flow";
 import type { GoalDto, PlanFullDto } from "@/lib/live/tplan";
 import { dayOnly } from "../ops-bits";
 
@@ -82,7 +82,7 @@ export function PlanSnapshot({
       <Figure
         icon={Repeat}
         label="Rhythm"
-        value={p.ot.interval || "Not set"}
+        value={intervalText(p.ot.interval, p.ot.days) || "Not set"}
         sub={p.ot.minutes ? `${p.ot.minutes} minutes each` : "Choose a length"}
       />
       <Figure

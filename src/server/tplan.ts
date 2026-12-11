@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
+import { intervalText } from "@/lib/live/ot-flow";
 import { restrictedDisciplines } from "@/lib/live/records";
 import {
   goalCategories,
@@ -20,7 +21,7 @@ import {
   type PlanOtDto,
   blankGas,
 } from "@/lib/live/tplan";
-import { bookPlanSessions } from "./plan-sessions";
+import { bookPlanSessions, planVisits } from "./plan-sessions";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
@@ -352,7 +353,6 @@ function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
     if (x.type === "Validated instrument" && !x.instrument)
       out.push(`"${x.title}": name the instrument and version.`);
   }
-  if (!e.interventions.length) out.push("Add at least one intervention linked to a goal.");
   if (!p.frequency.trim()) out.push("Set the recommended frequency.");
   if (!p.reviewDate) out.push("Set a review date.");
   if (p.reviewDate && e.startDate && p.reviewDate < e.startDate)
@@ -414,7 +414,7 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
     .sort((x, y) => rank(x.g.id) - rank(y.g.id) || x.i - y.i)
     .map((x) => x.g);
   const booked = await db.appointments.countDocuments({
-    planId: p._id,
+    ...planVisits(p),
     status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
   });
   return {
@@ -993,6 +993,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           action.sessions !== undefined ||
           action.minutes !== undefined ||
           action.interval !== undefined ||
+          action.days !== undefined ||
           action.deliveredBy !== undefined ||
           action.order !== undefined;
         if (scheduleChange && signedLocked)
@@ -1006,6 +1007,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           ...(action.sessions !== undefined ? { sessions: action.sessions } : {}),
           ...(action.minutes !== undefined ? { minutes: action.minutes } : {}),
           ...(action.interval !== undefined ? { interval: action.interval } : {}),
+          ...(action.days !== undefined ? { days: [...new Set(action.days)].sort() } : {}),
           ...(action.deliveredBy !== undefined ? { deliveredBy: action.deliveredBy } : {}),
           ...(action.actions !== undefined ? { actions: action.actions } : {}),
           ...(action.homeProgram !== undefined ? { homeProgram: action.homeProgram } : {}),
@@ -1015,7 +1017,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         setE.ot = next;
         if (scheduleChange) {
           setP.frequency = next.interval
-            ? `${next.interval}${next.sessions ? `, ${next.sessions} sessions` : ""}`
+            ? `${intervalText(next.interval, next.days)}${next.sessions ? `, ${next.sessions} sessions` : ""}`
             : p.frequency;
           setP.duration = next.minutes ? `${next.minutes} minutes` : p.duration;
         }
@@ -1042,6 +1044,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           time: action.time,
           sessions: o.sessions,
           everyDays: o.interval === "Fortnightly" ? 14 : o.interval === "Monthly" ? 28 : 7,
+          days: o.interval === "Weekly" ? (o.days ?? []) : [],
           minutes: o.minutes,
           telehealth: e.setting === "Telehealth",
         });
