@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowRight, CloudOff, FileText, Lock, ShieldAlert } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
@@ -172,24 +171,7 @@ export function UnifiedWorkspace({
 
   return (
     <UnifiedProvider value={value}>
-      <PageHeader
-        eyebrow="Live care"
-        leading={
-          <ButtonLink size="sm" variant="ghost" href={base}>
-            <ArrowLeft className="size-3.5" aria-hidden="true" /> Assessments
-          </ButtonLink>
-        }
-        title="Occupational therapy"
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{a.ref}</span>
-            <Tag tone={statusTone[a.status]}>{a.status}</Tag>
-            {plan && <Tag tone={stateTone[plan.state]}>Plan {plan.state.toLowerCase()}</Tag>}
-          </span>
-        }
-        actions={<LiveBadge />}
-      />
-      <Profile a={a} f={f} />
+      <AssessHeader a={a} f={f} plan={plan} done={done.length} base={base} />
       {/* Space is kept for the note, so it never pushes the page about. */}
       <p role="status" className="flex min-h-6 items-center gap-1.5 pt-2 text-caption text-ink-500">
         {offline && unsaved > 0 && (
@@ -271,55 +253,165 @@ function StepNav({
   );
 }
 
-function Profile({ a, f }: { a: AssessDto; f: OtFlow }) {
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+
+/** One labelled cell of the patient grid: small caps label, the value, a quiet line under it. */
+function Cell({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="p-4">
+      <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">{label}</p>
+      <p className="mt-1 text-body font-semibold text-ink-900">{value}</p>
+      {sub && <p className="text-small text-ink-500">{sub}</p>}
+    </div>
+  );
+}
+
+/**
+ * The page head: what this is and where it stands, the journey as five bars, and the patient in
+ * a bordered grid. It only shows what is already on the record; nothing here is filled in.
+ */
+function AssessHeader({
+  a,
+  f,
+  plan,
+  done,
+  base,
+}: {
+  a: AssessDto;
+  f: OtFlow;
+  plan: PlanFullDto | null;
+  done: number;
+  base: string;
+}) {
   const p = a.profile;
   const flags = escalations(f);
+  const planned = plan?.ot.sessions ?? 0;
+  const live = plan
+    ? ["Active", "Under Review", "Paused", "Completed"].includes(plan.state)
+    : false;
+  const steps = [
+    {
+      label: "Assessment",
+      sub: a.signed ? `Signed ${dayOnly(a.signed.at)}` : a.status,
+      ok: Boolean(a.signed),
+    },
+    { label: "Plan", sub: plan ? plan.state : "Not started", ok: live },
+    {
+      label: "Booked",
+      sub: planned ? `${plan?.booked ?? 0} of ${planned}` : "Not set",
+      ok: planned > 0 && (plan?.booked ?? 0) >= planned,
+    },
+    {
+      label: "Sessions",
+      sub: planned ? `${done} of ${planned} done` : "Not started",
+      ok: planned > 0 && done >= planned,
+    },
+    {
+      label: "Review",
+      sub: f.review.signed ? f.review.outcome || "Signed" : "Not started",
+      ok: f.review.signed,
+    },
+  ];
+  const current = steps.findIndex((x) => !x.ok);
   return (
-    <section className="grid overflow-hidden rounded-card border border-border bg-surface xl:grid-cols-12">
-      <div className="border-b border-border p-5 xl:col-span-4 xl:border-r xl:border-b-0">
-        <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">Patient</p>
-        <p className="mt-1 type-display text-h2 text-ink-900">{a.participant}</p>
-        <p className="mt-0.5 text-small text-ink-700">
-          {[
-            p.age !== null ? `${p.age} years` : "",
-            p.dateOfBirth ? `born ${dayOnly(p.dateOfBirth)}` : "",
-            p.suburb,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p className="font-mono text-caption text-ink-500">{a.participantId}</p>
+    <section className="overflow-hidden rounded-card border border-border bg-surface">
+      <div className="flex flex-wrap items-start justify-between gap-4 p-6">
+        <div className="min-w-0">
+          <ButtonLink size="sm" variant="ghost" href={base} className="mb-2 -ml-3">
+            <ArrowLeft className="size-3.5" aria-hidden="true" /> Assessments
+          </ButtonLink>
+          <div className="flex flex-wrap items-center gap-2">
+            <Tag tone={statusTone[a.status]}>{a.status}</Tag>
+            {plan && <Tag tone={stateTone[plan.state]}>Plan {plan.state.toLowerCase()}</Tag>}
+            <Tag tone={f.consentAssess ? "healthy" : "watch"}>
+              Consent {f.consentAssess ? "given" : "not recorded"}
+            </Tag>
+            {flags.length > 0 && <Tag tone="over">Escalation flag</Tag>}
+          </div>
+          <h1 className="mt-3 text-h2 font-bold text-ink-900">
+            {a.participant} · Occupational therapy
+          </h1>
+          <p className="mt-1 text-body text-ink-500">
+            {[
+              a.clinician,
+              a.purpose,
+              f.visitType || a.mode,
+              a.nextVisit ? `next visit ${when(a.nextVisit)}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            · <span className="font-mono">{a.ref}</span>
+          </p>
+        </div>
+        <LiveBadge />
       </div>
-      <div className="grid gap-4 p-5 md:grid-cols-3 xl:col-span-8">
-        <div>
-          <p className="text-caption text-ink-500">Reason for referral</p>
-          <p className="text-small text-ink-900">{p.reason || "Not recorded"}</p>
-        </div>
-        <div>
-          <p className="text-caption text-ink-500">Therapist</p>
-          <p className="text-small text-ink-900">
-            {a.clinician} · {a.purpose}
-          </p>
-          <p className="text-caption text-ink-500">
-            {f.visitType || a.mode}
-            {a.nextVisit ? ` · next visit ${when(a.nextVisit)}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap content-start gap-1.5">
-          {p.precautions ? (
-            <span className="inline-flex items-start gap-1.5 rounded-tag border border-over bg-over-bg px-2 py-1 text-caption text-ink-900">
+
+      <ol
+        aria-label="Progress"
+        className="grid gap-4 border-y border-border px-6 py-5 sm:grid-cols-5"
+      >
+        {steps.map((x, i) => (
+          <li key={x.label} aria-current={i === current ? "step" : undefined}>
+            <span className="block h-1.5 overflow-hidden rounded-full bg-sunken">
+              <span
+                className="block h-full rounded-full bg-accent-fill"
+                style={{ width: x.ok ? "100%" : i === current ? "40%" : "0%" }}
+              />
+            </span>
+            <span
+              className={cn(
+                "mt-2 block text-small",
+                x.ok || i === current ? "font-semibold text-ink-900" : "text-ink-500",
+              )}
+            >
+              {x.label}
+            </span>
+            <span className="block text-caption text-ink-500">{x.sub}</span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="p-6">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-11 flex-none items-center justify-center rounded-full bg-ink-900 text-small font-semibold text-surface"
+          >
+            {initials(a.participant)}
+          </span>
+          <div className="min-w-0">
+            <p className="text-section font-semibold text-ink-900">{a.participant}</p>
+            <p className="font-mono text-caption text-ink-500">{a.participantId}</p>
+          </div>
+          {p.precautions && (
+            <span className="ml-auto inline-flex items-start gap-1.5 rounded-tag border border-over bg-over-bg px-2 py-1 text-caption text-ink-900">
               <ShieldAlert className="mt-0.5 size-3.5 flex-none text-over" aria-hidden="true" />
               <span>
                 <strong className="font-semibold">Precaution</strong> {p.precautions}
               </span>
             </span>
-          ) : (
-            <Tag tone="outline">No precautions recorded</Tag>
           )}
-          {flags.length > 0 && <Tag tone="over">Escalation flag</Tag>}
-          <Tag tone={f.consentAssess ? "healthy" : "watch"}>
-            Consent {f.consentAssess ? "given" : "not recorded"}
-          </Tag>
+        </div>
+        <div className="mt-4 grid divide-border overflow-hidden rounded-card border border-border md:grid-cols-3 md:divide-x">
+          <Cell
+            label="Patient"
+            value={p.age !== null ? `${p.age} years` : "Age not recorded"}
+            sub={[p.dateOfBirth ? `born ${dayOnly(p.dateOfBirth)}` : "", p.suburb]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+          <Cell
+            label="Therapist"
+            value={a.clinician}
+            sub={`${a.purpose} · ${f.visitType || a.mode}`}
+          />
+          <Cell label="Reason for referral" value={p.reason || "Not recorded"} />
         </div>
       </div>
     </section>
@@ -348,9 +440,7 @@ function Rail({
   return (
     <>
       <section className={card}>
-        <p className="mb-2 text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-          Next step
-        </p>
+        <p className="mb-2 text-section font-semibold text-ink-900">Next step</p>
         {!a.signed ? (
           blockers.length ? (
             <>
@@ -426,7 +516,7 @@ function Rail({
 
       {!a.signed && (
         <section className={card}>
-          <p className="mb-2 flex items-center gap-2 text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
+          <p className="mb-2 flex items-center gap-2 text-section font-semibold text-ink-900">
             Progress <RuleMark />
           </p>
           <ul className="flex flex-col gap-2">
@@ -469,9 +559,7 @@ function Rail({
 
       {plan && (
         <section className={card}>
-          <p className="mb-2 text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-            Treatment plan
-          </p>
+          <p className="mb-2 text-section font-semibold text-ink-900">Treatment plan</p>
           <p className="flex flex-wrap items-center gap-2 text-small text-ink-900">
             <span className="font-mono">{plan.ref}</span>
             <Tag tone={stateTone[plan.state]}>{plan.state}</Tag>
