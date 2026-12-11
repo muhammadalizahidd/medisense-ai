@@ -193,9 +193,10 @@ const overdue = (t: Pick<CareTaskDoc, "status" | "dueAt">) =>
 async function rowOf(
   u: UserDoc,
   t: CareTaskDoc,
-  clients: ClientDoc[] | Pick<ClientDoc, "_id" | "name" | "mrn">[],
+  clients: ClientDoc[] | Pick<ClientDoc, "_id" | "name" | "mrn" | "needs" | "suburb" | "funding">[],
 ): Promise<TaskRow> {
   const c = clients.find((x) => t.clientId && x._id.equals(t.clientId));
+  const need = c?.needs?.find((n) => n.id === t.needId) ?? c?.needs?.[0];
   return {
     id: t._id.toHexString(),
     ref: t.ref,
@@ -217,6 +218,12 @@ async function rowOf(
     mine: t.assigneeId.equals(u._id),
     sync: t.sync,
     sourceLink: t.sourceLink ?? null,
+    clientId: t.clientId?.toHexString() ?? null,
+    setting: need?.location ?? (c ? "Home" : ""),
+    place: c?.suburb ?? "",
+    program: c?.funding ?? "",
+    createdAt: t.createdAt.toISOString(),
+    completedAt: t.completed?.at.toISOString() ?? null,
   };
 }
 
@@ -228,7 +235,10 @@ export async function taskList(u: UserDoc): Promise<{ rows: TaskRow[]; team: Car
     ...new Set(tasks.map((t) => t.clientId?.toHexString()).filter((x): x is string => Boolean(x))),
   ].map((x) => new ObjectId(x));
   const clients = await db.clients
-    .find({ _id: { $in: clientIds } }, { projection: { name: 1, mrn: 1, needs: 1 } })
+    .find(
+      { _id: { $in: clientIds } },
+      { projection: { name: 1, mrn: 1, needs: 1, suburb: 1, funding: 1 } },
+    )
     .toArray();
   const ther = await db.users
     .find({ role: "therapist" }, { projection: { therapistId: 1 } })

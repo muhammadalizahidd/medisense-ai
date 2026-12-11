@@ -116,6 +116,12 @@ export type ScheduleEventDto = {
   location: string;
   modality: "In person" | "Telehealth";
   series: { index: number; total: number } | null;
+  /** Travel booked before the visit, in minutes; null when none is planned. */
+  travelMinutes: number | null;
+  /** The patient's suburb, for the clinician's week. */
+  suburb: string;
+  /** The session note of a finished visit; null while the visit is still ahead. */
+  note: "none" | "draft" | "signed" | null;
   flags: {
     kind: "conflict" | "leave" | "blocked" | "risk" | "funding" | "change" | "intake" | "referral";
     label: string;
@@ -183,4 +189,26 @@ export type ScheduleBoardDto = {
   mode: AssignmentMode;
   /** True when site, safety and clinical detail is hidden for this viewer. */
   restricted?: boolean;
+};
+
+/**
+ * The calendar loads one month at a time (the six-week grid around it), so moving between the
+ * day, week and month views inside that month never waits for the server.
+ */
+export function boardWindow(anchorMs: number): { from: string; to: string } {
+  const offset = 10 * 3_600_000;
+  const day = 86_400_000;
+  const local = new Date(anchorMs + offset);
+  const first = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset;
+  const weekday = (new Date(first + offset).getUTCDay() + 6) % 7;
+  const from = first - weekday * day;
+  return {
+    from: new Date(from).toISOString(),
+    to: new Date(from + 42 * day).toISOString(),
+  };
+}
+
+export const boardUrl = (anchorMs: number) => {
+  const w = boardWindow(anchorMs);
+  return `/api/care/schedule?from=${w.from}&to=${w.to}`;
 };

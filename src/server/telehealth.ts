@@ -712,14 +712,21 @@ export async function listRecordings(user: UserDoc) {
   const [visits, clients, therapists] = await Promise.all([
     db.appointments.find({ _id: { $in: rows.map((r) => r.appointmentId) } }).toArray(),
     db.clients
-      .find({ _id: { $in: rows.map((r) => r.clientId) } }, { projection: { name: 1 } })
+      .find(
+        { _id: { $in: rows.map((r) => r.clientId) } },
+        { projection: { name: 1, dateOfBirth: 1 } },
+      )
       .toArray(),
     db.therapists
       .find({ _id: { $in: rows.map((r) => r.therapistId) } }, { projection: { name: 1 } })
       .toArray(),
   ]);
+  const now = Date.now();
   return settled.map((d) => {
     const v = visits.find((x) => x._id.equals(d.appointmentId));
+    const client = clients.find((c) => c._id.equals(d.clientId));
+    const born = client?.dateOfBirth ? Date.parse(client.dateOfBirth) : NaN;
+    const status = v?.note?.status;
     return {
       id: d._id.toHexString(),
       visitId: d.appointmentId.toHexString(),
@@ -747,6 +754,16 @@ export async function listRecordings(user: UserDoc) {
         recording: Boolean(d.consents.recording?.given),
         transcription: Boolean(d.consents.transcription?.given),
       },
+      purpose: v?.purpose ?? "Session",
+      note: !v?.note
+        ? ("none" as const)
+        : !status || status === "Final" || status === "Amended"
+          ? ("signed" as const)
+          : ("draft" as const),
+      consentAt: d.consents.recording?.given ? d.consents.recording.at.toISOString() : null,
+      consentBy: d.consents.recording?.given ? d.consents.recording.by : null,
+      child: Number.isFinite(born) && now - born < 18 * 365.25 * 86_400_000,
+      requested: d.accessLog.some((a) => a.action === "Access requested" && a.byName === user.name),
     };
   });
 }
@@ -757,6 +774,10 @@ export const recordingActionSchema = z.discriminatedUnion("action", [
     purpose: z.string().trim().min(5, "State the purpose of this review").max(300),
   }),
   z.object({ action: z.literal("restrict"), on: z.boolean() }),
+  z.object({
+    action: z.literal("request"),
+    reason: z.string().trim().min(5, "Say why you need it").max(300),
+  }),
   z.object({
     action: z.literal("delete"),
     reason: z.string().trim().min(5, "Give the reason").max(300),
@@ -800,6 +821,31 @@ export async function recordingAction(
         audio: doc.recording.media?.audio ?? null,
       },
     };
+  }
+  if (input.action === "request") {
+    // A restricted recording opens only by a Clinical Lead; asking is logged and sent to them.
+    if (status !== "Access Restricted")
+      throw new UserFacingError("This recording isn't restricted.", 409);
+    await db.telehealth.updateOne(
+      { _id: id },
+      {
+        $push: {
+          accessLog: {
+            byName: user.name,
+            purpose: input.reason,
+            action: "Access requested",
+            at: now,
+          },
+        },
+      },
+    );
+    await notify(await adminIds(), {
+      title: "Recording access requested",
+      body: `${user.name} asked to open a restricted recording: ${input.reason}`,
+      href: `/telehealth/recordings?visit=${doc.appointmentId.toHexString()}`,
+    });
+    await audit(user, `Asked for access to a restricted recording: ${input.reason}`, doc.clientId);
+    return {};
   }
   if (!isLead(user))
     throw new UserFacingError("Only a Clinical Lead can change access or delete recordings.", 409);

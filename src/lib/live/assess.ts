@@ -1087,6 +1087,9 @@ export type AssessRow = {
   outcome: string;
   restricted: boolean;
   updatedAt: string;
+  /** The patient's suburb and funding stream, for the Clinical work list. */
+  place: string;
+  program: string;
 };
 
 /* ------------------------------------------------------------------ actions */

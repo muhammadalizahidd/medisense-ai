@@ -76,6 +76,17 @@ export type RecordingDto = {
   hasAudio: boolean;
   /** What the participant agreed to for this visit, so the recording can be traced to it. */
   consent: { recording: boolean; transcription: boolean };
+  /** "Review", "Session", "Initial assessment": what the visit was. */
+  purpose: string;
+  /** The visit's session note: signed, still a draft, or not started. */
+  note: "signed" | "draft" | "none";
+  /** When the recording consent was given, and by whom (a guardian for a child). */
+  consentAt: string | null;
+  consentBy: string | null;
+  /** Under 18: recordings are kept until the patient turns 25. */
+  child: boolean;
+  /** This person has already asked a Clinical Lead to open a restricted recording. */
+  requested: boolean;
 };
 
 export type RecordingPlayback = {

@@ -349,6 +349,21 @@ export type SessionRow = {
   restricted: boolean;
   next: string;
   sync: "Synced" | "Unsynced draft" | "Conflict";
+  /** The rest is for the Clinical work list. */
+  clientId: string;
+  end: string;
+  /** The school, venue or the patient's suburb. */
+  place: string;
+  /** The funding stream: NDIS, Aged Care… */
+  program: string;
+  /** "Session 3 of 10" when the visit is part of a booked series. */
+  series: { index: number; total: number } | null;
+  /** Plan goals given a result in this session, out of the plan's goals; null without a plan. */
+  goals: { done: number; total: number } | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  /** Whether this person may act on it, or only see it. */
+  canEdit: boolean;
 };
 
 /* ------------------------------------------------------------------ actions */

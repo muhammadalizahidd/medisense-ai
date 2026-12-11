@@ -8,6 +8,7 @@ import { visitBookingOf } from "@/lib/live/intake";
 import { needsRiskReview } from "@/lib/live/referral";
 import {
   assignmentModes,
+  boardWindow,
   type AppointmentPurpose,
   type BookingStatus,
   type ReminderStatus,
@@ -15,6 +16,7 @@ import {
   type ScheduleEventDto,
 } from "@/lib/live/scheduling";
 import { brisbaneDay, slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
+import { cached } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
@@ -118,11 +120,10 @@ function reminders(a: AppointmentDoc, client: ClientDoc | undefined, now: number
 /** Module 06 contract: booking readiness and its blockers for each service still to book. */
 async function withReadiness(list: ScheduleBoardDto["unscheduled"]) {
   if (!list.length) return list;
-  const { readinessForClient } = await import("./funding");
-  const byClient = new Map<string, Awaited<ReturnType<typeof readinessForClient>>>();
-  for (const id of new Set(list.map((u) => u.clientId))) {
-    byClient.set(id, await readinessForClient(new ObjectId(id)));
-  }
+  const { readinessForClients } = await import("./funding");
+  const byClient = await readinessForClients(
+    [...new Set(list.map((u) => u.clientId))].map((id) => new ObjectId(id)),
+  );
   return list.map((u) => {
     const r = byClient.get(u.clientId)?.find((x) => x.needId === u.needId);
     return r
@@ -137,6 +138,25 @@ async function withReadiness(list: ScheduleBoardDto["unscheduled"]) {
   });
 }
 
+/**
+ * The whole team's board for a window, shared by everyone who opens it: who may see what is applied
+ * afterwards (`forViewer`). Any change clears it and it is rebuilt in the background.
+ */
+export function boardFor(from: Date, to: Date) {
+  return cached(
+    `schedule-board|${from.toISOString()}|${to.toISOString()}`,
+    10 * 60_000,
+    () => scheduleBoard(from, to),
+    { warm: true },
+  );
+}
+
+/** Starts this month's board without waiting for it, so the calendar finds it ready. */
+export function warmBoard() {
+  const w = boardWindow(Date.now());
+  void boardFor(new Date(w.from), new Date(w.to)).catch(() => undefined);
+}
+
 /** `only` limits the board to one clinician's visits; the work grows quickly with the window. */
 export async function scheduleBoard(
   from: Date,
@@ -147,8 +167,8 @@ export async function scheduleBoard(
   // Every read starts at once: each round trip to the database costs time, most of all from a
   // serverless host. A visit without a reference yet gets one for next time.
   const visitQuery = { start: { $gte: from, $lt: to }, ...(only ? { therapistId: only } : {}) };
-  // Note text, the session record, links, feedback and travel plans aren't on the board.
-  const visitProjection = { note: 0, session: 0, publicLink: 0, feedback: 0, travelPlan: 0 };
+  // Note text, the session record, links and feedback aren't on the board.
+  const visitProjection = { note: 0, session: 0, publicLink: 0, feedback: 0 };
   const findVisits = () =>
     db.appointments.find(visitQuery, { projection: visitProjection }).sort({ start: 1 }).toArray();
   // One clinician's agenda needs only the people in their own visits, not every record.
@@ -202,43 +222,91 @@ export async function scheduleBoard(
         ? ("Exception" as const)
         : ("Verified" as const);
 
+  const unscheduled: ScheduleBoardDto["unscheduled"] = [];
+  const pending: ScheduleBoardDto["pending"] = [];
+  for (const c of clients) {
+    if (c.discharged) continue;
+    const referral = refFor(c);
+    for (const n of c.needs) {
+      if (n.status === "needs-therapist") {
+        unscheduled.push({
+          clientId: c._id.toHexString(),
+          needId: n.id,
+          patient: c.name,
+          support: n.support,
+          discipline: n.discipline,
+          location: n.location ?? "Home",
+          frequency: n.frequency,
+          since: c.createdAt.toISOString(),
+          risk: Boolean(c.precautions) || Boolean(referral && needsRiskReview(referral.data)),
+          funding: fundingOf(referral),
+        });
+      } else if (n.status === "waiting") {
+        const a = assigns.find((x) => x.needId === n.id && x.status === "pending");
+        pending.push({
+          clientId: c._id.toHexString(),
+          patient: c.name,
+          support: n.support,
+          therapist: teamById.get(n.therapistId?.toHexString() ?? "")?.name ?? "Clinician",
+          since: (a?.createdAt ?? c.createdAt).toISOString(),
+        });
+      }
+    }
+  }
+
+  // The funding checks are the slowest part, so they run while the visits are put together.
+  const readiness = only ? Promise.resolve([]) : withReadiness(unscheduled);
+
   // The first visit for each service decides initial assessment versus continuation.
   const needIds = [...new Set(shown.flatMap((v) => (v.needId ? [v.needId] : [])))];
-  const firsts = await db.appointments
-    .aggregate<{ _id: string; first: Date }>([
-      { $match: { needId: { $in: needIds }, status: { $nin: ["cancelled", "late-cancelled"] } } },
-      { $group: { _id: "$needId", first: { $min: "$start" } } },
-    ])
-    .toArray();
-  const firstOf = new Map(firsts.map((f) => [f._id, f.first.getTime()]));
   // Referrals recorded with a booking stay unlinked until accepted, so they're found by the visit.
   const linkedIds = [
     ...new Set(shown.flatMap((v) => (v.referralId ? [v.referralId.toHexString()] : []))),
   ];
-  const linked = new Map(
-    (
-      await db.referrals
-        .find(
-          { _id: { $in: linkedIds.map((id) => new ObjectId(id)) } },
-          { projection: { reference: 1, status: 1 } },
-        )
-        .toArray()
-    ).map((r) => [r._id.toHexString(), r]),
-  );
   // A follow-up shows the next action recorded on the visit that asked for it.
   const previousIds = [
     ...new Set(shown.flatMap((v) => (v.followUpOf ? [v.followUpOf.toHexString()] : []))),
   ];
-  const previousOf = new Map(
-    (
-      await db.appointments
-        .find(
-          { _id: { $in: previousIds.map((id) => new ObjectId(id)) } },
-          { projection: { ref: 1, closure: 1 } },
-        )
-        .toArray()
-    ).map((p) => [p._id.toHexString(), p]),
+  const finished = shown.filter((v) => v.status === "completed").map((v) => v._id);
+  const [firsts, linkedDocs, previousDocs, noteDocs] = await Promise.all([
+    db.appointments
+      .aggregate<{ _id: string; first: Date }>([
+        {
+          $match: { needId: { $in: needIds }, status: { $nin: ["cancelled", "late-cancelled"] } },
+        },
+        { $group: { _id: "$needId", first: { $min: "$start" } } },
+      ])
+      .toArray(),
+    db.referrals
+      .find(
+        { _id: { $in: linkedIds.map((id) => new ObjectId(id)) } },
+        { projection: { reference: 1, status: 1 } },
+      )
+      .toArray(),
+    db.appointments
+      .find(
+        { _id: { $in: previousIds.map((id) => new ObjectId(id)) } },
+        { projection: { ref: 1, closure: 1 } },
+      )
+      .toArray(),
+    // Only whether each finished visit's note is signed, never the note itself.
+    db.appointments
+      .find({ _id: { $in: finished } }, { projection: { "note.status": 1 } })
+      .toArray(),
+  ]);
+  const noteOf = new Map(
+    noteDocs.map((d) => [
+      d._id.toHexString(),
+      !d.note
+        ? ("none" as const)
+        : ["Final", "Amended"].includes(d.note.status ?? "Final")
+          ? ("signed" as const)
+          : ("draft" as const),
+    ]),
   );
+  const firstOf = new Map(firsts.map((f) => [f._id, f.first.getTime()]));
+  const linked = new Map(linkedDocs.map((r) => [r._id.toHexString(), r]));
+  const previousOf = new Map(previousDocs.map((p) => [p._id.toHexString(), p]));
   const seriesOf = new Map<string, AppointmentDoc[]>();
   for (const v of shown) {
     if (!v.seriesId || ["cancelled", "late-cancelled", "rescheduled"].includes(v.status)) continue;
@@ -452,6 +520,9 @@ export async function scheduleBoard(
         const index = ordered.indexOf(v) + 1;
         return ordered.length > 1 && index > 0 ? { index, total: ordered.length } : null;
       })(),
+      travelMinutes: v.travelPlan?.bookedMinutes || null,
+      suburb: c?.suburb ?? "",
+      note: v.status === "completed" ? (noteOf.get(v._id.toHexString()) ?? "none") : null,
       flags,
       booking,
       site: v.site ?? null,
@@ -461,38 +532,6 @@ export async function scheduleBoard(
       changeRequests: (v.changeRequests ?? []).map((r) => ({ ...r, at: r.at.toISOString() })),
     };
   });
-
-  const unscheduled: ScheduleBoardDto["unscheduled"] = [];
-  const pending: ScheduleBoardDto["pending"] = [];
-  for (const c of clients) {
-    if (c.discharged) continue;
-    const referral = refFor(c);
-    for (const n of c.needs) {
-      if (n.status === "needs-therapist") {
-        unscheduled.push({
-          clientId: c._id.toHexString(),
-          needId: n.id,
-          patient: c.name,
-          support: n.support,
-          discipline: n.discipline,
-          location: n.location ?? "Home",
-          frequency: n.frequency,
-          since: c.createdAt.toISOString(),
-          risk: Boolean(c.precautions) || Boolean(referral && needsRiskReview(referral.data)),
-          funding: fundingOf(referral),
-        });
-      } else if (n.status === "waiting") {
-        const a = assigns.find((x) => x.needId === n.id && x.status === "pending");
-        pending.push({
-          clientId: c._id.toHexString(),
-          patient: c.name,
-          support: n.support,
-          therapist: teamById.get(n.therapistId?.toHexString() ?? "")?.name ?? "Clinician",
-          since: (a?.createdAt ?? c.createdAt).toISOString(),
-        });
-      }
-    }
-  }
 
   // Midnight in Brisbane, as a UTC time.
   const today = brisbaneDay(new Date()).getTime() - 10 * HOUR;
@@ -505,7 +544,7 @@ export async function scheduleBoard(
     to: to.toISOString(),
     events,
     // The per-patient funding checks are slow and an agenda never shows them.
-    unscheduled: only ? [] : await withReadiness(unscheduled),
+    unscheduled: await readiness,
     pending,
     therapists: team
       .filter((t) => t.active !== false)

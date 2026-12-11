@@ -154,5 +154,7 @@ export type MyLeaveDto = {
   annual: LeaveBalanceDto;
   personal: LeaveBalanceDto;
   daysPerWeek: number;
+  /** The weekdays the clinician works, 1 = Monday to 7 = Sunday. */
+  workDays: number[];
   requests: LeaveRequestDto[];
 };

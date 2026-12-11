@@ -690,7 +690,12 @@ export async function assessQueue(
   const clients = new Map(
     (
       await db.clients
-        .find({ _id: { $in: list.map((a) => a.clientId) } }, { projection: { name: 1, mrn: 1 } })
+        .find(
+          { _id: { $in: list.map((a) => a.clientId) } },
+          {
+            projection: { name: 1, mrn: 1, suburb: 1, funding: 1 },
+          },
+        )
         .toArray()
     ).map((c) => [c._id.toHexString(), c]),
   );
@@ -727,6 +732,8 @@ export async function assessQueue(
       outcome: e.outcome,
       restricted: restrictedDisciplines.includes(a.discipline),
       updatedAt: a.updatedAt.toISOString(),
+      place: c?.suburb ?? "",
+      program: c?.funding ?? "",
     });
   }
   return rows;

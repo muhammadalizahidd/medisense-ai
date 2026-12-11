@@ -366,6 +366,7 @@ export async function myLeave(user: UserDoc): Promise<MyLeaveDto> {
   return {
     today: ctx.on,
     daysPerWeek: t.weekly.length,
+    workDays: [...new Set(t.weekly.map((w) => w.weekday))].sort((a, b) => a - b),
     annual: balance(self, "annual", ctx.on, pending),
     personal: balance(self, "personal", ctx.on, pending),
     // Colleagues' leave isn't the clinician's business: their view leaves it out.

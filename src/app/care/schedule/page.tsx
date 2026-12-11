@@ -4,11 +4,14 @@ import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
 import { ScheduleBoard } from "@/features/live/schedule-board";
 import { requirePageUser } from "@/server/page-auth";
+import { warmBoard } from "@/server/scheduling";
 
 export const metadata: Metadata = { title: "Scheduling · Medisense" };
 
 async function ScheduleContent() {
   if (!(await requirePageUser("/care/schedule", "admin"))) return <OfflinePage />;
+  // Start this month's board now, so it is ready (or nearly) when the calendar asks for it.
+  warmBoard();
   return (
     <PageContainer>
       <ScheduleBoard />

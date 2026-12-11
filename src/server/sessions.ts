@@ -314,10 +314,43 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
           $in: [...new Set(appts.map((a) => a.clientId.toHexString()))].map((x) => new ObjectId(x)),
         },
       },
-      { projection: { name: 1, mrn: 1 } },
+      { projection: { name: 1, mrn: 1, suburb: 1, funding: 1 } },
     )
     .toArray();
-  const therapists = await db.therapists.find({}, { projection: { name: 1 } }).toArray();
+  const [therapists, seriesVisits, plans] = await Promise.all([
+    db.therapists.find({}, { projection: { name: 1 } }).toArray(),
+    // Every visit in the same series, so "Session 3 of 10" counts the whole course.
+    db.appointments
+      .find(
+        {
+          seriesId: {
+            $in: [...new Set(appts.map((a) => a.seriesId?.toHexString()).filter(Boolean))].map(
+              (x) => new ObjectId(x),
+            ),
+          },
+          status: { $nin: ["cancelled", "late-cancelled", "rescheduled", "tentative"] },
+        },
+        { projection: { seriesId: 1, start: 1 } },
+      )
+      .toArray(),
+    db.plans
+      .find(
+        { clientId: { $in: clients.map((c) => c._id) } },
+        { projection: { clientId: 1, needId: 1, version: 1, goals: 1, status: 1 } },
+      )
+      .toArray(),
+  ]);
+  const seriesOf = new Map<string, number[]>();
+  for (const v of seriesVisits) {
+    if (!v.seriesId) continue;
+    const k = v.seriesId.toHexString();
+    seriesOf.set(k, [...(seriesOf.get(k) ?? []), v.start.getTime()]);
+  }
+  for (const l of seriesOf.values()) l.sort((x, y) => x - y);
+  const planFor = (a: AppointmentDoc) =>
+    plans
+      .filter((p) => p.clientId.equals(a.clientId) && (!a.needId || p.needId === a.needId))
+      .sort((x, y) => y.version - x.version)[0];
   const rows: SessionRow[] = [];
   for (const a of appts) {
     const v = viewOf(u, a);
@@ -345,6 +378,30 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
       restricted: restrictedDisciplines.includes(a.discipline),
       next: v === "edit" ? afterSigning(a, nextStep(att, rec, e, mode)) : att,
       sync: e.sync.state,
+      clientId: a.clientId.toHexString(),
+      end: a.end.toISOString(),
+      place: (mode !== "Home" && a.site?.siteName) || c?.suburb || "",
+      program: c?.funding ?? "",
+      series: (() => {
+        const list = a.seriesId ? seriesOf.get(a.seriesId.toHexString()) : undefined;
+        const index = list ? list.indexOf(a.start.getTime()) + 1 : 0;
+        return list && list.length > 1 && index > 0 ? { index, total: list.length } : null;
+      })(),
+      goals: (() => {
+        const plan = planFor(a);
+        if (!plan?.goals.length) return null;
+        const ids = new Set(plan.goals.map((g) => g.id));
+        const done = new Set(
+          e.interventions
+            .filter((i) => i.result.trim())
+            .flatMap((i) => i.goalIds)
+            .filter((id) => ids.has(id)),
+        );
+        return { done: done.size, total: ids.size };
+      })(),
+      startedAt: a.checkIn?.at.toISOString() ?? null,
+      endedAt: a.checkOut?.at.toISOString() ?? null,
+      canEdit: v === "edit",
     });
   }
   return rows;

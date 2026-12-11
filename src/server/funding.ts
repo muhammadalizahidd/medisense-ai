@@ -2946,6 +2946,35 @@ export async function readinessForClient(clientId: ObjectId) {
   });
 }
 
+/** Readiness for several patients from one load of the funding records, not one per patient. */
+export async function readinessForClients(clientIds: ObjectId[]) {
+  const db = await collections();
+  const [all, referrals] = await Promise.all([
+    loadAll(),
+    db.referrals
+      .find({ clientId: { $in: clientIds } })
+      .sort({ createdAt: -1 })
+      .toArray(),
+  ]);
+  const out = new Map<string, ReturnType<typeof readinessFor>>();
+  for (const clientId of clientIds) {
+    const client = all.clients.get(clientId.toHexString());
+    if (!client) continue;
+    out.set(
+      clientId.toHexString(),
+      readinessFor(client, {
+        plans: all.plans.filter((p) => p.clientId?.equals(clientId)),
+        agreements: all.agreements.filter((a) => a.clientId.equals(clientId)),
+        payers: all.payers,
+        reviews: all.reviews,
+        referral: referrals.find((r) => r.clientId?.equals(clientId)) ?? null,
+        policy: all.policy,
+      }),
+    );
+  }
+  return out;
+}
+
 export type LoadedFunding = Awaited<ReturnType<typeof loadAll>>;
 export {
   loadAll,

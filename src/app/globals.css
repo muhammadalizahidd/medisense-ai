@@ -2789,3 +2789,13 @@ html[data-embedded] *::-webkit-scrollbar {
   --color-accent-fill-pressed: #095a31;
   --color-on-accent: #ffffff;
 }
+
+/* Travel before a home visit on the clinician's week: a hatched strip, drawn from tokens. */
+.travel-hatch {
+  background-color: var(--color-sunken);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    var(--color-border) 6px 9px
+  );
+}

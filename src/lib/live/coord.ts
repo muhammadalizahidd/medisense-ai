@@ -137,6 +137,13 @@ export type TaskRow = {
   sync: "Synced" | "Pending sync" | "Conflict";
   /** The visit, assessment or record the task came from, when there is one. */
   sourceLink: { label: string; href: string } | null;
+  /** For the Clinical work list: the patient, where their care happens, and when it was raised. */
+  clientId: string | null;
+  setting: string;
+  place: string;
+  program: string;
+  createdAt: string;
+  completedAt: string | null;
 };
 
 export type TaskFull = TaskRow & {

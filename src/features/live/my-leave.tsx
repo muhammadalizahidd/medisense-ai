@@ -69,6 +69,13 @@ export function MyLeave() {
   const today = data.today;
   const start = from || today;
   const end = to && to >= start ? to : start;
+  const works = (key: string) => data.workDays.includes(weekdayOf(key));
+  const offReason = (key: string) => (works(key) ? null : "you don't work this day");
+  // The working days the chosen range covers: only these come off the diary.
+  const covered: string[] = [];
+  for (let d = start; d <= end && covered.length < 400; d = plusDays(d, 1))
+    if (works(d)) covered.push(d);
+  const picked = Boolean(from);
 
   async function submit() {
     setBusy(true);
@@ -109,8 +116,24 @@ export function MyLeave() {
       <Panel title="Request leave">
         <p className="-mt-2 mb-4 flex flex-wrap items-center gap-2 text-small text-ink-700">
           <RuleMark>Rule</RuleMark>
-          Counted in your working days ({data.daysPerWeek} a week). The care team stops offering new
-          visits once it&apos;s approved, and moves anything already booked.
+          Counted in your working days only. The care team stops offering new visits once it&apos;s
+          approved, and moves anything already booked.
+        </p>
+        <p className="mb-4 flex flex-wrap items-center gap-1.5 text-small text-ink-700">
+          You work
+          {data.workDays.length ? (
+            data.workDays.map((d) => (
+              <span
+                key={d}
+                className="rounded-tag bg-accent-tint px-2 py-0.5 text-caption font-semibold text-accent"
+              >
+                {WEEKDAY[d]}
+              </span>
+            ))
+          ) : (
+            <span className="font-semibold">no rostered days yet</span>
+          )}
+          <span className="text-ink-500">· other days are faded in the calendar</span>
         </p>
         <div role="radiogroup" aria-label="Type of leave" className="mb-4 flex flex-wrap gap-2">
           {leaveTypes.map((t) => (
@@ -136,6 +159,7 @@ export function MyLeave() {
             First day
             <DateInput
               min={type === "Personal leave" ? undefined : today}
+              muted={offReason}
               value={start}
               onChange={(e) => setFrom(e.target.value)}
               className={`${inputClass} w-44`}
@@ -145,6 +169,7 @@ export function MyLeave() {
             Last day
             <DateInput
               min={start}
+              muted={offReason}
               value={end}
               onChange={(e) => setTo(e.target.value)}
               className={`${inputClass} w-44`}
@@ -167,6 +192,22 @@ export function MyLeave() {
             visits may be hard to move.
           </p>
         )}
+        {picked &&
+          (covered.length ? (
+            <p className="mt-3 text-small text-ink-700">
+              This takes{" "}
+              <span className="font-semibold text-ink-900">
+                {plural(covered.length, "working day")}
+              </span>{" "}
+              off your diary
+              {covered.length <= 5 ? `: ${covered.map(dayLabel).join(", ")}` : ""}.
+            </p>
+          ) : (
+            <p className="mt-3 rounded-control bg-watch-bg px-3 py-2 text-small text-watch">
+              You don&apos;t work on {start === end ? dayLabel(start) : "any of these days"}, so no
+              leave is needed. Pick a {listDays(data.workDays) || "working day"} instead.
+            </p>
+          ))}
         {formError && (
           <p
             role="alert"
@@ -176,7 +217,11 @@ export function MyLeave() {
           </p>
         )}
         <div className="mt-4">
-          <Button variant="primary" disabled={busy} onClick={submit}>
+          <Button
+            variant="primary"
+            disabled={busy || (picked && covered.length === 0)}
+            onClick={submit}
+          >
             <CalendarPlus className="size-4" aria-hidden="true" />
             {busy ? "Sending…" : "Send request"}
           </Button>
@@ -234,4 +279,31 @@ function plusDays(key: string, n: number) {
   const d = new Date(`${key}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+const WEEKDAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** 1 = Monday to 7 = Sunday, for a calendar day "2026-12-20". */
+function weekdayOf(key: string) {
+  return ((new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+}
+
+/** "Sun 20 Dec". */
+function dayLabel(key: string) {
+  return new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${key}T00:00:00Z`))
+    .replace(",", "");
+}
+
+/** "Mon, Tue or Wed". */
+function listDays(days: number[]) {
+  const names = days.map((d) => WEEKDAY[d] ?? "");
+  return names.length > 1
+    ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`
+    : (names[0] ?? "");
 }

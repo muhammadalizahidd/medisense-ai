@@ -93,6 +93,7 @@ export function DateInput({
   placeholder = "DD/MM/YYYY",
   "aria-label": ariaLabel,
   "aria-invalid": ariaInvalid,
+  muted,
 }: {
   value: string;
   onChange?: (event: DateChange) => void;
@@ -105,6 +106,8 @@ export function DateInput({
   placeholder?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  /** Days that can still be chosen but matter less (a day off): shown faded, with the reason. */
+  muted?: (day: string) => string | null;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -429,6 +432,7 @@ export function DateInput({
                     const inMonth = d.slice(0, 7) === month;
                     const ok = allowed(d);
                     const selected = d === value;
+                    const quiet = ok && !selected ? (muted?.(d) ?? null) : null;
                     return (
                       <button
                         key={d}
@@ -438,7 +442,8 @@ export function DateInput({
                         tabIndex={d === focus ? 0 : -1}
                         aria-selected={selected}
                         aria-disabled={!ok || undefined}
-                        aria-label={label(d)}
+                        aria-label={quiet ? `${label(d)}, ${quiet}` : label(d)}
+                        title={quiet ?? undefined}
                         onClick={() => choose(d)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
@@ -453,7 +458,8 @@ export function DateInput({
                             : "cursor-not-allowed text-ink-400 line-through decoration-ink-400/60",
                           ok && !selected && "hover:bg-accent-tint hover:text-accent",
                           ok && !inMonth && !selected && "text-ink-500",
-                          ok && inMonth && !selected && "text-ink-900",
+                          ok && inMonth && !selected && !quiet && "text-ink-900",
+                          quiet && "text-ink-400",
                           selected && "bg-accent-fill font-semibold text-on-accent",
                           d === today &&
                             !selected &&
