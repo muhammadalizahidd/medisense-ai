@@ -191,7 +191,8 @@ const objectId = z.string().regex(/^[a-f0-9]{24}$/, "Choose a record");
 /** Always shown and always needed: who the patient is, how to reach them, and the visit. */
 export const coreSchema = z.object({
   firstName: required("the first name", 60),
-  lastName: required("the last name", 60),
+  /** Required for a new patient (see addPatientSchema); a one-name record on file has none. */
+  lastName: text(60),
   /** Blank only when the clinic allows it and a reason is given; it then becomes pending. */
   dateOfBirth: day,
   dobSkipReason: text(120),
@@ -365,20 +366,25 @@ export const addPatientSchema = z
     if (v.mode === "existing" && !v.clientId) {
       ctx.addIssue({ code: "custom", path: ["clientId"], message: "Choose the patient" });
     }
+    if (v.mode === "new" && !v.core.lastName) {
+      ctx.addIssue({ code: "custom", path: ["core", "lastName"], message: "Enter the last name" });
+    }
   });
 export type AddPatientInput = z.infer<typeof addPatientSchema>;
 
 /** Adding a patient on their own: who they are and how to reach them, with no visit to book. */
-export const patientOnlyCoreSchema = coreSchema.pick({
-  firstName: true,
-  lastName: true,
-  dateOfBirth: true,
-  dobSkipReason: true,
-  phone: true,
-  email: true,
-  contactMethod: true,
-  caller: true,
-});
+export const patientOnlyCoreSchema = coreSchema
+  .pick({
+    firstName: true,
+    lastName: true,
+    dateOfBirth: true,
+    dobSkipReason: true,
+    phone: true,
+    email: true,
+    contactMethod: true,
+    caller: true,
+  })
+  .extend({ lastName: required("the last name", 60) });
 
 /** What the patient needs, when they are added without a visit: it opens a service request. */
 export const needRequestSchema = z.object({

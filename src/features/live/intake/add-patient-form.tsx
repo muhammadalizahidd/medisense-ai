@@ -877,80 +877,75 @@ export function AddPatientForm({
             </Section>
           )}
 
-          {book && (
+          {/* The times belong to the therapist, so they appear once one is picked. */}
+          {book && chosen && (
             <Section id="time" n={number("time")} title="Time">
-              {!chosen ? (
-                <p className="rounded-control border border-dashed border-border p-3 text-small text-ink-500">
-                  Choose a therapist first.
-                </p>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {chosen.slots.length === 0 ? (
-                    <p className="text-small text-ink-500">
-                      No free hour in the next two weeks. Look further ahead below, or choose
-                      another therapist.
+              <div className="flex flex-col gap-3">
+                {chosen.slots.length === 0 ? (
+                  <p className="text-small text-ink-500">
+                    No free hour in the next two weeks. Look further ahead below, or choose another
+                    therapist.
+                  </p>
+                ) : (
+                  <div
+                    className="grid grid-cols-2 gap-1.5 @lg:grid-cols-4"
+                    role="radiogroup"
+                    aria-label="Free times"
+                    aria-invalid={Boolean(err("start"))}
+                  >
+                    {chosen.slots.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={f.start === s}
+                        onClick={() => {
+                          setAfterMissed(false);
+                          up({ start: s });
+                        }}
+                        className={cn(
+                          "cursor-pointer rounded-control border px-2 py-2 text-caption font-semibold",
+                          f.start === s
+                            ? "border-accent-fill bg-accent-fill text-on-accent"
+                            : "border-border bg-surface text-ink-900 hover:border-accent-fill",
+                        )}
+                      >
+                        {slotLabel(s)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <AllTimes
+                  endpoint={paths.openTimes(chosen.id)}
+                  therapistId={chosen.id}
+                  therapistName={chosen.name}
+                  selected={f.start}
+                  onPick={(s) => up({ start: s })}
+                />
+                {err("start") && (
+                  <p className="text-caption font-medium text-over">{err("start")}</p>
+                )}
+                {afterMissed && prefill?.after && !f.start && (
+                  <p role="status" className="text-caption text-ink-500">
+                    No free time with this therapist from {slotLabel(prefill.after)} that day.
+                  </p>
+                )}
+                {late && f.urgency && (
+                  <div className="rounded-control border border-watch bg-watch-bg p-3">
+                    <p className="text-small font-semibold text-watch">
+                      Later than {urgencyLabel[f.urgency].toLowerCase()} allows
                     </p>
-                  ) : (
-                    <div
-                      className="grid grid-cols-2 gap-1.5 @lg:grid-cols-4"
-                      role="radiogroup"
-                      aria-label="Free times"
-                      aria-invalid={Boolean(err("start"))}
-                    >
-                      {chosen.slots.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          role="radio"
-                          aria-checked={f.start === s}
-                          onClick={() => {
-                            setAfterMissed(false);
-                            up({ start: s });
-                          }}
-                          className={cn(
-                            "cursor-pointer rounded-control border px-2 py-2 text-caption font-semibold",
-                            f.start === s
-                              ? "border-accent-fill bg-accent-fill text-on-accent"
-                              : "border-border bg-surface text-ink-900 hover:border-accent-fill",
-                          )}
-                        >
-                          {slotLabel(s)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <AllTimes
-                    endpoint={paths.openTimes(chosen.id)}
-                    therapistId={chosen.id}
-                    therapistName={chosen.name}
-                    selected={f.start}
-                    onPick={(s) => up({ start: s })}
-                  />
-                  {err("start") && (
-                    <p className="text-caption font-medium text-over">{err("start")}</p>
-                  )}
-                  {afterMissed && prefill?.after && !f.start && (
-                    <p role="status" className="text-caption text-ink-500">
-                      No free time with this therapist from {slotLabel(prefill.after)} that day.
-                    </p>
-                  )}
-                  {late && f.urgency && (
-                    <div className="rounded-control border border-watch bg-watch-bg p-3">
-                      <p className="text-small font-semibold text-watch">
-                        Later than {urgencyLabel[f.urgency].toLowerCase()} allows
-                      </p>
-                      <TextField
-                        label="Why this time"
-                        required
-                        value={f.urgencyNote}
-                        onChange={(v) => up({ urgencyNote: v })}
-                        error={err("urgencyNote")}
-                        placeholder="Only time the family can be there"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
+                    <TextField
+                      label="Why this time"
+                      required
+                      value={f.urgencyNote}
+                      onChange={(v) => up({ urgencyNote: v })}
+                      error={err("urgencyNote")}
+                      placeholder="Only time the family can be there"
+                    />
+                  </div>
+                )}
+              </div>
             </Section>
           )}
 
