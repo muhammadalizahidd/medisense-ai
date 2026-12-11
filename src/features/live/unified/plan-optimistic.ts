@@ -94,6 +94,8 @@ export function applyPlanAction(p: PlanFullDto, body: unknown): PlanFullDto {
       if (body.sessions === null || typeof body.sessions === "number") ot.sessions = body.sessions;
       if (body.minutes === null || typeof body.minutes === "number") ot.minutes = body.minutes;
       if (typeof body.interval === "string") ot.interval = body.interval;
+      if (Array.isArray(body.days)) ot.days = body.days.filter((x) => typeof x === "number");
+      if (typeof body.time === "string") ot.time = body.time;
       if (Array.isArray(body.deliveredBy)) ot.deliveredBy = body.deliveredBy.map((x) => str(x));
       if (Array.isArray(body.homeProgram)) ot.homeProgram = body.homeProgram.map((x) => str(x));
       if (typeof body.notes === "string") ot.notes = body.notes;

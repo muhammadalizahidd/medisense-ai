@@ -475,6 +475,29 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
     setOpenId(id);
   };
 
+  // Signing books the sessions too; the message says how many, and which dates still need a time.
+  const signAndBook = async () => {
+    const r = await planAct({ type: "sign" }, "Saved");
+    if (!r) return false;
+    const booked = Array.isArray(r.booked) ? r.booked.length : 0;
+    const skipped = Array.isArray(r.skipped) ? r.skipped.length : 0;
+    const problem = typeof r.bookingNote === "string" ? r.bookingNote : "";
+    toast(
+      booked
+        ? `Plan signed · ${booked} session${booked === 1 ? "" : "s"} booked`
+        : "Plan signed and active",
+      {
+        tone: problem || skipped ? "warning" : "success",
+        detail: problem
+          ? `The sessions weren't booked: ${problem}`
+          : skipped
+            ? `${skipped} date${skipped === 1 ? "" : "s"} clashed and still need a time. Book them under Sessions.`
+            : undefined,
+      },
+    );
+    return true;
+  };
+
   const sign = async () => {
     setSigning(true);
     // The plan's own rules decide; this only sends what the tab already shows.
@@ -490,7 +513,7 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
       })) &&
       (p.state === "Ready for Approval" ||
         (await planAct({ type: "move", to: "Ready for Approval", reason: "" }, "Plan checked"))) &&
-      (await planAct({ type: "sign" }, "Plan signed and active"));
+      (await signAndBook());
     setSigning(false);
     return ok;
   };
@@ -500,6 +523,12 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
     !live.length && "Add at least one goal",
     !p.ot.sessions && "Type the number of sessions",
     !p.ot.interval && "Choose how often",
+    p.ot.interval === "Weekly" && !p.ot.days?.length && "Choose the day of the week",
+    !p.ot.time && "Choose the session time",
+    p.startDate === todayInput() &&
+      p.ot.time &&
+      p.ot.time <= new Date().toTimeString().slice(0, 5) &&
+      "Choose a later time or date: the first session has already started",
     !p.startDate && "Choose the first session date",
     p.informed !== "Agreed" && `Record that ${first} agrees to the plan`,
     a.profile.precautions && !p.riskAcknowledged && "Acknowledge the precautions",
@@ -602,14 +631,14 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
                 <Required />
               </>
             }
-            sub="How many sessions you recommend, and how often. They're booked once the plan is signed."
+            sub="How many sessions, how often, and when. Signing the plan books them all."
           >
             {dates.length > 0 && (
               <div className="mb-5">
                 <SessionLine dates={dates} booked={p.booked} review={review} />
               </div>
             )}
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-3">
               <div>
                 <Lab>Number of sessions</Lab>
                 <SaveText
@@ -633,7 +662,27 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
                   aria-label="First session"
                   value={p.startDate}
                   min={todayInput()}
-                  onChange={(e) => header({ startDate: e.target.value })}
+                  onChange={(e) => {
+                    const start = e.target.value;
+                    // A later start moves an earlier review date along with it (a week after
+                    // the last session), so the change isn't refused.
+                    const moved =
+                      p.reviewDate && start && p.reviewDate < start
+                        ? { reviewDate: schedule({ ...p, startDate: start }).review || start }
+                        : {};
+                    void header({ startDate: start, ...moved });
+                  }}
+                />
+              </div>
+              <div>
+                <Lab>Time</Lab>
+                <input
+                  type="time"
+                  className={inputClass}
+                  aria-label="Session time"
+                  step={900}
+                  value={p.ot.time ?? ""}
+                  onChange={(e) => planAct({ type: "ot-plan", time: e.target.value }, "Saved")}
                 />
               </div>
             </div>
@@ -646,26 +695,18 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
             />
             {p.ot.interval === "Weekly" && (
               <>
-                <Lab>Which days</Lab>
+                <Lab>Which day</Lab>
                 <Pills
-                  multi
-                  label="Which days"
+                  label="Which day"
                   options={weekdays.map(([, name]) => name)}
-                  value={weekdays.filter(([n]) => p.ot.days?.includes(n)).map(([, name]) => name)}
-                  onChange={(v) =>
-                    planAct(
-                      {
-                        type: "ot-plan",
-                        days: weekdays
-                          .filter(([, name]) => (v as string[]).includes(name))
-                          .map(([n]) => n),
-                      },
-                      "Saved",
-                    )
-                  }
+                  value={weekdays.find(([n]) => p.ot.days?.[0] === n)?.[1] ?? ""}
+                  onChange={(v) => {
+                    const day = weekdays.find(([, name]) => name === v)?.[0];
+                    planAct({ type: "ot-plan", days: day === undefined ? [] : [day] }, "Saved");
+                  }}
                 />
                 <p className="mt-1 text-caption text-ink-500">
-                  Leave empty to keep the first session&apos;s day each week.
+                  Every session is on this day each week, from the first session date on.
                 </p>
               </>
             )}
@@ -749,7 +790,7 @@ function PlanEditor({ p }: { p: PlanFullDto }) {
             disabled={local.length > 0 || signing || (coSign && p.state !== "Ready for Approval")}
             onClick={sign}
           >
-            Sign plan
+            {p.ot.sessions ? "Sign plan and book sessions" : "Sign plan"}
           </Button>
         </div>
       </UCard>
@@ -1083,7 +1124,7 @@ function PlanSummary({ p }: { p: PlanFullDto }) {
   const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
   const left = Math.max(0, (p.ot.sessions ?? 0) - p.booked);
   const [start, setStart] = useState(() => dates.find((d) => d >= todayInput()) ?? todayInput());
-  const [time, setTime] = useState("10:00");
+  const [time, setTime] = useState(p.ot.time || "10:00");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ booked: number; skipped: string[] } | null>(null);
   // Actions and the home program stay editable after signing; goals change by revising the plan.

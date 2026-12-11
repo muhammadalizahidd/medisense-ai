@@ -706,6 +706,8 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
   const setP: Partial<PlanDoc> = {};
   let note = "";
   let reason = "";
+  // Set when signing: the sessions are booked once the signature is saved.
+  let bookOnSign = false;
   const moveTo = (to: PlanState) => {
     if (!planMoves[e.state].includes(to))
       throw new UserFacingError(`A ${e.state} plan can't move to ${to}.`, 409);
@@ -994,6 +996,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           action.minutes !== undefined ||
           action.interval !== undefined ||
           action.days !== undefined ||
+          action.time !== undefined ||
           action.deliveredBy !== undefined ||
           action.order !== undefined;
         if (scheduleChange && signedLocked)
@@ -1008,6 +1011,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           ...(action.minutes !== undefined ? { minutes: action.minutes } : {}),
           ...(action.interval !== undefined ? { interval: action.interval } : {}),
           ...(action.days !== undefined ? { days: [...new Set(action.days)].sort() } : {}),
+          ...(action.time !== undefined ? { time: action.time } : {}),
           ...(action.deliveredBy !== undefined ? { deliveredBy: action.deliveredBy } : {}),
           ...(action.actions !== undefined ? { actions: action.actions } : {}),
           ...(action.homeProgram !== undefined ? { homeProgram: action.homeProgram } : {}),
@@ -1155,6 +1159,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           historyNote: `Plan ${e.ref} v${p.version} activated`,
         }).catch(() => undefined);
         note = `Signed and activated by ${u.name} (version ${p.version})`;
+        bookOnSign = true;
         break;
       }
       case "review": {
@@ -1442,7 +1447,48 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
     "care",
     { clientId: client._id.toHexString(), plan: p._id.toHexString() },
   );
+  if (bookOnSign) return { ok: true, ...(await bookSigned(u, p, { ...e, ...setE })) };
   return { ok: true };
+}
+
+/**
+ * Books a just-signed plan's sessions from the schedule agreed in the draft: the first date, the
+ * weekday for weekly sessions, the time and the length. A booking problem never undoes the
+ * signature: the plan stays signed and the dates still to book are reported.
+ */
+async function bookSigned(u: UserDoc, p: PlanDoc, e: PlanExtDoc) {
+  const o = { ...blankPlanOt(), ...e.ot };
+  if (!o.sessions || !o.interval || !e.startDate || !o.time)
+    return { booked: [] as string[], skipped: [] as string[], bookingNote: "" };
+  try {
+    const res = await bookPlanSessions(u, p, {
+      start: e.startDate,
+      time: o.time,
+      sessions: o.sessions,
+      everyDays: o.interval === "Fortnightly" ? 14 : o.interval === "Monthly" ? 28 : 7,
+      days: o.interval === "Weekly" ? (o.days ?? []) : [],
+      minutes: o.minutes,
+      telehealth: e.setting === "Telehealth",
+    });
+    const note = `Booked ${res.booked.length} session${res.booked.length === 1 ? "" : "s"} on signing${res.skipped.length ? `; ${res.skipped.length} need a time` : ""}`;
+    const col = await exts();
+    await col.updateOne(
+      { _id: p._id },
+      { $push: { timeline: { at: new Date(), by: u.name, action: note, reason: "" } } },
+    );
+    return {
+      booked: res.booked.map((d) => d.toISOString()),
+      skipped: res.skipped.map((d) => d.toISOString()),
+      bookingNote: "",
+    };
+  } catch (err) {
+    return {
+      booked: [] as string[],
+      skipped: [] as string[],
+      bookingNote:
+        err instanceof UserFacingError ? err.message : "The sessions couldn't be booked.",
+    };
+  }
 }
 
 async function reviseVersion(u: UserDoc, p: PlanDoc, e: PlanExtDoc, reason: string) {
