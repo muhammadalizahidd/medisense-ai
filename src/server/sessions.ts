@@ -877,6 +877,12 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         const rest = e.attendees.filter((x) => x.name !== action.attendee.name);
         set.attendees = [...rest, action.attendee];
         note = `Attendee recorded: ${action.attendee.role}`;
+        // Check-in can be changed until the note is signed, so the session's own consent follows
+        // what the participant says now, not only what they said at the door.
+        if (action.attendee.role === "Participant" && e.identity && modeOf(a) !== "Telehealth") {
+          const given = action.attendee.recordingConsent === "Given";
+          set.recordingConsent = given ? (e.recordingConsent ?? { by: u.name, at: now }) : null;
+        }
         // A new attendee during a recording needs their consent before recording continues (AT-40).
         // In person too: the session recorder keeps its state on the same record as the video room.
         if (action.attendee.present && action.attendee.recordingConsent !== "Given") {

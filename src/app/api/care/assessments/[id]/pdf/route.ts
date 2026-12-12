@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createElement } from "react";
 import { AssessmentDocument } from "@/lib/pdf/documents/assessment";
+import { ReviewDocument } from "@/lib/pdf/documents/review";
 import { renderPdf } from "@/lib/pdf/render";
 import { requireUser } from "@/server/auth";
 import { assessDetail } from "@/server/assess";
@@ -8,11 +9,15 @@ import { handle, parseId, UserFacingError } from "@/server/http";
 import { planSessions } from "@/server/plan-sessions";
 import { planDetail } from "@/server/tplan";
 import { goalProgressTable } from "@/lib/live/goal-progress";
+import { reviewName } from "@/lib/live/review-paper";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** An assessment report as a PDF, for the people who may see the clinical record. */
-export async function GET(_: Request, { params }: Params) {
+/**
+ * An assessment report as a PDF, for the people who may see the clinical record. `?report=review`
+ * gives the review at the end of the plan (progress review or discharge) instead.
+ */
+export async function GET(request: Request, { params }: Params) {
   let failure: unknown = null;
   try {
     const user = await requireUser("admin", "therapist");
@@ -21,10 +26,11 @@ export async function GET(_: Request, { params }: Params) {
     // An OT report carries the plan's goal progress, session by session, once sessions are rated.
     const plan =
       a.ot && a.planId ? await planDetail(user, parseId(a.planId)).catch(() => null) : null;
+    const sessions = plan ? await planSessions(parseId(plan.id)) : [];
     const progress = plan
       ? goalProgressTable(
           plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state)),
-          await planSessions(parseId(plan.id)),
+          sessions,
           (iso) =>
             new Intl.DateTimeFormat("en-AU", {
               weekday: "short",
@@ -34,8 +40,20 @@ export async function GET(_: Request, { params }: Params) {
             }).format(new Date(iso)),
         )
       : null;
-    const bytes = await renderPdf(createElement(AssessmentDocument, { a, progress }));
-    const name = `${a.participant.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${a.support.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-assessment.pdf`;
+    const review = new URL(request.url).searchParams.get("report") === "review";
+    if (review && (!a.ot || !plan || plan.view !== "clinical"))
+      throw new UserFacingError(
+        "There is no review to show yet. Sign the treatment plan first.",
+        404,
+      );
+    const bytes = await renderPdf(
+      review && a.ot && plan
+        ? createElement(ReviewDocument, { a, p: plan, sessions, review: a.ot.review, progress })
+        : createElement(AssessmentDocument, { a, progress }),
+    );
+    const kind =
+      review && a.ot ? reviewName(a.ot.review).toLowerCase().replaceAll(" ", "-") : "assessment";
+    const name = `${a.participant.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${a.support.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${kind}.pdf`;
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "application/pdf",

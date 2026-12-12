@@ -30,10 +30,24 @@ export function applySessionAction(s: SessionFull, body: unknown): SessionFull {
         safety: {
           ...s.safety,
           status: (str(body.safety) || s.safety.status) as SessionFull["safety"]["status"],
+          detail: str(body.safetyDetail),
+        },
+      };
+    case "safety":
+      return {
+        ...s,
+        safety: {
+          ...s.safety,
+          status: (str(body.status) || s.safety.status) as SessionFull["safety"]["status"],
+          detail: str(body.detail),
         },
       };
     case "end":
-      return { ...s, attendance: body.partial ? "Partially Completed" : "Completed" };
+      return {
+        ...s,
+        attendance: body.partial ? "Partially Completed" : "Completed",
+        actualEnd: s.actualEnd ?? new Date().toISOString(),
+      };
     case "note":
       if (body.sign) return s;
       return { ...s, note: { ...s.note, subjective: str(body.subjective) } };

@@ -239,32 +239,7 @@ function OtDocument({
       sections={paper.sections}
       tables={tables}
     >
-      {progress && (
-        <View>
-          <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
-            Goal Progress
-          </Text>
-          <Text style={paperStyles.body}>
-            How each goal moved, as rated by the treating therapist at the end of each session.
-          </Text>
-          <DataTable
-            striped={false}
-            columns={[
-              { key: "s", label: "Session", align: "left", flex: 1 },
-              ...progress.goals.map((g, i) => ({
-                key: `g${i}`,
-                label: `Goal ${i + 1}: ${g}`,
-                align: "left" as const,
-                flex: 1.4,
-              })),
-            ]}
-            rows={progress.rows.map((r) => ({
-              s: `${r.session} · ${r.date}`,
-              ...Object.fromEntries(r.cells.map((c, i) => [`g${i}`, c])),
-            }))}
-          />
-        </View>
-      )}
+      {progress && <GoalProgressPdf progress={progress} />}
       {a.amendments.length > 0 && (
         <View>
           <View />
@@ -291,5 +266,35 @@ function OtDocument({
         </Text>
       </View>
     </PaperDocument>
+  );
+}
+
+/** How each goal moved, session by session, under the report's other sections. */
+export function GoalProgressPdf({ progress }: { progress: GoalProgressTable }) {
+  return (
+    <View>
+      <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
+        Goal Progress
+      </Text>
+      <Text style={paperStyles.body}>
+        How each goal moved, as rated by the treating therapist at the end of each session.
+      </Text>
+      <DataTable
+        striped={false}
+        columns={[
+          { key: "s", label: "Session", align: "left", flex: 1 },
+          ...progress.goals.map((g, i) => ({
+            key: `g${i}`,
+            label: `Goal ${i + 1}: ${g}`,
+            align: "left" as const,
+            flex: 1.4,
+          })),
+        ]}
+        rows={progress.rows.map((r) => ({
+          s: `${r.session} · ${r.date}`,
+          ...Object.fromEntries(r.cells.map((c, i) => [`g${i}`, c])),
+        }))}
+      />
+    </View>
   );
 }

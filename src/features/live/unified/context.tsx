@@ -6,6 +6,7 @@ import type { AssessDto } from "@/lib/live/assess";
 import { api, ApiError } from "@/lib/live/client";
 import type { Answer, OtFlow, OtPatch } from "@/lib/live/ot-flow";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
+import type { Spot } from "./flat-questions";
 
 export type TabId =
   | "scenario"
@@ -17,6 +18,13 @@ export type TabId =
   | "sessions"
   | "progress"
   | "remarks";
+
+export type ReviewEdit = {
+  outcome?: string;
+  comments?: string;
+  confirm?: boolean;
+  rescore?: { goalId: string; p?: number | null; s?: number | null };
+};
 
 type Ctx = {
   a: AssessDto;
@@ -37,6 +45,20 @@ type Ctx = {
   reloadPlan: () => void;
   reload: () => void;
   go: (tab: TabId, anchor?: string) => void;
+  /** The area and row open in the Assess step. */
+  spot: Spot;
+  setSpot: (s: Spot) => void;
+  /** Plan & goals shows the plan as a document instead of the plan itself. */
+  planReport: boolean;
+  setPlanReport: (on: boolean) => void;
+  /** The review as it shows on screen: the saved one with this screen's latest changes on top. */
+  review: OtFlow["review"];
+  editReview: (change: ReviewEdit) => void;
+  /** Review & reports shows the review as a document instead of its fields. */
+  reviewReport: boolean;
+  setReviewReport: (on: boolean) => void;
+  /** Where one session opens: this address, then its id. */
+  sessionBase: string;
 };
 
 const UnifiedContext = createContext<Ctx | null>(null);

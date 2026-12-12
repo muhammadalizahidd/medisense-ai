@@ -1,16 +1,16 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ButtonLink } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page";
 import { useResource } from "@/lib/live/client";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
 import {
   SessionPlan,
   SessionSteps,
-  WaitingNote,
+  sessionNumber,
   stepFor,
   useSessionRecord,
   type StepId,
@@ -18,8 +18,8 @@ import {
 import { useOutboxFailures } from "./use-queued";
 
 /**
- * One session on its own page, in the same four-step window the assessment's Sessions tab opens
- * (Check in, Record, Note, Goals), so a visit looks the same wherever it is opened from.
+ * One session on its own page, in four steps
+ * (Check in, Record, Goals, Note and sign), so a visit looks the same wherever it is opened from.
  */
 export function SessionPage({
   id,
@@ -50,41 +50,52 @@ export function SessionPage({
     refreshPlan.current = reloadPlan;
   }, [reloadPlan]);
   useOutboxFailures();
+  const router = useRouter();
+  useEffect(() => router.prefetch(base), [router, base]);
   if (error && !session) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !session) return <Skeleton className="h-[760px]" />;
   const s = session;
   const row = rows.data?.sessions.find((r) => r.id === s.id) ?? null;
+  const number = sessionNumber(
+    s.id,
+    rows.data?.sessions ?? [],
+    plan.data?.plan.ot.sessions ?? null,
+  );
   return (
     <>
-      <PageHeader
-        eyebrow="Live care"
-        leading={
-          <ButtonLink size="sm" variant="ghost" href={base}>
-            <ArrowLeft className="size-3.5" aria-hidden="true" />{" "}
-            {base === "/therapist/sessions" ? "My sessions" : "Sessions"}
-          </ButtonLink>
-        }
-        title={s.participant}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span>
-              {s.mode} · {s.discipline}
-            </span>
-            <span className="font-mono">{s.ref}</span>
-          </span>
-        }
-        actions={
-          <>
-            <ButtonLink size="sm" variant="ghost" href={`${base}/${id}?view=full`}>
-              Full record
-            </ButtonLink>
-            <LiveBadge />
-          </>
-        }
-      />
+      <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link
+          href={base}
+          className="inline-flex items-center gap-1.5 text-small font-semibold text-accent hover:underline"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {base === "/therapist/sessions" ? "My sessions" : "Sessions"}
+        </Link>
+        <h1 className="text-h2 font-bold text-ink-900">{s.participant}</h1>
+        <p className="min-w-0 flex-1 text-small text-ink-500 max-sm:basis-full">
+          {[s.mode === "Home" ? "Home visit" : s.mode, s.discipline, number]
+            .filter(Boolean)
+            .join(" · ")}{" "}
+          <span className="ml-2 font-mono">{s.ref}</span>
+        </p>
+        <div className="flex items-center gap-4">
+          <Link
+            href={`${base}/${id}?view=full`}
+            className="text-small font-semibold text-accent hover:underline"
+          >
+            Full record
+          </Link>
+          <LiveBadge />
+        </div>
+      </header>
       <section className="rounded-card border border-border bg-surface p-6">
-        <SessionPlan.Provider value={{ goals: plan.data?.plan.goals ?? [], reload: reloadPlan }}>
-          <WaitingNote />
+        <SessionPlan.Provider
+          value={{
+            goals: plan.data?.plan.goals ?? [],
+            sessions: rows.data?.sessions ?? [],
+            reload: reloadPlan,
+          }}
+        >
           <SessionSteps
             s={s}
             step={picked ?? stepFor(s)}
@@ -95,6 +106,7 @@ export function SessionPage({
               reload();
               reloadPlan();
             }}
+            onFinished={() => router.push(base)}
           />
         </SessionPlan.Provider>
       </section>

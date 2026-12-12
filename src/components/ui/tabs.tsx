@@ -43,6 +43,7 @@ export function Tabs<T extends string>({
   label,
   className,
   sticky = true,
+  attached = false,
 }: {
   tabs: readonly TabDef<T>[];
   value: T;
@@ -51,6 +52,8 @@ export function Tabs<T extends string>({
   className?: string;
   /** Stays under the top bar while the page scrolls. Off inside a dialog, which scrolls itself. */
   sticky?: boolean;
+  /** The bottom edge of a full-width header directly above it, instead of a card of its own. */
+  attached?: boolean;
 }) {
   function onKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -65,7 +68,12 @@ export function Tabs<T extends string>({
       <div
         role="tablist"
         aria-label={label}
-        className="no-scrollbar flex gap-1 overflow-x-auto rounded-card border border-border bg-surface px-2 shadow-lift"
+        className={cn(
+          "no-scrollbar flex overflow-x-auto border-border bg-surface",
+          attached
+            ? "border-b px-4 md:px-6 xl:px-10"
+            : "gap-1 rounded-card border px-2 shadow-lift",
+        )}
       >
         {tabs.map((t, i) => {
           const active = t.id === value;
@@ -81,10 +89,19 @@ export function Tabs<T extends string>({
               onClick={() => onChange(t.id)}
               onKeyDown={(e) => onKey(e, i)}
               className={cn(
-                "flex h-11 flex-none cursor-pointer items-center gap-2 border-b-[3px] px-3 text-small whitespace-nowrap transition-colors duration-(--duration-fast)",
+                "flex flex-none cursor-pointer items-center gap-2 border-b-[3px] whitespace-nowrap transition-colors duration-(--duration-fast)",
+                attached
+                  ? "h-12.5 px-4.5 pt-[3px] text-body font-semibold max-sm:px-3"
+                  : "h-11 px-3 text-small",
                 active
-                  ? "border-accent-fill font-semibold text-accent"
-                  : "border-transparent font-medium text-ink-700 hover:bg-canvas hover:text-ink-900",
+                  ? cn(
+                      "border-accent-fill",
+                      attached ? "text-ink-900" : "font-semibold text-accent",
+                    )
+                  : cn(
+                      "border-transparent hover:bg-canvas hover:text-ink-900",
+                      attached ? "text-ink-500" : "font-medium text-ink-700",
+                    ),
               )}
             >
               {t.label}

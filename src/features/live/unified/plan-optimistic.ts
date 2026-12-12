@@ -75,6 +75,7 @@ function goalFields(g: GoalDto, b: Body): GoalDto {
     "unit",
     "priority",
     "category",
+    "context",
   ] as const)
     if (typeof b[k] === "string") out[k] = b[k];
   return out;

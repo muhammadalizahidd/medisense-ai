@@ -414,7 +414,7 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
     .sort((x, y) => rank(x.g.id) - rank(y.g.id) || x.i - y.i)
     .map((x) => x.g);
   const booked = await db.appointments.countDocuments({
-    ...planVisits(p),
+    ...(await planVisits(p)),
     status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
   });
   return {
@@ -1471,6 +1471,7 @@ async function bookSigned(u: UserDoc, p: PlanDoc, e: PlanExtDoc) {
       days: o.interval === "Weekly" ? (o.days ?? []) : [],
       minutes: o.minutes,
       telehealth: e.setting === "Telehealth",
+      ownDates: true,
     });
     const note = `Booked ${res.booked.length} session${res.booked.length === 1 ? "" : "s"} on signing${res.skipped.length ? `; ${res.skipped.length} need a time` : ""}`;
     const col = await exts();

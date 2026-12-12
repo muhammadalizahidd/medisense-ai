@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { inputClass } from "@/components/ui/sheet";
 import { textArea } from "../ops-bits";
@@ -30,7 +30,7 @@ export function UCard({
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="text-section font-semibold text-ink-900">{title}</h2>}
+            {title && <h2 className="text-section font-bold text-ink-900">{title}</h2>}
             {sub && <p className="mt-0.5 text-small text-ink-500">{sub}</p>}
           </div>
           {action}
@@ -41,11 +41,75 @@ export function UCard({
   );
 }
 
+/** A dropdown as tall and round as the text boxes beside it. */
+export const fieldHeight = "h-10 rounded-(--radius-field)";
+
+/** A row of big figures over a tab, each with a line underneath. */
+export function FigureRow({
+  figures,
+}: {
+  figures: { label: string; value: string; sub: string }[];
+}) {
+  return (
+    <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {figures.map((x) => (
+        <div key={x.label} className="rounded-card border border-border bg-surface px-4 py-3.5">
+          <dt className="text-label font-bold tracking-[0.06em] text-ink-500 uppercase">
+            {x.label}
+          </dt>
+          <dd className="mt-0.5 text-h2 font-bold text-ink-900">{x.value}</dd>
+          {x.sub && <dd className="text-small text-ink-500">{x.sub}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A card in the right-hand column. */
+export function RailCard({
+  title,
+  aside,
+  children,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-card border border-border bg-surface p-5">
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="flex flex-wrap items-center gap-2 text-section font-bold text-ink-900">
+          {title}
+        </h2>
+        {aside}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** Name on the left, value on the right, dashed lines between. */
+export function FactList({ rows }: { rows: { name: string; value: ReactNode; note?: string }[] }) {
+  return (
+    <dl className="divide-y divide-dashed divide-border-strong text-small">
+      {rows.map((r, i) => (
+        <div key={`${r.name}-${i}`} className="py-2 first:pt-0 last:pb-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-ink-700">{r.name}</dt>
+            <dd className="text-right font-bold text-ink-900 tabular-nums">{r.value}</dd>
+          </div>
+          {r.note && <dd className="text-caption text-ink-500">{r.note}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** A small caps label over a group of controls. */
 export function Lab({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mt-4 mb-2 flex flex-wrap items-center gap-2 first:mt-0">
-      <span className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
+      <span className="text-label font-bold tracking-[0.06em] text-ink-500 uppercase">
         {children}
       </span>
       {aside && <span className="text-caption text-ink-500">{aside}</span>}
@@ -53,10 +117,38 @@ export function Lab({ children, aside }: { children: ReactNode; aside?: ReactNod
   );
 }
 
+const chipTones = {
+  neutral: "bg-sunken text-ink-700",
+  healthy: "bg-healthy-bg text-healthy",
+  watch: "bg-watch-bg text-watch",
+  over: "bg-over-bg text-over",
+  available: "bg-available-bg text-available",
+} as const;
+
+/** A small rounded label beside a name or heading. The words carry the meaning, not the colour. */
+export function Chip({
+  tone = "neutral",
+  children,
+}: {
+  tone?: keyof typeof chipTones;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex min-h-5.5 items-center gap-1 rounded-full px-2.5 py-0.5 text-caption font-semibold",
+        chipTones[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function Required() {
   return (
-    <span className="ml-2 inline-flex h-5 items-center rounded-tag bg-over-bg px-1.5 align-middle text-label font-semibold tracking-[0.06em] text-over uppercase">
-      Required
+    <span className="ml-3 align-middle">
+      <Chip tone="over">Required</Chip>
     </span>
   );
 }
@@ -72,6 +164,7 @@ export function Pills({
   value,
   onChange,
   multi = false,
+  tick = true,
   label,
   disabled = false,
 }: {
@@ -79,12 +172,18 @@ export function Pills({
   value: string | string[];
   onChange: (next: string | string[]) => void;
   multi?: boolean;
+  /** A tick inside each chosen pill, where several can be chosen. */
+  tick?: boolean;
   label: string;
   disabled?: boolean;
 }) {
   const chosen = Array.isArray(value) ? value : value ? [value] : [];
   return (
-    <div role={multi ? "group" : "radiogroup"} aria-label={label} className="flex flex-wrap gap-2">
+    <div
+      role={multi ? "group" : "radiogroup"}
+      aria-label={label}
+      className="flex flex-wrap gap-1.5"
+    >
       {options.map((o) => {
         const on = chosen.includes(o);
         return (
@@ -104,7 +203,7 @@ export function Pills({
             }}
             className={cn(pill, on ? pillOn : pillOff)}
           >
-            {on && multi && <Check className="size-3.5" aria-hidden="true" />}
+            {on && multi && tick && <Check className="size-3.5" aria-hidden="true" />}
             {o}
           </button>
         );
@@ -198,8 +297,16 @@ export function Scale({
     <div
       role="radiogroup"
       aria-label={label}
-      className="grid gap-1.5"
-      style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }}
+      className={cn(
+        "grid gap-1.5 sm:grid-cols-[repeat(var(--scale),minmax(0,1fr))]",
+        // On a phone a long scale wraps, so each number stays wide enough to tap.
+        values.length > 10
+          ? "grid-cols-6"
+          : values.length > 6
+            ? "grid-cols-5"
+            : "grid-cols-[repeat(var(--scale),minmax(0,1fr))]",
+      )}
+      style={{ "--scale": values.length } as CSSProperties}
     >
       {values.map((n) => {
         const on = value === n;
@@ -352,3 +459,61 @@ export const alertNote =
   "rounded-card border border-over/40 bg-over-bg px-4 py-3 text-small text-ink-900";
 export const goodNote =
   "rounded-card border border-healthy-dot/40 bg-healthy-bg px-4 py-3 text-small text-ink-900";
+
+/** One numbered part of a form, with whether it is done. */
+export function NumberedPart({
+  n,
+  id,
+  title,
+  sub,
+  status,
+  children,
+}: {
+  n: number;
+  id: string;
+  title: string;
+  sub?: string;
+  status: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      className="scroll-mt-40 rounded-card border border-border bg-surface p-5 max-sm:p-4"
+    >
+      <header className="mb-3 flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-7 flex-none items-center justify-center rounded-full bg-accent-fill text-small font-bold text-on-accent"
+        >
+          {n}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          <h2 className="text-section font-bold text-ink-900">{title}</h2>
+          {sub && <p className="text-small text-ink-500">{sub}</p>}
+        </div>
+        {status}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function PartStatus({ done }: { done: boolean }) {
+  return done ? (
+    <Chip tone="healthy">
+      <Check className="size-3" strokeWidth={3} aria-hidden="true" /> Done
+    </Chip>
+  ) : (
+    <Chip tone="watch">To do</Chip>
+  );
+}
+
+/** A value that isn't typed here, shown in the shape of a field. */
+export function ReadField({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex min-h-10 items-center rounded-(--radius-field) border border-border bg-sunken px-3 text-small text-ink-700">
+      {children}
+    </p>
+  );
+}

@@ -1,6 +1,16 @@
 "use client";
 
-import { ExternalLink, FileText, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  FileText,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { RuleMark, Signature } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -8,35 +18,28 @@ import { Dialog } from "@/components/ui/dialog";
 import { DateInput } from "@/components/ui/date-picker";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
-import { instruments, templates, type AssessDto } from "@/lib/live/assess";
 import { cn } from "@/lib/cn";
 import {
   activeSections,
   actionOwners,
   answerRows,
   escalations,
-  helpLevels,
+  isEscalation,
   limitOptions,
   nextSteps,
-  observedActivities,
-  observedHow,
-  observedWhere,
   phrases,
   ratedCopm,
   reportBlockers,
-  reportOptional,
   reportSections,
   ruleResults,
   sectionName,
   strengthOptions,
-  supportsUsed,
 } from "@/lib/live/ot-flow";
 import { otContext } from "@/lib/live/ot-report";
 import { dayOnly, when } from "../ops-bits";
 import { th, td } from "../funding-bits";
 import {
   AddPill,
-  CheckList,
   Lab,
   Pills,
   Required,
@@ -56,254 +59,59 @@ import { goalProgressTable } from "@/lib/live/goal-progress";
 
 /* ------------------------------------------------------------------ findings */
 
-const performanceFor: Record<string, AssessDto["observations"][number]["performance"]> = {
-  Independent: "Independent",
-  "Set-up": "Modified independent",
-  Supervision: "Supervision",
-  Prompting: "Verbal prompting",
-  "Min physical": "Partial physical assistance",
-  "Mod physical": "Partial physical assistance",
-  "Max physical": "Full assistance / dependent",
-  Dependent: "Full assistance / dependent",
-};
-const sourceFor: Record<string, { source: string; quality: string }> = {
-  Observed: { source: "Direct observation", quality: "Observed" },
-  "Observed via video": { source: "Direct observation", quality: "Observed" },
-  "Patient report": { source: "Participant report", quality: "Self-reported" },
-  "Carer report": { source: "Guardian/carer report", quality: "Proxy-reported" },
-  "Existing record": { source: "Prior document", quality: "Documented historical" },
-};
-
-function ObservedForm() {
-  const { a, f, act, locked } = useUnified();
-  const [activity, setActivity] = useState("");
-  const [help, setHelp] = useState("");
-  const [where, setWhere] = useState("");
-  const [how, setHow] = useState("");
-  const [supports, setSupports] = useState<string[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (locked) return null;
-  const ready = activity && help && how;
-  const save = async () => {
-    const src = sourceFor[how] ?? { source: "Other", quality: "Observed" };
-    const remote = f.visitType === "Telehealth" || how === "Observed via video";
-    const notes = [
-      remote && src.source === "Direct observation" ? "Observed via video." : "",
-      `Level: ${help.toLowerCase()}.`,
-      where ? `${where}.` : "",
-      supports.length ? `Uses ${supports.join(", ").toLowerCase()}.` : "",
-      text.trim(),
-    ]
-      .filter(Boolean)
-      .join(" ");
-    setBusy(true);
-    const ok = await act(
-      {
-        type: "observe",
-        domain: a.domains[0]?.key ?? "observed",
-        item: activity,
-        source: src.source,
-        performance: performanceFor[help] ?? "Supervision",
-        context: remote ? "Telehealth" : where === "Clinic" ? "Other" : "Home",
-        frequency: "Unknown",
-        result: ["Independent", "Set-up"].includes(help)
-          ? "Completed safely"
-          : "Completed with difficulty",
-        quality: src.quality,
-        notes,
-        reason: "",
-      },
-      "Observation added",
-    );
-    setBusy(false);
-    if (ok) {
-      setActivity("");
-      setHelp("");
-      setWhere("");
-      setHow("");
-      setSupports([]);
-      setText("");
-    }
-  };
-  return (
-    <div className="rounded-card border border-dashed border-border-strong p-4">
-      <Lab>Activity</Lab>
-      <Pills
-        label="Activity"
-        options={observedActivities}
-        value={activity}
-        onChange={(v) => setActivity(v as string)}
-      />
-      <Lab>Level of help</Lab>
-      <Pills
-        label="Level of help"
-        options={helpLevels}
-        value={help}
-        onChange={(v) => setHelp(v as string)}
-      />
-      <Lab>Where</Lab>
-      <Pills
-        label="Where"
-        options={observedWhere}
-        value={where}
-        onChange={(v) => setWhere(v as string)}
-      />
-      <Lab>How you know</Lab>
-      <Pills
-        label="How you know"
-        options={observedHow}
-        value={how}
-        onChange={(v) => setHow(v as string)}
-      />
-      <Lab aside="optional">Supports used</Lab>
-      <Pills
-        multi
-        label="Supports used"
-        options={supportsUsed}
-        value={supports}
-        onChange={(v) => setSupports(v as string[])}
-      />
-      <Lab aside="optional">Note</Lab>
-      <input
-        className={inputClass}
-        aria-label="Observation note"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="What you saw, in a sentence"
-      />
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" disabled={!ready || busy} onClick={save}>
-          <Plus className="size-3.5" aria-hidden="true" /> Add observation
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ToolsCard() {
-  const { a, act, locked } = useUnified();
-  const ids = templates.find((t) => t.id === a.templateId)?.instruments ?? [];
-  const list = instruments.filter((i) => ids.includes(i.id) && !["copm", "gas"].includes(i.id));
-  const [tool, setTool] = useState("");
-  const [score, setScore] = useState("");
-  const [notes, setNotes] = useState("");
-  const chosen = list.find((i) => i.name === tool);
-  return (
-    <UCard
-      id="fi-tools"
-      title="Standardised assessments"
-      sub="Enter the score you calculated. The platform doesn't interpret scores or apply cut-offs."
-    >
-      {a.scores.length > 0 && (
-        <ul className="mb-3 flex flex-col gap-1.5">
-          {a.scores.map((s) => (
-            <li key={s.id} className="flex flex-wrap items-baseline gap-2 text-small">
-              <span className="font-semibold text-ink-900">{s.instrument}</span>
-              <span className="text-ink-900 tabular-nums">{s.score}</span>
-              {s.notes && <span className="text-ink-500">{s.notes}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!locked && (
-        <>
-          <Pills
-            label="Instrument"
-            options={list.map((i) => i.name)}
-            value={tool}
-            onChange={(v) => setTool(v as string)}
-          />
-          {chosen && (
-            <div className="mt-3 grid gap-2 md:grid-cols-[160px_1fr_auto]">
-              <input
-                className={inputClass}
-                aria-label={`${chosen.name} score`}
-                placeholder={chosen.scale || "Score"}
-                value={score}
-                onChange={(e) => setScore(e.target.value)}
-              />
-              <input
-                className={inputClass}
-                aria-label="Score note"
-                placeholder="Note (optional)"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-              <Button
-                size="sm"
-                disabled={!score.trim()}
-                onClick={async () => {
-                  const ok = await act(
-                    {
-                      type: "score",
-                      instrument: chosen.id,
-                      version: chosen.edition,
-                      score: score.trim(),
-                      domain: "",
-                      notes: notes.trim(),
-                    },
-                    "Score added",
-                  );
-                  if (ok) {
-                    setTool("");
-                    setScore("");
-                    setNotes("");
-                  }
-                }}
-              >
-                Add score
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </UCard>
-  );
-}
+/** One thing the rules suggest, with the answer it came from. */
+const suggestion =
+  "flex w-full items-start gap-2.5 rounded-(--radius-field) border border-dashed px-3.5 py-3 text-left text-small";
 
 export function FindingsTab() {
-  const { a, f, patch, act, locked } = useUnified();
+  const { f, patch, locked } = useUnified();
   const { flags, recs } = ruleResults(f);
-  const copm = ratedCopm(f);
-  const observed = a.observations.filter((o) => o.accepted);
+  // A recommendation agreed earlier stays listed even if the answer behind it has changed since.
+  const options = [...new Set([...recs.map((r) => r.text), ...f.recsAgreed])];
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       <UCard
         title={
-          <span className="flex items-center gap-2">
-            Flags and suggested recommendations <RuleMark />
+          <span className="flex flex-wrap items-center gap-3">
+            Suggested from your answers <RuleMark />
           </span>
         }
-        sub="Worked out from your answers by rules. Suggestions only: agree the ones that fit."
+        action={<span className="text-small text-ink-500">Tick the ones that fit</span>}
       >
-        {flags.length > 0 && (
-          <div className="mb-3 flex flex-wrap gap-2">
+        {flags.length + recs.length > 0 ? (
+          <ul className="flex flex-col gap-2.5">
             {flags.map((x) => (
-              <Tag key={x.text} tone={x.text.startsWith("Escalate") ? "over" : "watch"}>
-                {x.text}
-              </Tag>
+              <li
+                key={x.text}
+                className={cn(
+                  suggestion,
+                  isEscalation(x.text)
+                    ? "border-over/50 bg-over-bg"
+                    : "border-watch-dot/50 bg-watch-bg",
+                )}
+              >
+                <TriangleAlert
+                  className={cn(
+                    "mt-px size-4 flex-none",
+                    isEscalation(x.text) ? "text-over" : "text-watch",
+                  )}
+                  aria-hidden="true"
+                />
+                <span className="text-ink-900">
+                  <span className="sr-only">Flag: </span>
+                  <span className="font-bold">{x.text}</span> · {x.from.join("; ")}
+                </span>
+              </li>
             ))}
-          </div>
-        )}
-        {recs.length ? (
-          <ul className="flex flex-col gap-2">
             {recs.map((r) => {
               const on = f.recsAgreed.includes(r.text);
               return (
-                <li
-                  key={r.text}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-small text-ink-900">{r.text}</p>
-                    <p className="text-caption text-ink-500">From: {r.from.join("; ")}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={on ? "primary" : "secondary"}
+                <li key={r.text}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
                     disabled={locked}
-                    aria-pressed={on}
                     onClick={() =>
                       patch({
                         recsAgreed: on
@@ -311,9 +119,26 @@ export function FindingsTab() {
                           : [...f.recsAgreed, r.text],
                       })
                     }
+                    className={cn(
+                      suggestion,
+                      "cursor-pointer border-accent-fill/50 bg-accent-tint/40 text-ink-900 transition-colors duration-(--duration-fast) hover:bg-accent-tint disabled:cursor-not-allowed",
+                    )}
                   >
-                    {on ? "Agreed" : "Agree"}
-                  </Button>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-0.5 flex size-4 flex-none items-center justify-center rounded-[4px] border",
+                        on
+                          ? "border-accent-fill bg-accent-fill text-on-accent"
+                          : "border-border-strong bg-surface",
+                      )}
+                    >
+                      {on && <Check className="size-3" strokeWidth={3} />}
+                    </span>
+                    <span>
+                      <span className="font-bold">{r.text}</span> · {r.from.join("; ")}
+                    </span>
+                  </button>
                 </li>
               );
             })}
@@ -323,45 +148,27 @@ export function FindingsTab() {
         )}
       </UCard>
 
-      {copm.length > 0 && (
-        <UCard title="COPM priorities" sub="Rated by the patient, most important first.">
-          <CopmTable rows={copm} />
-        </UCard>
-      )}
-
-      <UCard id="fi-observed" title="Observed activities" sub="What you saw the patient do.">
-        {observed.length > 0 && (
-          <ul className="mb-3 flex flex-col gap-1.5">
-            {observed.map((o) => (
-              <li
-                key={o.id}
-                className="flex items-start justify-between gap-3 rounded-control border border-border px-3 py-2 text-small"
-              >
-                <span>
-                  <span className="font-semibold text-ink-900">{o.item}</span>
-                  <span className="text-ink-700"> · {o.performance}</span>
-                  {o.notes && <span className="block text-caption text-ink-500">{o.notes}</span>}
-                </span>
-                {!locked && (
-                  <button
-                    type="button"
-                    aria-label={`Remove ${o.item}`}
-                    className="cursor-pointer rounded-control p-1 text-ink-500 hover:bg-sunken hover:text-over"
-                    onClick={() =>
-                      act({ type: "ot-observation-remove", id: o.id }, "Observation removed")
-                    }
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <ObservedForm />
+      <UCard title="Strengths">
+        <Pills
+          multi
+          tick={false}
+          label="Strengths"
+          options={strengthOptions}
+          value={f.strengths}
+          disabled={locked}
+          onChange={(v) => patch({ strengths: [v].flat() })}
+        />
+        <Lab>Limits of this assessment</Lab>
+        <Pills
+          multi
+          tick={false}
+          label="Limits of this assessment"
+          options={[...limitOptions, "None"]}
+          value={f.limits}
+          disabled={locked}
+          onChange={(v) => patch({ limits: [v].flat() })}
+        />
       </UCard>
-
-      <ToolsCard />
 
       <UCard
         id="fi-interp"
@@ -371,88 +178,87 @@ export function FindingsTab() {
             <Required />
           </>
         }
-        sub="In your own words. AI never writes this."
+        action={<span className="text-small text-ink-500">In your own words</span>}
       >
         <SaveText
           label="Clinical interpretation"
-          rows={6}
+          rows={4}
           value={f.interpretation}
           disabled={locked}
           onSave={(t) => patch({ interpretation: t })}
           placeholder="What the findings mean for this patient's daily life"
         />
         {!locked && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {phrases.map((p) => (
-              <AddPill
-                key={p}
-                onClick={() =>
-                  patch({
-                    interpretation: `${f.interpretation.trim()}${f.interpretation.trim() ? " " : ""}${p}`,
-                  })
-                }
-              >
-                <Plus className="size-3" aria-hidden="true" /> {p}
-              </AddPill>
-            ))}
-          </div>
-        )}
-        <Lab>Strengths</Lab>
-        <Pills
-          multi
-          label="Strengths"
-          options={strengthOptions}
-          value={f.strengths}
-          disabled={locked}
-          onChange={(v) => patch({ strengths: v as string[] })}
-        />
-        <Lab>Limitations of this assessment</Lab>
-        <Pills
-          multi
-          label="Limitations"
-          options={[...limitOptions, "None"]}
-          value={f.limits}
-          disabled={locked}
-          onChange={(v) => patch({ limits: v as string[] })}
-        />
-      </UCard>
-
-      <UCard id="fi-next" title="Agreed next step">
-        <Pills
-          label="Next step"
-          options={nextSteps}
-          value={f.nextStep}
-          disabled={locked}
-          onChange={(v) => patch({ nextStep: v as string })}
-        />
-        {f.nextStep && f.nextStep !== "No follow-up planned" && (
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <div>
-              <Lab>Who</Lab>
-              <Pills
-                label="Who"
-                options={actionOwners}
-                value={f.nextOwner}
-                disabled={locked}
-                onChange={(v) => patch({ nextOwner: v as string })}
-              />
+          <>
+            <Lab>Quick phrases</Lab>
+            <div className="flex flex-wrap gap-1.5">
+              {phrases.map((p) => (
+                <AddPill
+                  key={p}
+                  onClick={() =>
+                    patch({
+                      interpretation: `${f.interpretation.trim()}${f.interpretation.trim() ? " " : ""}${p}`,
+                    })
+                  }
+                >
+                  <Plus className="size-3" aria-hidden="true" /> {p}
+                </AddPill>
+              ))}
             </div>
-            <div>
-              <Lab>By when</Lab>
-              <DateInput
-                aria-label="Due date"
-                value={f.nextDue}
-                disabled={locked}
-                onChange={(e) => patch({ nextDue: e.target.value })}
-              />
+          </>
+        )}
+        {options.length > 0 && (
+          <>
+            <Lab>Recommendations</Lab>
+            <Pills
+              multi
+              tick={false}
+              label="Recommendations"
+              options={options}
+              value={f.recsAgreed}
+              disabled={locked}
+              onChange={(v) => patch({ recsAgreed: [v].flat() })}
+            />
+          </>
+        )}
+        <div id="fi-next" className="mt-4 scroll-mt-40">
+          <Lab>Agreed next step</Lab>
+          <Pills
+            label="Agreed next step"
+            options={nextSteps}
+            value={f.nextStep}
+            disabled={locked}
+            onChange={(v) => patch({ nextStep: [v].flat()[0] ?? "" })}
+          />
+          {f.nextStep && f.nextStep !== "No follow-up planned" && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <Lab>Who</Lab>
+                <Pills
+                  label="Who"
+                  options={actionOwners}
+                  value={f.nextOwner}
+                  disabled={locked}
+                  onChange={(v) => patch({ nextOwner: [v].flat()[0] ?? "" })}
+                />
+              </div>
+              <div>
+                <Lab>By when</Lab>
+                <DateInput
+                  aria-label="Due date"
+                  value={f.nextDue}
+                  disabled={locked}
+                  onChange={(e) => patch({ nextDue: e.target.value })}
+                />
+              </div>
             </div>
-          </div>
-        )}
-        {f.nextStep === "Start treatment plan" && (
-          <p className={cn(note, "mt-3")}>
-            Signing the report starts a draft treatment plan in the Treatment plan tab.
-          </p>
-        )}
+          )}
+          {f.nextStep === "Start treatment plan" && (
+            <p className="mt-3 text-small text-ink-500">
+              Signing the report starts a draft treatment plan in Plan & goals.
+            </p>
+          )}
+        </div>
       </UCard>
     </div>
   );
@@ -516,7 +322,6 @@ export function ReportTab() {
     .map((id) => ({ id, rows: answerRows(id, f) }))
     .filter((x) => x.rows.length);
   const blockers = reportBlockers(f);
-  const optional = reportOptional(f, a.observations.filter((o) => o.accepted).length);
   const esc = escalations(f);
   const [heading, setHeading] = useState("");
   const [body, setBody] = useState("");
@@ -545,43 +350,47 @@ export function ReportTab() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-small text-ink-700">
-          {editing
+      <UCard
+        title="Report preview"
+        sub={
+          editing
             ? "Edit any section, leave out what doesn't apply, or add your own. Changes show in the report straight away."
-            : "Your report, built from your answers. Red text shows what is still to write."}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {a.signed && a.canReopen && (
-            <Button size="sm" variant="primary" onClick={() => setReopening(true)}>
-              <Pencil className="size-3.5" aria-hidden="true" /> Edit report
-            </Button>
-          )}
-          {!locked && (
-            <Button
-              size="sm"
-              variant={editing ? "secondary" : "primary"}
-              onClick={() => setEditing((e) => !e)}
-            >
-              {editing ? (
-                <>
-                  <FileText className="size-3.5" aria-hidden="true" /> View report
-                </>
-              ) : (
-                <>
-                  <Pencil className="size-3.5" aria-hidden="true" /> Edit report
-                </>
-              )}
-            </Button>
-          )}
-          <ButtonLink size="sm" variant="secondary" href={pdf} target="_blank" rel="noopener">
-            <FileText className="size-3.5" aria-hidden="true" />
-            {a.signed ? "Open PDF" : "Preview PDF"}
-            <ExternalLink className="size-3" aria-hidden="true" />
-          </ButtonLink>
-        </div>
-      </div>
-      {!editing && <ReportDocument a={a} sections={list} tables={tables} progress={progress} />}
+            : "Built from your answers. Red text shows what is still to write."
+        }
+        action={
+          <div className="flex flex-wrap gap-2">
+            {a.signed && a.canReopen && (
+              <Button size="sm" variant="primary" onClick={() => setReopening(true)}>
+                <Pencil className="size-3.5" aria-hidden="true" /> Edit report
+              </Button>
+            )}
+            {!locked && (
+              <Button
+                size="sm"
+                variant={editing ? "soft" : "primary"}
+                onClick={() => setEditing((e) => !e)}
+              >
+                {editing ? (
+                  <>
+                    <FileText className="size-3.5" aria-hidden="true" /> View report
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="size-3.5" aria-hidden="true" /> Edit report
+                  </>
+                )}
+              </Button>
+            )}
+            <ButtonLink size="sm" variant="soft" href={pdf} target="_blank" rel="noopener">
+              <FileText className="size-3.5" aria-hidden="true" />
+              {a.signed ? "Open PDF" : "Preview PDF"}
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </ButtonLink>
+          </div>
+        }
+      >
+        {!editing && <ReportDocument a={a} sections={list} tables={tables} progress={progress} />}
+      </UCard>
       {editing &&
         list.map((s, i) => (
           <UCard
@@ -661,7 +470,7 @@ export function ReportTab() {
                     className="cursor-pointer font-semibold text-accent hover:underline"
                     onClick={() => go("findings", "fi-interp")}
                   >
-                    Write it in Findings
+                    Write it in Interpretation
                   </button>
                 )}
               </p>
@@ -714,7 +523,7 @@ export function ReportTab() {
           <div className="mt-2 flex justify-end">
             <Button
               size="sm"
-              variant="secondary"
+              variant="soft"
               disabled={!heading.trim()}
               onClick={async () => {
                 if (await act({ type: "ot-report-extra", heading, body }, "Section added")) {
@@ -777,34 +586,29 @@ export function ReportTab() {
                 </Tick>
               </div>
             )}
+            {!f.nextStep && (
+              <p className={note}>
+                No next step chosen, so this signs as report only.{" "}
+                <button
+                  type="button"
+                  className="cursor-pointer font-semibold text-accent hover:underline"
+                  onClick={() => go("findings", "fi-next")}
+                >
+                  Choose the next step
+                </button>
+              </p>
+            )}
             <Tick on={f.confirm} onChange={(v) => patch({ confirm: v })}>
               I confirm this report is accurate and reflects my clinical judgement.
             </Tick>
-            {blockers.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-caption font-semibold text-ink-700">Needed to sign</p>
-                <CheckList items={blockers} onGo={(t, x) => go(t as Parameters<typeof go>[0], x)} />
-              </div>
-            )}
-            {optional.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-caption font-semibold text-ink-700">
-                  Not done yet, optional ({optional.length})
-                </summary>
-                <div className="mt-1.5">
-                  <CheckList
-                    muted
-                    items={optional}
-                    onGo={(t, x) => go(t as Parameters<typeof go>[0], x)}
-                  />
-                </div>
-              </details>
-            )}
             <div className="flex items-center justify-end gap-3">
               {blockers.length > 0 && (
-                <span className="text-caption text-ink-500">Finish the items above to sign.</span>
+                <span className="text-caption text-ink-500">
+                  Still needed: {blockers.map((x) => x.label.toLowerCase()).join(", ")}.
+                </span>
               )}
               <Button
+                variant="primary"
                 disabled={blockers.length > 0 || signing}
                 onClick={async () => {
                   setSigning(true);
@@ -892,7 +696,7 @@ export function RemarksTab() {
         <div className="mt-2 flex justify-end">
           <Button
             size="sm"
-            variant="secondary"
+            variant="soft"
             disabled={!text.trim()}
             onClick={async () => {
               if (await act({ type: "ot-comment", op: "add", text }, "Comment added")) setText("");
@@ -929,7 +733,9 @@ function ReopenDialog({
       onRequestClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="soft" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             variant="primary"
             disabled={!ready || busy}
