@@ -1,4 +1,5 @@
 import "server-only";
+import { programOf } from "@/lib/live/program";
 import { can } from "./permissions";
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
@@ -506,6 +507,7 @@ export async function scheduleBoard(
       purpose,
       clientId: v.clientId.toHexString(),
       patient: c?.name ?? "Patient",
+      program: programOf(c?.funding, c?.dateOfBirth),
       therapistId: v.therapistId.toHexString(),
       therapist: t?.name ?? "Clinician",
       discipline: v.discipline,

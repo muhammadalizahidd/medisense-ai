@@ -9,15 +9,15 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 4. Shared parts
 - [x] 5. Sidebar and shell
 - [x] 6. Today
-- [ ] 7. Schedule and visit drawer
+- [x] 7. Schedule and visit drawer
 - [ ] 8. Assessment steps 1 to 4
 - [ ] 9. Plan and goals
 - [ ] 10. Sessions list and session steps
 - [ ] 11. Notes and the AI note
 - [ ] 12. Review and progress report
 - [ ] 13. Patient profile
-- [ ] 14a. Remaining therapist pages
-- [ ] 14b. Everyone else
+- [-] 14a. Remaining therapist pages (dropped)
+- [-] 14b. Everyone else (dropped)
 - [ ] 15. Final acceptance
 
 ## Baseline (before any change)
@@ -48,6 +48,11 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - AI suggestions only offers drafts that can really be made: a late note with session text behind it, and a pre-visit brief. There is no message-reply drafting service, so the frame's "Reply to Linh" row is not offered.
 - A new pre-visit brief is saved on the appointment (`aiBrief`, optional), so it is drafted once.
 - The greeting follows the time of day.
+- From section 7 on (asked 14 Dec): screens first. Each section gets a type check and one comparison with its frame; tests, lint, build and phone layouts run once at the end. No changes to pages outside the frames; 14a and 14b are dropped.
+- Schedule drops the three figure tiles and the "Notes to finish" box, which the frame does not have and which disagreed with the sidebar count. New patient requests show as one line when there are any.
+- The visit drawer's Reschedule asks scheduling (the dialog the Schedule already used); Cancel opens the 48-hour cancel and rebook panel. "Check in here" keeps the in-drawer visit record, with offline drafts and ending early.
+- The drawer's program block shows only the agreed limits a therapist could already see. Insurer, claim number and report due date are Finance's and are not shown.
+- Two new optional saved fields: `onTheWayAt` on the visit, and access notes added from the drawer go to the visit's site details.
 
 ## Test data created
 

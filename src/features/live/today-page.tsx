@@ -51,7 +51,7 @@ import {
 } from "./today/right-rail";
 import { TodoModal, todosFrom } from "./today/todos";
 import { UpNext } from "./today/up-next";
-import { VisitSheet } from "./visit-sheet";
+import { VisitDrawer } from "./visit-drawer";
 
 type Kind = "all" | "assessment" | "session" | "review" | "telehealth" | "home";
 
@@ -557,14 +557,11 @@ export function TodayPage() {
         />
       )}
       {open && (
-        <VisitSheet
-          visit={open}
+        <VisitDrawer
+          key={open.id}
+          visitId={open.id}
           onClose={() => setOpen(null)}
           onChanged={reload}
-          onCheckedOut={(visit) => {
-            setOpen(null);
-            setNote({ visit });
-          }}
         />
       )}
       {note && (

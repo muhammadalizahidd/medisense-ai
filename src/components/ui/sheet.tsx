@@ -102,7 +102,7 @@ export function Sheet({
         aria-label={title}
         className={overlayPanel(size, tall)}
       >
-        <OverlayCrumbs title={title} below={below} onClose={onClose} />
+        {size !== "drawer" && <OverlayCrumbs title={title} below={below} onClose={onClose} />}
         <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div className="min-w-0">
             {eyebrow && <div className="mb-2 flex flex-wrap items-center gap-2">{eyebrow}</div>}
@@ -113,12 +113,18 @@ export function Sheet({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full bg-over-bg text-over ring-1 ring-over/20 transition-colors duration-(--duration-fast) hover:bg-over hover:text-on-accent active:scale-95"
+            className={`flex size-9 flex-none cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-fast) active:scale-95 ${
+              size === "drawer"
+                ? "text-ink-700 hover:bg-sunken"
+                : "bg-over-bg text-over ring-1 ring-over/20 hover:bg-over hover:text-on-accent"
+            }`}
           >
             <X className="size-4.5" strokeWidth={2.25} aria-hidden="true" />
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-5">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto px-6 py-5 ${size === "drawer" ? "bg-raised" : "bg-canvas"}`}
+        >
           {/* Forms keep a readable measure inside the common popup size. */}
           <div className={fluid ? "w-full" : "mx-auto w-full max-w-3xl"}>{children}</div>
         </div>

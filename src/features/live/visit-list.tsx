@@ -12,6 +12,7 @@ import { Video } from "lucide-react";
 import { Stars } from "./bits";
 import { CancelVisitPanel } from "./cancel-visit";
 import { NoteSheet } from "./care-sheets";
+import { VisitDrawer } from "./visit-drawer";
 import { VisitSheet } from "./visit-sheet";
 
 /** Appointment statuses in the requirements' words (section 3.1). */
@@ -64,6 +65,7 @@ export function VisitList({
   const [cancelling, setCancelling] = useState<AppointmentDto | null>(null);
   const [noting, setNoting] = useState<AppointmentDto | null>(null);
   const [visiting, setVisiting] = useState<AppointmentDto | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   const role = useSession().user?.role;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +155,11 @@ export function VisitList({
               )}
               <Tag tone={liveLabel(v).tone}>{liveLabel(v).label}</Tag>
               {v.invoiced && <Tag tone="neutral">Invoiced</Tag>}
+              {role === "therapist" && (
+                <Button size="sm" variant="ghost" onClick={() => setDetails(v.id)}>
+                  Details
+                </Button>
+              )}
               {role === "therapist" &&
                 v.status === "booked" &&
                 v.modality === "Telehealth" &&
@@ -218,6 +225,14 @@ export function VisitList({
           );
         })}
       </ol>
+      {details && (
+        <VisitDrawer
+          key={details}
+          visitId={details}
+          onClose={() => setDetails(null)}
+          onChanged={onChanged}
+        />
+      )}
       {noting && <NoteSheet visit={noting} onClose={() => setNoting(null)} onSaved={onChanged} />}
       {visiting && (
         <VisitSheet

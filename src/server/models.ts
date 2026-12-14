@@ -532,6 +532,8 @@ export interface AppointmentDoc {
   needId?: string | null;
   /** Telehealth is an appointment modality (section 1); in person by default. */
   modality?: "In person" | "Telehealth";
+  /** When the therapist said they had set off for the visit; nothing is sent to the patient. */
+  onTheWayAt?: Date | null;
   /** The patient confirmed they'll be there (P03). */
   confirmedByPatient?: Date | null;
   /** Module 05: APT-000001, given once and never changed. */

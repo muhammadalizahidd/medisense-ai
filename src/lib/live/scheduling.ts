@@ -1,3 +1,4 @@
+import type { Program } from "./program";
 import type { VisitBookingDto } from "./intake";
 import { z } from "zod";
 import { serviceLocations } from "./catalogue";
@@ -100,6 +101,8 @@ export function siteGaps(s: SiteInput, preferred: string): string[] {
 
 export type ScheduleEventDto = {
   id: string;
+  /** The program the therapist's screens file the patient under. */
+  program?: Program;
   ref: string;
   start: string;
   end: string;
