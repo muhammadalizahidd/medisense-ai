@@ -26,7 +26,8 @@ export function lastResult(
   sessions: Pick<PlanSessionRow, "results" | "gas" | "attendance">[],
 ) {
   for (let i = sessions.length - 1; i >= 0; i -= 1) {
-    const s = sessions[i]!;
+    const s = sessions[i];
+    if (!s) continue;
     const measured = s.results[g.id];
     if (measured) return withUnit(measured, g.unit);
     const gas = s.gas[g.id];

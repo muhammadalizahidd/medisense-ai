@@ -8,7 +8,6 @@ import { readNotes, reportChecks, reviewPaper } from "@/lib/live/review-paper";
 import { reportSignature, reviewedGoals } from "@/lib/live/review-measure";
 import { todayInput } from "@/lib/live/time";
 import type { PlanFullDto } from "@/lib/live/tplan";
-import { dayOnly } from "../ops-bits";
 import { Chip, RailCard } from "./bits";
 import { useUnified } from "./context";
 import { isDraft, planDay } from "./plan-bits";
@@ -290,7 +289,7 @@ function Blocking({ p }: { p: PlanFullDto }) {
   const { review, sessions } = useUnified();
   const goals = reviewedGoals(p, review, sessions);
   const today = todayInput();
-  const late = p.ot.actions.filter((x) => x.due && x.due < today);
+  const late = p.ot.actions.filter((x) => x.due && x.due < today && x.status !== "Done");
   if (!late.length) return null;
   return (
     <RailCard title="Blocking a goal" aside={<Chip tone="over">{late.length}</Chip>}>

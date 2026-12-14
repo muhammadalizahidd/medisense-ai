@@ -49,9 +49,10 @@ export async function clientDetail(
     audit: log,
     documents,
     referrals,
+    fundingPlans,
   } = await collections();
   const client = await loadClient(id);
-  const [account, team, assigned, allVisits, activity, docs, refs] = await Promise.all([
+  const [account, team, assigned, allVisits, activity, docs, refs, funding] = await Promise.all([
     users.findOne({ _id: client.userId }),
     therapists.find({}, { projection: { name: 1 } }).toArray(),
     assignments.find({ clientId: id }).sort({ createdAt: -1 }).toArray(),
@@ -65,6 +66,10 @@ export async function clientDetail(
       .find({ clientId: id }, { projection: { reference: 1 } })
       .sort({ createdAt: -1 })
       .toArray(),
+    fundingPlans.findOne(
+      { clientId: id, status: { $ne: "Superseded" } },
+      { projection: { management: 1 }, sort: { createdAt: -1 } },
+    ),
   ]);
   const names = nameMap(team);
   const clientNames = new Map([[id.toHexString(), client.name]]);
@@ -89,6 +94,12 @@ export async function clientDetail(
       : null,
     emergencyContact: client.emergencyContact ?? null,
     precautions: client.precautions ?? null,
+    interpreter: client.profile
+      ? client.profile.interpreter
+        ? client.profile.language || "needed"
+        : "not needed"
+      : "",
+    management: funding?.management && funding.management !== "Unknown" ? funding.management : "",
     mrn: client.mrn ?? null,
     // Earlier versions stay on the referral; the record shows the current ones.
     documents: docs

@@ -10,6 +10,7 @@ import {
   useOverlayStack,
   useScrollLock,
   type OverlaySize,
+  isDrawer,
 } from "./overlay";
 import { OverlayCrumbs } from "./overlay-crumbs";
 
@@ -30,10 +31,13 @@ export function Sheet({
   fluid = false,
   tall = false,
   eyebrow,
+  titleAside,
 }: {
   title: string;
   /** Tags above the title. */
   eyebrow?: ReactNode;
+  /** A status beside the title. */
+  titleAside?: ReactNode;
   description?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -102,11 +106,16 @@ export function Sheet({
         aria-label={title}
         className={overlayPanel(size, tall)}
       >
-        {size !== "drawer" && <OverlayCrumbs title={title} below={below} onClose={onClose} />}
-        <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
+        {!isDrawer(size) && <OverlayCrumbs title={title} below={below} onClose={onClose} />}
+        <header
+          className={`flex items-start justify-between gap-3 px-6 py-5 ${size === "drawer-wide" ? "pb-0" : "border-b border-border"}`}
+        >
           <div className="min-w-0">
             {eyebrow && <div className="mb-2 flex flex-wrap items-center gap-2">{eyebrow}</div>}
-            <h2 className="type-display text-h2 text-ink-900">{title}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="type-display text-h2 text-ink-900">{title}</h2>
+              {titleAside}
+            </div>
             {description && <div className="mt-1 text-small text-ink-700">{description}</div>}
           </div>
           <button
@@ -114,7 +123,7 @@ export function Sheet({
             onClick={onClose}
             aria-label={`Close ${title}`}
             className={`flex size-9 flex-none cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-fast) active:scale-95 ${
-              size === "drawer"
+              isDrawer(size)
                 ? "text-ink-700 hover:bg-sunken"
                 : "bg-over-bg text-over ring-1 ring-over/20 hover:bg-over hover:text-on-accent"
             }`}
@@ -123,7 +132,7 @@ export function Sheet({
           </button>
         </header>
         <div
-          className={`min-h-0 flex-1 overflow-y-auto px-6 py-5 ${size === "drawer" ? "bg-raised" : "bg-canvas"}`}
+          className={`min-h-0 flex-1 overflow-y-auto px-6 py-5 ${isDrawer(size) ? "bg-raised" : "bg-canvas"}`}
         >
           {/* Forms keep a readable measure inside the common popup size. */}
           <div className={fluid ? "w-full" : "mx-auto w-full max-w-3xl"}>{children}</div>

@@ -183,6 +183,10 @@ export type ClientDetailDto = ClientSummaryDto & {
   /** Medical record number; the patient signs in to the app with it. */
   mrn: string | null;
   precautions: string | null;
+  /** "not needed", or the language an interpreter is for; empty before the profile is built. */
+  interpreter: string;
+  /** How an NDIS budget is managed, such as "Plan Managed"; empty when not recorded. */
+  management: string;
   documents: DocumentDto[];
   referrals: { id: string; reference: string }[];
   discharged: {

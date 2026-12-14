@@ -1,16 +1,24 @@
 "use client";
 
-import { ArrowRight, CalendarPlus, HeartPulse, Phone, Plus, ShieldAlert } from "lucide-react";
+import {
+  CalendarPlus,
+  FileText,
+  HeartPulse,
+  MessageCircle,
+  Phone,
+  Plus,
+  ShieldAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
+import { TabPanel } from "@/components/ui/tabs";
 import { Segmented } from "@/components/ui/segmented";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource, useSession } from "@/lib/live/client";
 import { pendingSummary, type IntakeSettingsDto } from "@/lib/live/intake";
-import { birthDate, relativeTime, shortDate } from "@/lib/live/time";
+import { ageLabel, birthDate, relativeTime, shortDate } from "@/lib/live/time";
 import type { ClientDetailDto } from "@/lib/live/types";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { EmptyNote, ErrorNote, Panel, Skeleton } from "../bits";
@@ -33,31 +41,34 @@ import { usePatientWork } from "../patient-actions";
 import { BookVisitPanel } from "../quick-book";
 import { ServiceLimits } from "../therapist-funding";
 import { VisitList } from "../visit-list";
-import { AssessButton, Cover, StartAssessments, type Base } from "./care-parts";
-import { OtherVisits, TreatmentsList, endedOf, treatmentsOf } from "./treatments";
+import { Chip } from "../unified/bits";
+import { CareLine, visitHref, type Base } from "./care-parts";
+import { ProfileHeader, ProfileTabs } from "./profile-header";
+import { Therapies } from "./therapies";
+import { treatmentsOf } from "./treatments";
 
-/** Links from before the page had three tabs still land in the right place. */
-const legacy: Record<string, { tab: "treatments" | "details" | "activity"; section?: Section }> = {
-  overview: { tab: "treatments" },
-  visits: { tab: "treatments" },
-  assessments: { tab: "treatments" },
-  plans: { tab: "treatments" },
-  progress: { tab: "treatments" },
-  clinical: { tab: "details", section: "documents" },
+type TabId = "overview" | "therapies" | "visits" | "documents" | "details" | "history";
+
+/** Links from earlier layouts still land in the right place. */
+const legacy: Record<string, { tab: TabId; section?: Section }> = {
+  treatments: { tab: "therapies" },
+  assessments: { tab: "therapies" },
+  plans: { tab: "therapies" },
+  progress: { tab: "therapies" },
+  clinical: { tab: "documents" },
   profile: { tab: "details", section: "basic" },
   contacts: { tab: "details", section: "contacts" },
   consent: { tab: "details", section: "consent" },
   services: { tab: "details", section: "services" },
-  history: { tab: "activity" },
+  activity: { tab: "history" },
 };
 
-type Section = "basic" | "contacts" | "consent" | "services" | "documents";
+type Section = "basic" | "contacts" | "consent" | "services";
 
 /**
- * One patient, opened the same way from everywhere: their details and their treatments. A treatment
- * is one assessment's whole workflow (plan, sessions, review), so visits, plans and progress are
- * reached through it rather than listed again here. Office staff can also edit the details. `base` picks the shell (`/care` or `/therapist`) and the
- * links that stay inside it.
+ * One patient, opened the same way from everywhere: what needs attention, their therapies, visits,
+ * documents and details. Office staff can also edit the details. `base` picks the shell (`/care`
+ * or `/therapist`) and the links that stay inside it.
  */
 export function PatientProfile({ clientId, base }: { clientId: string; base: Base }) {
   const office = base === "/care";
@@ -99,28 +110,25 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
     (x) => x.state === "Unverified" || x.state === "Expired",
   ).length;
   const waiting = p?.needs.filter((n) => n.status === "needs-therapist").length;
-  const current = list.filter((t) => !endedOf(list).has(t.key));
-  const tabs = [
-    { id: "treatments" as const, label: "Treatments", count: current.length || undefined },
-    {
-      id: "details" as const,
-      label: "Details",
-      count: office
-        ? (missing ?? 0) + (contactAlerts ?? 0) + (waiting ?? 0) || undefined
-        : undefined,
-      alert: true,
-    },
-    { id: "activity" as const, label: "Activity" },
-  ];
-  const [tab, setTab] = useTab(tabs);
+  const [tab, setTab] = useState<TabId>("therapies");
   const [section, setSection] = useState<Section>("basic");
   useEffect(() => {
-    const old = legacy[new URLSearchParams(window.location.search).get("tab") ?? ""];
-    if (!old) return;
-    setTab(old.tab);
+    const wanted = new URLSearchParams(window.location.search).get("tab") ?? "";
+    const old = legacy[wanted];
+    const found = ["overview", "therapies", "visits", "documents", "details", "history"].find(
+      (x) => x === wanted,
+    ) as TabId | undefined;
+    const next = old?.tab ?? found;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
-    if (old.section) setSection(old.section);
-  }, [setTab]);
+    if (next) setTab(next);
+    if (old?.section) setSection(old.section);
+  }, []);
+  const openTab = (next: TabId) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(window.history.state, "", url);
+  };
 
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !p) {
@@ -144,32 +152,36 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const lastSeen = past.find((v) => v.status === "completed") ?? null;
   const next = upcoming[0] ?? null;
 
-  // Visits in a discipline no treatment covers (one-off visits, older care) still need a home.
-  const covered = new Set(list.map((t) => t.a?.discipline ?? t.plan?.discipline ?? ""));
-  const other = visits.filter((v) => !covered.has(v.discipline));
-
-  const active = current.find((t) => t.a) ?? null;
-  const startNeeds = p.needs.filter(
-    (n) =>
-      n.status === "assigned" &&
-      (!me || n.therapistName === me) &&
-      !assessments.some((x) => x.needId === n.id || x.support === n.support),
-  );
-  const openTreatment = active?.a ? (
-    <ButtonLink href={`${base}/assessments/${active.a.id}`} variant="primary">
-      Open treatment
-      <ArrowRight className="size-4" aria-hidden="true" />
-    </ButtonLink>
-  ) : !office && work.ready && startNeeds[0] ? (
-    <AssessButton clientId={p.id} open={undefined} need={startNeeds[0]} />
-  ) : null;
+  const tabs = [
+    { id: "overview" as const, label: "Overview" },
+    { id: "therapies" as const, label: "Therapies", count: p.needs.length },
+    { id: "visits" as const, label: "Visits", count: visits.length },
+    {
+      id: "documents" as const,
+      label: "Documents & reports",
+      count: p.documents.length + assessments.filter((x) => x.signedAt).length,
+    },
+    {
+      id: "details" as const,
+      label: "Details",
+      count: office
+        ? (missing ?? 0) + (contactAlerts ?? 0) + (waiting ?? 0) || undefined
+        : undefined,
+      alert: true,
+    },
+    { id: "history" as const, label: "History" },
+  ];
+  const age = now ? ageLabel(p.dateOfBirth, new Date(now)) : null;
+  const risks = assessments.filter((x) => x.status !== "Cancelled").map((x) => x.risk);
+  const flagged = risks.some((x) => x === "Concern" || x === "Escalated");
+  const unreviewed = p.clinicalReview?.state === "pending" || !risks.includes("Reviewed");
+  const therapies = p.needs.length;
 
   const sections: { id: Section; label: string }[] = [
     { id: "basic", label: "Basic details" },
     { id: "contacts", label: "Contacts" },
     ...(office ? [{ id: "consent" as const, label: "Consent" }] : []),
     { id: "services", label: "Funding and services" },
-    { id: "documents", label: "Documents" },
   ];
   const profileState = !profile ? (
     participant.error ? (
@@ -179,49 +191,102 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
     )
   ) : null;
 
+  const notices = p.precautions && (
+    <p
+      role="note"
+      className="mb-3.5 flex gap-3 rounded-card border border-over bg-over-bg px-5 py-4 text-small"
+    >
+      <ShieldAlert className="mt-0.5 size-5 flex-none text-over" aria-hidden="true" />
+      <span>
+        <strong className="block font-bold text-over">Precaution</strong>
+        <span className="whitespace-pre-line text-ink-900">{p.precautions}</span>
+      </span>
+    </p>
+  );
+  const intake = office && p.intakePending.length > 0;
+
   return (
-    <>
-      <Cover
-        p={p}
-        base={base}
-        now={now}
-        next={next}
-        lastSeen={lastSeen}
-        conversationId={conversationId}
-        onDischarge={() => setDischarging(true)}
-        assess={work.ready ? openTreatment : null}
-        extra={
-          office ? (
-            <>
-              {p.intakePending.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIntaking(true)}
-                  title={`Still to complete: ${pendingSummary(p.intakePending).toLowerCase()}`}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-tag bg-watch-bg px-2.5 text-caption font-semibold text-watch hover:underline"
-                >
-                  <span className="size-1.5 rounded-full bg-watch-dot" aria-hidden="true" />
-                  Intake: {p.intakePending.length} to complete
-                </button>
-              )}
-              {canBook && !p.discharged && (
-                <Button variant="ghost" onClick={() => setBooking(true)}>
-                  <CalendarPlus className="size-4" aria-hidden="true" />
-                  Book a visit
-                </Button>
-              )}
-              {profile && (
-                <StatusControl profile={profile} busy={participant.busy} act={participant.act} />
-              )}
-            </>
-          ) : null
+    <div data-face="work">
+      <ProfileHeader
+        name={p.name}
+        photo={p.photoUrl}
+        back={office ? "/care" : "/therapist/patients"}
+        meta={[
+          age,
+          `${p.suburb}, ${p.region}`,
+          p.funding,
+          // Stored as "Plan Managed"; the header writes it as a sentence.
+          p.management.replace("Managed", "managed"),
+          p.mrn,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        tags={
+          <>
+            <Chip tone={p.discharged ? "neutral" : "healthy"}>
+              {p.discharged
+                ? "Discharged"
+                : `${p.participantStatus} · ${therapies} ${therapies === 1 ? "therapy" : "therapies"}`}
+            </Chip>
+            {work.ready && !p.discharged && (flagged || unreviewed) && (
+              <Chip tone={flagged ? "over" : "watch"}>
+                {flagged ? "Risk flagged" : "Risks not reviewed"}
+              </Chip>
+            )}
+            {p.interpreter && <Chip>Interpreter: {p.interpreter}</Chip>}
+            {intake && (
+              <button type="button" className="cursor-pointer" onClick={() => setIntaking(true)}>
+                <Chip tone="watch">Intake: {p.intakePending.length} to complete</Chip>
+              </button>
+            )}
+          </>
+        }
+        more={
+          <>
+            {!office && p.needs.some((n) => n.discipline === "Occupational Therapy") && (
+              <ButtonLink href={`/therapist/patients/${p.id}/review`} variant="ghost">
+                <FileText className="size-4" aria-hidden="true" /> Progress review
+              </ButtonLink>
+            )}
+            {conversationId && (
+              <ButtonLink href={`/messages?c=${conversationId}`} variant="ghost">
+                <MessageCircle className="size-4" aria-hidden="true" /> Message
+              </ButtonLink>
+            )}
+            <ButtonLink href={`${base}/records/${p.id}`} variant="ghost">
+              <HeartPulse className="size-4" aria-hidden="true" /> Clinical record
+            </ButtonLink>
+            {office && profile && (
+              <StatusControl profile={profile} busy={participant.busy} act={participant.act} />
+            )}
+            {!p.discharged && (
+              <Button variant="ghost" onClick={() => setDischarging(true)} className="text-over">
+                Discharge
+              </Button>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {next && (
+              <ButtonLink href={visitHref(base, next.id)} variant="secondary">
+                Open next visit
+              </ButtonLink>
+            )}
+            {office && canBook && !p.discharged && (
+              <Button variant="primary" onClick={() => setBooking(true)}>
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                Book visit
+              </Button>
+            )}
+          </>
         }
       />
 
       {p.discharged && (
         <p
           role="status"
-          className="mb-6 rounded-card border border-border bg-canvas px-5 py-4 text-small"
+          className="mb-3.5 rounded-card border border-border bg-sunken px-5 py-4 text-small"
         >
           <strong>Discharged</strong> {shortDate(p.discharged.at)} by {p.discharged.byName}:{" "}
           {p.discharged.reason}.
@@ -233,60 +298,79 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
           )}
         </p>
       )}
-      {p.precautions && (
-        <p
-          role="note"
-          className="mb-6 flex gap-3 rounded-card border border-over bg-over-bg px-5 py-4 text-small"
-        >
-          <ShieldAlert className="mt-0.5 size-5 flex-none text-over" aria-hidden="true" />
-          <span>
-            <strong className="block font-bold text-over">Precaution</strong>
-            <span className="whitespace-pre-line text-ink-900">{p.precautions}</span>
-          </span>
-        </p>
-      )}
-      {office && <ClinicalReviewPanel client={p} onChanged={reload} />}
 
-      <Tabs label="Patient" tabs={tabs} value={tab} onChange={setTab} />
+      <ProfileTabs tabs={tabs} value={tab} onChange={openTab} />
 
-      <TabPanel id="treatments" value={tab}>
+      <TabPanel id="overview" value={tab}>
+        {notices}
+        {office && <ClinicalReviewPanel client={p} onChanged={reload} />}
+        <section className="mb-3.5 overflow-hidden rounded-card border border-border bg-surface">
+          <CareLine now={now} lastSeen={lastSeen} next={next} />
+        </section>
+        <Panel title="Outstanding">
+          {p.intakePending.length + (waiting ?? 0) + (contactAlerts ?? 0) === 0 ? (
+            <p className="text-small text-ink-500">Nothing is waiting.</p>
+          ) : (
+            <ul className="flex flex-col gap-2 text-small text-ink-900">
+              {p.intakePending.length > 0 && (
+                <li>Intake to complete: {pendingSummary(p.intakePending).toLowerCase()}</li>
+              )}
+              {Boolean(waiting) && (
+                <li>
+                  {waiting} service{waiting === 1 ? "" : "s"} waiting for a therapist
+                </li>
+              )}
+              {Boolean(contactAlerts) && (
+                <li>
+                  {contactAlerts} contact{contactAlerts === 1 ? "" : "s"} to verify
+                </li>
+              )}
+            </ul>
+          )}
+          {p.notes && (
+            <p className="mt-3 border-t border-border pt-3 text-small whitespace-pre-line text-ink-700">
+              {p.notes}
+            </p>
+          )}
+        </Panel>
+      </TabPanel>
+
+      <TabPanel id="therapies" value={tab}>
+        {notices}
         {work.error ? (
           <ErrorNote message={work.error} onRetry={work.reload} />
         ) : !work.ready ? (
           <div className="flex flex-col gap-4" aria-busy="true">
-            <Skeleton className="h-52" />
-            <Skeleton className="h-52" />
+            <Skeleton className="h-40" />
+            <Skeleton className="h-96" />
           </div>
         ) : (
-          <TreatmentsList
-            list={list}
+          <Therapies
+            p={p}
             base={base}
-            start={
-              !office && !p.discharged && startNeeds.length > 0 ? (
-                <StartAssessments clientId={p.id} name={p.name} needs={startNeeds} />
-              ) : undefined
-            }
-            other={
-              other.length > 0 ? (
-                <OtherVisits count={other.length}>
-                  <VisitList
-                    visits={[
-                      ...other.filter((v) => upcoming.includes(v)),
-                      ...other.filter((v) => !upcoming.includes(v)).reverse(),
-                    ]}
-                    show="therapist"
-                    onChanged={reload}
-                    emptyText="No other visits."
-                  />
-                </OtherVisits>
-              ) : undefined
-            }
+            list={list}
+            assessments={assessments}
+            me={me}
+            canBook={office && canBook}
+            onBook={() => setBooking(true)}
+            onAddService={() => setAddingService(true)}
           />
         )}
       </TabPanel>
 
+      <TabPanel id="visits" value={tab}>
+        <Panel title="Visits">
+          <VisitList
+            visits={[...upcoming, ...past]}
+            show="therapist"
+            onChanged={reload}
+            emptyText="No visits yet."
+          />
+        </Panel>
+      </TabPanel>
+
       <TabPanel id="details" value={tab}>
-        <div className="mb-5">
+        <div className="mb-5 w-fit max-w-full">
           <Segmented label="Details" options={sections} value={section} onChange={setSection} />
         </div>
 
@@ -449,51 +533,85 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
           </div>
         )}
 
-        {section === "documents" && (
-          <div className="grid items-start gap-6 lg:grid-cols-2">
-            <Panel title="Documents">
-              {p.documents.length ? (
-                <DocumentList documents={p.documents} />
-              ) : (
-                <p className="text-small text-ink-500">No documents on file.</p>
-              )}
-              {office && p.referrals.length > 0 && (
-                <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
-                  From referral{p.referrals.length > 1 ? "s" : ""}{" "}
-                  {p.referrals.map((r, i) => (
-                    <span key={r.id}>
-                      {i > 0 && ", "}
-                      <Link href={`/care/referrals/${r.id}`} className="font-semibold text-accent">
-                        {r.reference}
-                      </Link>
-                    </span>
-                  ))}
-                </p>
-              )}
-            </Panel>
-            <div className="flex flex-col gap-6">
-              <Panel title="Clinical record">
-                <p className="text-small text-ink-700">
-                  History, conditions, medicines, risks and the access log.
-                </p>
-                <ButtonLink
-                  href={`${base}/records/${p.id}`}
-                  size="sm"
-                  variant="secondary"
-                  className="mt-3"
-                >
-                  Open clinical record
-                </ButtonLink>
-              </Panel>
-              {office && (
-                <AppAccess clientId={p.id} account={p.account} name={p.name} mrn={p.mrn} />
-              )}
-            </div>
+        {section === "basic" && office && (
+          <div className="mt-4">
+            <AppAccess clientId={p.id} account={p.account} name={p.name} mrn={p.mrn} />
           </div>
         )}
       </TabPanel>
 
-      <TabPanel id="activity" value={tab}>
+      <TabPanel id="documents" value={tab}>
+        <div className="grid items-start gap-3.5 lg:grid-cols-2">
+          <Panel title="Documents">
+            {p.documents.length ? (
+              <DocumentList documents={p.documents} />
+            ) : (
+              <p className="text-small text-ink-500">No documents on file.</p>
+            )}
+            {office && p.referrals.length > 0 && (
+              <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
+                From referral{p.referrals.length > 1 ? "s" : ""}{" "}
+                {p.referrals.map((r, i) => (
+                  <span key={r.id}>
+                    {i > 0 && ", "}
+                    <Link href={`/care/referrals/${r.id}`} className="font-semibold text-accent">
+                      {r.reference}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            )}
+          </Panel>
+          <Panel title="Reports">
+            {assessments.filter((x) => x.signedAt).length === 0 ? (
+              <p className="text-small text-ink-500">No signed reports yet.</p>
+            ) : (
+              <ul className="divide-y divide-border text-small">
+                {assessments
+                  .filter((x) => x.signedAt)
+                  .map((x) => (
+                    <li key={x.id} className="flex items-center gap-3 py-2.5">
+                      <span className="min-w-0 flex-1">
+                        <Link
+                          href={`${base}/assessments/${x.id}?tab=report`}
+                          className="block font-semibold text-ink-900 hover:text-accent"
+                        >
+                          {x.support} assessment · {x.ref}
+                        </Link>
+                        <span className="text-caption text-ink-500">
+                          Signed {shortDate(x.signedAt ?? "")}
+                          {x.reviewed ? " · review signed" : ""}
+                        </span>
+                      </span>
+                      <ButtonLink
+                        href={`/api/care/assessments/${x.id}/pdf`}
+                        size="sm"
+                        variant="secondary"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        PDF
+                      </ButtonLink>
+                      {x.reviewed && (
+                        <ButtonLink
+                          href={`/api/care/assessments/${x.id}/pdf?report=review`}
+                          size="sm"
+                          variant="secondary"
+                          target="_blank"
+                          rel="noopener"
+                        >
+                          Review PDF
+                        </ButtonLink>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </TabPanel>
+
+      <TabPanel id="history" value={tab}>
         {office ? (
           <PatientHistory client={p} profile={profile} />
         ) : (
@@ -562,6 +680,6 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
           />
         </Sheet>
       )}
-    </>
+    </div>
   );
 }

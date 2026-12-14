@@ -21,7 +21,13 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
   - A signed review keeps a copy of the goals it reviewed, so plan v2 doesn't change the old report.
   - Plan actions can now name a goal (optional). Blocking a goal lists every overdue action.
   - Equipment, home program and open items are folded under the outcome; the session by session table follows the report's signature.
-- [ ] 13. Patient profile
+- [x] 13. Patient profile
+  - Six tabs; old `?tab=` links land on the matching one. Therapies is the default, and the "Start assessment" card sits above it for any service waiting on the therapist.
+  - History counts and lists previous signed versions; the current one is listed first and goes back to Current. Replaced versions open in a read-only drawer.
+  - A replaced version counts only the visits made while it was followed.
+  - "Plan managed" in the header is a new read-only field (`management`) from the patient's funding record.
+  - "Book visit" and "Add therapy" show for office roles only, as therapists cannot book today.
+  - Older records have no key results, interpretation, actions or session count, so those parts are left out rather than filled in.
 - [-] 14a. Remaining therapist pages (dropped)
 - [-] 14b. Everyone else (dropped)
 - [ ] 15. Final acceptance

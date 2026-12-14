@@ -238,7 +238,14 @@ export type PlanOtDto = {
   /** Start time of every session, "HH:MM"; the sessions are booked when the plan is signed. */
   time?: string;
   deliveredBy: string[];
-  actions: { id: string; text: string; owner: string; due?: string; goalId?: string }[];
+  actions: {
+    id: string;
+    text: string;
+    owner: string;
+    due?: string;
+    goalId?: string;
+    status?: "Done";
+  }[];
   homeProgram: string[];
   notes: string;
   order: string[];
@@ -555,6 +562,7 @@ export const planActionSchema = z.discriminatedUnion("type", [
           due: day.optional(),
           /** The goal this action unblocks, when it belongs to one. */
           goalId: t(60).optional(),
+          status: z.enum(["Done"]).optional(),
         }),
       )
       .max(30)

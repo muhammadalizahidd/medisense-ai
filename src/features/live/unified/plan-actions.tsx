@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-picker";
@@ -30,7 +30,7 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
           {p.ot.actions.map((x) => (
             <li
               key={x.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-small sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto]"
+              className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 py-2 text-small sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto_auto]"
             >
               <span className="text-ink-900">
                 {goalNumber(x.goalId) > 0 && <b className="mr-1.5">G{goalNumber(x.goalId)}</b>}
@@ -44,6 +44,31 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
               <span className="text-caption text-ink-500 max-sm:hidden">
                 {x.due ? `Due ${planDay(x.due)}` : "No due date"}
               </span>
+              <button
+                type="button"
+                aria-pressed={x.status === "Done"}
+                aria-label={`${x.text}: done`}
+                title={x.status === "Done" ? "Done" : "Mark done"}
+                className={cn(
+                  "flex size-9 cursor-pointer items-center justify-center rounded-control hover:bg-sunken",
+                  x.status === "Done" ? "bg-healthy-bg text-healthy" : "text-ink-500",
+                )}
+                onClick={() =>
+                  planAct(
+                    {
+                      type: "ot-plan",
+                      actions: p.ot.actions.map((y) => {
+                        if (y.id !== x.id) return y;
+                        const { status, ...rest } = y;
+                        return status ? rest : { ...rest, status: "Done" as const };
+                      }),
+                    },
+                    "Action updated",
+                  )
+                }
+              >
+                <Check className="size-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 aria-label={`Remove ${x.text}`}
