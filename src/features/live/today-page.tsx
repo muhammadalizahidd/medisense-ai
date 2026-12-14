@@ -1,684 +1,689 @@
 "use client";
 
 import {
-  AlertTriangle,
   ArrowRight,
-  CalendarClock,
-  Car,
-  ChevronRight,
-  CheckCircle2,
+  CalendarCheck,
+  CalendarDays,
   ClipboardList,
-  FileText,
-  Home,
+  Hand,
+  House,
   ListChecks,
-  MapPin,
-  RefreshCw,
-  UserPlus,
+  MessageSquare,
+  NotebookPen,
+  Target,
   Video,
-  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
-import { Modal } from "@/components/ui/modal";
-import { Avatar } from "@/components/ui/premium";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { shortDiscipline, VisitRow } from "@/components/care/visit-row";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page";
-import { Segmented } from "@/components/ui/segmented";
-import { Tag, type TagTone } from "@/components/ui/tag";
-import { cn } from "@/lib/cn";
-import { useNow, useResource } from "@/lib/live/client";
-import { joinOpensAt } from "@/lib/live/telehealth";
-import { shortDate, timeOfDay } from "@/lib/live/time";
-import type { AppointmentDto, TherapistHomeDto } from "@/lib/live/types";
+import { programLook, settingOf, visitKindOf } from "@/components/ui/care-tags";
+import { FilterChips, type ChipOption } from "@/components/ui/filter-chips";
+import { KpiCard, KpiRow } from "@/components/ui/kpi-card";
+import { Select } from "@/components/ui/select";
+import { api, useNow, useResource } from "@/lib/live/client";
+import type { TaskRow } from "@/lib/live/coord";
+import { programChoices, type Program } from "@/lib/live/program";
+import { greetingAt, timeOfDay } from "@/lib/live/time";
+import type { AppointmentDto, ConversationDto, TherapistHomeDto } from "@/lib/live/types";
+import { readinessOf } from "@/lib/live/visit-readiness";
 import type { WorkspaceDto, WsVisit } from "@/lib/live/workspace";
-import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { myFollowUps, notesToFinish } from "@/lib/live/workspace-counts";
+import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { NoteSheet } from "./care-sheets";
-import { KpiBand, dueIn } from "./ops-bits";
-import { useUnreadMessages } from "./conversations";
-import { DonutChart } from "@/components/charts/donut-chart";
-import { colour } from "@/components/charts/chart-kit";
-import { liveLabel } from "./visit-list";
+import {
+  dayKey,
+  dayOfMonth,
+  fullDay,
+  minutesBetween,
+  shortDay,
+  weekLabel,
+  weekOf,
+} from "./today/dates";
+import { filtersFrom, matches, matchesVisit, stillOn, type TodayFilters } from "./today/filters";
+import {
+  NotesByType,
+  OtherWork,
+  Suggestions,
+  type Suggestion,
+  type WorkItem,
+} from "./today/right-rail";
+import { TodoModal, todosFrom } from "./today/todos";
+import { UpNext } from "./today/up-next";
+import { VisitSheet } from "./visit-sheet";
 
-const dayKey = (iso: string) => new Date(new Date(iso).getTime() + 36e6).toISOString().slice(0, 10);
-const longDate = (iso: string) =>
-  new Intl.DateTimeFormat("en-AU", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "Australia/Brisbane",
-  }).format(new Date(iso));
+type Kind = "all" | "assessment" | "session" | "review" | "telehealth" | "home";
+
+const kinds: { id: Kind; label: string; icon?: typeof House; iconClass?: string }[] = [
+  { id: "all", label: "All visits" },
+  {
+    id: "assessment",
+    label: "Assessments",
+    icon: ClipboardList,
+    iconClass: "text-visit-assessment",
+  },
+  { id: "session", label: "Sessions", icon: CalendarCheck, iconClass: "text-visit-session" },
+  { id: "review", label: "Reviews", icon: Target, iconClass: "text-visit-review" },
+  { id: "telehealth", label: "Telehealth", icon: Video },
+  { id: "home", label: "Home", icon: House },
+];
+
+const ofKind = (kind: Kind, v: WsVisit) =>
+  kind === "all" ||
+  (kind === "telehealth" && v.mode === "Telehealth") ||
+  (kind === "home" && v.mode === "Home") ||
+  visitKindOf(v.purpose) === kind;
+
+const shortProgram: Record<Program, string> = {
+  "Early Childhood": "EC",
+  NDIS: "NDIS",
+  "Workers Comp": "WC",
+  "Aged Care": "Aged",
+  Private: "Private",
+  DVA: "DVA",
+  Other: "Other",
+};
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-/** The visit itself, in guided steps: check in, finish, note. */
-const visitHref = (id: string) => `/therapist/sessions/${id}`;
 
-type Kind = "alert" | "note" | "task" | "assessment" | "request";
-type Filter = "all" | "note" | "task" | "alert";
-
-type Todo = {
-  key: string;
-  kind: Kind;
-  rank: number;
-  title: string;
-  meta: string;
-  tag: string;
-  tone: TagTone;
-  action: string;
-  href?: string;
-  visit?: AppointmentDto;
-};
-
-const kindIcon: Record<Kind, typeof FileText> = {
-  alert: AlertTriangle,
-  note: FileText,
-  task: ListChecks,
-  assessment: ClipboardList,
-  request: UserPlus,
-};
-
-/** How many to-dos show before "Show all": enough to work through, short enough to read. */
-const SHOWN = 8;
-
-/**
- * The therapist's starting page: the next visit, today's visits, and one list of what needs doing,
- * most urgent first, each with the one button that does it.
- */
+/** The therapist's start of day: what is next, this week's visits and what still needs writing. */
 export function TodayPage() {
-  const { data, error, loading, reload } = useResource<WorkspaceDto>(
-    "/api/care/workspace",
-    (e) => e.type === "care" || e.type === "notification",
+  const live = (e: { type: string }) => e.type === "care" || e.type === "notification";
+  const { data, error, loading, reload } = useResource<WorkspaceDto>("/api/care/workspace", live);
+  const home = useResource<TherapistHomeDto>("/api/care/therapist", live);
+  const followUps = useResource<{ rows: TaskRow[] }>("/api/care/coordination", live);
+  const chats = useResource<{ conversations: ConversationDto[] }>(
+    "/api/conversations",
+    (e) => e.type === "message" || e.type === "read" || e.type === "care",
   );
-  const home = useResource<TherapistHomeDto>(
-    "/api/care/therapist",
-    (e) => e.type === "care" || e.type === "notification",
+  const billing = useResource<{ lines: { confirmed: boolean; needsTravel: boolean }[] }>(
+    "/api/me/billing",
+    (e) => e.type === "care",
   );
-  const now = useNow() ?? (data ? Date.parse(data.now) : 0);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [showAll, setShowAll] = useState(false);
-  const [noteVisit, setNoteVisit] = useState<AppointmentDto | null>(null);
-  const unread = useUnreadMessages();
-
-  const view = useMemo(() => {
-    if (!data) return null;
-    const todays = data.visits
-      .filter((v) => dayKey(v.start) === data.today && v.status !== "cancelled")
-      .sort((a, b) => a.start.localeCompare(b.start));
-    const next =
-      data.visits.find((v) => v.status === "booked" && new Date(v.end).getTime() > now) ?? null;
-    const notes = data.notes.filter((n) => n.status !== "Signed");
-    const tasks = data.tasks
-      .filter((t) => !t.delegated && t.status !== "Completed" && t.status !== "Cancelled")
-      .filter((t) => t.overdue || dayKey(t.dueAt) <= data.today);
-    // Overdue tasks and late notes are already in the list as themselves; their alerts would repeat them.
-    const alerts = data.alerts.filter(
-      (a) => !a.acknowledged && a.kind !== "Overdue follow-up" && a.kind !== "Overdue notes",
-    );
-    const assessments = data.assessments.filter(
-      (a) => a.status === "In Progress" || a.status === "Paused",
-    );
-    const requests = home.data?.requests.length ?? 0;
-
-    const todos: Todo[] = [
-      ...alerts.map((a) => ({
-        key: `a-${a.key}`,
-        kind: "alert" as const,
-        rank: a.severity === "High" ? 0 : 5,
-        title: a.title,
-        meta: a.detail,
-        tag: a.severity === "High" ? "Urgent" : "Check",
-        tone: (a.severity === "High" ? "over" : "watch") as TagTone,
-        action: "Review",
-        href: a.href,
-      })),
-      ...(requests
-        ? [
-            {
-              key: "requests",
-              kind: "request" as const,
-              rank: 1,
-              title: `${plural(requests, "new patient request")} waiting for you`,
-              meta: "Accept or decline so the patient isn't left waiting",
-              tag: "New",
-              tone: "available" as TagTone,
-              action: "Review",
-              href: "/therapist/patients",
-            },
-          ]
-        : []),
-      ...notes.map((n) => ({
-        key: `n-${n.visitId}`,
-        kind: "note" as const,
-        rank: n.ageHours > 48 ? 2 : 4,
-        title: `Note for ${n.clientName}`,
-        meta: `Visit ${n.ageHours > 48 ? `${Math.round(n.ageHours / 24)} days` : `${n.ageHours} h`} ago · ${n.status}`,
-        tag: n.ageHours > 48 ? "Late" : "Note",
-        tone: (n.ageHours > 48 ? "over" : "watch") as TagTone,
-        action: n.status === "Ready for Signature" ? "Sign" : "Finish note",
-        visit: n.visit ?? undefined,
-        href: n.visit ? undefined : "/therapist/documentation",
-      })),
-      ...tasks.map((t) => ({
-        key: `t-${t.id}`,
-        kind: "task" as const,
-        rank: t.overdue ? 3 : 4,
-        title: t.title,
-        meta: `${t.participant ? `${t.participant} · ` : ""}${dueIn(t.dueAt, now)}`,
-        tag: t.overdue ? "Overdue" : "Due today",
-        tone: (t.overdue ? "over" : "watch") as TagTone,
-        action: "Open",
-        href: `/therapist/tasks/${t.id}`,
-      })),
-      ...assessments.map((a) => ({
-        key: `s-${a.id}`,
-        kind: "assessment" as const,
-        rank: 6,
-        title: `${a.kind} for ${a.clientName}`,
-        meta: `${a.done} of ${a.total} sections done`,
-        tag: "In progress",
-        tone: "available" as TagTone,
-        action: "Continue",
-        href: `/therapist/assessments/${a.id}`,
-      })),
-    ].sort((a, b) => a.rank - b.rank);
-    return { todays, next, notes, tasks, alerts, todos };
-  }, [data, home.data, now]);
+  const clock = useNow();
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [kind, setKind] = useState<Kind>("all");
+  const [open, setOpen] = useState<WsVisit | null>(null);
+  const [note, setNote] = useState<{ visit: AppointmentDto; rough?: string } | null>(null);
+  const [allTodos, setAllTodos] = useState(false);
+  const [allToBook, setAllToBook] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
 
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  if (loading || !data || !view) {
-    return (
-      <div className="flex flex-col gap-6" aria-busy="true">
-        <Skeleton className="h-36" />
-        <Skeleton className="h-24" />
-        <div className="grid gap-6 xl:grid-cols-12">
-          <Skeleton className="h-96 xl:col-span-7" />
-          <Skeleton className="h-96 xl:col-span-5" />
-        </div>
-      </div>
-    );
+  if (loading || !data) return <TodaySkeleton />;
+
+  const now = clock ?? Date.parse(data.now);
+  const filters = filtersFrom(new URLSearchParams(params.toString()));
+  const change = (next: Partial<TodayFilters>) => {
+    const query = new URLSearchParams(params.toString());
+    for (const [key, value] of Object.entries(next)) {
+      if (value === "all") query.delete(key);
+      else query.set(key, value);
+    }
+    router.replace(`${pathname}${query.size ? `?${query}` : ""}`, { scroll: false });
+  };
+
+  const week = weekOf(data.today);
+  const inWeek = data.visits
+    .filter((v) => stillOn(v) && dayKey(v.start) >= week.from && dayKey(v.start) <= week.to)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const visits = inWeek.filter((v) => matchesVisit(data, filters, v));
+  const next =
+    data.visits
+      .filter(
+        (v) =>
+          v.status === "booked" &&
+          new Date(v.end).getTime() > now &&
+          matchesVisit(data, filters, v),
+      )
+      .sort((a, b) => a.start.localeCompare(b.start))[0] ?? null;
+  const listed = visits.filter((v) => ofKind(kind, v));
+  const toBook = data.toBook.filter(
+    (r) => matches(data, filters, r) && (kind === "all" || kind === "review"),
+  );
+  const todayCount = data.visits.filter((v) => stillOn(v) && dayKey(v.start) === data.today).length;
+
+  const notes = notesToFinish(data).filter((n) => matches(data, filters, n));
+  const late = notes.filter((n) => n.ageHours > 48);
+  const oldest = Math.floor(Math.max(0, ...notes.map((n) => n.ageHours)) / 24);
+  const toRecord = (home.data?.toRecord ?? []).filter((v) => matches(data, filters, v));
+  const billingLeft = (billing.data?.lines ?? []).filter(
+    (l) => !l.confirmed || l.needsTravel,
+  ).length;
+  const due = myFollowUps(followUps.data?.rows ?? []).filter((r) =>
+    matches(data, filters, { clientId: r.clientId }),
+  );
+  const unreadChats = (chats.data?.conversations ?? []).filter(
+    (c) => c.unread > 0 && matches(data, filters, { clientId: c.clientId }),
+  );
+  const unread = unreadChats.reduce((n, c) => n + c.unread, 0);
+  const split = new Map<Program, number>();
+  for (const v of visits) split.set(v.program, (split.get(v.program) ?? 0) + 1);
+
+  const requests = home.data?.requests.length ?? 0;
+  const todos = todosFrom(data, requests, now);
+  const patients = data.clients.filter((c) => matches(data, filters, { clientId: c.id }));
+  const mine = new Map<Program, number>();
+  for (const c of patients) {
+    const program = data.programs[c.id] ?? "Other";
+    mine.set(program, (mine.get(program) ?? 0) + 1);
   }
 
-  const { todays, next, todos } = view;
-  const week = weekFigures(data, now);
-  const requestsCount = home.data?.requests.length ?? 0;
-  const shown = todos.filter((t) =>
-    filter === "all"
-      ? true
-      : filter === "alert"
-        ? t.kind === "alert" || t.kind === "request"
-        : t.kind === filter,
-  );
-  const visible = shown.slice(0, SHOWN);
-  const pick = (f: Filter) => setFilter(filter === f ? "all" : f);
+  const work: WorkItem[] = [
+    ...(requests
+      ? [
+          {
+            key: "requests",
+            title: plural(requests, "new patient request"),
+            meta: "Accept or decline so nobody is left waiting",
+            due: "",
+            tag: "New",
+            tone: "available" as const,
+            kind: "request" as const,
+            href: "/therapist/patients",
+          },
+        ]
+      : []),
+    ...data.reports
+      .filter((r) => matches(data, filters, { clientId: clientIdFor(data, r.clientName) }))
+      .map((r) => ({
+        key: `r-${r.id}`,
+        title: `${r.kind} · ${r.clientName}`,
+        meta: `Due ${shortDay(r.due)}`,
+        due: r.due,
+        tag: Date.parse(r.due) < now ? "Overdue" : "Report",
+        tone: Date.parse(r.due) < now ? ("over" as const) : ("neutral" as const),
+        kind: "report" as const,
+        href: r.href,
+      })),
+    ...due
+      .filter((r) => r.dueAt !== null)
+      .map((r) => {
+        const meeting = /meeting|conference/i.test(`${r.title} ${r.category}`);
+        return {
+          key: `f-${r.id}`,
+          title: r.participant ? `${r.title} · ${r.participant}` : r.title,
+          meta: `Due ${shortDay(r.dueAt ?? data.now)}`,
+          due: r.dueAt ?? "",
+          tag: meeting ? "Meeting" : r.overdue ? "Overdue" : "Follow-up",
+          tone: meeting ? ("neutral" as const) : r.overdue ? ("over" as const) : ("watch" as const),
+          kind: meeting ? ("meeting" as const) : ("task" as const),
+          href: `/therapist/coordination/${r.id}`,
+        };
+      }),
+  ]
+    .sort((a, b) => a.due.localeCompare(b.due))
+    .slice(0, 3);
+
+  async function prepare(visit: WsVisit) {
+    setBusy(`prepare-${visit.id}`);
+    setFailed(null);
+    try {
+      await api(`/api/visits/${visit.id}/ai-briefing`, { method: "POST" });
+      setOpen(visit);
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "AI isn't available.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Only drafts AI can really make: a late note with session text to work from, and a brief.
+  const suggestions: Suggestion[] = [
+    ...late
+      .flatMap((n) => {
+        const visit = n.visit;
+        const rough = visit ? sessionText(visit) : "";
+        if (!visit || rough.length < 15) return [];
+        return [
+          {
+            key: `note-${n.visitId}`,
+            title: `Draft ${n.clientName}'s note`,
+            detail: `From what you recorded on ${shortDay(n.visitAt)} · you check before signing`,
+            run: () => setNote({ visit, rough }),
+          },
+        ];
+      })
+      .slice(0, 2),
+    ...data.visits
+      .filter(
+        (v) =>
+          v.status === "booked" &&
+          new Date(v.start).getTime() > now &&
+          visitKindOf(v.purpose) === "assessment" &&
+          matchesVisit(data, filters, v),
+      )
+      .slice(0, 1)
+      .map((v) => ({
+        key: `prepare-${v.id}`,
+        title: `Prepare ${v.clientName}'s assessment`,
+        detail: `Brief from the referral for ${shortDay(v.start)}`,
+        run: () => prepare(v),
+      })),
+  ];
+
+  const chips: ChipOption<Program | "all">[] = [
+    { id: "all", label: "All" },
+    ...programChoices(Object.values(data.programs)).map((p) => ({
+      id: p,
+      label: p,
+      icon: programLook[p].icon,
+      iconClass: programLook[p].icons,
+    })),
+  ];
+  const therapies = [...new Set(data.visits.map((v) => v.discipline))];
+  const settings = [...new Set(data.visits.map((v) => settingOf(v.mode)))];
+  const days = [...new Set(listed.map((v) => dayKey(v.start)))];
 
   return (
-    <>
-      <PageHeader
-        eyebrow={longDate(data.now)}
-        title="Today"
-        description={
-          todos.length
-            ? `${plural(todays.length, "visit")} today and ${plural(todos.length, "thing")} to do. The most urgent is at the top.`
-            : `${plural(todays.length, "visit")} today and nothing else waiting. Nice work.`
-        }
-        actions={<LiveBadge />}
-      />
-      <div className="flex flex-col gap-6">
-        <KpiBand
-          label="Today at a glance"
-          variant="cards"
-          items={[
-            {
-              label: "Visits today",
-              value: todays.length,
-              sub: next ? `Next at ${timeOfDay(next.start)}` : "None left today",
-              onClick: () => document.getElementById("todays-visits")?.scrollIntoView(),
-            },
-            {
-              label: "Notes to finish",
-              value: view.notes.length,
-              sub: view.notes.length ? "Tap to see them" : "All signed",
-              tone: view.notes.some((n) => n.ageHours > 48) ? "over" : undefined,
-              onClick: () => pick("note"),
-            },
-            {
-              label: "Tasks due",
-              value: view.tasks.length,
-              sub: view.tasks.some((t) => t.overdue)
-                ? `${view.tasks.filter((t) => t.overdue).length} overdue`
-                : "On track",
-              tone: view.tasks.some((t) => t.overdue) ? "over" : undefined,
-              onClick: () => pick("task"),
-            },
-            {
-              label: "Alerts",
-              value: view.alerts.length,
-              sub: view.alerts.length ? "Need a look" : "All clear",
-              tone: view.alerts.some((a) => a.severity === "High") ? "over" : undefined,
-              onClick: () => pick("alert"),
-            },
-          ]}
-        />
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-title font-bold text-ink-900">
+            {greetingAt(now)}, {data.therapist.name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-small text-ink-500">
+            {fullDay(data.now)} · {todayCount ? plural(todayCount, "visit") : "no visits"} today
+            <LiveBadge />
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/therapist/schedule">
+            <CalendarDays className="size-4" aria-hidden="true" /> My schedule
+          </ButtonLink>
+          <ButtonLink variant="primary" href="/therapist/documentation">
+            <NotebookPen className="size-4" aria-hidden="true" /> Finish notes (
+            {notesToFinish(data).length})
+          </ButtonLink>
+        </div>
+      </header>
 
-        <KpiBand
-          label="This week"
-          variant="cards"
-          items={[
-            {
-              label: "Telehealth",
-              value: week.telehealth,
-              sub: "video visits this week",
-            },
-            {
-              label: "Home visits",
-              value: week.home,
-              sub: "this week",
-            },
-            {
-              label: "Messages",
-              value: unread,
-              sub: unread ? "unread" : "All read",
-              tone: unread ? "watch" : undefined,
-            },
-            {
-              label: "Follow-ups / New patients",
-              value: `${week.followUps} / ${requestsCount}`,
-              sub: "due in 7 days / requests",
-            },
-          ]}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-small font-semibold text-ink-500">Program</span>
+          <FilterChips
+            label="Program"
+            options={chips}
+            value={filters.program}
+            onChange={(program) => change({ program })}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Select
+            chip
+            aria-label="Therapy"
+            prefix="Therapy"
+            lead={<Hand className="size-3.5" aria-hidden="true" />}
+            value={filters.therapy}
+            onChange={(e) => change({ therapy: e.target.value })}
+          >
+            <option value="all">All</option>
+            {therapies.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </Select>
+          <Select
+            chip
+            aria-label="Setting"
+            prefix="Setting"
+            lead={<House className="size-3.5" aria-hidden="true" />}
+            value={filters.setting}
+            onChange={(e) => change({ setting: e.target.value })}
+          >
+            <option value="all">All</option>
+            {settings.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </Select>
+        </div>
+      </div>
 
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-          <div className="flex min-w-0 flex-col gap-6 xl:col-span-7">
-            <NextVisit visit={next} now={now} today={data.today} />
-            <section
-              id="todays-visits"
-              aria-label="Today's visits"
-              className="scroll-mt-24 overflow-hidden rounded-card border border-border bg-surface"
-            >
-              <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-                <h2 className="text-section font-semibold text-ink-900">Today&apos;s visits</h2>
-                <Link href="/therapist/schedule" className="text-small font-semibold text-accent">
-                  Open schedule
-                </Link>
-              </header>
-              {todays.length === 0 ? (
-                <div className="p-5">
-                  <EmptyNote title="No visits today.">
-                    Your schedule shows the week ahead.
-                  </EmptyNote>
-                </div>
-              ) : (
-                <ol className="divide-y divide-border">
-                  {todays.map((v) => (
-                    <VisitRow key={v.id} v={v} now={now} />
-                  ))}
-                </ol>
-              )}
-            </section>
-            <div className="grid gap-6 md:grid-cols-2">
-              <section
-                aria-label="Therapy overview"
-                className="rounded-card border border-border bg-surface p-5"
-              >
-                <h2 className="text-section font-semibold text-ink-900">Therapy overview</h2>
-                <p className="mb-4 text-caption text-ink-500">Visits by therapy type, this week</p>
-                {week.total === 0 ? (
-                  <p className="text-small text-ink-500">No visits this week yet.</p>
-                ) : (
-                  <DonutChart
-                    label="Visits by therapy type this week"
-                    size={132}
-                    centre={week.total}
-                    centreCaption="visits"
-                    slices={week.mix.map(([name, n], i) => ({
-                      id: name,
-                      label: name,
-                      value: n,
-                      colour: MIX[i % MIX.length] ?? colour.stone,
-                    }))}
-                  />
-                )}
-              </section>
-              <section
-                aria-label="Pending and upcoming"
-                className="rounded-card border border-border bg-surface p-5"
-              >
-                <h2 className="mb-3 text-section font-semibold text-ink-900">
-                  Pending &amp; upcoming
-                </h2>
-                <ul className="-mx-2 flex flex-col">
-                  {(
-                    [
-                      [
-                        ClipboardList,
-                        "Pending assessments",
-                        week.assessments,
-                        "/therapist/assessments",
-                      ],
-                      [
-                        RefreshCw,
-                        "Follow-ups due (next 7 days)",
-                        week.followUps,
-                        "/therapist/tasks",
-                      ],
-                      [UserPlus, "New patient requests", requestsCount, "/therapist/patients"],
-                      [
-                        CalendarClock,
-                        "Visits in the next 7 days",
-                        week.next7,
-                        "/therapist/schedule",
-                      ],
-                    ] as [LucideIcon, string, number, string][]
-                  ).map(([Icon, label, n, href]) => (
-                    <li key={label}>
-                      <Link
-                        href={href}
-                        className="flex items-center gap-3 rounded-control px-2 py-2.5 text-small text-ink-900 hover:bg-accent-tint hover:text-ink-900 hover:no-underline"
-                      >
-                        <span className="grid size-8 flex-none place-items-center rounded-control bg-accent-tint text-accent">
-                          <Icon className="size-4" aria-hidden="true" />
-                        </span>
-                        <span className="flex-1">{label}</span>
-                        <span className="font-semibold tabular-nums">{n}</span>
-                        <ChevronRight className="size-4 text-ink-400" aria-hidden="true" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-          </div>
+      <KpiRow>
+        <KpiCard
+          label="Visits this week"
+          value={visits.length}
+          icon={CalendarDays}
+          href="/therapist/schedule"
+          sub={
+            split.size ? (
+              <span className="font-semibold">
+                {[...split].map(([program, n], i) => (
+                  <span key={program} className={programLook[program].icons}>
+                    {i > 0 && <span className="text-ink-400"> · </span>}
+                    {shortProgram[program]} {n}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              "None booked"
+            )
+          }
+        />
+        <KpiCard
+          label="Telehealth"
+          value={visits.filter((v) => v.mode === "Telehealth").length}
+          icon={Video}
+          tone="available"
+          href="/therapist/schedule"
+          sub={plural(visits.filter((v) => v.mode === "Home").length, "home visit")}
+        />
+        <KpiCard
+          label="Notes to finish"
+          value={notes.length}
+          icon={NotebookPen}
+          tone="over"
+          href="/therapist/documentation"
+          sub={
+            notes.length === 0
+              ? "All signed"
+              : `${late.length === notes.length ? "all late" : `${late.length} late`} · oldest ${oldest} d`
+          }
+        />
+        <KpiCard
+          label="Visits to close off"
+          value={toRecord.length}
+          icon={CalendarCheck}
+          tone="watch"
+          href="/therapist/schedule?range=past"
+          sub={billingLeft ? `+ ${billingLeft} billing to confirm` : "Billing confirmed"}
+        />
+        <KpiCard
+          label="Follow-ups due"
+          value={due.length}
+          icon={ListChecks}
+          tone="watch"
+          href="/therapist/coordination"
+          sub={`${due.filter((r) => r.overdue).length} overdue`}
+        />
+        <KpiCard
+          label="Messages"
+          value={unread}
+          icon={MessageSquare}
+          tone="healthy"
+          href="/messages"
+          sub={unreadChats[0] ? `unread · from ${unreadChats[0].title.split(" ")[0]}` : "All read"}
+        />
+      </KpiRow>
+
+      {failed && (
+        <p role="alert" className="rounded-control bg-over-bg px-4 py-2 text-small text-over">
+          {failed}
+        </p>
+      )}
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,665fr)_minmax(0,300fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* Keyed so one patient's brief never shows under the next one's name while it loads. */}
+          <UpNext key={next?.id ?? "none"} visit={next} data={data} now={now} onOpen={setOpen} />
+
+          <FilterChips<Kind>
+            label="Visit type"
+            options={kinds.map((k) => ({
+              ...k,
+              count: visits.filter((v) => ofKind(k.id, v)).length,
+            }))}
+            value={kind}
+            onChange={setKind}
+          />
 
           <section
-            aria-label="To do"
-            className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface xl:col-span-5"
+            aria-label="This week"
+            className="rounded-card border border-border bg-surface p-5"
           >
-            <header className="flex flex-col gap-3 border-b border-border px-5 py-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-section font-semibold text-ink-900">To do</h2>
-                <span className="text-caption text-ink-500">Most urgent first</span>
-              </div>
-              <Segmented<Filter>
-                label="Show"
-                value={filter}
-                onChange={setFilter}
-                options={[
-                  { id: "all", label: `All (${todos.length})` },
-                  { id: "note", label: "Notes" },
-                  { id: "task", label: "Tasks" },
-                  { id: "alert", label: "Alerts" },
-                ]}
-              />
+            <header className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-card font-bold text-ink-900">
+                {week.nextWeek ? "Next week" : "This week"}
+                <span className="ml-2 text-small font-normal text-ink-500">
+                  {weekLabel(week.from)}
+                </span>
+              </h2>
+              <Link href="/therapist/schedule" className="text-small font-semibold text-accent">
+                Open schedule <ArrowRight className="inline size-4" aria-hidden="true" />
+              </Link>
             </header>
-            {shown.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-                <CheckCircle2 className="size-8 text-healthy" aria-hidden="true" />
-                <p className="text-body font-semibold text-ink-900">
-                  Nothing here. You&apos;re up to date.
-                </p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-border">
-                {visible.map((t) => (
-                  <TodoRow key={t.key} t={t} onNote={setNoteVisit} />
-                ))}
-              </ul>
+            {days.length === 0 && toBook.length === 0 && (
+              <p className="mt-4 rounded-control border border-dashed border-border-strong px-4 py-6 text-center text-small text-ink-500">
+                {inWeek.length ? "No visits match these filters." : "No visits booked this week."}
+              </p>
             )}
-            {shown.length > SHOWN && (
-              <button
-                type="button"
-                onClick={() => setShowAll(true)}
-                className="flex cursor-pointer items-center justify-between border-t border-border px-5 py-3 text-left text-small font-semibold text-accent hover:bg-canvas"
-              >
-                See all {shown.length}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </button>
-            )}
-          </section>
-        </div>
-      </div>
-      {showAll && (
-        <Modal
-          title="To do"
-          description={`${plural(todos.length, "thing")} waiting, most urgent first.`}
-          size="lg"
-          onClose={() => setShowAll(false)}
-          toolbar={
-            <Segmented<Filter>
-              label="Show"
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { id: "all", label: `All (${todos.length})` },
-                { id: "note", label: `Notes (${todos.filter((t) => t.kind === "note").length})` },
-                { id: "task", label: `Tasks (${todos.filter((t) => t.kind === "task").length})` },
-                {
-                  id: "alert",
-                  label: `Alerts (${todos.filter((t) => t.kind === "alert" || t.kind === "request").length})`,
-                },
-              ]}
-            />
-          }
-        >
-          {shown.length === 0 ? (
-            <p className="px-6 py-12 text-center text-small text-ink-500">Nothing here.</p>
-          ) : (
-            groupTodos(shown).map(([title, list]) => (
-              <section key={title} aria-label={title}>
-                <h3 className="sticky top-0 z-1 flex items-baseline justify-between border-b border-border bg-sunken px-6 py-2 text-small font-semibold text-ink-700">
-                  {title}
-                  <span className="text-caption font-medium text-ink-500">{list.length}</span>
+            {days.map((day) => (
+              <div key={day} className="mt-4">
+                <h3 className="mb-2 text-caption font-bold tracking-[0.05em] text-ink-500 uppercase">
+                  {shortDay(day)}
+                  {day === data.today && " · today"}
                 </h3>
-                <ul className="divide-y divide-border [&>li]:px-6">
-                  {list.map((t) => (
-                    <TodoRow
-                      key={t.key}
-                      t={t}
-                      onNote={(v) => {
-                        setShowAll(false);
-                        setNoteVisit(v);
-                      }}
+                <div className="flex flex-col gap-2">
+                  {listed
+                    .filter((v) => dayKey(v.start) === day)
+                    .map((v) => (
+                      <Row key={v.id} v={v} now={now} onOpen={setOpen} />
+                    ))}
+                </div>
+              </div>
+            ))}
+            {toBook.length > 0 && (
+              <div className="mt-4">
+                <h3 className="mb-2 text-caption font-bold tracking-[0.05em] text-ink-500 uppercase">
+                  To book
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {toBook.slice(0, allToBook ? undefined : 3).map((r) => (
+                    <VisitRow
+                      key={r.planId}
+                      time="—"
+                      length="to book"
+                      purpose="Review"
+                      meta={`${r.overdue ? "Overdue since" : "Due"} ${dayOfMonth(r.due)}`}
+                      name={r.clientName}
+                      program={data.programs[r.clientId] ?? null}
+                      readiness={{ label: "Not booked", tone: "over" }}
+                      line="No review visit booked"
+                      action={
+                        <ButtonLink
+                          size="sm"
+                          variant="primary"
+                          href={`/therapist/patients/${r.clientId}`}
+                        >
+                          Book
+                        </ButtonLink>
+                      }
                     />
                   ))}
-                </ul>
-              </section>
-            ))
-          )}
-        </Modal>
-      )}
-      {noteVisit && (
-        <NoteSheet visit={noteVisit} onClose={() => setNoteVisit(null)} onSaved={reload} />
-      )}
-    </>
-  );
-}
-
-/** The full list reads in sections, so fifty items scan as four short lists. */
-function groupTodos(list: Todo[]) {
-  const order: [string, Kind[]][] = [
-    ["Alerts and requests", ["alert", "request"]],
-    ["Notes", ["note"]],
-    ["Tasks", ["task"]],
-    ["Assessments", ["assessment"]],
-  ];
-  return order
-    .map(([title, kinds]) => [title, list.filter((t) => kinds.includes(t.kind))] as const)
-    .filter(([, rows]) => rows.length > 0);
-}
-
-function NextVisit({ visit, now, today }: { visit: WsVisit | null; now: number; today: string }) {
-  if (!visit) {
-    return (
-      <section className="rounded-card border border-border bg-surface p-5">
-        <p className="label-caps">Up next</p>
-        <p className="mt-2 text-body text-ink-700">No visits booked ahead.</p>
-      </section>
-    );
-  }
-  const started = new Date(visit.start).getTime() <= now;
-  const tele = visit.mode === "Telehealth";
-  return (
-    <section
-      aria-label="Up next"
-      className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5 sm:flex-row sm:items-center"
-    >
-      <Avatar name={visit.clientName} kind="patient" size={56} />
-      <div className="min-w-0 flex-1">
-        <p className="label-caps">{started ? "Happening now" : "Up next"}</p>
-        <p className="mt-1 type-display text-h2 text-ink-900">
-          {dayKey(visit.start) === today ? "" : `${shortDate(visit.start)}, `}
-          {timeOfDay(visit.start)} · {visit.clientName}
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-700">
-          <span>{visit.purpose}</span>
-          <span className="flex items-center gap-1">
-            {tele ? (
-              <Video className="size-3.5" aria-hidden="true" />
-            ) : (
-              <MapPin className="size-3.5" aria-hidden="true" />
+                </div>
+                {toBook.length > 3 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="mt-2"
+                    aria-expanded={allToBook}
+                    onClick={() => setAllToBook(!allToBook)}
+                  >
+                    {allToBook ? "Show fewer" : `Show all ${toBook.length} to book`}
+                  </Button>
+                )}
+              </div>
             )}
-            {tele ? "Telehealth" : visit.location}
-          </span>
-          {!tele && visit.travelMinutes ? (
-            <span className="flex items-center gap-1">
-              <Car className="size-3.5" aria-hidden="true" /> {visit.travelMinutes} min drive
-            </span>
-          ) : null}
-        </p>
+          </section>
+
+          <section
+            aria-label="My patients"
+            className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-border bg-surface px-5 py-4"
+          >
+            <Figure
+              value={patients.length}
+              label={["My patients", ...[...mine].map(([p, n]) => `${shortProgram[p]} ${n}`)].join(
+                " · ",
+              )}
+            />
+            <Figure
+              value={new Set(visits.map((v) => v.clientId)).size}
+              label={week.nextWeek ? "Seeing next week" : "Seeing this week"}
+            />
+            <Figure
+              value={data.noVisit.filter((id) => matches(data, filters, { clientId: id })).length}
+              label="Active plan, no visit booked"
+              tone="text-watch"
+            />
+            <Figure
+              value={patients.filter((c) => c.safetyFlag).length}
+              label="Precaution to read"
+              tone="text-over"
+            />
+            <ButtonLink href="/therapist/patients" className="ml-auto">
+              Open patients <ArrowRight className="size-4" aria-hidden="true" />
+            </ButtonLink>
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <NotesByType notes={notes} />
+          <OtherWork items={work} total={todos.length} onSeeAll={() => setAllTodos(true)} />
+          <Suggestions items={suggestions} busy={busy} />
+        </div>
       </div>
-      <div className="flex flex-col items-stretch gap-1 sm:items-end">
-        <ButtonLink variant="primary" href={visitHref(visit.id)}>
-          {tele ? "Join video visit" : visit.checkIn ? "Continue visit" : "Start visit"}
-          <ArrowRight className="size-4" aria-hidden="true" />
-        </ButtonLink>
-        {tele && now < joinOpensAt(visit.start) && (
-          <p className="text-caption text-ink-500">
-            Opens at {timeOfDay(new Date(joinOpensAt(visit.start)))}
-          </p>
-        )}
-      </div>
-    </section>
+
+      {allTodos && (
+        <TodoModal
+          todos={todos}
+          onClose={() => setAllTodos(false)}
+          onNote={(visit) => {
+            setAllTodos(false);
+            setNote({ visit });
+          }}
+        />
+      )}
+      {open && (
+        <VisitSheet
+          visit={open}
+          onClose={() => setOpen(null)}
+          onChanged={reload}
+          onCheckedOut={(visit) => {
+            setOpen(null);
+            setNote({ visit });
+          }}
+        />
+      )}
+      {note && (
+        <NoteSheet
+          visit={note.visit}
+          initialRough={note.rough}
+          autoDraft={note.rough !== undefined}
+          onClose={() => setNote(null)}
+          onSaved={reload}
+        />
+      )}
+    </div>
   );
 }
 
-function VisitRow({ v, now }: { v: WsVisit; now: number }) {
-  const done = new Date(v.end).getTime() < now && v.status !== "booked";
-  const status = liveLabel(v);
-  const tele = v.mode === "Telehealth";
-  return (
-    <li>
-      <Link
-        href={visitHref(v.id)}
-        className={cn(
-          "flex items-center gap-4 px-5 py-3.5 hover:bg-canvas hover:no-underline",
-          done && "opacity-70",
-        )}
-      >
-        <span className="w-18 flex-none text-small font-semibold text-ink-900">
-          {timeOfDay(v.start)}
-        </span>
-        <Avatar name={v.clientName} kind="patient" size={36} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-small font-semibold text-ink-900">
-            {v.clientName}
-          </span>
-          <span className="flex items-center gap-1 truncate text-caption text-ink-500">
-            {tele ? (
-              <Video className="size-3.5 flex-none" aria-hidden="true" />
-            ) : (
-              <Home className="size-3.5 flex-none" aria-hidden="true" />
-            )}
-            {v.purpose}
-          </span>
-        </span>
-        <Tag tone={status.tone}>{status.label}</Tag>
-      </Link>
-    </li>
-  );
-}
+const clientIdFor = (data: WorkspaceDto, name: string) =>
+  data.clients.find((c) => c.name === name)?.id ?? null;
 
-function TodoRow({ t, onNote }: { t: Todo; onNote: (v: AppointmentDto) => void }) {
-  const Icon = kindIcon[t.kind];
-  let action: ReactNode;
-  if (t.visit) {
-    const visit = t.visit;
-    action = (
-      <Button size="sm" onClick={() => onNote(visit)}>
-        {t.action}
+/** What the session itself recorded, for the note draft to work from. */
+const sessionText = (v: AppointmentDto) =>
+  [v.session?.interventions, v.session?.response, v.session?.incidents, v.session?.followUp]
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+
+function Row({ v, now, onOpen }: { v: WsVisit; now: number; onOpen: (v: WsVisit) => void }) {
+  const readiness = readinessOf(v);
+  const starts = new Date(v.start).getTime();
+  const href = `/therapist/sessions/${v.id}`;
+  const line = v.changeRequest
+    ? v.changeRequest
+    : v.readiness === "Address Unconfirmed"
+      ? "Address needs checking"
+      : [
+          v.mode === "Telehealth" ? "Video consultation" : v.suburb || v.location,
+          v.precaution && v.precaution.split(/[.;]/)[0]?.slice(0, 40),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const action =
+    readiness?.tone === "over" && v.changeRequest ? (
+      <Button size="sm" variant="primary" onClick={() => onOpen(v)}>
+        Review
+      </Button>
+    ) : v.checkIn && !v.checkOut && v.status === "booked" ? (
+      <ButtonLink size="sm" variant="primary" href={href}>
+        Resume
+      </ButtonLink>
+    ) : v.status === "booked" && now >= starts - 30 * 60_000 && now <= Date.parse(v.end) ? (
+      <ButtonLink size="sm" variant="primary" href={href}>
+        Start visit
+      </ButtonLink>
+    ) : v.status === "booked" ? (
+      <Button size="sm" variant="primary" onClick={() => onOpen(v)}>
+        Prepare
+      </Button>
+    ) : (
+      <Button size="sm" onClick={() => onOpen(v)}>
+        Open
       </Button>
     );
-  } else {
-    action = (
-      <ButtonLink size="sm" href={t.href ?? "/therapist/home"}>
-        {t.action}
-      </ButtonLink>
-    );
-  }
   return (
-    <li className="flex items-center gap-3 px-5 py-3">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex size-8 flex-none items-center justify-center rounded-control",
-          t.tone === "over"
-            ? "bg-over-bg text-over"
-            : t.tone === "watch"
-              ? "bg-watch-bg text-watch"
-              : "bg-accent-tint text-accent",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-small font-semibold text-ink-900">{t.title}</span>
-        </span>
-        <span className="block truncate text-caption text-ink-500">{t.meta}</span>
-      </span>
-      <Tag tone={t.tone}>{t.tag}</Tag>
-      {action}
-    </li>
+    <VisitRow
+      time={timeOfDay(v.start)}
+      length={`${minutesBetween(v.start, v.end)} min`}
+      purpose={v.purpose}
+      meta={
+        v.series
+          ? `${v.series.index} of ${v.series.total} · ${shortDiscipline(v.discipline)}`
+          : shortDiscipline(v.discipline)
+      }
+      name={v.clientName}
+      program={v.program}
+      readiness={readiness}
+      line={line}
+      mode={v.mode}
+      action={action}
+      onOpen={() => onOpen(v)}
+    />
   );
 }
 
-const DAY_MS = 86_400_000;
-const MIX = [colour.series1, colour.series2, colour.series3, colour.series4, colour.stone];
-
-/**
- * This week's numbers for the Today page, from the workspace already loaded: video and home visits
- * Monday to Sunday (Brisbane), the therapy-type mix, follow-up tasks and assessments still open.
- */
-function weekFigures(data: WorkspaceDto, now: number) {
-  const today = Date.parse(`${data.today}T00:00:00Z`);
-  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * DAY_MS;
-  const sunday = monday + 7 * DAY_MS;
-  const day = (iso: string) => Date.parse(`${dayKeyOf(iso)}T00:00:00Z`);
-  const live = data.visits.filter((v) => v.status !== "cancelled" && v.status !== "late-cancelled");
-  const thisWeek = live.filter((v) => day(v.start) >= monday && day(v.start) < sunday);
-  const counts = new Map<string, number>();
-  for (const v of thisWeek) counts.set(v.discipline, (counts.get(v.discipline) ?? 0) + 1);
-  const soon = now + 7 * DAY_MS;
-  return {
-    total: thisWeek.length,
-    telehealth: thisWeek.filter((v) => v.mode === "Telehealth").length,
-    home: thisWeek.filter((v) => v.mode === "Home").length,
-    mix: [...counts].sort((a, b) => b[1] - a[1]),
-    next7: live.filter((v) => {
-      const t = Date.parse(v.start);
-      return t >= now && t < soon;
-    }).length,
-    followUps: data.tasks.filter(
-      (t) =>
-        /follow/i.test(`${t.category} ${t.title}`) &&
-        t.status !== "Completed" &&
-        t.status !== "Cancelled" &&
-        Date.parse(t.dueAt) < soon,
-    ).length,
-    assessments: data.assessments.filter((a) =>
-      ["Requested", "Ready", "In Progress", "Paused"].includes(a.status),
-    ).length,
-  };
+function Figure({
+  value,
+  label,
+  tone = "text-ink-900",
+}: {
+  value: number;
+  label: string;
+  tone?: string;
+}) {
+  return (
+    <p className="max-w-44 min-w-28 flex-1">
+      <span className={`block text-card font-bold tabular-nums ${tone}`}>{value}</span>
+      <span className="block text-small text-ink-500">{label}</span>
+    </p>
+  );
 }
 
-/** The Brisbane day (YYYY-MM-DD) of an instant. */
-const dayKeyOf = (iso: string) =>
-  new Date(Date.parse(iso) + 10 * 3_600_000).toISOString().slice(0, 10);
+function TodaySkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true">
+      <Skeleton className="h-16 w-80" />
+      <Skeleton className="h-8" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <Skeleton key={i} className="h-36" />
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,665fr)_minmax(0,300fr)]">
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-64" />
+          <Skeleton className="h-96" />
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-56" />
+          <Skeleton className="h-56" />
+        </div>
+      </div>
+    </div>
+  );
+}

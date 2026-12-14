@@ -7,6 +7,7 @@ import { ArrowRight } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import type { TagTone } from "@/components/ui/tag";
 import { Tag } from "@/components/ui/tag";
+import { KpiCard, KpiRow, type KpiTone } from "@/components/ui/kpi-card";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/live/client";
 import type {
@@ -151,13 +152,36 @@ export function KpiBand({
     value: ReactNode;
     sub: ReactNode;
     tone?: "over" | "watch";
+    /** The colour a "kpi" card takes when nothing about its figure needs flagging. */
+    kpiTone?: KpiTone;
     onClick?: () => void;
     icon?: LucideIcon;
   }[];
   label: string;
-  /** "cards": separate tiles, each with its own colour, for a page's headline figures. */
-  variant?: "band" | "cards";
+  /**
+   * "cards": separate tiles, each with its own colour, for a page's headline figures.
+   * "kpi": the therapist screens' cards, each item giving its icon and tone.
+   */
+  variant?: "band" | "cards" | "kpi";
 }) {
+  if (variant === "kpi")
+    return (
+      <section aria-label={label}>
+        <KpiRow>
+          {items.map((k) => (
+            <KpiCard
+              key={k.label}
+              label={k.label}
+              value={typeof k.value === "number" ? k.value : String(k.value)}
+              sub={k.sub}
+              icon={k.icon ?? kpiIconFor(k.label)}
+              tone={k.tone ?? k.kpiTone}
+              onClick={k.onClick}
+            />
+          ))}
+        </KpiRow>
+      </section>
+    );
   if (variant === "cards") return <KpiCards items={items} label={label} />;
   return (
     <section

@@ -516,6 +516,7 @@ export async function briefing(user: UserDoc, visitId: ObjectId) {
           summary: last.note?.forPatient ?? "",
         }
       : null,
+    ai: visit.aiBrief ? { ...visit.aiBrief, at: visit.aiBrief.at.toISOString() } : null,
   };
 }
 
@@ -946,8 +947,9 @@ const SAFE =
 
 /** AI pre-visit briefing: a concise, source-linked summary. The therapist checks it. */
 export async function aiBriefing(user: UserDoc, visitId: ObjectId) {
-  const facts = await briefing(user, visitId);
-  return ai<{ points: { text: string; source: string }[]; checks: string[] }>(
+  // The last brief is left out, so AI summarises the records and not itself.
+  const facts = { ...(await briefing(user, visitId)), ai: undefined };
+  const out = await ai<{ points: { text: string; source: string }[]; checks: string[] }>(
     "pre-visit-briefing",
     `You prepare pre-visit briefings for community allied health clinicians. ${SAFE} Each point is one sentence. Sources are one of: Referral, Triage precaution, Assessment, Treatment plan, Last session note.`,
     JSON.stringify(facts),
@@ -974,4 +976,10 @@ export async function aiBriefing(user: UserDoc, visitId: ObjectId) {
     },
     900,
   );
+  const { appointments } = await collections();
+  await appointments.updateOne(
+    { _id: visitId },
+    { $set: { aiBrief: { points: out.points, checks: out.checks, at: new Date() } } },
+  );
+  return out;
 }

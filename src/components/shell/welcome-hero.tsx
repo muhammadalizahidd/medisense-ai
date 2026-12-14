@@ -5,7 +5,6 @@ import {
   CalendarPlus,
   ChartColumn,
   Clock3,
-  FileSignature,
   MapPin,
   MessagesSquare,
   Receipt,
@@ -138,11 +137,6 @@ const STAFF_ACTIONS: WelcomeAction[] = [
   { href: "/care/reports", label: "View reports", icon: ChartColumn },
 ];
 
-const THERAPIST_ACTIONS: WelcomeAction[] = [
-  { href: "/therapist/schedule", label: "My schedule", icon: CalendarDays },
-  { href: "/therapist/documentation", label: "Notes to write", icon: FileSignature },
-];
-
 /**
  * Shows the welcome panel on the page each person lands on after signing in, whatever their role.
  * The Super Admin's dashboard draws its own, so it is skipped there.
@@ -151,15 +145,7 @@ export function HomeWelcome() {
   const { user, home } = useSession();
   const path = usePathname();
   if (!user || !home || path !== home || path === "/admin/home") return null;
-  if (user.role === "therapist") {
-    return (
-      <WelcomeHero
-        name={user.name}
-        line="Your visits, notes and patients for today, all in one place."
-        actions={THERAPIST_ACTIONS}
-      />
-    );
-  }
+  // A therapist's Today page has its own header.
   if (user.role !== "admin") return null;
   const access = pageAccessFor(user);
   const actions = STAFF_ACTIONS.filter((a) => a.href !== path && canOpenPage(a.href, access));

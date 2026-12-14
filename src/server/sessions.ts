@@ -6,6 +6,7 @@ import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { templates } from "@/lib/live/assess";
 import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
+import { programOf } from "@/lib/live/program";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { GAS_UNIT } from "@/lib/live/tplan";
 import {
@@ -382,6 +383,7 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
       end: a.end.toISOString(),
       place: (mode !== "Home" && a.site?.siteName) || c?.suburb || "",
       program: c?.funding ?? "",
+      group: programOf(c?.funding, c?.dateOfBirth),
       series: (() => {
         const list = a.seriesId ? seriesOf.get(a.seriesId.toHexString()) : undefined;
         const index = list ? list.indexOf(a.start.getTime()) + 1 : 0;

@@ -5,6 +5,7 @@ import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { assessmentGaps, templateFor } from "@/lib/live/clinical";
 import type { Discipline, ServiceLocation, Support } from "@/lib/live/catalogue";
+import { programOf } from "@/lib/live/program";
 import {
   addDays,
   ageLabel,
@@ -505,6 +506,7 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
     briefDoc,
     conversations,
     staff,
+    aheadIds,
   ] = await Promise.all([
     db.appointments
       .find({
@@ -553,10 +555,19 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
       .next(),
     db.conversations.find({ therapistId: t._id }).toArray(),
     db.users.find({ role: "admin", disabled: { $ne: true } }).toArray(),
+    db.appointments.distinct("clientId", {
+      therapistId: t._id,
+      status: { $in: ["booked", "tentative"] },
+      start: { $gte: now },
+    }),
   ]);
 
   const clientIds = [
-    ...new Set([...visitsRaw, ...notesRaw, ...assessmentsRaw].map((v) => v.clientId.toHexString())),
+    ...new Set(
+      [...visitsRaw, ...notesRaw, ...assessmentsRaw, ...plansRaw].map((v) =>
+        v.clientId.toHexString(),
+      ),
+    ),
   ].map((id) => new ObjectId(id));
   const caseload = await db.clients
     .find({
@@ -565,6 +576,10 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
     .toArray();
   const clientById = new Map(caseload.map((c) => [c._id.toHexString(), c]));
   const clientNames = nameMap(caseload);
+  const programs = Object.fromEntries(
+    caseload.map((c) => [c._id.toHexString(), programOf(c.funding, c.dateOfBirth)]),
+  );
+  const programFor = (id: ObjectId) => programs[id.toHexString()] ?? "Other";
   const meName = nameMap([t]);
   const series = seriesLookup(visitsRaw);
   const tele = await db.telehealth
@@ -612,6 +627,12 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
       conflictWith,
       needId: a.needId ?? null,
       scenario: a.scenario?.code ?? null,
+      program: programFor(a.clientId),
+      suburb: client?.suburb ?? "",
+      precaution: client?.precautions || null,
+      changeRequest:
+        (a.changeRequests ?? []).find((c) => !c.resolved && !c.note.startsWith("Clinician:"))
+          ?.note ?? null,
     };
   });
 
@@ -726,7 +747,9 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
       visitId: a._id.toHexString(),
       ref: a.ref ?? "Visit",
       clientName: clientNames.get(a.clientId.toHexString()) ?? "Patient",
+      clientId: a.clientId.toHexString(),
       discipline: a.discipline,
+      purpose: a.purpose ?? "Treatment Session",
       visitAt: a.start.toISOString(),
       status,
       ageHours: Math.max(0, Math.round((now.getTime() - a.end.getTime()) / HOUR)),
@@ -741,7 +764,9 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
         visitId: a._id.toHexString(),
         ref: "Assessment",
         clientName: clientNames.get(a.clientId.toHexString()) ?? "Patient",
+        clientId: a.clientId.toHexString(),
         discipline: a.discipline,
+        purpose: "Assessment",
         visitAt: a.updatedAt.toISOString(),
         status: "Amendment Required",
         ageHours: Math.round((now.getTime() - (review.reviewedAt ?? a.updatedAt).getTime()) / HOUR),
@@ -978,7 +1003,35 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
       };
     });
 
+  const ahead = new Set(aheadIds.map((id) => id.toHexString()));
+  const reviewBooked = new Set(
+    visits
+      .filter((v) => v.purpose === "Review" && v.status === "booked" && new Date(v.start) > now)
+      .map((v) => v.clientId),
+  );
+  const toBook = plansRaw
+    .filter(
+      (p) =>
+        p.reviewDate &&
+        Date.parse(p.reviewDate) - today.getTime() <= 7 * DAY &&
+        !reviewBooked.has(p.clientId.toHexString()),
+    )
+    .map((p) => ({
+      planId: p._id.toHexString(),
+      clientId: p.clientId.toHexString(),
+      clientName: clientNames.get(p.clientId.toHexString()) ?? "Patient",
+      due: new Date(Date.parse(p.reviewDate)).toISOString(),
+      overdue: Date.parse(p.reviewDate) < today.getTime(),
+    }))
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const noVisit = [...new Set(plansRaw.map((p) => p.clientId.toHexString()))].filter(
+    (id) => !ahead.has(id),
+  );
+
   return {
+    programs,
+    toBook,
+    noVisit,
     therapist: {
       name: t.name,
       discipline: t.discipline,

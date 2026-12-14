@@ -24,7 +24,7 @@ import { ErrorNote, Skeleton } from "./bits";
 import { TextArea, TextField, Tick } from "./form-bits";
 import { DateTimeInput } from "@/components/ui/date-picker";
 
-type Briefing = {
+export type Briefing = {
   visitId: string;
   patient: string;
   when: string;
@@ -49,6 +49,8 @@ type Briefing = {
     }[];
   } | null;
   lastVisit: { at: string; plan: string; summary: string } | null;
+  /** The brief AI drafted for this visit, once someone has asked for it. */
+  ai: { points: { text: string; source: string }[]; checks: string[]; at: string } | null;
 };
 
 /** "2026-11-10T14:00" in Brisbane, for a datetime-local field. */

@@ -585,6 +585,8 @@ export interface AppointmentDoc {
   resent?: { trigger: string; at: Date; byName: string }[];
   /** Left by the patient after a completed visit, once. */
   feedback?: { rating: number; comment: string; at: Date } | null;
+  /** The pre-visit brief AI drafted for the therapist, kept so it is written once. */
+  aiBrief?: { points: { text: string; source: string }[]; checks: string[]; at: Date } | null;
   /** Travel planned at booking and recorded on the day, kept apart from clinical time. */
   travelPlan?: { bookedMinutes: number; recordedMinutes: number | null; charge: string } | null;
   /** Shared history created by reports-demo.ts; removable in one query. */

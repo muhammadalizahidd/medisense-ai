@@ -5,7 +5,8 @@ import { cn } from "@/lib/cn";
 
 /**
  * One headline figure: a coloured rule along the top, its icon in a tinted tile, the figure in the
- * same colour and a line beneath. The whole card opens the list it counts.
+ * same colour and a line beneath. The whole card opens the list it counts, or
+ * filters the list on the same page.
  */
 export type KpiTone = "ink" | "available" | "over" | "watch" | "healthy";
 
@@ -28,23 +29,26 @@ export function KpiCard({
   icon: Icon,
   tone = "ink",
   href,
+  onClick,
 }: {
   label: string;
   value: number | string;
   sub?: ReactNode;
   icon: LucideIcon;
   tone?: KpiTone;
-  href: string;
+  href?: string;
+  onClick?: () => void;
 }) {
   const look = looks[tone];
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "group flex min-w-0 flex-col rounded-card border border-t-[3px] border-border bg-surface px-4 pt-3.5 pb-3 transition-shadow duration-(--duration-fast) hover:no-underline hover:shadow-lift",
-        look.bar,
-      )}
-    >
+  const opens = href !== undefined || onClick !== undefined;
+  const card = cn(
+    "group flex min-w-0 flex-col rounded-card border border-t-[3px] border-border bg-surface px-4 pt-3.5 pb-3 text-left",
+    opens &&
+      "cursor-pointer transition-shadow duration-(--duration-fast) hover:no-underline hover:shadow-lift",
+    look.bar,
+  );
+  const body = (
+    <>
       <span className="flex items-start justify-between gap-2">
         <span className="pt-1 text-small leading-snug font-semibold text-ink-700">{label}</span>
         <span
@@ -60,13 +64,28 @@ export function KpiCard({
       <span className={cn("mt-1 text-kpi font-bold tabular-nums", look.figure)}>{value}</span>
       <span className="mt-2 flex items-end justify-between gap-2 text-caption text-ink-500">
         <span className="min-w-0">{sub}</span>
-        <ArrowRight
-          className="size-4 flex-none text-accent transition-transform group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
+        {opens && (
+          <ArrowRight
+            className="size-4 flex-none text-accent transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        )}
       </span>
-    </Link>
+    </>
   );
+  if (href !== undefined)
+    return (
+      <Link href={href} className={card}>
+        {body}
+      </Link>
+    );
+  if (onClick)
+    return (
+      <button type="button" onClick={onClick} className={card}>
+        {body}
+      </button>
+    );
+  return <div className={card}>{body}</div>;
 }
 
 export function KpiRow({ children }: { children: ReactNode }) {

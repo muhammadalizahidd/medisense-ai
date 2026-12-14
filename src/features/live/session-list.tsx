@@ -3,6 +3,12 @@
 import {
   Baby,
   Building2,
+  CalendarDays,
+  NotebookPen,
+  ReceiptText,
+  RefreshCw,
+  Timer,
+  UserX,
   House,
   Lock,
   type LucideIcon,
@@ -13,6 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { shortDiscipline, VisitRow } from "@/components/care/visit-row";
+import { ButtonLink } from "@/components/ui/button";
+import { programLook } from "@/components/ui/care-tags";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
@@ -26,6 +36,8 @@ import {
   sessionModes,
   type SessionRow,
 } from "@/lib/live/sessions";
+import { programChoices, type Program } from "@/lib/live/program";
+import { shortDate, timeOfDay } from "@/lib/live/time";
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { td, th } from "./funding-bits";
@@ -74,7 +86,9 @@ export function SessionList({
   const [att, setAtt] = useState("");
   const [mode, setMode] = useState("");
   const [service, setService] = useState("");
+  const [program, setProgram] = useState<Program | "all">("all");
   const [q, setQ] = useState("");
+  const mine = base === "/therapist/sessions";
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   // Date figures wait for the browser clock, so the first render matches the server's.
   if (loading || !data || clock === null) return <Skeleton className="h-[760px]" />;
@@ -97,6 +111,7 @@ export function SessionList({
     .filter((r) => (!att || r.attendance === att) && (!mode || r.mode === mode));
   const rows = base0
     .filter((r) => !service || r.discipline === service)
+    .filter((r) => program === "all" || r.group === program)
     .filter(
       (r) =>
         !query ||
@@ -123,24 +138,47 @@ export function SessionList({
       {!embedded && (
         <PageHeader
           eyebrow="Live care"
-          title={base === "/therapist/sessions" ? "My sessions" : "Sessions"}
+          title={mine ? "My sessions" : "Sessions"}
           description="Prepare, conduct, document and hand over every visit"
           actions={<LiveBadge />}
         />
       )}
+      {mine && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-small font-semibold text-ink-500">Program</span>
+          <FilterChips<Program | "all">
+            label="Program"
+            value={program}
+            onChange={setProgram}
+            options={[
+              { id: "all", label: "All" },
+              ...programChoices(all.map((r) => r.group)).map((p) => ({
+                id: p,
+                label: p,
+                icon: programLook[p].icon,
+                iconClass: programLook[p].icons,
+              })),
+            ]}
+          />
+        </div>
+      )}
       <KpiBand
+        variant={mine ? "kpi" : "band"}
         label="Session figures"
         items={[
           {
             label: "Today",
             value: today.length,
             sub: "sessions booked today",
+            icon: CalendarDays,
             onClick: () => setRange("today"),
           },
           {
             label: "In progress",
             value: all.filter((r) => r.attendance === "In Progress").length,
             sub: "checked in, not yet ended",
+            icon: Timer,
+            kpiTone: "available",
             onClick: () => {
               setRange("all");
               setAtt("In Progress");
@@ -151,6 +189,7 @@ export function SessionList({
             value: all.filter((r) => happened(r) && !["Signed", "Amended"].includes(r.record))
               .length,
             sub: "documentation outstanding",
+            icon: NotebookPen,
             tone: "watch",
             onClick: () => {
               setRange("past");
@@ -161,6 +200,7 @@ export function SessionList({
             label: "Did not attend",
             value: all.filter((r) => r.attendance === "No Show").length,
             sub: "finance reviews, no note",
+            icon: UserX,
             tone: all.some((r) => r.attendance === "No Show") ? "over" : undefined,
             onClick: () => {
               setRange("all");
@@ -171,11 +211,15 @@ export function SessionList({
             label: "Unverified",
             value: all.filter((r) => happened(r) && r.verification === "Unverified").length,
             sub: "delivered, awaiting finance",
+            icon: ReceiptText,
+            kpiTone: "watch",
           },
           {
             label: "Sync issues",
             value: all.filter((r) => r.sync !== "Synced").length,
             sub: "unsynced drafts or conflicts",
+            icon: RefreshCw,
+            kpiTone: "healthy",
             tone: all.some((r) => r.sync === "Conflict") ? "over" : undefined,
           },
         ]}
@@ -253,73 +297,117 @@ export function SessionList({
           )}
         </label>
       </div>
-      <Paged key={`${range}|${att}|${mode}|${service}|${query}`} rows={rows} noun="sessions">
-        {(page) => (
-          <div className={tableBox}>
-            <table className="w-full text-left text-small">
-              <thead className={tableHead}>
-                <tr>
-                  <th className={th}>Patient</th>
-                  <th className={th}>When</th>
-                  <th className={th}>Mode</th>
-                  <th className={th}>Note</th>
-                  <th className={th}>Next step</th>
-                  <th className={th}>Attendance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {page.map((r) => (
-                  <tr key={r.id} className="hover:bg-canvas">
-                    <td className={td}>
-                      <a
-                        href={`${base}/${r.id}`}
-                        className="flex items-center gap-1.5 font-semibold text-ink-900 hover:text-accent hover:no-underline"
-                      >
-                        {r.participant}
-                        {r.restricted && (
-                          <Lock
-                            className="size-3 text-ink-500"
-                            aria-label="Restricted discipline"
-                          />
-                        )}
-                      </a>
-                      <span className="font-mono text-caption text-ink-500">{r.participantId}</span>
-                    </td>
-                    <td className={cn(td, "whitespace-nowrap")}>
-                      <span className="block text-ink-900">{when(r.start)}</span>
-                      <span className="text-caption text-ink-500">
-                        {r.discipline}
-                        {base === "/care/sessions" ? ` · ${r.therapist}` : ""}
-                      </span>
-                    </td>
-                    <td className={cn(td, "whitespace-nowrap")}>
-                      <ModeTag mode={r.mode} />
-                    </td>
-                    <td className={td}>
-                      <Tag tone={recordTone[r.record]}>{r.record}</Tag>
-                      {r.sync !== "Synced" && (
-                        <span className="mt-1 block text-caption text-over">{r.sync}</span>
-                      )}
-                    </td>
-                    <td className={td}>
-                      <Tag tone="outline">{r.next}</Tag>
-                    </td>
-                    <td className={td}>
-                      <Tag tone={attendanceTone[r.attendance]}>{r.attendance}</Tag>
-                    </td>
-                  </tr>
-                ))}
-                {!page.length && (
+      <Paged
+        key={`${range}|${att}|${mode}|${service}|${program}|${query}`}
+        rows={rows}
+        noun="sessions"
+      >
+        {(page) =>
+          mine ? (
+            <div className="flex flex-col gap-2 rounded-card border border-border bg-surface p-5">
+              {page.map((r) => (
+                <VisitRow
+                  key={r.id}
+                  time={timeOfDay(r.start)}
+                  length={shortDate(r.start)}
+                  purpose={r.purpose || "Session"}
+                  meta={
+                    r.series
+                      ? `${r.series.index} of ${r.series.total} · ${shortDiscipline(r.discipline)}`
+                      : shortDiscipline(r.discipline)
+                  }
+                  name={r.participant}
+                  program={r.group}
+                  readiness={{
+                    label: r.attendance,
+                    tone: attendanceTone[r.attendance],
+                  }}
+                  line={[r.place, `Note: ${r.record}`, r.sync !== "Synced" && r.sync]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  mode={r.mode}
+                  action={
+                    <ButtonLink size="sm" variant="primary" href={`${base}/${r.id}`}>
+                      {r.attendance === "In Progress" ? "Resume" : "Open"}
+                    </ButtonLink>
+                  }
+                />
+              ))}
+              {!page.length && (
+                <p className="rounded-control border border-dashed border-border-strong px-4 py-8 text-center text-small text-ink-500">
+                  No sessions match these filters.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className={tableBox}>
+              <table className="w-full text-left text-small">
+                <thead className={tableHead}>
                   <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center text-small text-ink-500">
-                      No sessions match these filters.
-                    </td>
+                    <th className={th}>Patient</th>
+                    <th className={th}>When</th>
+                    <th className={th}>Mode</th>
+                    <th className={th}>Note</th>
+                    <th className={th}>Next step</th>
+                    <th className={th}>Attendance</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {page.map((r) => (
+                    <tr key={r.id} className="hover:bg-canvas">
+                      <td className={td}>
+                        <a
+                          href={`${base}/${r.id}`}
+                          className="flex items-center gap-1.5 font-semibold text-ink-900 hover:text-accent hover:no-underline"
+                        >
+                          {r.participant}
+                          {r.restricted && (
+                            <Lock
+                              className="size-3 text-ink-500"
+                              aria-label="Restricted discipline"
+                            />
+                          )}
+                        </a>
+                        <span className="font-mono text-caption text-ink-500">
+                          {r.participantId}
+                        </span>
+                      </td>
+                      <td className={cn(td, "whitespace-nowrap")}>
+                        <span className="block text-ink-900">{when(r.start)}</span>
+                        <span className="text-caption text-ink-500">
+                          {r.discipline}
+                          {base === "/care/sessions" ? ` · ${r.therapist}` : ""}
+                        </span>
+                      </td>
+                      <td className={cn(td, "whitespace-nowrap")}>
+                        <ModeTag mode={r.mode} />
+                      </td>
+                      <td className={td}>
+                        <Tag tone={recordTone[r.record]}>{r.record}</Tag>
+                        {r.sync !== "Synced" && (
+                          <span className="mt-1 block text-caption text-over">{r.sync}</span>
+                        )}
+                      </td>
+                      <td className={td}>
+                        <Tag tone="outline">{r.next}</Tag>
+                      </td>
+                      <td className={td}>
+                        <Tag tone={attendanceTone[r.attendance]}>{r.attendance}</Tag>
+                      </td>
+                    </tr>
+                  ))}
+                  {!page.length && (
+                    <tr>
+                      <td colSpan={6} className="px-5 py-12 text-center text-small text-ink-500">
+                        No sessions match these filters.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
       </Paged>
     </>
   );

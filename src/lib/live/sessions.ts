@@ -1,3 +1,4 @@
+import type { Program } from "./program";
 import {
   assessmentChoices,
   closureFields,
@@ -356,6 +357,8 @@ export type SessionRow = {
   place: string;
   /** The funding stream: NDIS, Aged Care… */
   program: string;
+  /** The program the therapist's screens file the patient under. */
+  group: Program;
   /** "Session 3 of 10" when the visit is part of a booked series. */
   series: { index: number; total: number } | null;
   /** Plan goals given a result in this session, out of the plan's goals; null without a plan. */

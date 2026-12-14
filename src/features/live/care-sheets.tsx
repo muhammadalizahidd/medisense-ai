@@ -1,8 +1,9 @@
 "use client";
 
+import { aiEnabledNow } from "@/state/ai-switch";
 import { Lock, PenLine } from "lucide-react";
 import { AiIcon } from "@/components/ai/provenance";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Field, Sheet } from "@/components/ui/sheet";
@@ -30,10 +31,16 @@ export function NoteSheet({
   visit,
   onClose,
   onSaved,
+  initialRough = "",
+  autoDraft = false,
 }: {
   visit: AppointmentDto;
   onClose: () => void;
   onSaved: () => void;
+  /** What the session already recorded, as a starting point for the AI draft. */
+  initialRough?: string;
+  /** Draft on opening, for "Do it". Nothing is saved until the person saves it. */
+  autoDraft?: boolean;
 }) {
   const note = visit.note;
   const signed = note?.status === "Final" || note?.status === "Amended";
@@ -44,7 +51,7 @@ export function NoteSheet({
     plan: note?.soap?.plan ?? "",
   });
   const [forPatient, setForPatient] = useState(note?.forPatient ?? "");
-  const [rough, setRough] = useState("");
+  const [rough, setRough] = useState(initialRough);
   const [aiDrafted, setAiDrafted] = useState(Boolean(note?.aiDrafted));
   const [missing, setMissing] = useState<string[]>([]);
   const [drafting, setDrafting] = useState(false);
@@ -91,6 +98,14 @@ export function NoteSheet({
       setDrafting(false);
     }
   }
+
+  const drafted = useRef(false);
+  useEffect(() => {
+    if (!autoDraft || drafted.current || !aiEnabledNow()) return;
+    drafted.current = true;
+    void draft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the sheet opens
+  }, []);
 
   async function amend() {
     setBusy(true);

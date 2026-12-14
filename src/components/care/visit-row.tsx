@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
 import { ProgramTag, SettingTag, visitKindOf, visitKinds } from "@/components/ui/care-tags";
-import { Tag } from "@/components/ui/tag";
+import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import type { Program } from "@/lib/live/program";
-import type { VisitReadiness } from "@/lib/live/visit-readiness";
+
+const disciplineShort: Record<string, string> = {
+  "Occupational Therapy": "OT",
+  "Speech Pathology": "Speech",
+  Physiotherapy: "Physio",
+  "Exercise Physiology": "EP",
+  Psychology: "Psych",
+};
+
+/** The therapy as it fits under a visit's kind. */
+export const shortDiscipline = (discipline: string) => disciplineShort[discipline] ?? discipline;
 
 /** One visit on Today and Schedule: when, what kind, who, and the one thing to do next. */
 export function VisitRow({
@@ -27,9 +37,10 @@ export function VisitRow({
   meta: string;
   name: string;
   program: Program | null;
-  readiness: VisitReadiness | null;
+  readiness: { label: string; tone: TagTone } | null;
   line: string;
-  mode: string;
+  /** Left out for a visit that isn't booked yet. */
+  mode?: string;
   action?: ReactNode;
   selected?: boolean;
   onOpen?: () => void;
@@ -40,8 +51,8 @@ export function VisitRow({
     <article
       aria-current={selected || undefined}
       className={cn(
-        "relative flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-card border bg-surface py-3 pr-4 pl-5",
-        selected ? "border-accent-fill" : "border-border",
+        "relative flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-control border py-3 pr-4 pl-5",
+        selected ? "border-accent-fill bg-accent-tint" : "border-transparent bg-sunken",
         onOpen && "transition-shadow duration-(--duration-fast) hover:shadow-lift",
       )}
     >
@@ -50,7 +61,7 @@ export function VisitRow({
         <p className="text-body font-bold text-ink-900">{time}</p>
         <p className="text-small text-ink-500">{length}</p>
       </div>
-      <div className="flex w-32 flex-none items-start gap-2">
+      <div className="flex w-38 flex-none items-start gap-2">
         <Icon className={cn("mt-0.5 size-4 flex-none", kind.text)} aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-small font-semibold text-ink-900">{kind.label}</p>
@@ -58,7 +69,7 @@ export function VisitRow({
         </div>
       </div>
       <div className="min-w-48 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-no-photo className="flex flex-wrap items-center gap-2">
           {onOpen ? (
             // The name opens the visit; its hit area covers the row, under the action.
             <button
@@ -77,7 +88,7 @@ export function VisitRow({
         <p className="mt-0.5 text-small text-ink-500">{line}</p>
       </div>
       <div className="relative z-10 flex flex-none items-center gap-3">
-        <SettingTag mode={mode} />
+        {mode && <SettingTag mode={mode} />}
         {action}
       </div>
     </article>

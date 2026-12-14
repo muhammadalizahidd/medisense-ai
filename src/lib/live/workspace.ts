@@ -1,3 +1,4 @@
+import type { Program } from "./program";
 import { z } from "zod";
 import type { Discipline } from "./catalogue";
 import type { AppointmentDto } from "./types";
@@ -91,6 +92,12 @@ export type WsVisit = AppointmentDto & {
   conflictWith: string[];
   needId: string | null;
   scenario: string | null;
+  program: Program;
+  suburb: string;
+  /** The recorded precaution in the care team's words; null when there is none. */
+  precaution: string | null;
+  /** The patient's unanswered request to change or cancel, in their words. */
+  changeRequest: string | null;
 };
 
 export type WsAssessment = {
@@ -114,6 +121,9 @@ export type WsNote = {
   ref: string;
   clientName: string;
   discipline: Discipline;
+  /** What the visit was booked for, or "Assessment" for an assessment amendment. */
+  purpose: string;
+  clientId: string;
   visitAt: string;
   status: DocStatus;
   ageHours: number;
@@ -213,6 +223,12 @@ export type WorkspaceDto = {
   tasks: WsTask[];
   alerts: WsAlert[];
   clients: WsClient[];
+  /** Program of every patient named anywhere in this response. */
+  programs: Record<string, Program>;
+  /** Plan reviews due within a week, or overdue, with no review visit booked. */
+  toBook: { planId: string; clientId: string; clientName: string; due: string; overdue: boolean }[];
+  /** Patients on an active plan with no visit booked from now on. */
+  noVisit: string[];
   supervision: {
     id: string;
     clientName: string;

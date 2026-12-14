@@ -12,15 +12,22 @@ import {
   School,
   ShieldAlert,
   Video,
+  CalendarDays,
+  ListChecks,
+  NotebookPen,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AiDraft, RuleMark } from "@/components/ai/provenance";
+import { shortDiscipline, VisitRow } from "@/components/care/visit-row";
 import { BarList } from "@/components/charts/bar-list";
 import { colour } from "@/components/charts/chart-kit";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { programLook } from "@/components/ui/care-tags";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { PageHeader } from "@/components/ui/page";
 import { SearchField } from "@/components/ui/search-field";
 import { FilterBar, FilterField, Segmented } from "@/components/ui/segmented";
@@ -30,6 +37,8 @@ import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { api, useNow, useResource } from "@/lib/live/client";
+import { programChoices, type Program } from "@/lib/live/program";
+import { readinessOf } from "@/lib/live/visit-readiness";
 import { greetingAt, shortDate, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import {
@@ -387,17 +396,20 @@ function HomeTab({
   return (
     <div className="flex flex-col gap-6">
       <KpiBand
+        variant="kpi"
         label="My day"
         items={[
           {
             label: "Visits today",
             value: todays.filter((v) => v.status !== "cancelled").length,
             sub: `${ws.telehealth.length} by telehealth`,
+            icon: CalendarDays,
             onClick: () => go("schedule"),
           },
           {
             label: "Pending notes",
             value: pendingNotes.length,
+            icon: NotebookPen,
             sub: pendingNotes.length ? `Oldest ${oldest} h` : "All signed",
             tone: oldest > 48 ? "over" : pendingNotes.length ? "watch" : undefined,
             onClick: () => go("documentation"),
@@ -406,24 +418,31 @@ function HomeTab({
             label: "Assessments open",
             value: inProgress.length,
             sub: "Form sections to complete",
+            icon: ClipboardList,
+            kpiTone: "available",
             onClick: () => go("assessments"),
           },
           {
             label: "Tasks due",
             value: dueToday.length + overdue.length,
             sub: `${overdue.length} overdue`,
+            icon: ListChecks,
+            kpiTone: "watch",
             tone: overdue.length ? "over" : undefined,
             onClick: () => go("tasks"),
           },
           {
             label: "My active patients",
             value: cap.activeClients,
+            icon: Users,
+            kpiTone: "healthy",
             sub: `${cap.activeEpisodes} courses of care`,
             onClick: () => go("clients"),
           },
           {
             label: "Alerts",
             value: ws.alerts.filter((a) => !a.acknowledged).length,
+            icon: AlertTriangle,
             sub: `${highAlerts.length} high`,
             tone: highAlerts.length ? "over" : undefined,
             onClick: () => go("alerts"),
@@ -700,66 +719,37 @@ function NextAppointment({
 
 function VisitTable({ visits, openVisit }: { visits: WsVisit[]; openVisit: (id: string) => void }) {
   return (
-    <div className="-mx-5 -my-5 overflow-x-auto">
-      <table className="w-full text-small">
-        <thead className={tableHead}>
-          <tr>
-            {["Time", "Patient", "Service", "Where", "Readiness", "Status"].map((h) => (
-              <th key={h} className="px-4 py-2.5 text-left font-semibold">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {visits.map((v) => {
-            return (
-              <tr
-                key={v.id}
-                className="cursor-pointer hover:bg-canvas"
-                onClick={() => openVisit(v.id)}
-              >
-                <td className="px-4 py-2.5 whitespace-nowrap">
-                  <span className="font-semibold">{timeOfDay(v.start)}</span>
-                  <span className="block font-mono text-caption text-ink-500">{v.ref}</span>
-                  <span className="block text-caption text-ink-500">{shortDate(v.start)}</span>
-                </td>
-                <td className="px-4 py-2.5">
-                  <span className="font-semibold">{v.clientName}</span>
-                  {v.conflictWith.length > 0 && (
-                    <span className="block text-caption text-watch">
-                      Overlaps {v.conflictWith.join(", ")}
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  {v.purpose}
-                  <span className="block text-caption text-ink-500">{v.discipline}</span>
-                </td>
-                <td className="px-4 py-2.5">
-                  <span className="flex items-center gap-1">
-                    <ModeIcon mode={v.mode} className="size-3.5 text-ink-500" /> {v.mode}
-                  </span>
-                  <span className="block max-w-48 truncate text-caption text-ink-500">
-                    {v.location}
-                  </span>
-                  {v.travelMinutes && (
-                    <span className="block text-caption text-ink-500">
-                      {v.travelMinutes} min travel
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  <Tag tone={readinessTone[v.readiness] ?? "neutral"}>{v.readiness}</Tag>
-                </td>
-                <td className="px-4 py-2.5">
-                  <Tag tone={liveLabel(v).tone}>{liveLabel(v).label}</Tag>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-2">
+      {visits.map((v) => {
+        const series = v.series ? `${v.series.index} of ${v.series.total} · ` : "";
+        return (
+          <VisitRow
+            key={v.id}
+            time={timeOfDay(v.start)}
+            length={shortDate(v.start)}
+            purpose={v.purpose}
+            meta={`${series}${shortDiscipline(v.discipline)}`}
+            name={v.clientName}
+            program={v.program}
+            readiness={v.status === "booked" ? readinessOf(v) : liveLabel(v)}
+            line={[
+              v.ref,
+              v.location,
+              v.travelMinutes && `${v.travelMinutes} min travel`,
+              v.conflictWith.length > 0 && `Overlaps ${v.conflictWith.join(", ")}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            mode={v.mode}
+            action={
+              <Button size="sm" onClick={() => openVisit(v.id)}>
+                Open
+              </Button>
+            }
+            onOpen={() => openVisit(v.id)}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -1322,6 +1312,7 @@ function ScheduleTab({ ws, openVisit }: { ws: WorkspaceDto; openVisit: (id: stri
   const [status, setStatus] = useState<(typeof statusOptions)[number]>("All");
   const [sort, setSort] = useState("Start Time");
   const [search, setSearch] = useState("");
+  const [program, setProgram] = useState<Program | "all">("all");
   const monday = addDay(ws.today, -weekday(ws.today));
   const [start, end] =
     range === "Today"
@@ -1339,6 +1330,7 @@ function ScheduleTab({ ws, openVisit }: { ws: WorkspaceDto; openVisit: (id: stri
       const d = dayKey(v.start);
       if (d < start || d > end) return false;
       if (mode !== "All" && v.mode !== mode) return false;
+      if (program !== "all" && v.program !== program) return false;
       const s = statusOf(v);
       // AT-14: cancelled visits only when asked for.
       if (status === "All" ? s === "Cancelled" : s !== status) return false;
@@ -1355,7 +1347,10 @@ function ScheduleTab({ ws, openVisit }: { ws: WorkspaceDto; openVisit: (id: stri
   for (let d = start; d <= end && days.length < 14; d = addDay(d, 1)) days.push(d);
   const ids = new Set(rows.map((r) => r.id));
   const blocks = ws.blocks.filter(
-    (b) => b.day >= start && b.day <= end && (b.visitId ? ids.has(b.visitId) : mode === "All"),
+    (b) =>
+      b.day >= start &&
+      b.day <= end &&
+      (b.visitId ? ids.has(b.visitId) : mode === "All" && program === "all"),
   );
   const conflicts = rows.filter((r) => r.conflictWith.length);
   const mins = (kind: WsBlock["kind"]) =>
@@ -1366,7 +1361,25 @@ function ScheduleTab({ ws, openVisit }: { ws: WorkspaceDto; openVisit: (id: stri
   const tele = rows.filter((r) => r.mode === "Telehealth").length;
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-small font-semibold text-ink-500">Program</span>
+        <FilterChips<Program | "all">
+          label="Program"
+          value={program}
+          onChange={setProgram}
+          options={[
+            { id: "all", label: "All" },
+            ...programChoices(Object.values(ws.programs)).map((p) => ({
+              id: p,
+              label: p,
+              icon: programLook[p].icon,
+              iconClass: programLook[p].icons,
+            })),
+          ]}
+        />
+      </div>
       <KpiBand
+        variant="kpi"
         label="Schedule summary"
         items={[
           {

@@ -8,7 +8,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 3. Clinical Ink theme
 - [x] 4. Shared parts
 - [x] 5. Sidebar and shell
-- [ ] 6. Today
+- [x] 6. Today
 - [ ] 7. Schedule and visit drawer
 - [ ] 8. Assessment steps 1 to 4
 - [ ] 9. Plan and goals
@@ -42,6 +42,12 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - Avatars keep uploaded and stock photos; initials in ink circles show where there is none.
 - The therapist's labelled sidebar drops the logo mark and keeps menu search behind an icon, to match the frames. Admin's long menu keeps the visible search box.
 - The Follow-ups badge counts the same overdue list the Follow-ups page shows (care coordination rows), not the office work queue.
+- Today keeps the old to-do list behind "See all n to-dos" under Other work. The therapy overview donut and the "Pending and upcoming" panel are not in the frames: the figure cards, Other work and the patients strip carry what they showed.
+- The Setting filter narrows visits only; notes, follow-ups and messages have no setting.
+- "To book" shows the three oldest plan reviews with "Show all", as the shared data has about a dozen overdue.
+- AI suggestions only offers drafts that can really be made: a late note with session text behind it, and a pre-visit brief. There is no message-reply drafting service, so the frame's "Reply to Linh" row is not offered.
+- A new pre-visit brief is saved on the appointment (`aiBrief`, optional), so it is drafted once.
+- The greeting follows the time of day.
 
 ## Test data created
 
