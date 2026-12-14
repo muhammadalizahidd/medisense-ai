@@ -62,7 +62,7 @@ function Tile({
       )}
     >
       <p className={label}>{title}</p>
-      <div className="mt-0.5 flex min-h-6 items-center gap-1.5 text-body font-bold text-ink-900 tabular-nums">
+      <div className="mt-0.5 flex min-h-6 flex-wrap items-center gap-x-1.5 text-body font-bold text-ink-900 tabular-nums">
         {children}
       </div>
     </div>
@@ -84,26 +84,38 @@ function TileText({
   onSave: (next: string) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <input
-      aria-label={name}
-      placeholder={placeholder}
-      inputMode={numeric ? "decimal" : undefined}
-      className="w-full min-w-0 bg-transparent font-bold text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-500"
-      value={typed ?? value}
-      onChange={(e) => setTyped(e.target.value)}
-      onBlur={() => {
-        if (typed === null) return;
-        const next = typed.trim();
-        setTyped(null);
-        if (next === value) return;
-        if (numeric && next && !Number.isFinite(Number(next)))
-          return toast("Enter a number", { tone: "warning" });
-        onSave(next);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
+  const props = {
+    "aria-label": name,
+    placeholder,
+    value: typed ?? value,
+    onChange: (e: { currentTarget: { value: string } }) => setTyped(e.currentTarget.value),
+    onBlur: () => {
+      if (typed === null) return;
+      const next = typed.trim();
+      setTyped(null);
+      if (next === value) return;
+      if (numeric && next && !Number.isFinite(Number(next)))
+        return toast("Enter a number", { tone: "warning" });
+      onSave(next);
+    },
+    onKeyDown: (e: { key: string; currentTarget: HTMLElement; preventDefault: () => void }) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      e.currentTarget.blur();
+    },
+  };
+  const look =
+    "bg-transparent font-bold text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-500";
+  // A figure sits beside its unit; a result in words wraps, so none of it is cut off.
+  return numeric ? (
+    <input {...props} inputMode="decimal" className={cn(look, "w-0 min-w-10 flex-1")} />
+  ) : (
+    <textarea
+      {...props}
+      rows={1}
+      // A one-line answer in a tile: no dictate or write buttons under it.
+      data-no-assist=""
+      className={cn(look, "field-sizing-content w-full resize-none")}
     />
   );
 }

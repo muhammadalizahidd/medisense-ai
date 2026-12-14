@@ -121,7 +121,7 @@ function Tile({
       )}
     >
       <p className="text-label font-bold tracking-[0.06em] text-ink-500 uppercase">{label}</p>
-      <div className="mt-0.5 flex min-h-6 items-center gap-1.5 text-body font-bold text-ink-900 tabular-nums">
+      <div className="mt-0.5 flex min-h-6 flex-wrap items-center gap-x-1.5 text-body font-bold text-ink-900 tabular-nums">
         {children}
       </div>
     </div>
@@ -185,7 +185,7 @@ function GoalCard({ s, g, n, post }: { s: SessionFull; g: GoalDto; n: number; po
         >
           G{n}
         </span>
-        <h4 className="min-w-0 flex-1 text-section font-bold text-ink-900">{g.title}</h4>
+        <h4 className="min-w-40 flex-1 text-section font-bold text-ink-900">{g.title}</h4>
         {g.context && <span className="text-caption text-ink-500">{g.context}</span>}
       </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -207,7 +207,7 @@ function GoalCard({ s, g, n, post }: { s: SessionFull; g: GoalDto; n: number; po
                 aria-label={`${g.title}: today's result${g.unit ? ` in ${g.unit}` : ""}`}
                 placeholder={reason ? "Not measured" : "Enter"}
                 style={{ width: `${(typed ?? value).length ? (typed ?? value).length + 2 : 13}ch` }}
-                className="max-w-full min-w-0 bg-transparent font-bold text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-500"
+                className="max-w-full min-w-6 flex-none bg-transparent font-bold text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-500"
                 value={typed ?? value}
                 onChange={(e) => setTyped(e.target.value)}
                 onBlur={commit}
