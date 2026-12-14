@@ -29,6 +29,8 @@ const eslintConfig = defineConfig([
     ".netlify/**",
     ".vercel/**",
     ".tmp-check/**",
+    ".claude/**",
+    ".parity/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

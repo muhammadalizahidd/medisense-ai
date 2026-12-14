@@ -31,3 +31,6 @@ pnpm-debug.log*
 .tmp-check/
 docs/daily-report-walkthrough/daily-operations-report-walkthrough.mp4
 docs/daily-report-walkthrough/TESTING-GUIDE.md
+
+# UI parity screenshots
+.parity/

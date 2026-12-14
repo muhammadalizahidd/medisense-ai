@@ -1,0 +1,158 @@
+# Reference UI parity: progress
+
+Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/clinical-ink-parity`. Screenshots live in `.parity/` (ignored by git); `.parity/shots.py` writes the shot list (`python .parity/shots.py > list.json`, then `node scripts/parity-shot.mjs list.json --out .parity/<folder>`).
+
+## Sections
+
+- [x] 2. Baseline and tools
+- [ ] 3. Clinical Ink theme
+- [ ] 4. Shared parts
+- [ ] 5. Sidebar and shell
+- [ ] 6. Today
+- [ ] 7. Schedule and visit drawer
+- [ ] 8. Assessment steps 1 to 4
+- [ ] 9. Plan and goals
+- [ ] 10. Sessions list and session steps
+- [ ] 11. Notes and the AI note
+- [ ] 12. Review and progress report
+- [ ] 13. Patient profile
+- [ ] 14a. Remaining therapist pages
+- [ ] 14b. Everyone else
+- [ ] 15. Final acceptance
+
+## Baseline (before any change)
+
+| Check               | Result                                                                                                                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`         | Failed: ESLint walked into old local worktrees under `.claude/worktrees/` (869k messages). Passes once `.claude/**` and `.parity/**` are ignored.                                                                                 |
+| `pnpm typecheck`    | Passes                                                                                                                                                                                                                            |
+| `pnpm test`         | 70 files, 1689 tests pass                                                                                                                                                                                                         |
+| `pnpm format:check` | Fails on 667 files only because the Windows checkout has CRLF endings. With `--end-of-line auto`, 3 files: `.impeccable/hook.cache.json`, `design-reference/workflow-video/README.md`, `src/components/shell/workspace-menu.tsx`. |
+| `pnpm check:design` | 62 violations already (email template, PDF theme, `lib/theme.ts`, `sign-in.css`, `sarah-day.tsx`, `system-stats.tsx`, `theme-menu.tsx`, `icon-badge.tsx`). New code must not add any.                                             |
+| `pnpm build`        | Passes (prerender warnings on API routes are existing)                                                                                                                                                                            |
+
+So the formatting check used during this work is `prettier --check --end-of-line auto` on changed files.
+
+## Decisions
+
+- Ignored `.claude/**` and `.parity/**` in ESLint and Prettier so the checks run; the old worktrees were left untouched.
+
+## Test data created
+
+None yet.
+
+## Open items
+
+None yet.
+
+## Feature inventory (before)
+
+Extracted from the source. Section 15 checks that each entry still works or says where it moved.
+
+### Today /therapist/home
+
+Files: today-page.tsx
+
+- [ ] Buttons: Join video visit / Continue visit / Start visit · See all
+- [ ] Saved actions: none
+- [ ] API calls: /api/care/therapist · /api/care/workspace
+- [ ] Links: /therapist/schedule
+
+### Schedule /therapist/schedule
+
+Files: my-schedule.tsx, therapist-billing.tsx, visit-sheet.tsx
+
+- [ ] Buttons: Back · Back to today · Cancel · Check in · Confirm · Confirm travel / Confirm delivery · Continue visit / Start visit · End early · End visit as incomplete · End visit early · Keep the saved version · Next week · Not started · Preparing… / AI briefing · Previous week · Request change · Save and check out · Save progress / Save on this device · Send to scheduling · Use this device&apos;s notes
+- [ ] Saved actions: confirm · travel
+- [ ] API calls: /api/care/billing/lines/:id · /api/care/schedule/mine · /api/me/billing · /api/visits · /api/visits/:id/abort · /api/visits/:id/ai-briefing · /api/visits/:id/briefing · /api/visits/:id/checkin · /api/visits/:id/checkout · /api/visits/:id/session
+- [ ] Links: /therapist · /therapist/patients/:id · /therapist/sessions/:id
+
+### Patients /therapist/patients
+
+Files: patient-list.tsx
+
+- [ ] Buttons: Clear search
+- [ ] Saved actions: none
+- [ ] API calls: /api/care/therapist · /api/care/workspace
+- [ ] Links: /messages
+
+### Patient profile /therapist/patients/[id], /care/[clientId]
+
+Files: profile/patient-profile.tsx, profile/treatments.tsx, profile/care-parts.tsx
+
+- [ ] Buttons: Add a service · Book a visit · Continue assessment · Discharge · Funding and agreements · Intake: to complete · Message · Open · Open clinical record · Open next visit · Open treatment · Progress review · Start assessment · Start initial assessment
+- [ ] Saved actions: none
+- [ ] API calls: /api/care/assessments · /api/care/clients/:id · /api/care/intake/settings · /api/care/patients/:id · /api/care/plans/:id/sessions
+- [ ] Links: /care/funding/:id · /care/referrals/:id · /messages · /therapist/assessments/:id · /therapist/patients/:id
+
+### Clinical work /therapist/records
+
+Files: clinical-work.tsx
+
+- [ ] Buttons: + Add follow-up · + Book an assessment / + Book a session · Cancel · Export · Mark done · Next page · Previous page
+- [ ] Saved actions: status
+- [ ] API calls: /api/care/assessments · /api/care/coordination · /api/care/coordination/:id · /api/care/sessions
+- [ ] Links: /care/assessments/:id · /care/sessions/:id
+
+### Care workspace header, tabs, assessment steps
+
+Files: unified/workspace.tsx, unified/assess-header.tsx, unified/steps.tsx, unified/assess-tabs.tsx, unified/assess-step.tsx, unified/before-start.tsx, unified/also-record.tsx, unified/report-tabs.tsx, unified/report-document.tsx, unified/rail.tsx
+
+- [ ] Buttons: · · (complete) · Add · Add comment · Add observation · Add one in the plan · Add score · Add section · Assessment / Sessions · Cancel · Choose the next step · Delete comment · Edit report · Go to the treatment plan · I confirm this report is accurate and reflects my clinical judgement. · I have told the Clinical Lead (creates a task for them) · Leave out / Include · Next: · Next: Plan & goals · Open PDF / Preview PDF · Opening… / Open for editing · Pick the areas · Plan PDF · Remove · Report PDF · Reset · Sign report · Take out of report / Add to report · View report Edit report · Write it in Interpretation
+- [ ] Saved actions: observe · ot-comment · ot-observation-remove · ot-report-extra · ot-report-section · ot-review · reopen · score · sign
+- [ ] API calls: /api/care/assessments/:id/pdf · /api/care/patients/:id · /api/care/plans/:id · /api/care/plans/:id/pdf
+- [ ] Links: /api/care/assessments/:id · /api/care/plans/:id
+
+### Plan & goals
+
+Files: unified/plan-tab.tsx, unified/plan-editor.tsx, unified/plan-goals.tsx, unified/plan-schedule.tsx, unified/plan-actions.tsx, unified/plan-agree.tsx, unified/plan-summary.tsx, unified/plan-rail.tsx, unified/plan-edit-button.tsx, unified/plan-visual.tsx (not found: unified/plan-agree.tsx)
+
+- [ ] Buttons: · · Add · Add goal · Add your own · agrees to this plan, its goals / and / s / the number of sessions · Back to the plan · Back to the plan / View as report · Book session / s · Close / Edit · Done / Edit · Edit treatment plan · Full plan record · Go to the report · I have considered the precautions: · Open PDF / Preview PDF · Remove goal · See sessions ( ) · Send for review · Show fewer · Signing… / Sign plan · Start the plan · View as report
+- [ ] Saved actions: book-sessions · goal-gas · goal-remove · intervention · intervention-remove · move · ot-plan · revise
+- [ ] API calls: /api/care/plans · /api/care/plans/:id/pdf
+- [ ] Links: /api/care/plans/:id · /therapist/plans/:id
+
+### Sessions list and session steps
+
+Files: unified/sessions-list.tsx, unified/sessions-tab.tsx, unified/session-page.tsx, session-workspace.tsx, session-list.tsx
+
+- [ ] Buttons: Add addendum · Add attendee · Back · Book more · Book them from the plan · Cancel session · Check in · Clear · Correct times · Did not attend · Draft note with AI · Edit · End session · Everyone now agrees · Finish · Go back to the goals · Go to the plan · I&apos;ve reviewed the AI draft · Keep this version · My sessions / Sessions · New activity · Next: · Next: Goals · Next: Goals / Skip to goals · Next: Note · Next: Record / Goals · Open all tabs · Open assessment · Open video room · Pause Resume · Prepare again / Prepare brief · Remove · Save · Save changes · Save changes / Record activity · Save draft · Save sections for this visit · Save verification · Sign note · Sign session · Step · Step · done / · Stop and escalate / Update safety · Stop: unsafe to proceed / Check in and start · Use · Write the note with AI
+- [ ] Saved actions: addendum · ai-brief · ai-note · assessment-sections · attendee · cancel · check-in · checklist · details · end · intervention · no-show · note · remove-intervention · resolve-conflict · safety · times · verify · verify-ai
+- [ ] API calls: /api/care/plans/:id · /api/care/sessions · /api/care/sessions/:id · /api/care/sessions/:id/goal-progress · /api/care/sessions/:id/ot-recording
+- [ ] Links: /telehealth/room/:id · /therapist/assessments/:id
+
+### Review & reports
+
+Files: unified/progress-tab.tsx, unified/review-rail.tsx
+
+- [ ] Buttons: Back to the review · Go to the plan · I reviewed the scores and session records with the patient. · Open PDF / Preview PDF · optional · PDF · Signing… / Sign discharge report / Sign review · View
+- [ ] Saved actions: ot-review-sign
+- [ ] API calls: /api/care/assessments/:id/pdf · /api/care/plans/:id/pdf
+- [ ] Links: /api/care/assessments/:id · /api/care/plans/:id
+
+### Notes /therapist/documentation and one note
+
+Files: notes-page.tsx, doc-workspace.tsx
+
+- [ ] Buttons: Add addendum · Approve and co-sign · Clear search · Delete capture · Generate again / Generate draft · Keep this version · Microphone not working? · My documentation / Documentation · New note · Participant consented to AI processing · Pause · Redact · Reject · Request changes · Resolve · Resume · Save · Save correction / Confirm as heard · Save edit / Accept / Reviewed · Save observations · Save selection · Share summary · Sign and send to supervisor / Sign note · Start · Stop and transcribe · Try again
+- [ ] Saved actions: addendum · co-sign · consent · dictation · generate · observations · redact · resolve · resolve-sync · review · section · segment · share · sign · sources
+- [ ] API calls: /api/care/documentation · /api/care/documentation/:id
+- [ ] Links: none
+
+### Follow-ups /therapist/coordination
+
+Files: tasks-page.tsx, coord-task.tsx
+
+- [ ] Buttons: Accept · Acknowledge receipt · Add · Approve · Cancel task · Clear search · Complete task · Dismiss · Draft handover summary with AI · Escalate · Keep this version · New task · Reassign · Record attempt · Reopen · Return for changes · Send handover · Send secure message · Send to Scheduling · Tasks
+- [ ] Saved actions: acknowledge · assign · attempt · cancel · checklist · comment · draft-summary · escalate · handover · patient-message · priority · reopen · resolve-conflict · review · send-scheduling · status · suggestion
+- [ ] API calls: /api/care/coordination · /api/care/coordination/:id
+- [ ] Links: none
+
+### Reports /therapist/progress
+
+Files: therapist-reports-hub.tsx, episode-workspace.tsx
+
+- [ ] Buttons: + · Confirm as clinician · Create report · Progress and reports · Reassessment · Record observation · Refresh · Revise target · Save and continue next visit · Save finding · Save observation · Save revision · Set progress status · Sign discharge · Sign reassessment · Start reassessment · Verify
+- [ ] Saved actions: checklist · discharge · goal-status · observation · request-report · review-finalise · review-item · review-pause · revise-goal · start-review · verify-observation
+- [ ] API calls: /api/care/progress/:id · /api/care/reports/therapist · /api/care/reports/therapist/:id
+- [ ] Links: /care/reports/therapists

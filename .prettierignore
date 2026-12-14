@@ -5,3 +5,5 @@ pnpm-lock.yaml
 next-env.d.ts
 .netlify
 .vercel
+.claude
+.parity
