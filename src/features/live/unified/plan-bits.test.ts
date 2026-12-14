@@ -46,6 +46,7 @@ const session = (gas: Record<string, number>, attendance = "Completed"): PlanSes
   gas,
   results: {},
   late: false,
+  home: "",
   note: "",
   recording: "Off",
 });

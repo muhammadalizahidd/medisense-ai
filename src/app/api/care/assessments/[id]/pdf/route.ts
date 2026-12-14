@@ -9,6 +9,7 @@ import { handle, parseId, UserFacingError } from "@/server/http";
 import { planSessions } from "@/server/plan-sessions";
 import { planDetail } from "@/server/tplan";
 import { goalProgressTable } from "@/lib/live/goal-progress";
+import { reviewedGoals } from "@/lib/live/review-measure";
 import { reviewName } from "@/lib/live/review-paper";
 
 type Params = { params: Promise<{ id: string }> };
@@ -29,7 +30,10 @@ export async function GET(request: Request, { params }: Params) {
     const sessions = plan ? await planSessions(parseId(plan.id)) : [];
     const progress = plan
       ? goalProgressTable(
-          plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state)),
+          // A signed review keeps the goals it reviewed; the next plan version may differ.
+          new URL(request.url).searchParams.get("report") === "review" && a.ot
+            ? reviewedGoals(plan, a.ot.review, sessions)
+            : plan.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state)),
           sessions,
           (iso) =>
             new Intl.DateTimeFormat("en-AU", {

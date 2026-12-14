@@ -14,7 +14,13 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 9. Plan and goals
 - [x] 10. Sessions list and session steps
 - [x] 11. Notes and the AI note
-- [ ] 12. Review and progress report
+- [x] 12. Review and progress report
+  - Each goal is measured again with a decision; the COPM re-score stays as an optional fold, and no longer blocks a discharge.
+  - The review and the report are signed separately. Reviews signed earlier count as report signed.
+  - Sharing only names recipients today, so the button reads "Sign report" and says nothing is sent.
+  - A signed review keeps a copy of the goals it reviewed, so plan v2 doesn't change the old report.
+  - Plan actions can now name a goal (optional). Blocking a goal lists every overdue action.
+  - Equipment, home program and open items are folded under the outcome; the session by session table follows the report's signature.
 - [ ] 13. Patient profile
 - [-] 14a. Remaining therapist pages (dropped)
 - [-] 14b. Everyone else (dropped)

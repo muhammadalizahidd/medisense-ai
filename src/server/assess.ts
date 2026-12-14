@@ -46,7 +46,16 @@ import { OT_TEMPLATE } from "@/lib/live/templates";
 import { blankItem, itemSummary, suggestAreas } from "@/lib/live/assess-items";
 import { otContext } from "@/lib/live/ot-report";
 import { registrationOf } from "./registration";
-import { planAction, planDetail } from "./tplan";
+import {
+  entryOf,
+  needsNewVersion,
+  reportSignature,
+  reviewedGoals,
+  signingChecks,
+} from "@/lib/live/review-measure";
+import { episodeFacts, readNotes, writeNotes } from "@/lib/live/review-paper";
+import { planSessions } from "./plan-sessions";
+import { carryReview, planAction, planDetail } from "./tplan";
 import { startPlan } from "./clinical";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -845,6 +854,7 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
       "ot-comment",
       "ot-review",
       "ot-review-sign",
+      "ot-review-report",
     ].includes(action.type);
     if (locked && !afterSign)
       throw new UserFacingError("A signed assessment changes only by amendment.", 409);
@@ -1047,15 +1057,24 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           }
           review.rescore = { ...review.rescore, [action.rescore.goalId]: cur };
         }
+        if (action.goal) {
+          const { goalId, ...change } = action.goal;
+          review.goals = {
+            ...review.goals,
+            [goalId]: { ...entryOf(review, goalId), ...change },
+          };
+        }
         if (action.comments !== undefined) review.comments = action.comments;
         if (action.outcome !== undefined) review.outcome = action.outcome;
         if (action.confirm !== undefined) review.confirm = action.confirm;
         set.ot = { ...f, review };
         note = action.rescore
           ? "COPM re-score recorded"
-          : action.outcome !== undefined
-            ? `Review outcome: ${action.outcome || "cleared"}`
-            : "Progress review updated";
+          : action.goal
+            ? "Goal reviewed"
+            : action.outcome !== undefined
+              ? `Review outcome: ${action.outcome || "cleared"}`
+              : "Progress review updated";
         break;
       }
       case "ot-review-sign": {
@@ -1070,43 +1089,115 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         const p = await planDetail(u, plan._id);
         if (!["Active", "Under Review", "Paused"].includes(p.state))
           throw new UserFacingError("Sign the treatment plan first.", 409);
-        if (!f.review.outcome) throw new UserFacingError("Choose the review outcome.");
-        if (!f.review.confirm) throw new UserFacingError("Tick the confirmation.");
-        const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
-        if (
-          f.review.outcome === "Discharge" &&
-          live.some((g) => f.review.rescore[g.id]?.p === undefined)
-        )
-          throw new UserFacingError("Re-score the COPM for every goal before discharge.", 409);
-        for (const g of live) {
-          const r = f.review.rescore[g.id];
-          if (r?.p === undefined) continue;
+        const sessions = await planSessions(plan._id);
+        const goals = reviewedGoals(p, f.review, sessions);
+        const missing = signingChecks(f.review, goals, {
+          unsigned: episodeFacts(p, sessions).unsigned,
+          leaving: readNotes(f.review.comments).reason,
+          person: "the patient",
+        }).find((x) => !x.ok);
+        if (missing) throw new UserFacingError(`Still needed: ${missing.name.toLowerCase()}.`, 409);
+        const { outcome } = f.review;
+        const nextReview =
+          action.nextReviewDate ||
+          new Date(now.getTime() + 56 * 86_400_000).toISOString().slice(0, 10);
+        // Each step can be repeated: a signature that failed half way is simply pressed again.
+        const context = `Measured at the review of ${p.ref} v${p.version}`;
+        for (const g of goals) {
+          const { measured, conditions } = entryOf(f.review, g.id);
+          const done = p.goals
+            .find((x) => x.id === g.id)
+            ?.points.some((x) => x.context.startsWith(context) && x.value === measured);
+          if (!measured.trim() || done) continue;
           await planAction(u, plan._id, {
             type: "measure",
             goalId: g.id,
-            value: String(r.p),
-            source: "Validated instrument",
-            context: `COPM re-score at review${r.s !== undefined ? `; satisfaction ${r.s}/10` : ""}`,
+            value: measured.trim(),
+            source: "Direct observation",
+            context: conditions ? `${context}: ${conditions}`.slice(0, 300) : context,
             interpretation: "",
           });
         }
-        const notes =
-          f.review.comments.trim() || `Progress review: ${f.review.outcome.toLowerCase()}.`;
+        const written = f.review.comments.trim() || `Progress review: ${outcome.toLowerCase()}.`;
+        const notes = (written.length >= 5 ? written : `${written} Reviewed.`).slice(0, 2000);
+        const carrying = outcome === "Continue plan" || outcome === "Revise goals";
+        const revise = carrying && needsNewVersion(f.review, goals);
         await planAction(u, plan._id, {
           type: "review",
-          decision:
-            f.review.outcome === "Discharge"
-              ? "Complete"
-              : f.review.outcome === "Revise goals"
-                ? "Revise"
-                : "Continue",
-          notes: notes.length >= 5 ? notes : `${notes} Reviewed.`,
-          nextReviewDate:
-            action.nextReviewDate ||
-            new Date(now.getTime() + 56 * 86_400_000).toISOString().slice(0, 10),
+          decision: outcome === "Discharge" ? "Complete" : revise ? "Revise" : "Continue",
+          notes,
+          nextReviewDate: nextReview,
         });
-        set.ot = { ...f, review: { ...f.review, signed: { by: u.name, at: now.toISOString() } } };
-        note = `Progress report signed: ${f.review.outcome}`;
+        if (revise) {
+          const draft = await db.plans.findOne(
+            { clientId: a.clientId, needId: a.needId, version: p.version + 1 },
+            { projection: { _id: 1 } },
+          );
+          if (draft)
+            await carryReview(
+              u,
+              draft._id,
+              goals.map((g) => ({ goalId: g.id, ...entryOf(f.review, g.id) })),
+            );
+        }
+        if (outcome === "Reassess first" || outcome === "Refer on") {
+          const refer = outcome === "Refer on";
+          await insertTask(u, {
+            ...taskBase(client, a),
+            title: `${refer ? "Refer on" : "Reassess"} after review: ${client.name} (${a.support})`,
+            category: "Care Coordination",
+            status: "Assigned",
+            priority: "Normal",
+            team: "Clinical",
+            assigneeId: u._id,
+            assigneeName: u.name,
+            dueAt: new Date(now.getTime() + 7 * 86_400_000),
+            visibility: "Team Only",
+            idemKey: `review:${a._id.toHexString()}:${refer ? "refer" : "reassess"}`,
+            checklist: [
+              { label: refer ? "Choose the service and refer" : "Book the reassessment" },
+            ],
+            historyNote: `Review signed: ${outcome.toLowerCase()}`,
+          }).catch(() => undefined);
+        }
+        set.ot = {
+          ...f,
+          review: {
+            ...f.review,
+            signed: { by: u.name, at: now.toISOString() },
+            reportSigned: null,
+            snapshot: {
+              planRef: p.ref,
+              version: p.version,
+              nextReview: outcome === "Discharge" ? "" : nextReview,
+              goals,
+            },
+          },
+        };
+        note = `Progress review signed: ${outcome}`;
+        break;
+      }
+      case "ot-review-report": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const f = flowOf(e);
+        const review = { ...f.review };
+        if (!review.signed) throw new UserFacingError("Sign the review first.", 409);
+        if (reportSignature(review))
+          throw new UserFacingError("The progress report is signed and locked.", 409);
+        if (action.section)
+          review.sections = {
+            ...review.sections,
+            [action.section.key]: { body: action.section.body },
+          };
+        if (action.tell)
+          review.comments = writeNotes({ ...readNotes(review.comments), tell: action.tell });
+        if (action.sign) review.reportSigned = { by: u.name, at: now.toISOString() };
+        set.ot = { ...f, review };
+        note = action.sign
+          ? "Progress report signed"
+          : action.section
+            ? `Progress report section edited: ${action.section.key}`
+            : "Progress report recipients updated";
         break;
       }
       case "consent": {

@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/toast";
 import type { AssessDto } from "@/lib/live/assess";
 import { blankItem } from "@/lib/live/assess-items";
 import { api, ApiError } from "@/lib/live/client";
-import type { Answer, ItemPatch, OtFlow, OtPatch } from "@/lib/live/ot-flow";
+import type { Answer, ItemPatch, OtFlow, OtPatch, ReviewGoal } from "@/lib/live/ot-flow";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import type { Spot } from "./flat-questions";
 
@@ -25,6 +25,7 @@ export type ReviewEdit = {
   comments?: string;
   confirm?: boolean;
   rescore?: { goalId: string; p?: number | null; s?: number | null };
+  goal?: { goalId: string } & Partial<ReviewGoal>;
 };
 
 type Ctx = {

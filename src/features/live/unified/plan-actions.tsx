@@ -19,6 +19,9 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
   const [text, setText] = useState("");
   const [owner, setOwner] = useState("");
   const [due, setDue] = useState("");
+  const [goalId, setGoalId] = useState("");
+  const goals = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
+  const goalNumber = (id?: string) => goals.findIndex((g) => g.id === id) + 1;
   return (
     <>
       <Lab>Actions · become follow-ups with an owner and due date</Lab>
@@ -29,7 +32,10 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
               key={x.id}
               className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-small sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto]"
             >
-              <span className="text-ink-900">{x.text}</span>
+              <span className="text-ink-900">
+                {goalNumber(x.goalId) > 0 && <b className="mr-1.5">G{goalNumber(x.goalId)}</b>}
+                {x.text}
+              </span>
               <span>
                 <span className="inline-flex min-h-8 items-center rounded-full bg-select px-3.5 text-small font-semibold text-on-select">
                   {x.owner || "Not assigned"}
@@ -55,7 +61,7 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
           ))}
         </ul>
       )}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_9rem_10rem_auto]">
         <input
           className={inputClass}
           aria-label="New action"
@@ -64,6 +70,17 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        <Select
+          aria-label="Goal this unblocks"
+          className={fieldHeight}
+          value={goalId}
+          onChange={(e) => setGoalId(e.target.value)}
+        >
+          <option value="">Any goal</option>
+          {goals.map((g, i) => (
+            <option key={g.id} value={g.id}>{`G${i + 1}`}</option>
+          ))}
+        </Select>
         <Select
           aria-label="Owner"
           className={fieldHeight}
@@ -84,12 +101,19 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
           onClick={async () => {
             const actions = [
               ...p.ot.actions,
-              { id: crypto.randomUUID(), text: text.trim(), owner, ...(due ? { due } : {}) },
+              {
+                id: crypto.randomUUID(),
+                text: text.trim(),
+                owner,
+                ...(due ? { due } : {}),
+                ...(goalId ? { goalId } : {}),
+              },
             ];
             if (await planAct({ type: "ot-plan", actions }, "Action added")) {
               setText("");
               setOwner("");
               setDue("");
+              setGoalId("");
             }
           }}
         >

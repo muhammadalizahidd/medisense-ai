@@ -1226,7 +1226,47 @@ export const goalProgress: Record<GasLevel, string> = {
   1: "Better",
   2: "Much better",
 };
-export const reviewOutcomes = ["Continue plan", "Revise goals", "Discharge"] as const;
+// "Revise goals" is no longer offered, but reviews that chose it still read.
+export const reviewOutcomes = [
+  "Continue plan",
+  "Revise goals",
+  "Discharge",
+  "Reassess first",
+  "Refer on",
+] as const;
+export const reviewDecisions = ["Achieved", "Continue", "Modify", "Stop"] as const;
+export type ReviewDecision = (typeof reviewDecisions)[number];
+
+/** One goal at the review. `wording` is the new wording for Modify and the reason for Stop. */
+export type ReviewGoal = {
+  measured: string;
+  conditions: string;
+  decision: string;
+  wording: string;
+  target: string;
+  by: string;
+};
+export const blankReviewGoal: ReviewGoal = {
+  measured: "",
+  conditions: "",
+  decision: "",
+  wording: "",
+  target: "",
+  by: "",
+};
+
+/** A goal as it stood when the review was signed: the next plan version may change it. */
+export type ReviewedGoal = {
+  id: string;
+  title: string;
+  unit: string;
+  type: string;
+  baseline: string;
+  target: string;
+  targetDate: string;
+  /** The last session's result, ready to read. */
+  last: string;
+};
 
 /* ------------------------------------------------------------------ the record */
 
@@ -1274,6 +1314,17 @@ export type OtFlow = {
     outcome: string;
     confirm: boolean;
     signed: { by: string; at: string } | null;
+    goals?: Record<string, ReviewGoal>;
+    /** The therapist's own text for a section of the progress report. */
+    sections?: Record<string, { body: string }>;
+    snapshot?: {
+      planRef: string;
+      version: number;
+      nextReview: string;
+      goals: ReviewedGoal[];
+    };
+    /** Null until the report is signed; absent on reviews signed before reports had a signature. */
+    reportSigned?: { by: string; at: string } | null;
   };
 };
 
@@ -1924,6 +1975,23 @@ export const otActions = [
     comments: t(4000).optional(),
     outcome: z.union([z.enum(reviewOutcomes), z.literal("")]).optional(),
     confirm: z.boolean().optional(),
+    goal: z
+      .object({
+        goalId: t(60),
+        measured: t(200).optional(),
+        conditions: t(500).optional(),
+        decision: z.union([z.enum(reviewDecisions), z.literal("")]).optional(),
+        wording: t(600).optional(),
+        target: t(200).optional(),
+        by: day.optional(),
+      })
+      .optional(),
   }),
   z.object({ type: z.literal("ot-review-sign"), nextReviewDate: day.default("") }),
+  z.object({
+    type: z.literal("ot-review-report"),
+    section: z.object({ key: t(40), body: t(8000) }).optional(),
+    tell: z.array(t(80)).max(10).optional(),
+    sign: z.boolean().optional(),
+  }),
 ] as const;

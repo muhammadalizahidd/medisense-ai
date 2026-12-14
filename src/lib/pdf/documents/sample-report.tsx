@@ -192,6 +192,7 @@ export function ClinicalPaperDocument({
   clinical,
   tables = {},
   children,
+  appendix,
 }: {
   title: string;
   author: string;
@@ -200,6 +201,8 @@ export function ClinicalPaperDocument({
   clinical: ClinicalPaper;
   tables?: Partial<Record<string, ReactNode>>;
   children?: ReactNode;
+  /** Extra tables after the signature. */
+  appendix?: ReactNode;
 }) {
   const label = [s.cell, { width: "16%", fontFamily: BOLD, backgroundColor: c.mintSoft }];
   const value = [s.cell, { width: "34%" }];
@@ -289,6 +292,7 @@ export function ClinicalPaperDocument({
           ))}
         </View>
         <Text style={{ marginTop: 10, fontSize: 8, color: c.ink500 }}>{clinical.footnote}</Text>
+        {appendix}
         <Text style={s.footerLeft} fixed>
           {footer}
         </Text>

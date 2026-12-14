@@ -5,6 +5,8 @@ import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TabPanel, Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
+import { cn } from "@/lib/cn";
+import { entryOf } from "@/lib/live/review-measure";
 import type { AssessDto } from "@/lib/live/assess";
 import { useResource } from "@/lib/live/client";
 import type { OtFlow } from "@/lib/live/ot-flow";
@@ -58,7 +60,11 @@ const offlineEdits = new Set([
 ]);
 
 function applyReview(r: OtFlow["review"], x: ReviewEdit): OtFlow["review"] {
-  const { rescore, ...rest } = x;
+  const { rescore, goal, ...rest } = x;
+  if (goal) {
+    const { goalId, ...change } = goal;
+    return { ...r, goals: { ...r.goals, [goalId]: { ...entryOf(r, goalId), ...change } } };
+  }
   if (!rescore) return { ...r, ...rest };
   const { goalId, p, s } = rescore;
   const mine = { ...r.rescore[goalId] };
@@ -276,7 +282,15 @@ export function UnifiedWorkspace({
           <TabPanel id={main} value={main}>
             <div className="flex flex-col gap-4">
               {step && <StepCards step={step} />}
-              <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+              <div
+                className={cn(
+                  "grid gap-3.5",
+                  // The review's side column lists each report with its status.
+                  main === "review"
+                    ? "xl:grid-cols-[minmax(0,1fr)_20rem]"
+                    : "xl:grid-cols-[minmax(0,1fr)_18rem]",
+                )}
+              >
                 <div className="flex min-w-0 flex-col gap-4">
                   {step === "areas" && <ScenarioTab />}
                   {step === "assess" && <AssessStep />}

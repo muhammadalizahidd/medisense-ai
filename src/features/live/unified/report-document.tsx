@@ -49,18 +49,21 @@ export function ReportDocument({
 }
 
 /** The numbered report: letterhead, the details grid, what was filled in, then the signature. */
-function ClinicalPaperView({
+export function ClinicalPaperView({
   clinical,
   sections,
   tables,
   onEdit,
   children,
+  appendix,
 }: {
   clinical: ClinicalPaper;
   sections: ReportPaper["sections"];
   tables: Partial<Record<string, ReactNode>>;
   onEdit?: (key: string) => void;
   children?: ReactNode;
+  /** Extra tables after the signature. */
+  appendix?: ReactNode;
 }) {
   const label =
     "w-[16%] border border-border bg-sunken px-2.5 py-1.5 text-left font-semibold text-ink-900";
@@ -144,6 +147,7 @@ function ClinicalPaperView({
       <p className="mt-4 border-t border-border pt-2 text-caption text-ink-500">
         {clinical.footnote}
       </p>
+      {appendix}
     </article>
   );
 }

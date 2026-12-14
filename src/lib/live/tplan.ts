@@ -238,7 +238,7 @@ export type PlanOtDto = {
   /** Start time of every session, "HH:MM"; the sessions are booked when the plan is signed. */
   time?: string;
   deliveredBy: string[];
-  actions: { id: string; text: string; owner: string; due?: string }[];
+  actions: { id: string; text: string; owner: string; due?: string; goalId?: string }[];
   homeProgram: string[];
   notes: string;
   order: string[];
@@ -363,6 +363,8 @@ export type PlanSessionRow = {
   results: Record<string, string>;
   /** The patient arrived late. */
   late: boolean;
+  /** How the home program went, as recorded on the note step. */
+  home: string;
   note: string;
   recording: string;
 };
@@ -545,7 +547,16 @@ export const planActionSchema = z.discriminatedUnion("type", [
     time: z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)]).optional(),
     deliveredBy: z.array(t(80)).max(6).optional(),
     actions: z
-      .array(z.object({ id: t(60), text: t(300).min(2), owner: t(60), due: day.optional() }))
+      .array(
+        z.object({
+          id: t(60),
+          text: t(300).min(2),
+          owner: t(60),
+          due: day.optional(),
+          /** The goal this action unblocks, when it belongs to one. */
+          goalId: t(60).optional(),
+        }),
+      )
       .max(30)
       .optional(),
     homeProgram: z.array(t(200)).max(20).optional(),

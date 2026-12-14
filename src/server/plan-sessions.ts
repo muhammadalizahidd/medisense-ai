@@ -212,6 +212,7 @@ export async function planSessions(planId: ObjectId): Promise<PlanSessionRow[]> 
       gas,
       results: measuredResults(e?.interventions ?? []),
       late: Boolean(e?.late),
+      home: e?.wrap?.homeProgram ?? "",
       note: v.note?.assessment || v.note?.text?.slice(0, 200) || "",
       recording: call?.recording.deleted ? "Deleted per policy" : (call?.recording.status ?? "Off"),
     };

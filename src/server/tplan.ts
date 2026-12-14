@@ -1618,6 +1618,60 @@ async function reviseVersion(u: UserDoc, p: PlanDoc, e: PlanExtDoc, reason: stri
   return copy._id.toHexString();
 }
 
+/** A review's decision for one goal, as it changes the next version of the plan. */
+export type GoalChange = {
+  goalId: string;
+  decision: string;
+  measured: string;
+  wording: string;
+  target: string;
+  by: string;
+};
+
+/**
+ * Carries a review's decisions into the draft made from the reviewed plan. Only a draft is touched,
+ * and applying the same decisions twice gives the same draft.
+ */
+export async function carryReview(u: UserDoc, id: ObjectId, changes: GoalChange[]) {
+  const db = await collections();
+  const col = await exts();
+  const [plan, ext] = await Promise.all([db.plans.findOne({ _id: id }), col.findOne({ _id: id })]);
+  if (!plan || !ext || ext.state !== "Draft") return;
+  const now = new Date();
+  const goals = { ...ext.goals };
+  const next = plan.goals.map((g) => {
+    const c = changes.find((x) => x.goalId === g.id);
+    if (!c) return g;
+    const x = goals[g.id] ?? defaultGoalExt(g);
+    const carried = { ...g, baseline: c.measured || g.baseline };
+    if (c.decision === "Modify") {
+      goals[g.id] = {
+        ...x,
+        title: c.wording ? c.wording.slice(0, 120) : x.title,
+        targetDate: c.by || x.targetDate,
+      };
+      return {
+        ...carried,
+        description: c.wording || g.description,
+        target: c.target || g.target,
+      };
+    }
+    if (c.decision === "Achieved" || c.decision === "Stop") {
+      const reason = c.decision === "Achieved" ? "Achieved at review" : "Stopped at review";
+      goals[g.id] = {
+        ...x,
+        state: c.decision === "Achieved" ? "Achieved" : "Discontinued",
+        achievedBy: c.decision === "Achieved" ? u.name : x.achievedBy,
+        closure: { reason, note: c.wording, by: u.name, at: now },
+      };
+      return g;
+    }
+    return carried;
+  });
+  await db.plans.updateOne({ _id: id }, { $set: { goals: next, updatedAt: now } });
+  await col.updateOne({ _id: id }, { $set: { goals } });
+}
+
 /* ------------------------------------------------------------------ AI (section 12) */
 
 async function aiGoals(p: PlanDoc, name: string, notes: string) {

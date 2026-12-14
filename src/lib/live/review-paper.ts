@@ -1,7 +1,18 @@
-import { sampleReport, sampleTherapyOf, type SampleReportContent } from "@/data/sample-report";
+import { sampleReport, sampleTherapyOf } from "@/data/sample-report";
 import type { AssessDto } from "./assess";
+import { practitioner, type Discipline } from "./catalogue";
+import { withUnit } from "./goal-results";
 import { interventionGroups, type OtFlow } from "./ot-flow";
-import type { PaperSection } from "./report-paper";
+import type { ClinicalPaper, PaperSection } from "./report-paper";
+import {
+  came,
+  entryOf,
+  hoursDelivered,
+  outcomeTitle,
+  reportSignature,
+  reviewedGoals,
+  statusText,
+} from "./review-measure";
 import type { GoalDto, PlanFullDto, PlanSessionRow } from "./tplan";
 
 /**
@@ -60,8 +71,6 @@ export function goalOutcome(
   return g.baseline && score > Number(g.baseline) ? "Partly met" : "Not met";
 }
 
-const came = (s: PlanSessionRow) => ["Completed", "Partially Completed"].includes(s.attendance);
-
 /** The equipment and home changes the plan's goals called for. */
 export function equipmentOf(p: PlanFullDto) {
   const kinds = [
@@ -89,31 +98,28 @@ export function episodeFacts(p: PlanFullDto, sessions: PlanSessionRow[]) {
   };
 }
 
-const fullDate = (iso: string) =>
+const day = (iso: string) =>
   iso
     ? new Intl.DateTimeFormat("en-AU", {
         day: "numeric",
-        month: "long",
+        month: "short",
         year: "numeric",
         timeZone: "Australia/Brisbane",
       }).format(new Date(iso.length === 10 ? `${iso}T00:00:00+10:00` : iso))
     : "";
 
 export type ReviewPaper = {
-  sample: SampleReportContent;
-  values: Record<string, string>;
-  prompting: boolean;
+  clinical: ClinicalPaper;
   sections: PaperSection[];
-  /** One row per goal: goal, baseline, target, final, satisfaction, outcome. */
+  /** One row per goal: goal, baseline, at review, target, status. */
   results: string[][];
 };
 
-export const resultHeads = ["Goal", "Baseline", "Target", "Final", "Satisfaction", "Outcome"];
+export const resultHeads = ["Goal", "Baseline", "At review", "Target", "Status"];
 
 /**
- * The review laid out like the assessment report: what was decided, the sessions, the final result
- * for each goal, what the patient keeps using and what comes next. Until the review is signed it
- * shows what is still to write.
+ * The progress or discharge report: the sessions delivered, each goal's progress, the measures, the
+ * therapist's summary and the recommendation. The page and the PDF are both drawn from this.
  */
 export function reviewPaper(
   a: AssessDto,
@@ -122,138 +128,146 @@ export function reviewPaper(
   review: OtFlow["review"],
 ): ReviewPaper {
   const therapy = sampleTherapyOf(p.discipline);
-  const base = sampleReport(therapy);
-  const lower = therapy.toLowerCase();
-  const first = p.participant.split(" ")[0] ?? p.participant;
+  const sample = sampleReport(therapy);
   const notes = readNotes(review.comments);
   const leaving = review.outcome === "Discharge";
+  const signed = reportSignature(review);
   const facts = episodeFacts(p, sessions);
-  const goals = reviewGoals(p);
-  const kind = leaving ? "discharge report" : "progress review report";
+  const goals = reviewedGoals(p, review, sessions);
+  const version = review.snapshot?.version ?? p.version;
+  const kind = leaving ? "discharge report" : "progress report";
+
+  const held = facts.attended + facts.missed;
+  const minutes = p.ot.minutes ? `, ${p.ot.minutes} minutes each` : "";
+  const hours = Math.round(hoursDelivered(sessions) * 100) / 100;
+  const kit = equipmentOf(p).map((x) => x.name);
+  const list = (xs: string[]) => xs.join(", ").toLowerCase();
+  const supports = [
+    `${held} of ${facts.planned} planned sessions (${facts.attended} attended, ${facts.missed} did not attend)${minutes} — ${hours} hours.`,
+    p.interventions.length > 0 &&
+      `Provided: ${list([...new Set(p.interventions.map((x) => x.name))])}.`,
+    kit.length > 0 && `Equipment and home changes: ${list(kit)}.`,
+    p.ot.homeProgram.length > 0 && `Home program: ${p.ot.homeProgram.join(", ")}.`,
+  ];
+
+  const results = goals.map((g, i) => {
+    const e = entryOf(review, g.id);
+    return [
+      `G${i + 1} ${g.title}`,
+      withUnit(g.baseline, g.unit),
+      withUnit(e.measured, g.unit),
+      withUnit(g.target, g.unit),
+      statusText(g, review, facts.attended, facts.planned),
+    ];
+  });
+  const why = goals.flatMap((g, i) => {
+    const e = entryOf(review, g.id);
+    return [
+      e.conditions && `G${i + 1}: ${e.conditions}`,
+      e.decision === "Stop" && e.wording && `G${i + 1} stopped: ${e.wording}`,
+    ].filter(Boolean) as string[];
+  });
+
+  const copm = goals.flatMap((g, i) => {
+    const r = review.rescore[g.id];
+    if (r?.p === undefined && r?.s === undefined) return [];
+    const from = g.unit === "/10" && g.baseline ? `${g.baseline} → ` : "";
+    const parts = [
+      r.p !== undefined && `performance ${from}${r.p}`,
+      r.s !== undefined && `satisfaction ${r.s}`,
+    ].filter(Boolean);
+    return [`G${i + 1} COPM ${parts.join("; ")}.`];
+  });
+
+  const next = review.snapshot?.nextReview;
+  const changes = goals.flatMap((g, i) => {
+    const e = entryOf(review, g.id);
+    if (e.decision !== "Modify") return [];
+    const to = [e.wording, e.target && `target ${withUnit(e.target, g.unit)}`].filter(Boolean);
+    return [`G${i + 1} becomes: ${to.join(", ")}${e.by ? ` by ${day(e.by)}` : ""}.`];
+  });
+  const recommendation = review.outcome
+    ? [
+        `${outcomeTitle(review.outcome, version)}.`,
+        leaving && notes.reason && `Reason: ${notes.reason}.`,
+        ...changes,
+        ...p.ot.actions.map((x) => `${x.text} (${x.owner || "not assigned"}).`),
+        !leaving && next && `Next review ${day(next)}.`,
+        notes.tell.length > 0 && `This report is for: ${notes.tell.join(", ")}.`,
+      ]
+    : [];
 
   const section = (
     key: string,
     heading: string,
-    intro: string,
-    body: (string | false)[],
-    prompts: string[] = [],
-    filled = body.some(Boolean),
+    lines: (string | false | undefined)[],
   ): PaperSection => ({
     key,
     heading,
-    intro: intro || null,
-    body: body.filter(Boolean).join("\n"),
-    prompts: !review.signed && !filled ? prompts : [],
+    intro: null,
+    body: review.sections?.[key]?.body ?? lines.filter(Boolean).join("\n"),
+    prompts: [],
   });
-
-  const amount = (v: string, unit: string) =>
-    v ? (unit === "/10" ? `${v} of 10` : `${v} ${unit}`.trim()) : "–";
-  const score = (v: number | undefined) => (v === undefined ? "–" : `${v} of 10`);
-  const results = goals.map((g, i) => {
-    const r = review.rescore[g.id];
-    return [
-      `${i + 1}. ${g.title}`,
-      amount(g.baseline, g.unit),
-      amount(g.target, g.unit),
-      score(r?.p),
-      score(r?.s),
-      goalOutcome(g, r?.p),
-    ];
-  });
-
-  const kit = equipmentOf(p).map((x) => x.name);
   const sections = [
+    section("supports", "Supports delivered", supports),
+    section("goals", "Progress against goals", [
+      notes.partly && `Goals not fully met: ${notes.partly}`,
+      ...why,
+    ]),
     section(
-      "outcome",
-      leaving ? "Reason for Discharge" : "Outcome of the Review",
-      leaving
-        ? "Why this course of therapy is ending."
-        : "What was decided with the participant at this review.",
-      [review.outcome && `Outcome: ${review.outcome}.`, notes.reason && `Reason: ${notes.reason}.`],
-      ["The outcome of the review", "The reason, if therapy is ending"],
+      "measures",
+      "Standardised measures",
+      copm.length ? copm : ["No standardised measures were repeated at this review."],
     ),
-    section(
-      "service",
-      "Therapy Provided",
-      "The sessions delivered under the treatment plan, counted from the session records.",
-      [
-        `${facts.attended} of ${facts.planned} planned sessions attended${p.ot.interval ? `, ${p.ot.interval.toLowerCase()}` : ""}${p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}.`,
-        facts.first &&
-          facts.last &&
-          `From ${fullDate(facts.first.start)} to ${fullDate(facts.last.visit.start)}.`,
-        facts.missed > 0 && `Did not attend: ${facts.missed}.`,
-      ].map((x) => x || false),
-    ),
-    section(
-      "goals",
-      "Goals and Final Results",
-      "Each goal's starting point and target, with the score the participant gave at this review. Performance and satisfaction are scored from 1 to 10.",
-      [notes.partly && `Goals not fully met: ${notes.partly}`],
-      ["A final score for every goal"],
-      goals.length > 0 && goals.every((g) => review.rescore[g.id]?.p !== undefined),
-    ),
-    section(
-      "home",
-      "Equipment and Home Program",
-      `What ${first} continues to use and practise at home.`,
-      [
-        kit.length > 0 && `Equipment and home changes: ${kit.join(", ")}.`,
-        p.ot.homeProgram.length > 0 && `Home program: ${p.ot.homeProgram.join(", ")}.`,
-      ],
-      ["Home program activities", "Equipment supplied"],
-    ),
-    section(
-      "advice",
-      leaving ? "Recommendations" : "Comments and Next Steps",
-      leaving
-        ? "What the treating therapist recommends from here, and when to seek a new referral."
-        : "The treating therapist's comments at this review.",
-      [notes.advice],
-      [leaving ? "Recommendations after discharge" : "Comments from the review"],
-    ),
-    ...(p.ot.actions.length
-      ? [
-          section(
-            "actions",
-            "Follow-up Actions",
-            "Actions recorded in the treatment plan, and who looks after each one.",
-            p.ot.actions.map((x) => `• ${x.text} (${x.owner || "not assigned"})`),
-          ),
-        ]
-      : []),
-    ...(notes.tell.length
-      ? [section("tell", "Who This Report Is For", "", [notes.tell.join(", ")])]
-      : []),
+    section("summary", "Summary", [notes.advice]),
+    section("recommendation", "Recommendation", recommendation),
   ];
 
+  const dob = a.profile.dateOfBirth;
+  const from = a.signed?.at ?? facts.first?.start ?? "";
+  const to = review.signed?.at ?? new Date().toISOString();
   return {
-    sample: {
-      ...base,
-      heading: ["Confidential information", `${therapy} ${kind}`],
-      details: [
-        ["Name", "Plan Reference"],
-        ["Birth Date", "Report Date"],
-        ["Treating Therapist", "Assessment Reference"],
-        ["Sessions Attended", leaving ? "Last Session" : "Outcome"],
-      ],
-      intro: [
-        (base.intro[0] ?? "").replace("assessment report", kind),
-        `This report closes the review of the participant's ${lower} plan: the therapy they received, the result for each goal, and what happens next. Scores are the participant's own ratings; the interpretation is the treating therapist's.`,
-      ],
-    },
-    values: {
-      Name: p.participant,
-      "Plan Reference": `${p.ref} v${p.version}`,
-      "Birth Date": a.profile.dateOfBirth ? fullDate(a.profile.dateOfBirth) : "",
-      "Report Date": fullDate(review.signed?.at ?? new Date().toISOString()),
-      "Treating Therapist": p.clinician,
-      "Assessment Reference": a.ref,
-      "Sessions Attended": `${facts.attended} of ${facts.planned}`,
-      "Last Session": facts.last ? fullDate(facts.last.visit.start) : "",
-      Outcome: review.outcome,
-    },
-    prompting: sections.some((s) => s.prompts.length > 0),
     sections,
     results,
+    clinical: {
+      organisation: [
+        "Medisense Allied Health",
+        sample.address.slice(0, 2).join(", "),
+        [sample.address[2], sample.website.href.replace(/^https?:\/\//, "")]
+          .filter(Boolean)
+          .join(" · "),
+      ],
+      title: `${p.discipline} ${kind}`,
+      details: [
+        ["Name", p.participant, "MRN", p.participantId],
+        ["Program", a.profile.program || (dob ? "" : p.support), "Plan", `${p.ref} v${version}`],
+        [
+          "Period",
+          from ? `${day(from)} – ${day(to)}` : "",
+          "Report date",
+          day(signed?.at ?? new Date().toISOString()),
+        ],
+      ],
+      signature: {
+        name: signed?.by ?? p.clinician,
+        role: practitioner[p.discipline as Discipline] ?? "Therapist",
+        body: a.registration?.body || "Ahpra",
+        number: a.registration?.number || "Not recorded",
+        signed: signed ? day(signed.at) : "Not signed yet",
+      },
+      footnote:
+        "This report contains confidential health information. Share only with the people it is for.",
+    },
   };
+}
+
+/** What the report must say before it can be signed. */
+export function reportChecks(paper: ReviewPaper, sessions: PlanSessionRow[]) {
+  const written = (key: string) => Boolean(paper.sections.find((s) => s.key === key)?.body.trim());
+  return [
+    { name: "Supports delivered (from sessions)", ok: sessions.some(came) },
+    { name: "Results for every goal", ok: paper.results.every((r) => r[2] !== "–") },
+    { name: "Summary written", ok: written("summary") },
+    { name: "Recommendation and reason", ok: written("recommendation") },
+  ];
 }
