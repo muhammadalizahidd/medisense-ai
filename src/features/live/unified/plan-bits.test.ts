@@ -64,8 +64,11 @@ describe("where a goal stands", () => {
     expect(goalStanding(goal(), []).label).toBe("Not measured yet");
     expect(goalStanding(goal(), [session({ g1: -1 })]).label).toBe("Slow");
     expect(goalStanding(goal(), [session({ g1: -2 })]).label).toBe("Worse");
-    const better = goalStanding(goal(), [session({ g1: -1 }), session({ g1: 1 })]);
+    const held = [session({ g1: -1 }), session({ g1: 1 })];
+    // Two thirds of the way after two of three visits keeps pace; with every visit held it doesn't.
+    const better = goalStanding(goal(), [...held, session({}, "Scheduled")]);
     expect(better).toMatchObject({ label: "On track", latest: "Better" });
+    expect(goalStanding(goal(), held).label).toBe("Slow");
     expect(goalStanding(goal(), [session({ g1: 1 }, "No Show")]).label).toBe("Not measured yet");
   });
 
