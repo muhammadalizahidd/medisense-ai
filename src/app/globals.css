@@ -175,6 +175,7 @@
   --color-avatar: var(--color-sunken);
   --color-on-avatar: var(--color-ink-700);
   --color-track: var(--color-border);
+  --color-tag-neutral: var(--color-border);
   --color-program-ndis: #6741b8;
   --color-program-ndis-bg: #ece7f8;
   --color-program-aged: #0f6e6e;
@@ -828,6 +829,7 @@
   --color-raised: #ffffff;
   --color-sunken: #f2f2f2;
   --color-border: #6b6b6b;
+  --color-tag-neutral: #e4e4e4;
   --color-border-strong: #1a1a1a;
   --color-ink-900: #000000;
   --color-ink-700: #1a1a1a;
@@ -2624,6 +2626,7 @@ html[data-embedded] *::-webkit-scrollbar {
   --color-avatar: var(--color-sunken);
   --color-on-avatar: var(--color-ink-700);
   --color-track: var(--color-border);
+  --color-tag-neutral: var(--color-border);
   /* The website's Inter, so the apps and the site read as one product. */
   --font-sans: var(--ff-inter), "Inter", system-ui, sans-serif;
   --font-display: var(--ff-inter), "Inter", system-ui, sans-serif;

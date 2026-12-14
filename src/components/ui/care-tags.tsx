@@ -108,7 +108,7 @@ export function SettingTag({ mode, className }: { mode: string; className?: stri
     <span
       className={cn(
         pill,
-        kind === "Telehealth" ? "bg-available-bg text-available" : "bg-border text-ink-700",
+        kind === "Telehealth" ? "bg-available-bg text-available" : "bg-tag-neutral text-ink-700",
         className,
       )}
     >
