@@ -21,8 +21,8 @@ import {
 import { GoalMeter, GoalNumber } from "./plan-goals";
 
 const th =
-  "px-3 py-2.5 text-left text-label font-bold tracking-[0.06em] whitespace-nowrap text-ink-500 uppercase";
-const td = "px-3 align-middle";
+  "px-3 py-2.5 text-left text-label font-bold tracking-[0.06em] whitespace-nowrap text-ink-500 uppercase @max-3xl:px-2 @max-3xl:whitespace-normal";
+const td = "px-3 align-middle @max-3xl:px-2";
 
 const signed = (s: PlanSessionRow) => ["Signed", "Amended"].includes(s.record);
 /** Whether the session has this goal's result, measured or rated. */
@@ -171,7 +171,7 @@ function SessionTable({ p, sessions }: Props) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <section className="overflow-hidden rounded-card border border-border bg-surface">
+    <section className="@container overflow-hidden rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
         <h2 className="text-section font-bold text-ink-900">Sessions</h2>
         <p className="min-w-0 flex-1 text-small text-ink-500">{sub}</p>
@@ -183,8 +183,8 @@ function SessionTable({ p, sessions }: Props) {
       </header>
       {sessions.length ? (
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-160 text-body max-lg:block max-lg:min-w-0">
-            <thead className="bg-sunken max-lg:hidden">
+          <table className="w-full text-body @max-xl:block">
+            <thead className="bg-sunken @max-xl:hidden">
               <tr>
                 {["Session", "When", "Attendance", "Goal results", "Note"].map((x) => (
                   <th key={x} className={cn(th, "first:pl-5")}>
@@ -196,7 +196,7 @@ function SessionTable({ p, sessions }: Props) {
                 </th>
               </tr>
             </thead>
-            <tbody className="max-lg:block">
+            <tbody className="@max-xl:block">
               {sessions.map((s, i) => {
                 const today = isToday(s.start);
                 const now =
@@ -209,16 +209,16 @@ function SessionTable({ p, sessions }: Props) {
                 return (
                   <tr
                     key={s.id}
-                    // Under 1024 each row is a card: number and action, then when and how it went.
+                    // In a narrow column each row is a card: number and action, then when and how it went.
                     className={cn(
-                      "border-t border-border max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:px-4 max-lg:py-3",
+                      "border-t border-border @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:items-center @max-xl:gap-x-3 @max-xl:gap-y-1.5 @max-xl:px-4 @max-xl:py-3",
                       now && "bg-accent-tint/40",
                     )}
                   >
                     <td
                       className={cn(
                         td,
-                        "py-3 pl-5 font-bold whitespace-nowrap text-ink-900 max-lg:p-0",
+                        "py-3 pl-5 font-bold whitespace-nowrap text-ink-900 @max-xl:p-0",
                       )}
                     >
                       Session {i + 1} of {total}
@@ -226,7 +226,7 @@ function SessionTable({ p, sessions }: Props) {
                     <td
                       className={cn(
                         td,
-                        "min-w-40 py-3 text-ink-900 max-lg:order-1 max-lg:col-span-2 max-lg:p-0",
+                        "py-3 text-ink-900 @max-xl:order-1 @max-xl:col-span-2 @max-xl:p-0",
                       )}
                     >
                       {today && <span className="font-bold">Today · </span>}
@@ -236,7 +236,7 @@ function SessionTable({ p, sessions }: Props) {
                         <span className="block text-caption text-ink-500">{place(s.modality)}</span>
                       )}
                     </td>
-                    <td className={cn(td, "py-3 max-lg:order-2 max-lg:p-0")}>
+                    <td className={cn(td, "py-3 @max-xl:order-2 @max-xl:p-0")}>
                       <Chip tone={state.tone}>
                         {state.text}
                         {s.late && attended(s) ? " · late" : ""}
@@ -245,16 +245,16 @@ function SessionTable({ p, sessions }: Props) {
                     <td
                       className={cn(
                         td,
-                        "py-3 font-bold text-ink-900 tabular-nums max-lg:order-4 max-lg:col-span-2 max-lg:p-0",
+                        "py-3 font-bold text-ink-900 tabular-nums @max-xl:order-4 @max-xl:col-span-2 @max-xl:p-0",
                       )}
                     >
-                      <span className="font-normal text-ink-500 lg:hidden">Goal results: </span>
+                      <span className="font-normal text-ink-500 @xl:hidden">Goal results: </span>
                       {attended(s) || rated ? `${rated} of ${goals.length}` : "—"}
                     </td>
                     <td
                       className={cn(
                         td,
-                        "py-3 text-ink-900 max-lg:order-3 max-lg:p-0 max-lg:text-right",
+                        "py-3 text-ink-900 @max-xl:order-3 @max-xl:p-0 @max-xl:text-right",
                       )}
                     >
                       <NoteChip s={s} now={now} />
@@ -264,7 +264,7 @@ function SessionTable({ p, sessions }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className={cn(td, "py-3 pr-4 text-right max-lg:p-0")}>
+                    <td className={cn(td, "py-3 pr-4 text-right @max-xl:p-0")}>
                       <ButtonLink
                         size="sm"
                         variant={now ? "primary" : "soft"}
