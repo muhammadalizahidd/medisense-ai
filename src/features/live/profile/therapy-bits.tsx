@@ -107,12 +107,16 @@ export function GoalRow({
   /** Off for roles that only see that a goal exists. */
   figures?: boolean;
 }) {
-  const last = lastResult(g, sessions);
-  const latest = last || withUnit(g.current, g.unit);
-  const figure = [...sessions]
-    .reverse()
-    .map((s) => s.results[g.id])
-    .find(Boolean);
+  // What the record holds, as the plan screen reads it: a review re-measures after the last visit,
+  // so a session's figure only stands in when nothing has been recorded on the goal itself.
+  const recorded = g.points.length > 0 ? g.current : "";
+  const latest = (recorded ? "" : lastResult(g, sessions)) || withUnit(g.current, g.unit);
+  const figure =
+    recorded ||
+    [...sessions]
+      .reverse()
+      .map((s) => s.results[g.id])
+      .find(Boolean);
   const now = Number(figure ?? g.current);
   const has = isMeasuredGoal(g) && (figure ?? g.current) !== "" && Number.isFinite(now);
   const share = has ? goalShare(Number(g.baseline), Number(g.target), now) : (g.share ?? 0);
