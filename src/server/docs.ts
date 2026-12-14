@@ -18,6 +18,7 @@ import {
   type TranscriptSeg,
   type Warning,
 } from "@/lib/live/docs";
+import { brisbaneDayKey } from "@/lib/live/pay";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -378,7 +379,7 @@ async function sourcesFor(d: ClinicalDocDoc, client: ClientDoc): Promise<SourceI
       out.push({
         id: `note:${p._id.toHexString()}`,
         kind: "Signed note",
-        label: `Signed note, ${p.start.toISOString().slice(0, 10)}`,
+        label: `Signed note, ${brisbaneDayKey(p.start)}`,
         text: p.note.text.slice(0, 700),
         date: day(p.start),
         reported: "Recorded",
@@ -928,7 +929,7 @@ async function docTask(
 async function aiDraft(d: ClinicalDocDoc, sources: SourceItem[]) {
   const tagged = sources.map(
     (s, i) =>
-      `[S${i + 1}] (${s.kind}; ${s.reported}; ${s.date.slice(0, 10)}) ${s.label}: ${s.text}`,
+      `[S${i + 1}] (${s.kind}; ${s.reported}; ${brisbaneDayKey(new Date(s.date))}) ${s.label}: ${s.text}`,
   );
   const sections = templates[d.noteType];
   try {
