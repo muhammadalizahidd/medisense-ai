@@ -1,5 +1,6 @@
 import "server-only";
 import { MongoServerError, ObjectId, type Filter } from "mongodb";
+import { measuredResults } from "@/lib/live/goal-results";
 import { daysToBook, sameOccurrence } from "@/lib/live/plan-dates";
 import { addDays, atBrisbane, brisbaneDay, todayInput } from "@/lib/live/time";
 import { nextAptRef } from "./apt-ref";
@@ -209,6 +210,8 @@ export async function planSessions(planId: ObjectId): Promise<PlanSessionRow[]> 
       attendance: attendanceOf(v, e ?? { safetyStop: false, partial: null }),
       record: recordOf(v),
       gas,
+      results: measuredResults(e?.interventions ?? []),
+      late: Boolean(e?.late),
       note: v.note?.assessment || v.note?.text?.slice(0, 200) || "",
       recording: call?.recording.deleted ? "Deleted per policy" : (call?.recording.status ?? "Off"),
     };

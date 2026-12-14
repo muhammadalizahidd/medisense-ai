@@ -235,8 +235,8 @@ function BeforeVisit({ p }: { p: PlanFullDto }) {
               <Chip>No precautions</Chip>
             ),
           },
-          { name: "Goals to rate", value: goals.join(", ") || "None set" },
-          { name: "Recording consent", value: <Chip>Asked at check-in</Chip> },
+          { name: "Focus today", value: goals.join(", ") || "None set" },
+          { name: "Recording consent", value: <Chip>At check-in</Chip> },
         ]}
       />
     </RailCard>
@@ -250,7 +250,14 @@ function FollowUps({ p }: { p: PlanFullDto }) {
     <RailCard title="Follow-ups" aside={n > 0 && <Chip tone="watch">{n} in the plan</Chip>}>
       {n ? (
         <FactList
-          rows={p.ot.actions.map((x) => ({ name: x.text, value: x.owner || "Not assigned" }))}
+          rows={p.ot.actions.map((x) => ({
+            name: `${x.text} · ${x.owner || "Not assigned"}`,
+            value: x.due ? (
+              <span className="font-normal text-ink-500">Due {dayOnly(x.due)}</span>
+            ) : (
+              ""
+            ),
+          }))}
         />
       ) : (
         <p className="text-small text-ink-500">

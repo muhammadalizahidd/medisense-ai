@@ -12,7 +12,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 7. Schedule and visit drawer
 - [x] 8. Assessment steps 1 to 4
 - [x] 9. Plan and goals
-- [ ] 10. Sessions list and session steps
+- [x] 10. Sessions list and session steps
 - [ ] 11. Notes and the AI note
 - [ ] 12. Review and progress report
 - [ ] 13. Patient profile
@@ -63,6 +63,13 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - Section 9: an action with a due date becomes one follow-up when the plan is signed. Actions added after signing do not yet make one.
 - Section 9: every plan's report (screen and PDF) uses the new layout. Referrer and GP print only when the record has a referral source; attainment levels print only if written.
 - Section 9: screenshots of the draft and report used in-browser stand-ins on a signed plan. Signing, sending and the follow-ups still need the test-patient run in section 15.
+- Section 10: a measured goal takes today's figure in its own unit (saved as an ordinary activity, method "Goal measure"); other goals keep the five-word rating. The plan's progress updates when the session is signed.
+- Section 10: signing from the four steps needs a result or reason for every goal (plans in force only), a note of 50 characters ticked as checked, and an end time. The full record and phone app keep their own rules.
+- Section 10: recording consent now starts at "No" (it was on by default).
+- Section 10: a note is "Late" 48 hours after the visit, the rule already used elsewhere, not 2 business days.
+- Section 10: the reasons for "not measured" are the plan's list, not the frame's.
+- Section 10: a near fall or fall raises a Clinical Lead task, as an adverse event does.
+- Section 10: step screenshots used in-browser stand-ins; saving and signing need the section 15 run.
 - Section 8: screenshots used an in-browser stand-in for the saved data, so nothing was written. Saving and signing an item result still need a run on a test patient (section 15).
 
 ## Test data created

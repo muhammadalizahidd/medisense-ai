@@ -25,6 +25,11 @@ const th =
 const td = "px-3 align-middle";
 
 const signed = (s: PlanSessionRow) => ["Signed", "Amended"].includes(s.record);
+/** Whether the session has this goal's result, measured or rated. */
+const has = (s: PlanSessionRow, goalId: string) =>
+  s.gas[goalId] !== undefined || s.results[goalId] !== undefined;
+/** A note still unsigned two days after the visit: the same 48 hour rule as elsewhere. */
+const overdue = (s: PlanSessionRow) => Date.now() - Date.parse(s.end) > 48 * 3_600_000;
 const place = (modality: string) => (modality === "Telehealth" ? "telehealth" : "in person");
 
 const attendanceWords: Record<string, { text: string; tone: Parameters<typeof Chip>[0]["tone"] }> =
@@ -71,9 +76,9 @@ function SessionFigures({ p, sessions }: Props) {
   const missed = sessions.filter((s) => s.attendance === "No Show").length;
   const cancelled = sessions.filter((s) => s.attendance === "Cancelled").length;
   const next = nextVisit(sessions)?.visit;
-  const rated = came.reduce((n, s) => n + goals.filter((g) => s.gas[g.id] !== undefined).length, 0);
+  const rated = came.reduce((n, s) => n + goals.filter((g) => has(s, g.id)).length, 0);
   const unrated = goals
-    .map((g, i) => ({ n: i + 1, done: came.some((s) => s.gas[g.id] !== undefined) }))
+    .map((g, i) => ({ n: i + 1, done: came.some((s) => has(s, g.id)) }))
     .filter((x) => !x.done);
   const due = sessions.filter(noteDue).length;
   return (
@@ -157,7 +162,7 @@ function SessionTable({ p, sessions }: Props) {
     (s) => s.attendance !== "Cancelled" && dayKey(s.start) >= reviewOn,
   );
   const sub = [
-    `${p.ot.sessions ?? 0} planned`,
+    p.ot.sessions ? `${p.ot.sessions} planned` : "",
     `${p.booked} booked`,
     `${sessions.filter(attended).length} attended`,
     kinds[0] && kinds.length === 1 ? `all ${place(kinds[0])}` : "",
@@ -196,7 +201,7 @@ function SessionTable({ p, sessions }: Props) {
                 const today = isToday(s.start);
                 const now =
                   isOpenVisit(s) && (today || ["Arrived", "In Progress"].includes(s.attendance));
-                const rated = goals.filter((g) => s.gas[g.id] !== undefined).length;
+                const rated = goals.filter((g) => has(s, g.id)).length;
                 const state = attendanceWords[s.attendance] ?? {
                   text: s.attendance,
                   tone: "neutral" as const,
@@ -218,7 +223,10 @@ function SessionTable({ p, sessions }: Props) {
                       )}
                     </td>
                     <td className={cn(td, "py-3")}>
-                      <Chip tone={state.tone}>{state.text}</Chip>
+                      <Chip tone={state.tone}>
+                        {state.text}
+                        {s.late && attended(s) ? " · late" : ""}
+                      </Chip>
                     </td>
                     <td className={cn(td, "py-3 font-bold text-ink-900 tabular-nums")}>
                       {attended(s) || rated ? `${rated} of ${goals.length}` : "—"}
@@ -277,6 +285,7 @@ const action = (s: PlanSessionRow, now: boolean) =>
 
 function NoteChip({ s, now }: { s: PlanSessionRow; now: boolean }) {
   if (signed(s)) return <Chip tone="healthy">{s.record}</Chip>;
+  if (attended(s) && overdue(s)) return <Chip tone="over">Late</Chip>;
   if (s.record !== "Not Started")
     return <Chip tone="watch">{s.record === "Draft" ? "Draft" : "Awaiting review"}</Chip>;
   return now || attended(s) ? <Chip tone="watch">Not started</Chip> : <>—</>;

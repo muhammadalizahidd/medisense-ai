@@ -9,13 +9,16 @@ import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
 import { programOf } from "@/lib/live/program";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { GAS_UNIT } from "@/lib/live/tplan";
+import { GOAL_MEASURE, isMeasure, measuredResults, withUnit } from "@/lib/live/goal-results";
 import {
   checklistFor,
   measurementFlags,
   type Attendance,
   type AttendeeRec,
   type CheckState,
+  emptyWrap,
   type InterventionRec,
+  type SessionWrap,
   type RecordState,
   type Safety,
   type SessionAction,
@@ -78,6 +81,10 @@ export interface SessionExtDoc {
   recording?: AssessRecording | null;
   /** Agreed at check-in by the treating clinician on behalf of everyone present. */
   recordingConsent?: { by: string; at: Date } | null;
+  /* Absent on records from before these were asked. */
+  notMeasured?: Record<string, string>;
+  wrap?: SessionWrap;
+  late?: { minutes: number } | null;
   seeded?: boolean;
 }
 
@@ -446,7 +453,13 @@ async function planGoals(db: Awaited<ReturnType<typeof collections>>, a: Appoint
       state?: string;
       goals?: Record<
         string,
-        { title?: string; unit?: string; context?: string; points?: { value: string }[] }
+        {
+          title?: string;
+          unit?: string;
+          context?: string;
+          state?: string;
+          points?: { value: string }[];
+        }
       >;
     }>("planExt")
     .findOne({ _id: anyPlan._id });
@@ -459,6 +472,7 @@ async function planGoals(db: Awaited<ReturnType<typeof collections>>, a: Appoint
       previous: last ? String(last) : "",
       unit: x?.unit ?? "",
       context: x?.context ?? "",
+      open: !["Discontinued", "Revised"].includes(x?.state ?? ""),
     };
   });
   return {
@@ -484,17 +498,30 @@ async function recordGoalProgress(
     if (i.unit !== GAS_UNIT || !/^-?[0-2]$/.test(i.result)) continue;
     for (const id of i.goalIds) rated.set(id, Number(i.result) as GasLevel);
   }
-  if (!rated.size) return;
+  const measured = measuredResults(e.interventions);
+  if (!rated.size && !Object.keys(measured).length) return;
   const { planId } = await planGoals(db, a);
   if (!planId) return;
   const _id = new ObjectId(planId);
   const plan = await db.plans.findOne({ _id });
   if (!plan) return;
   const ext = await db.db
-    .collection<{ _id: ObjectId; goals?: Record<string, { type?: string }> }>("planExt")
+    .collection<{ _id: ObjectId; goals?: Record<string, { type?: string; unit?: string }> }>(
+      "planExt",
+    )
     .findOne({ _id });
   const at = new Date();
   const goals = plan.goals.map((g) => {
+    const value = measured[g.id];
+    if (value !== undefined)
+      return {
+        ...g,
+        current: value,
+        history: [
+          ...g.history,
+          { value, note: `Session ${e.ref}`, at, byName: u.name, visitId: a._id },
+        ],
+      };
     const n = rated.get(g.id);
     if (n === undefined) return g;
     const label = goalProgress[n];
@@ -652,6 +679,9 @@ export async function sessionDetail(u: UserDoc, id: ObjectId): Promise<SessionFu
         : [],
     },
     noteGaps: v === "edit" ? noteGaps(a, e) : [],
+    notMeasured: e.notMeasured ?? {},
+    wrap: clinical ? (e.wrap ?? emptyWrap) : emptyWrap,
+    late: e.late?.minutes ?? null,
     disposition: clinical ? e.disposition : "",
     dispositionNote: clinical ? e.dispositionNote : "",
     followUps: e.followUps.map((f) => ({ ...f, note: clinical ? f.note : "" })),
@@ -916,6 +946,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
             "Confirm the participant's identity and location before starting.",
           );
         set.identity = { identity: true, location: true, by: u.name, at: now };
+        set.late = action.late ? { minutes: action.late } : null;
         // On unless switched off here. The room records telehealth visits, so they never get a second one.
         if (action.record !== false && modeOf(a) !== "Telehealth")
           set.recordingConsent = { by: u.name, at: now };
@@ -1025,11 +1056,27 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         const i = action.intervention;
         if (i.adverse === "Yes" && i.adverseDetail.length < 5)
           throw new UserFacingError("Describe the adverse event.");
-        const flags = measurementFlags(i);
+        // A goal has one result per session, whichever way it was sent.
+        const goalId =
+          i.goalIds.length === 1 && (i.unit === GAS_UNIT || i.method === GOAL_MEASURE)
+            ? i.goalIds[0]
+            : undefined;
+        // A goal's own unit ("min alone") is the plan's, not an odd one.
+        const own =
+          i.method === GOAL_MEASURE &&
+          (await planGoals(db, a)).goals.some((g) => g.id === goalId && g.unit === i.unit);
+        const flags = measurementFlags(i).filter(
+          (f) => !own || !(f.startsWith("Unusual unit") || f === "Add a unit"),
+        );
         const rec = { ...i, id: i.id ?? randomUUID(), flags, at: now, by: u.name };
-        set.interventions = i.id
-          ? e.interventions.map((x) => (x.id === i.id ? rec : x))
-          : [...e.interventions, rec];
+        if (goalId) {
+          set.interventions = [...e.interventions.filter((x) => !isGoalResult(x, goalId)), rec];
+          const { [goalId]: _gone, ...rest } = e.notMeasured ?? {};
+          set.notMeasured = rest;
+        } else
+          set.interventions = i.id
+            ? e.interventions.map((x) => (x.id === i.id ? rec : x))
+            : [...e.interventions, rec];
         note = `${i.id ? "Updated" : "Recorded"} activity: ${i.activity}${flags.length ? ` (flagged: ${flags.join("; ")})` : ""}`;
         if (i.adverse === "Yes") {
           set.incident = {
@@ -1054,6 +1101,65 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         set.interventions = e.interventions.filter((x) => x.id !== action.id);
         note = "Removed an activity";
         break;
+      case "not-measured": {
+        if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
+          throw new UserFacingError("The note is signed. Add an addendum instead.", 409);
+        set.interventions = e.interventions.filter((x) => !isGoalResult(x, action.goalId));
+        const { [action.goalId]: _gone, ...rest } = e.notMeasured ?? {};
+        set.notMeasured = action.reason ? { ...rest, [action.goalId]: action.reason } : rest;
+        note = action.reason ? `Goal not measured: ${action.reason}` : "Cleared a goal result";
+        break;
+      }
+      case "wrap": {
+        if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
+          throw new UserFacingError("The note is signed. Add an addendum instead.", 409);
+        const was = e.wrap ?? emptyWrap;
+        set.wrap = {
+          done: action.done ?? was.done,
+          response: action.response ?? was.response,
+          homeProgram: action.homeProgram ?? was.homeProgram,
+          safetyToday: action.safetyToday ?? was.safetyToday,
+        };
+        note = "Recorded what was done and how it went";
+        const fell = set.wrap.safetyToday;
+        if (fell && fell !== "None" && fell !== was.safetyToday) {
+          await task(u, a, client, e.ref, {
+            title: `${fell} in session: review ${client.name}`,
+            category: "Clinical Review",
+            team: "Clinical",
+            priority: "High",
+            days: 1,
+          });
+          note = `${fell} recorded; Clinical Lead asked to review`;
+        }
+        break;
+      }
+      case "follow-up": {
+        if (!ended) throw new UserFacingError("End the session before adding a follow-up.", 409);
+        if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
+          throw new UserFacingError("The note is signed. Add an addendum instead.", 409);
+        const m = followUpTasks[action.followUp];
+        const days = action.due
+          ? Math.max(0, Math.ceil((Date.parse(action.due) - now.getTime()) / 86_400_000))
+          : 2;
+        const tk = await task(u, a, client, e.ref, {
+          title: `${action.note} · ${client.name}`.slice(0, 160),
+          category: m.category,
+          team: m.team,
+          priority: action.followUp === "Urgent Clinical Escalation" ? "Urgent" : "Normal",
+          days,
+        });
+        set.followUps = [
+          ...e.followUps.filter((x) => x.type !== "None"),
+          {
+            type: action.followUp,
+            note: action.note,
+            taskId: tk.task?._id.toHexString() ?? null,
+          },
+        ];
+        note = `Follow-up added: ${action.followUp}`;
+        break;
+      }
       case "assessment-sections":
         set.performed = { ...e.performed, [action.assessmentId]: action.sections };
         note = `Assessment sections for this visit: ${action.sections.length}`;
@@ -1073,6 +1179,26 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
               `Fix or explain the flagged values first: ${flagged.map((i) => i.activity).join(", ")}.`,
               409,
             );
+        }
+        if (action.sign && action.single) {
+          if (action.subjective.trim().length < 50)
+            throw new UserFacingError("Write at least 50 characters in the note before signing.");
+          if (!action.checked)
+            throw new UserFacingError("Tick that you've checked the note before signing.", 409);
+          const { goals, planState } = await planGoals(db, a);
+          if (["Active", "Under Review"].includes(planState)) {
+            const unanswered = goals.filter(
+              (g) =>
+                g.open &&
+                !e.notMeasured?.[g.id] &&
+                !e.interventions.some((i) => isGoalResult(i, g.id)),
+            );
+            if (unanswered.length)
+              throw new UserFacingError(
+                `Give a result or a reason for: ${unanswered.map((g) => g.title).join(", ")}.`,
+                409,
+              );
+          }
         }
         await writeSoapNote(u, a._id, {
           ...action,
@@ -1330,7 +1456,20 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
           throw new UserFacingError("The note is already signed.", 409);
         const d = await aiNote(db, a, e, client, action.text);
-        await writeSoapNote(u, a._id, { ...d, aiDrafted: true, sign: false, ready: false });
+        const parts = action.single
+          ? {
+              subjective: [d.subjective, d.objective, d.assessment, d.plan]
+                .filter(Boolean)
+                .join(" ")
+                .slice(0, 3000),
+              objective: "",
+              assessment: "",
+              plan: "",
+              forPatient: "",
+              single: true,
+            }
+          : d;
+        await writeSoapNote(u, a._id, { ...parts, aiDrafted: true, sign: false, ready: false });
         set.aiNote = { verified: false, at: now };
         note = "AI drafted the note from recorded activities: unverified until reviewed";
         break;
@@ -1358,6 +1497,22 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
   );
   return { ok: true };
 }
+
+/** Whether a recorded activity is this goal's result, measured or rated. */
+function isGoalResult(
+  x: { unit: string; method: string; result: string; goalIds: string[] },
+  goalId: string,
+) {
+  return x.goalIds.includes(goalId) && (x.unit === GAS_UNIT || isMeasure(x));
+}
+
+const followUpTasks = {
+  "New Session": { team: "Scheduling", category: "Scheduling" },
+  "Further Assessment": { team: "Scheduling", category: "Scheduling" },
+  Report: { team: "Clinical", category: "Documentation" },
+  "Care Coordination": { team: "Operations", category: "Care Coordination" },
+  "Urgent Clinical Escalation": { team: "Clinical", category: "Clinical Review" },
+} as const;
 
 /* ------------------------------------------------------------------ AI */
 
@@ -1434,7 +1589,7 @@ async function aiNote(
         `[A${n + 1}] ${i.activity}: ${i.resultType} result ${i.result || "not recorded"} ${i.unit} (${i.method || "method not stated"}; ${i.source}); support ${i.support || "not recorded"}; response ${i.response}; ${i.narrative}`,
     ),
     ...goals.map(
-      (g, n) => `[G${n + 1}] plan goal: ${g.title}; last recorded ${g.previous} ${g.unit}`,
+      (g, n) => `[G${n + 1}] plan goal: ${g.title}; last recorded ${withUnit(g.previous, g.unit)}`,
     ),
     ...(a.checkIn?.notes ? [`[C1] check-in: ${a.checkIn.notes}`] : []),
   ];

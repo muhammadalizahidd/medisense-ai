@@ -359,6 +359,10 @@ export type PlanSessionRow = {
   record: string;
   /** Goal id to GAS level (-2 to +2), from the session's goal ratings. */
   gas: Record<string, number>;
+  /** Goal id to the figure measured in the session, in the goal's own unit. */
+  results: Record<string, string>;
+  /** The patient arrived late. */
+  late: boolean;
   note: string;
   recording: string;
 };

@@ -9,61 +9,58 @@ import {
   Pause,
   Play,
   Square,
-  Triangle,
   TriangleAlert,
   Video,
 } from "lucide-react";
 import { MicrophoneIcon } from "@phosphor-icons/react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AiOnly, useAiText } from "@/components/ai/ai-switch";
-import { AiDraft, Signature } from "@/components/ai/provenance";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
-import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
+import { GOAL_MEASURE } from "@/lib/live/goal-results";
 import {
   attendanceTone as sessionTone,
   attendeeRoles,
-  safetyStates,
   type SessionFull,
 } from "@/lib/live/sessions";
 import { timeOfDay } from "@/lib/live/time";
-import { GAS_UNIT, type PlanFullDto, type PlanSessionRow } from "@/lib/live/tplan";
+import { GAS_UNIT, type PlanSessionRow } from "@/lib/live/tplan";
 import { cn } from "@/lib/cn";
 import { ops, when } from "../ops-bits";
 import { Lab, Pills, goodNote, note } from "./bits";
+import { GoalsStep, answered } from "./session-goals";
+import { NoteStep } from "./session-note-step";
+import {
+  ENDED,
+  Panel,
+  ReadBox,
+  SessionPlan,
+  TimeField,
+  firstName,
+  isSigned,
+  liveGoals,
+  type PostFn,
+  type StepId,
+} from "./session-shared";
 import { applySessionAction } from "./session-optimistic";
 import { useQueued } from "./use-queued";
 import { useOnline, useOutbox } from "@/lib/live/outbox";
 
-/**
- * The plan goals a session rates, the plan's sessions (for the rating before this one) and how to
- * refresh them after a change, provided by the session page.
- */
-export const SessionPlan = createContext<{
-  goals: PlanFullDto["goals"];
-  sessions: PlanSessionRow[];
-  reload: () => void;
-}>({
-  goals: [],
-  sessions: [],
-  reload: () => undefined,
-});
-
-const liveGoals = (goals: PlanFullDto["goals"]) =>
-  goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
-
 /* ------------------------------------------------------------------ one session */
 
-type PostFn = (body: unknown, ok: string) => Promise<boolean>;
-export type StepId = "checkin" | "record" | "goals" | "note";
-
-const ENDED = ["Completed", "Partially Completed", "Safety Stop", "No Show", "Cancelled"];
-
 /** Session changes that can wait on the device while offline; signing always needs the server. */
-const offlineSession = new Set(["attendee", "check-in", "safety", "end", "note", "intervention"]);
+const offlineSession = new Set([
+  "attendee",
+  "check-in",
+  "safety",
+  "end",
+  "note",
+  "intervention",
+  "not-measured",
+  "wrap",
+]);
 
 const sessionLabel: Record<string, string> = {
   attendee: "Recording agreement",
@@ -71,7 +68,9 @@ const sessionLabel: Record<string, string> = {
   safety: "Safety check",
   end: "End of session",
   note: "Session note",
-  intervention: "Goal rating",
+  intervention: "Goal result",
+  "not-measured": "Goal result",
+  wrap: "What was done",
 };
 
 /**
@@ -87,6 +86,8 @@ export function useSessionRecord(id: string, onChange: () => void) {
   );
   const q = useQueued(url, data?.session ?? null, applySessionAction, reload);
   const { run } = q;
+  /** When a change was last kept, for the "saved" line. */
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const post: PostFn = async (body, ok) => {
     const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
     const type = typeof b.type === "string" ? b.type : "";
@@ -94,22 +95,31 @@ export function useSessionRecord(id: string, onChange: () => void) {
       const res = await ops(url, body, ok);
       reload();
       onChange();
+      if (res) setSavedAt(new Date().toISOString());
       return Boolean(res);
     }
     const goal =
       b.intervention && typeof b.intervention === "object" && "goalIds" in b.intervention
         ? String((b.intervention.goalIds as unknown[])[0] ?? "")
-        : "";
+        : String(b.goalId ?? "");
     const r = await run(body, {
       label: sessionLabel[type] ?? "Session change",
       ok,
-      // Only the latest note text and the latest rating per goal need to go.
-      merge: type === "note" ? "note" : type === "intervention" ? `gas:${goal}` : undefined,
+      // Only the latest note text, result per goal and tick per question need to go.
+      merge:
+        type === "note"
+          ? "note"
+          : type === "intervention" || type === "not-measured"
+            ? `goal:${goal}`
+            : type === "wrap"
+              ? `wrap:${Object.keys(b).join()}`
+              : undefined,
     });
     onChange();
+    if (r !== null) setSavedAt(new Date().toISOString());
     return r !== null;
   };
-  return { s: q.view, error, loading, reload, post };
+  return { s: q.view, error, loading, reload, post, savedAt };
 }
 
 /** Says when session changes are waiting on this device for the connection. */
@@ -132,23 +142,18 @@ function WaitingNote() {
 /** "In Progress" reads as "In progress". */
 const sentence = (x: string) => x.charAt(0) + x.slice(1).toLowerCase();
 
-const isSigned = (s: SessionFull) => s.record === "Signed" || s.record === "Amended";
-
-function levelOf(s: SessionFull, goalId: string) {
-  const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(goalId));
-  return rec && /^-?[0-2]$/.test(rec.result) ? (Number(rec.result) as GasLevel) : null;
-}
-
 /** Where a session stands decides the step it opens on. */
 export function stepFor(s: SessionFull): StepId {
   if (!s.identity && !ENDED.includes(s.attendance)) return "checkin";
   if (!ENDED.includes(s.attendance)) return "record";
-  // A visit that didn't happen has no goals to rate; one already rated or written goes to the note.
+  // A visit that didn't happen has no goals to measure; one already ticked or written goes to
+  // the note.
   const begun =
     isSigned(s) ||
     ["No Show", "Cancelled"].includes(s.attendance) ||
     s.note.subjective.trim().length >= 3 ||
-    s.interventions.some((x) => x.unit === GAS_UNIT);
+    s.wrap.done.length > 0 ||
+    Boolean(s.wrap.response);
   return begun ? "note" : "goals";
 }
 
@@ -166,7 +171,9 @@ export function SessionSteps({
   recording,
   onRecording,
   onFinished,
+  savedAt,
 }: {
+  savedAt?: string | null;
   s: SessionFull;
   step: StepId;
   go: (next: StepId | null) => void;
@@ -183,7 +190,12 @@ export function SessionSteps({
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? s.note.subjective;
   const live = liveGoals(goals);
-  const rated = live.filter((g) => levelOf(s, g.id) !== null).length;
+  const results = live.filter((g) =>
+    s.interventions.some(
+      (x) => (x.unit === GAS_UNIT || x.method === GOAL_MEASURE) && x.goalIds.includes(g.id),
+    ),
+  ).length;
+  const done = live.filter((g) => answered(s, g.id)).length;
   const steps: { id: StepId; label: string; done: boolean; open: boolean; aside?: string }[] = [
     {
       id: "checkin",
@@ -202,9 +214,9 @@ export function SessionSteps({
     {
       id: "goals",
       label: "Goals",
-      done: signed || (live.length > 0 && rated === live.length),
+      done: signed || (live.length > 0 && done === live.length),
       open: ended,
-      aside: ended && live.length ? `${rated} of ${live.length}` : undefined,
+      aside: ended && live.length ? `${results} of ${live.length}` : undefined,
     },
     {
       id: "note",
@@ -214,7 +226,7 @@ export function SessionSteps({
       aside: signed ? "Signed" : undefined,
     },
   ];
-  const ready = ended && !signed && text.trim().length >= 3;
+  const ready = ended && !signed && text.trim().length >= 50;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-small text-ink-700">
@@ -237,6 +249,11 @@ export function SessionSteps({
           </span>
         ))}
         <WaitingNote />
+        {savedAt && !signed && (
+          <p role="status" className="ml-auto text-caption text-ink-500 tabular-nums">
+            Draft autosaved {timeOfDay(savedAt)}
+          </p>
+        )}
       </div>
       <ol
         role="tablist"
@@ -318,43 +335,14 @@ export function SessionSteps({
   );
 }
 
-/** One calm panel per step, centred at a readable width, with its actions along the bottom. */
-function Panel({
-  title,
-  sub,
-  children,
-  hint,
-  back,
-  actions,
-}: {
-  title: string;
-  sub?: string;
-  children: ReactNode;
-  /** A quiet line beside the actions: what pressing them does. */
-  hint?: ReactNode;
-  /** An action at the bottom left. */
-  back?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <section className="mx-auto w-full max-w-4xl rounded-card border border-border bg-surface p-6 max-sm:p-4 md:p-8">
-      <h3 className="text-h2 font-bold text-ink-900">{title}</h3>
-      {sub && <p className="mt-1 text-small text-ink-700">{sub}</p>}
-      <div className="mt-5">{children}</div>
-      {(hint || actions) && (
-        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-          {back}
-          <div className="min-w-0 flex-1 basis-60 text-caption text-ink-500">{hint}</div>
-          {actions}
-        </div>
-      )}
-    </section>
-  );
-}
-
 /* ------------------------------------------------------------------ 1. check in */
 
 const RECORD_YES = "Yes, recording allowed";
+const safetyChoices: readonly (readonly [string, string])[] = [
+  ["Clear", "All clear"],
+  ["Concern / Precaution", "Concern – add detail"],
+  ["Unsafe to Proceed", "Unsafe to proceed"],
+];
 const MISSED = { "Did not attend": "no-show", Cancelled: "cancel" } as const;
 type Missed = keyof typeof MISSED;
 const isMissed = (x: string): x is Missed => x in MISSED;
@@ -376,13 +364,14 @@ function CheckIn({
   const agreed =
     s.attendees.some((a) => a.role === "Participant" && a.recordingConsent === "Given") &&
     company.every((a) => a.recordingConsent === "Given");
-  const [attendance, setAttendance] = useState(saved ? "Attended" : "");
+  const [attendance, setAttendance] = useState(saved ? (s.late ? "Late" : "Attended") : "");
+  const [minutes, setMinutes] = useState(s.late ? String(s.late) : "10");
   const [reason, setReason] = useState("");
   const [others, setOthers] = useState<string[]>(() => company.map((a) => a.role));
   const [safety, setSafety] = useState<string>(saved ? s.safety.status : "Clear");
   const [detail, setDetail] = useState(saved ? s.safety.detail : "");
-  // On unless switched off: the therapist turns it off when anyone says no.
-  const [agrees, setAgrees] = useState(saved ? agreed : true);
+  // Off until the therapist records that everyone present agrees.
+  const [agrees, setAgrees] = useState(saved ? agreed : false);
   const [busy, setBusy] = useState(false);
   const online = useOnline();
   const first = firstName(s);
@@ -467,6 +456,7 @@ function CheckIn({
         safetyDetail,
         notes: "",
         record: agrees,
+        late: attendance === "Late" ? Number(minutes) || undefined : undefined,
       },
       "Checked in",
     );
@@ -510,7 +500,7 @@ function CheckIn({
             ? "Waiting for a connection to finish."
             : missed === "Did not attend"
               ? "Finance reviews the charge and scheduling contacts the patient. No note needed."
-              : "If Cancelled or Did not attend, add a reason and finish. No note needed."
+              : "If Cancelled or Did not attend → add a reason and finish. No note needed."
       }
       actions={
         saved ? (
@@ -544,8 +534,9 @@ function CheckIn({
     >
       <Lab>Attendance</Lab>
       <Pills
+        accent
         label="Attendance"
-        options={saved ? ["Attended"] : ["Attended", "Cancelled", "Did not attend"]}
+        options={saved ? [attendance] : ["Attended", "Late", "Cancelled", "Did not attend"]}
         value={attendance}
         onChange={(v) => !saved && setAttendance(v as string)}
       />
@@ -563,20 +554,38 @@ function CheckIn({
         </div>
       ) : (
         <>
-          <p className="mt-2 text-caption text-ink-500">
-            &ldquo;Attended&rdquo; confirms who {first} is and where you are.
-          </p>
+          {attendance === "Late" && !saved && (
+            <div className="mt-4 w-40">
+              <Lab>Minutes late</Lab>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                className={inputClass}
+                aria-label="Minutes late"
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+              />
+            </div>
+          )}
           <div className="mt-6 grid gap-x-3 gap-y-6 md:grid-cols-[17rem_1fr]">
             <div>
               <Lab>Start time</Lab>
-              <ReadBox>{timeOfDay(saved?.at ?? s.start)}</ReadBox>
+              {saved ? (
+                <TimeField s={s} which="start" post={post} />
+              ) : (
+                <ReadBox>{timeOfDay(s.start)}</ReadBox>
+              )}
               <p className="mt-1.5 text-caption text-ink-500">
-                {saved ? "Saved at check-in." : "Booked time. The real one saves at check-in."}
+                {saved
+                  ? `Saved at check-in${s.late ? ` · ${s.late} minutes late` : ""}.`
+                  : "Booked time. The real one saves at check-in."}
               </p>
             </div>
             <div>
               <Lab>Who is present</Lab>
               <Pills
+                accent
                 multi
                 tick={false}
                 label="Who is present"
@@ -589,10 +598,11 @@ function CheckIn({
           <div className="mt-6">
             <Lab>Safety check</Lab>
             <Pills
+              accent
               label="Safety check"
-              options={safetyStates}
-              value={safety}
-              onChange={(v) => setSafety(v as string)}
+              options={safetyChoices.map(([, words]) => words)}
+              value={safetyChoices.find(([value]) => value === safety)?.[1] ?? ""}
+              onChange={(v) => setSafety(safetyChoices.find(([, words]) => words === v)?.[0] ?? "")}
             />
             {(safety === "Concern / Precaution" || safety === "Unsafe to Proceed") && (
               <input
@@ -613,14 +623,15 @@ function CheckIn({
           <div className="mt-6">
             <Lab>Recording consent</Lab>
             <Pills
+              accent
               label="Recording consent"
               options={[RECORD_YES, "No"]}
               value={agrees ? RECORD_YES : "No"}
               onChange={(v) => setAgrees(v === RECORD_YES)}
             />
             <p className="mt-2 text-caption text-ink-500">
-              On by default. Choose &ldquo;No&rdquo; if anyone present doesn&apos;t agree, and
-              nothing is recorded.
+              Asked each visit. Choose &ldquo;Yes&rdquo; only if everyone present agrees. If
+              &ldquo;No&rdquo;, step 2 is skipped.
             </p>
           </div>
         </>
@@ -628,41 +639,6 @@ function CheckIn({
     </Panel>
   );
 }
-
-/** A saved value shown where the design has a field: it can't be typed into. */
-function ReadBox({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex min-h-11 items-center rounded-control border border-border bg-sunken px-3.5 py-2 text-small text-ink-900 tabular-nums">
-      {children}
-    </p>
-  );
-}
-
-const firstName = (s: SessionFull) => s.participant.split(" ")[0] ?? s.participant;
-
-/** The participant's agreement to recording, on the record the session already holds for them. */
-const participantConsent = (s: SessionFull, post: PostFn) =>
-  post(
-    {
-      type: "attendee",
-      attendee: {
-        name: s.attendees.find((a) => a.role === "Participant")?.name ?? "Participant",
-        role: "Participant",
-        present: true,
-        authority: "Self",
-        recordingConsent: "Given",
-      },
-    },
-    "Recording agreed",
-  );
-
-/** Everyone in the room agrees: recording starts only when nobody present is left out. */
-const everyoneAgrees = async (s: SessionFull, post: PostFn) => {
-  for (const a of s.attendees)
-    if (a.present && a.role !== "Participant" && a.recordingConsent !== "Given")
-      await post({ type: "attendee", attendee: { ...a, recordingConsent: "Given" } }, "");
-  await participantConsent(s, post);
-};
 
 /* ------------------------------------------------------------------ 2. record and end */
 
@@ -838,9 +814,8 @@ function RecordStep({
       back={
         off &&
         s.canEdit && (
-          <Button variant="ghost" className="-ml-4" onClick={() => void everyoneAgrees(s, post)}>
-            <ArrowLeft className="size-4" aria-hidden="true" />{" "}
-            {present.length > 1 ? "Everyone now agrees" : `${firstName(s)} now agrees`}
+          <Button variant="ghost" className="-ml-4" onClick={() => go("checkin")}>
+            <ArrowLeft className="size-4" aria-hidden="true" /> Change consent
           </Button>
         )
       }
@@ -960,412 +935,6 @@ function RecordStep({
           </p>
         </div>
       )}
-    </Panel>
-  );
-}
-
-/* ------------------------------------------------------------------ 3. goals */
-
-/** "3" and "/10" read as 3/10; "8" and "min" as 8 min. */
-const withUnit = (value: string, unit: string) =>
-  !value ? "–" : /^[/%]/.test(unit) ? `${value}${unit}` : `${value} ${unit}`.trim();
-
-function Tile({
-  label,
-  value,
-  look,
-  trend = 0,
-}: {
-  label: string;
-  value: string;
-  look?: "today" | "target";
-  /** Above zero is better than last session, below is worse. */
-  trend?: number;
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-control px-3.5 py-2.5",
-        look === "today"
-          ? "border-2 border-accent-fill bg-surface"
-          : look === "target"
-            ? "border-2 border-transparent bg-accent-tint"
-            : "border-2 border-transparent bg-sunken",
-      )}
-    >
-      <p className="text-label font-semibold tracking-[0.06em] text-ink-500 uppercase">{label}</p>
-      <p className="mt-0.5 text-body font-semibold text-ink-900 tabular-nums">
-        {value}
-        {trend !== 0 && (
-          <Triangle
-            role="img"
-            aria-label={trend > 0 ? "Better than last session" : "Worse than last session"}
-            className={cn(
-              "ml-1.5 inline size-3 fill-current align-baseline",
-              trend < 0 && "rotate-180",
-            )}
-          />
-        )}
-      </p>
-    </div>
-  );
-}
-
-/** Saves how one goal moved this session, replacing an earlier rating of the same goal. */
-const rateGoal = (s: SessionFull, post: PostFn, g: PlanFullDto["goals"][number], n: GasLevel) => {
-  const rec = s.interventions.find((x) => x.unit === GAS_UNIT && x.goalIds.includes(g.id));
-  return post(
-    {
-      type: "intervention",
-      intervention: {
-        // A rating made offline has a placeholder id until the server gives it a real one.
-        id: rec?.id.startsWith("local-") ? undefined : rec?.id,
-        activity: `Goal attainment: ${g.title}`.slice(0, 160),
-        goalIds: [g.id],
-        minutes: null,
-        dose: { sets: "", reps: "", duration: "", resistance: "" },
-        resultType: "Ordinal",
-        result: String(n),
-        unit: GAS_UNIT,
-        method: "Goal attainment scaling",
-        support: "",
-        response: n >= 0 ? "Improved" : n === -1 ? "No Change" : "Limited",
-        narrative: g.gas[String(n) as keyof typeof g.gas] || goalProgress[n],
-        source: "Observed",
-        adverse: "No",
-        adverseDetail: "",
-      },
-    },
-    "Goal rated",
-  );
-};
-
-/**
- * How each plan goal moved this session, beside where it started and where it is heading. The
- * therapist picks every rating; signing writes them into the plan's progress.
- */
-function GoalsStep({
-  s,
-  text,
-  post,
-  go,
-}: {
-  s: SessionFull;
-  text: string;
-  post: PostFn;
-  go: (n: StepId | null) => void;
-}) {
-  const plan = useContext(SessionPlan);
-  const signed = isSigned(s);
-  const locked = signed || !s.canEdit;
-  const goals = liveGoals(plan.goals);
-  const terms = gasLevels.map((l) => goalProgress[l]);
-  const lastLevel = (goalId: string) => {
-    const before = plan.sessions.filter((x) => x.id !== s.id && x.start < s.start);
-    const level = before
-      .sort((x, y) => x.start.localeCompare(y.start))
-      .map((x) => x.gas[goalId])
-      .filter((x) => x !== undefined)
-      .at(-1);
-    return gasLevels.find((l) => l === level) ?? null;
-  };
-  return (
-    <Panel
-      title="How did each goal go?"
-      sub="The goals set at the assessment. Rate the difference this session made."
-      hint={
-        signed
-          ? "Signed. The ratings are in the plan’s progress."
-          : goals.length
-            ? "Ratings go into the plan’s progress when you sign."
-            : undefined
-      }
-      actions={
-        <Button variant="primary" onClick={() => go("note")}>
-          Next: Note <ArrowRight className="size-4" aria-hidden="true" />
-        </Button>
-      }
-    >
-      <GoalSuggestions s={s} text={text} post={post} />
-      {goals.length ? (
-        <ol className="flex flex-col gap-3">
-          {goals.map((g, i) => {
-            const v = levelOf(s, g.id);
-            const last = lastLevel(g.id);
-            return (
-              <li key={g.id} className="rounded-card border border-border p-5 max-sm:p-4">
-                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span
-                    aria-hidden="true"
-                    className="flex size-8 flex-none items-center justify-center rounded-full bg-accent-fill text-caption font-semibold text-on-accent"
-                  >
-                    G{i + 1}
-                  </span>
-                  <h4 className="min-w-0 flex-1 text-section font-semibold text-ink-900">
-                    {g.title}
-                  </h4>
-                  {g.context && <span className="text-caption text-ink-500">{g.context}</span>}
-                </div>
-                <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-                  <Tile label="Baseline" value={withUnit(g.baseline, g.unit)} />
-                  <Tile label="Last session" value={last === null ? "–" : goalProgress[last]} />
-                  <Tile
-                    look="today"
-                    label="Today"
-                    value={v === null ? "Not rated" : goalProgress[v]}
-                    trend={v === null || last === null ? 0 : v - last}
-                  />
-                  <Tile look="target" label="Target" value={withUnit(g.target, g.unit)} />
-                </div>
-                <Lab>Today&apos;s rating</Lab>
-                <Pills
-                  label={`${g.title} progress`}
-                  options={terms}
-                  value={v === null ? "" : goalProgress[v]}
-                  disabled={locked}
-                  onChange={(t) => {
-                    const n = gasLevels.find((l) => goalProgress[l] === t);
-                    if (n !== undefined) void rateGoal(s, post, g, n);
-                  }}
-                />
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <p className={note}>
-          No treatment plan goals to rate for this visit. Write and sign the note next.
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-type Suggestion = { goalId: string; level: GasLevel | null; reason: string };
-
-/** AI can read the note and suggest a rating per goal. It sets nothing until "Use" is pressed. */
-function GoalSuggestions({ s, text, post }: { s: SessionFull; text: string; post: PostFn }) {
-  const plan = useContext(SessionPlan);
-  const aiText = useAiText();
-  const [ai, setAi] = useState<Suggestion[] | null>(null);
-  const [thinking, setThinking] = useState(false);
-  const goals = liveGoals(plan.goals);
-  const locked = isSigned(s) || !s.canEdit;
-  const suggest = async () => {
-    setThinking(true);
-    try {
-      const res = await api<{ suggestions: Suggestion[] }>(
-        `/api/care/sessions/${s.id}/goal-progress`,
-        { method: "POST", body: { text } },
-      );
-      setAi(res.suggestions);
-    } catch (e) {
-      toast("No suggestion", { tone: "error", detail: e instanceof Error ? e.message : "" });
-    }
-    setThinking(false);
-  };
-  if (locked || !goals.length || (text.trim().length < 10 && !ai)) return null;
-  return (
-    <div className="mb-5 flex flex-col gap-3">
-      <AiOnly>
-        <div>
-          <Button size="sm" variant="soft" disabled={thinking} onClick={suggest}>
-            {aiText("Suggest goal ratings from the note")}
-          </Button>
-        </div>
-      </AiOnly>
-      {(thinking || ai) && (
-        <AiDraft
-          label="AI goal progress"
-          suggestionsOnly
-          generating={thinking}
-          meta="From your note. Pick each rating yourself."
-        >
-          {ai && (
-            <ul className="flex flex-col gap-2 text-small text-ink-900">
-              {goals.map((g, i) => {
-                const x = ai.find((y) => y.goalId === g.id);
-                if (!x) return null;
-                return (
-                  <li key={g.id} className="flex flex-wrap items-start gap-2">
-                    <span className="min-w-0 flex-1">
-                      <strong className="font-semibold">
-                        G{i + 1}. {x.level === null ? "Not in the note" : goalProgress[x.level]}
-                      </strong>{" "}
-                      <span className="text-ink-700">{x.reason}</span>
-                    </span>
-                    {x.level !== null && levelOf(s, g.id) !== x.level && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => x.level !== null && void rateGoal(s, post, g, x.level)}
-                      >
-                        Use
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </AiDraft>
-      )}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ 4. note and sign */
-
-function NoteStep({
-  s,
-  text,
-  onText,
-  post,
-  go,
-  onFinished,
-}: {
-  s: SessionFull;
-  text: string;
-  onText: (text: string) => void;
-  post: PostFn;
-  go: (n: StepId | null) => void;
-  onFinished: () => void;
-}) {
-  const plan = useContext(SessionPlan);
-  const online = useOnline();
-  const [busy, setBusy] = useState(false);
-  const goals = liveGoals(plan.goals);
-  const rated = goals.filter((g) => levelOf(s, g.id) !== null).length;
-  const written = text.trim().length >= 3;
-  if (isSigned(s))
-    return (
-      <Panel
-        title="Note & sign"
-        hint={goals.length ? "Signed. The ratings are in the plan’s progress." : "Signed."}
-      >
-        <Lab>Session note</Lab>
-        <p className="text-body whitespace-pre-line text-ink-900">
-          {[s.note.subjective, s.note.objective, s.note.assessment, s.note.plan]
-            .filter(Boolean)
-            .join("\n\n") || "–"}
-        </p>
-        {s.note.signedAt && (
-          <div className="mt-5">
-            <Signature name={s.note.by} when={when(s.note.signedAt)} label="Session signed" />
-          </div>
-        )}
-      </Panel>
-    );
-  const send = async (sign: boolean) => {
-    setBusy(true);
-    const ok = await post(
-      {
-        type: "note",
-        subjective: text,
-        objective: "",
-        assessment: "",
-        plan: "",
-        forPatient: "",
-        sign,
-        single: true,
-      },
-      sign ? "Session signed · progress updated" : "Note saved",
-    );
-    if (ok && sign) onFinished();
-    else setBusy(false);
-  };
-  const followUps = s.followUps
-    .filter((x) => x.type !== "None")
-    .map((x) => [x.type, x.note].filter(Boolean).join(": "))
-    .join(" · ");
-  const checks = [
-    { ok: Boolean(s.identity), label: s.identity ? "Checked in" : "Not checked in" },
-    ...(goals.length
-      ? [
-          {
-            ok: rated === goals.length,
-            label: `${rated} of ${goals.length} goals rated (optional)`,
-          },
-        ]
-      : []),
-    { ok: Boolean(s.actualEnd), label: s.actualEnd ? "End time saved" : "No end time" },
-    { ok: written, label: written ? "Note written" : "Write the session note" },
-  ];
-  return (
-    <Panel
-      title="Note & sign"
-      sub="Write the note, check it, then sign."
-      hint={
-        !s.canEdit
-          ? undefined
-          : !online
-            ? "Waiting for a connection to sign. Your note and ratings are kept on this device."
-            : goals.length
-              ? "Signing locks the note and ratings and updates the progress."
-              : "Signing locks the note."
-      }
-      actions={
-        s.canEdit && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="soft" disabled={busy || !written} onClick={() => void send(false)}>
-              Save draft
-            </Button>
-            <Button
-              variant="primary"
-              disabled={busy || !online || !written}
-              onClick={() => void send(true)}
-            >
-              Sign session
-            </Button>
-          </div>
-        )
-      }
-    >
-      <Lab aside="Patients never see clinical notes.">Session note</Lab>
-      <textarea
-        aria-label="Session note"
-        placeholder="What you did, what you saw and what the patient said"
-        disabled={!s.canEdit}
-        className={cn(inputClass, "h-auto min-h-48 py-3 text-body leading-relaxed")}
-        value={text}
-        onChange={(e) => onText(e.target.value)}
-      />
-      <div className="mt-4">
-        <GoalSuggestions s={s} text={text} post={post} />
-      </div>
-      <div className="mb-5 grid gap-x-3 gap-y-5 md:grid-cols-[17rem_1fr]">
-        <div>
-          <Lab>End time</Lab>
-          <ReadBox>{s.actualEnd ? timeOfDay(s.actualEnd) : "–"}</ReadBox>
-        </div>
-        <div>
-          <Lab>Follow-ups</Lab>
-          <ReadBox>{followUps || "None planned"}</ReadBox>
-        </div>
-      </div>
-      <ul className="flex flex-col gap-2.5 rounded-card border border-border bg-sunken px-5 py-4 text-small text-ink-900">
-        {checks.map((c) => (
-          <li key={c.label} className="flex items-center gap-2.5">
-            {c.ok ? (
-              <Check className="size-4 flex-none text-accent" strokeWidth={3} aria-hidden="true" />
-            ) : (
-              <Circle className="size-4 flex-none text-ink-400" aria-hidden="true" />
-            )}
-            <span>{c.label}</span>
-          </li>
-        ))}
-        {goals.length > 0 && rated < goals.length && (
-          <li>
-            <button
-              type="button"
-              className="cursor-pointer font-semibold text-accent hover:underline"
-              onClick={() => go("goals")}
-            >
-              Go back to the goals
-            </button>
-          </li>
-        )}
-      </ul>
     </Panel>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from "./intake";
 import { z } from "zod";
 import type { RecordingDto } from "./assess";
+import { notMeasuredReasons } from "./goal-results";
 
 /* Module 14: Therapy Session Management. Shared by the server, the API and the screens. */
 
@@ -91,6 +92,30 @@ export const responses = [
   "No Change",
   "Not Assessed",
 ] as const;
+
+/* What the therapist ticks before writing the note. */
+export const sessionResponses = [
+  "Engaged well",
+  "Fatigued",
+  "Pain limited",
+  "Needed prompting",
+] as const;
+export const homeProgramStates = ["Daily", "Most days", "Not done"] as const;
+export const safetyTodayStates = ["None", "Near fall", "Fall"] as const;
+
+/** Ticked on the note step; kept so it reloads and feeds the note. */
+export type SessionWrap = {
+  done: string[];
+  response: string;
+  homeProgram: string;
+  safetyToday: string;
+};
+export const emptyWrap: SessionWrap = {
+  done: [],
+  response: "",
+  homeProgram: "",
+  safetyToday: "",
+};
 
 export const resultTypes = ["Numeric", "Ordinal", "Narrative", "Pass/Fail"] as const;
 export const sources = ["Observed", "Patient-reported", "Third-party reported"] as const;
@@ -291,6 +316,11 @@ export type SessionFull = {
     amendments: { reason: string; text: string; by: string; at: string }[];
   };
   noteGaps: string[];
+  /** Goal id to why it wasn't measured in this session. */
+  notMeasured: Record<string, string>;
+  wrap: SessionWrap;
+  /** Minutes late, when the patient was late; null when on time. */
+  late: number | null;
   disposition: string;
   dispositionNote: string;
   followUps: { type: string; note: string; taskId: string | null }[];
@@ -381,7 +411,7 @@ export const interventionInput = z.object({
   dose: z.object({ sets: t(20), reps: t(20), duration: t(40), resistance: t(60) }),
   resultType: z.enum(resultTypes),
   result: t(200),
-  unit: t(20),
+  unit: t(60),
   method: t(200),
   support: t(60),
   response: z.enum(responses),
@@ -424,6 +454,8 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     notes: t(800),
     /** The voice recording is on by default; switching it off at check-in means nothing is recorded. */
     record: z.boolean().optional(),
+    /** Minutes late; left out when on time. */
+    late: z.number().int().min(1).max(240).optional(),
   }),
   z.object({
     type: z.literal("safety"),
@@ -433,6 +465,26 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("intervention"), intervention: interventionInput }),
   z.object({ type: z.literal("remove-intervention"), id: t(60) }),
+  /** Clears a goal's result for this session, with why it wasn't measured ("" just clears). */
+  z.object({
+    type: z.literal("not-measured"),
+    goalId: t(60).min(1),
+    reason: z.union([z.enum(notMeasuredReasons), z.literal("")]),
+  }),
+  z.object({
+    type: z.literal("wrap"),
+    done: z.array(t(200)).max(20).optional(),
+    response: z.union([z.enum(sessionResponses), z.literal("")]).optional(),
+    homeProgram: z.union([z.enum(homeProgramStates), z.literal("")]).optional(),
+    safetyToday: z.union([z.enum(safetyTodayStates), z.literal("")]).optional(),
+  }),
+  /** A follow-up added after the visit ended, while the note is still open. */
+  z.object({
+    type: z.literal("follow-up"),
+    followUp: z.enum(followUps).exclude(["None"]),
+    note: t(300).min(3, "Say what needs doing"),
+    due: z.union([z.iso.date(), z.literal("")]),
+  }),
   z.object({
     type: z.literal("assessment-sections"),
     assessmentId: t(40),
@@ -448,6 +500,8 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     sign: z.boolean(),
     /** One free-text note (the OT workspace), kept in subjective, instead of four SOAP parts. */
     single: z.boolean().default(false),
+    /** The therapist ticked "I've checked this note"; needed to sign a single note. */
+    checked: z.boolean().optional(),
   }),
   z.object({ type: z.literal("verify-ai") }),
   z.object({ type: z.literal("addendum"), reason: t(300).min(5), text: t(3000).min(5) }),
@@ -479,7 +533,12 @@ export const sessionActionSchema = z.discriminatedUnion("type", [
     keep: z.enum(["mobile", "web"]),
   }),
   z.object({ type: z.literal("ai-brief") }),
-  z.object({ type: z.literal("ai-note"), text: t(6000).default("") }),
+  z.object({
+    type: z.literal("ai-note"),
+    text: t(6000).default(""),
+    /** Draft one plain note rather than four SOAP parts. */
+    single: z.boolean().optional(),
+  }),
   closureFields.extend({ type: z.literal("closure") }),
   z.object({
     type: z.literal("assessment-choice"),

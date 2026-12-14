@@ -7,14 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "@/lib/live/client";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { ErrorNote, LiveBadge, Skeleton } from "../bits";
-import {
-  SessionPlan,
-  SessionSteps,
-  sessionNumber,
-  stepFor,
-  useSessionRecord,
-  type StepId,
-} from "./sessions-tab";
+import { SessionPlan, type StepId } from "./session-shared";
+import { SessionSteps, sessionNumber, stepFor, useSessionRecord } from "./sessions-tab";
 import { useOutboxFailures } from "./use-queued";
 
 /**
@@ -31,7 +25,7 @@ export function SessionPage({
   // The plan is known only once the session loads, so its refresh is looked up when needed.
   const refreshPlan = useRef<() => void>(() => undefined);
   const after = useCallback(() => refreshPlan.current(), []);
-  const { s: session, error, loading, reload, post } = useSessionRecord(id, after);
+  const { s: session, error, loading, reload, post, savedAt } = useSessionRecord(id, after);
   const planId = session?.planId ?? null;
   const planUrl = planId ? `/api/care/plans/${planId}` : null;
   const plan = useResource<{ plan: PlanFullDto }>(planUrl, (e) => e.type === "care");
@@ -93,6 +87,8 @@ export function SessionPage({
           value={{
             goals: plan.data?.plan.goals ?? [],
             sessions: rows.data?.sessions ?? [],
+            interventions: [...new Set((plan.data?.plan.interventions ?? []).map((x) => x.name))],
+            active: ["Active", "Under Review"].includes(plan.data?.plan.state ?? ""),
             reload: reloadPlan,
           }}
         >
@@ -101,6 +97,7 @@ export function SessionPage({
             step={picked ?? stepFor(s)}
             go={setPicked}
             post={post}
+            savedAt={savedAt}
             recording={row?.recording ?? "Off"}
             onRecording={() => {
               reload();

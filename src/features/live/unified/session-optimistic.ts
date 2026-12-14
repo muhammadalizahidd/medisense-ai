@@ -1,8 +1,17 @@
-import type { AttendeeRec, InterventionRec, SessionFull } from "@/lib/live/sessions";
+import { GOAL_MEASURE } from "@/lib/live/goal-results";
+import {
+  emptyWrap,
+  type AttendeeRec,
+  type InterventionRec,
+  type SessionFull,
+} from "@/lib/live/sessions";
 import { GAS_UNIT } from "@/lib/live/tplan";
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
 const str = (x: unknown) => (typeof x === "string" ? x : "");
+
+const isResult = (r: InterventionRec, goalId: string) =>
+  r.goalIds.includes(goalId) && (r.unit === GAS_UNIT || r.method === GOAL_MEASURE);
 
 /**
  * What a session action will change, applied to the screen before the server answers (or while
@@ -32,6 +41,7 @@ export function applySessionAction(s: SessionFull, body: unknown): SessionFull {
           status: (str(body.safety) || s.safety.status) as SessionFull["safety"]["status"],
           detail: str(body.safetyDetail),
         },
+        late: typeof body.late === "number" ? body.late : null,
       };
     case "safety":
       return {
@@ -54,22 +64,39 @@ export function applySessionAction(s: SessionFull, body: unknown): SessionFull {
     case "intervention": {
       if (!isObj(body.intervention)) return s;
       const x = body.intervention;
-      if (x.unit !== GAS_UNIT || !Array.isArray(x.goalIds)) return s;
+      if (x.unit !== GAS_UNIT && x.method !== GOAL_MEASURE) return s;
+      if (!Array.isArray(x.goalIds)) return s;
       const goalId = str(x.goalIds[0]);
-      const old = s.interventions.find((r) => r.unit === GAS_UNIT && r.goalIds.includes(goalId));
+      const old = s.interventions.find((r) => isResult(r, goalId));
       const rec: InterventionRec = {
         ...(old ?? (x as unknown as InterventionRec)),
         id: old?.id ?? `local-${goalId}`,
         goalIds: [goalId],
-        unit: GAS_UNIT,
+        unit: str(x.unit),
+        method: str(x.method),
         result: str(x.result),
         narrative: str(x.narrative),
         response: str(x.response),
       };
+      const { [goalId]: _gone, ...notMeasured } = s.notMeasured;
       return {
         ...s,
-        interventions: [...s.interventions.filter((r) => r !== old), rec],
+        notMeasured,
+        interventions: [...s.interventions.filter((r) => !isResult(r, goalId)), rec],
       };
+    }
+    case "not-measured": {
+      const goalId = str(body.goalId);
+      const { [goalId]: _gone, ...rest } = s.notMeasured;
+      return {
+        ...s,
+        notMeasured: str(body.reason) ? { ...rest, [goalId]: str(body.reason) } : rest,
+        interventions: s.interventions.filter((r) => !isResult(r, goalId)),
+      };
+    }
+    case "wrap": {
+      const { type: _type, ...patch } = body;
+      return { ...s, wrap: { ...(s.wrap ?? emptyWrap), ...(patch as Partial<typeof emptyWrap>) } };
     }
     default:
       return s;
