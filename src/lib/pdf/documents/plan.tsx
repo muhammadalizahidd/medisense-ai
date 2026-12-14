@@ -212,7 +212,7 @@ export function PlanPaperDocument({ p }: { p: PlanFullDto }) {
                   <View key={label} style={{ width: "50%", flexDirection: "row", marginBottom: 3 }}>
                     <Text style={{ width: 70, fontSize: 9, color: c.ink500 }}>{label}</Text>
                     <Text style={{ flex: 1, fontSize: 9, fontWeight: 600, color: c.ink900 }}>
-                      {value}
+                      {value.replaceAll("→", "–")}
                     </Text>
                   </View>
                 ))}

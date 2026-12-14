@@ -16,12 +16,15 @@ const ITALIC = "Helvetica-Oblique";
 const BOLD = "Helvetica-Bold";
 const BOLD_ITALIC = "Helvetica-BoldOblique";
 const LINE = c.ink900;
+const SIDE = 56;
+/** A4 less these pages' side margins, which are wider than the other documents'. */
+export const PAPER_TABLE_WIDTH = 595.28 - SIDE * 2;
 
 export const paperStyles = StyleSheet.create({
   page: {
     paddingTop: 40,
     paddingBottom: 56,
-    paddingHorizontal: 56,
+    paddingHorizontal: SIDE,
     fontFamily: SANS,
     fontSize: 10,
     color: c.ink900,

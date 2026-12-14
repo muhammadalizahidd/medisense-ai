@@ -1643,7 +1643,7 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     {
       key: "reason",
       heading: "Reason for referral",
-      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase() || bank.discipline.toLowerCase()}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType || c.visit ? ` Seen by ${(f.visitType || c.visit).toLowerCase()}.` : ""}`,
+      body: `${c.patientFirst} was referred for ${c.reason.toLowerCase().replace(/[.\s]+$/, "") || bank.discipline.toLowerCase()}.${areas.length ? ` Areas assessed: ${areas.join(", ")}.` : ""}${f.visitType || c.visit ? ` Seen by ${(f.visitType || c.visit).toLowerCase()}.` : ""}`,
     },
     {
       key: "history",

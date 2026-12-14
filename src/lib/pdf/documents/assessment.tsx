@@ -14,7 +14,12 @@ import { practitioner, type Discipline } from "@/lib/live/catalogue";
 import { reportPaper } from "@/lib/live/report-paper";
 import type { GoalProgressTable } from "@/lib/live/goal-progress";
 import type { ReactNode } from "react";
-import { ClinicalPaperDocument, PaperDocument, paperStyles } from "./sample-report";
+import {
+  ClinicalPaperDocument,
+  PAPER_TABLE_WIDTH,
+  PaperDocument,
+  paperStyles,
+} from "./sample-report";
 import { pdfColour as c } from "../theme";
 import {
   Callout,
@@ -213,6 +218,7 @@ function OtDocument({
     if (sec.table === "copm" && copm.length) {
       tables[sec.key] = (
         <DataTable
+          width={PAPER_TABLE_WIDTH}
           columns={copmColumns}
           rows={copm.map((r) => ({
             activity: r.activity,
@@ -230,7 +236,11 @@ function OtDocument({
           <Text style={{ fontSize: 9, fontWeight: 600, color: c.ink700, marginBottom: 4 }}>
             {sectionName(x.id)}
           </Text>
-          <DataTable columns={answerColumns} rows={x.rows.map(([q, ans]) => ({ q, a: ans }))} />
+          <DataTable
+            width={PAPER_TABLE_WIDTH}
+            columns={answerColumns}
+            rows={x.rows.map(([q, ans]) => ({ q, a: ans }))}
+          />
         </View>
       ));
       tables[sec.key] = (
@@ -238,6 +248,7 @@ function OtDocument({
           {results.length > 0 && (
             <View style={{ marginBottom: space.md }}>
               <DataTable
+                width={PAPER_TABLE_WIDTH}
                 striped={false}
                 columns={resultColumns}
                 rows={results.map((r) => ({
@@ -314,7 +325,8 @@ function OtDocument({
 /** How each goal moved, session by session, under the report's other sections. */
 export function GoalProgressPdf({ progress }: { progress: GoalProgressTable }) {
   return (
-    <View>
+    // A short table moves to the next page whole, so its heading is never left behind.
+    <View wrap={progress.rows.length > 20}>
       <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
         Goal Progress
       </Text>
@@ -322,6 +334,7 @@ export function GoalProgressPdf({ progress }: { progress: GoalProgressTable }) {
         How each goal moved, as rated by the treating therapist at the end of each session.
       </Text>
       <DataTable
+        width={PAPER_TABLE_WIDTH}
         striped={false}
         columns={[
           { key: "s", label: "Session", align: "left", flex: 1 },

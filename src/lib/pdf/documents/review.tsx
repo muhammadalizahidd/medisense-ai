@@ -5,7 +5,7 @@ import { resultHeads, reviewName, reviewPaper } from "@/lib/live/review-paper";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { DataTable } from "../components";
 import { GoalProgressPdf } from "./assessment";
-import { ClinicalPaperDocument } from "./sample-report";
+import { ClinicalPaperDocument, PAPER_TABLE_WIDTH } from "./sample-report";
 
 /**
  * The progress or discharge report, drawn from the same `reviewPaper` as the Review & reports tab,
@@ -27,6 +27,7 @@ export function ReviewDocument({
   const paper = reviewPaper(a, p, sessions, review);
   const goals = paper.results.length ? (
     <DataTable
+      width={PAPER_TABLE_WIDTH}
       striped={false}
       columns={resultHeads.map((label, i) => ({
         key: `c${i}`,
