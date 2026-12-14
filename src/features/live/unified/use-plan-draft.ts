@@ -89,10 +89,59 @@ export function usePlanDraft(p: PlanFullDto) {
     return id;
   };
 
+  /** A goal on a starred assessment result: same unit, the baseline fixed, the target to set. */
+  const addMeasured = async (s: {
+    id: string;
+    title: string;
+    value: string;
+    unit: string;
+    conditions: string;
+  }) => {
+    const id = crypto.randomUUID();
+    const ok = await planAct(
+      {
+        type: "goal",
+        goal: {
+          id,
+          title: s.title.slice(0, 120),
+          description: `${first} will improve in ${s.title.toLowerCase()}, from ${s.value} ${s.unit} now.`,
+          category: "Self-care",
+          ownership: "Shared decision",
+          priority: "Medium",
+          horizon: "Short-term",
+          horizonReason: "",
+          type: "Numeric",
+          direction: "Increase",
+          baseline: s.value,
+          target: "",
+          unit: s.unit.slice(0, 60),
+          instrument: "",
+          context: s.conditions.slice(0, 300),
+          reviewFrequency: "Every 4 sessions",
+          targetDate: "",
+          baselineAlternative: "",
+          sourceItem: s.id,
+        },
+      },
+      "Goal added",
+    );
+    if (!ok) return null;
+    await planAct(
+      {
+        type: "goal-gas",
+        goalId: id,
+        gas: { "-2": "", "-1": "", "0": "", "1": "", "2": "" },
+        timeframe: "8 weeks",
+      },
+      "Saved",
+    );
+    return id;
+  };
+
   // Signing books the sessions too; the message says how many, and which dates still need a time.
   const signAndBook = async () => {
     const r = await planAct({ type: "sign" }, "Saved");
-    if (!r) return;
+    if (!r) return false;
     const booked = Array.isArray(r.booked) ? r.booked.length : 0;
     const skipped = Array.isArray(r.skipped) ? r.skipped.length : 0;
     const problem = typeof r.bookingNote === "string" ? r.bookingNote : "";
@@ -109,6 +158,7 @@ export function usePlanDraft(p: PlanFullDto) {
             : undefined,
       },
     );
+    return true;
   };
 
   const sign = async () => {
@@ -127,8 +177,9 @@ export function usePlanDraft(p: PlanFullDto) {
       saved &&
       (p.state === "Ready for Approval" ||
         (await planAct({ type: "move", to: "Ready for Approval", reason: "" }, "Plan checked")));
-    if (ready) await signAndBook();
+    const signed = ready ? await signAndBook() : false;
     setSigning(false);
+    return signed;
   };
 
   // Only matters while the first session itself is still to book.
@@ -138,7 +189,10 @@ export function usePlanDraft(p: PlanFullDto) {
     p.ot.time &&
     p.ot.time <= new Date().toTimeString().slice(0, 5);
   const needs = {
-    goals: [!live.length && "Add at least one goal"],
+    goals: [
+      !live.length && "Add at least one goal",
+      ...live.map((g) => g.sourceItem && !g.target && `Set a target for “${g.title}”`),
+    ],
     sessions: [
       !p.ot.sessions && "Type the number of sessions",
       !p.ot.interval && "Choose how often",
@@ -150,6 +204,7 @@ export function usePlanDraft(p: PlanFullDto) {
     agreement: [
       p.informed !== "Agreed" && `Record that ${first} agrees to the plan`,
       a.profile.precautions && !p.riskAcknowledged && "Acknowledge the precautions",
+      !(p.rationale || f.interpretation).trim() && "Write why this plan",
     ],
   };
   const left = {
@@ -201,6 +256,7 @@ export function usePlanDraft(p: PlanFullDto) {
     review: reviewOn,
     header,
     addGoal,
+    addMeasured,
     sign,
     signing,
     online,

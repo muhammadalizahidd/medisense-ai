@@ -11,7 +11,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 6. Today
 - [x] 7. Schedule and visit drawer
 - [x] 8. Assessment steps 1 to 4
-- [ ] 9. Plan and goals
+- [x] 9. Plan and goals
 - [ ] 10. Sessions list and session steps
 - [ ] 11. Notes and the AI note
 - [ ] 12. Review and progress report
@@ -58,6 +58,11 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - Section 8: areas suggested from the referral are ticked when an assessment is started (a keyword rule, marked Rule); older untouched drafts get a "Tick these" line, so opening one never writes to it.
 - Section 8: the clinical interpretation keeps Dictate but no longer offers "Write with AI" (plan decision 8).
 - Section 8: reports with measured results use the numbered layout (screen and PDF); signed and older reports keep the sample-report layout. The signer's registration is stored with the signature.
+- Section 9: starred measured results are offered as goals with the baseline locked from the assessment; a measured goal needs a target before signing.
+- Section 9: planned visits fall on weekdays and skip public holidays unless the therapist picks the days. The single weekday choice is kept (the frame shows several days).
+- Section 9: an action with a due date becomes one follow-up when the plan is signed. Actions added after signing do not yet make one.
+- Section 9: every plan's report (screen and PDF) uses the new layout. Referrer and GP print only when the record has a referral source; attainment levels print only if written.
+- Section 9: screenshots of the draft and report used in-browser stand-ins on a signed plan. Signing, sending and the follow-ups still need the test-patient run in section 15.
 - Section 8: screenshots used an in-browser stand-in for the saved data, so nothing was written. Saving and signing an item result still need a run on a test patient (section 15).
 
 ## Test data created

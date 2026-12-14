@@ -3,7 +3,6 @@ import { gasLevels, intervalText } from "@/lib/live/ot-flow";
 import { planPaper } from "@/lib/live/plan-paper";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { pdfColour as c } from "../theme";
-import { PaperDocument } from "./sample-report";
 import {
   BulletList,
   Callout,
@@ -178,61 +177,82 @@ export function PlanDocument({ p, sessions }: { p: PlanFullDto; sessions: PlanSe
   );
 }
 
-/**
- * The treatment plan in the assessment report's paper layout (the sample report's), drawn from
- * the same `planPaper` as the plan tab, so the page and the PDF always match.
- */
-export function PlanPaperDocument({
-  p,
-  dateOfBirth,
-}: {
-  p: PlanFullDto;
-  dateOfBirth: string | null;
-}) {
-  const paper = planPaper(p, dateOfBirth);
-  const goals = paper.goals.length ? (
-    <View>
-      {paper.goals.map((g) => (
-        <View key={g.n} style={{ marginBottom: space.md }} wrap={false}>
-          <Text style={{ fontSize: 10, fontWeight: 700, color: c.ink900, marginBottom: 4 }}>
-            Goal {g.n}: {g.title}
-          </Text>
-          <DataTable
-            columns={goalColumns}
-            striped={false}
-            rows={[
-              { k: "Goal", v: g.description },
-              ...(g.change ? [{ k: "Baseline and target", v: g.change }] : []),
-              ...(g.timeframe ? [{ k: "Timeframe", v: `Within ${g.timeframe}` }] : []),
-              ...g.levels.map((l) => ({ k: `Level ${l.level}`, v: l.text })),
-              { k: "Interventions", v: g.interventions.join(", ") || "Not chosen yet" },
-            ]}
-          />
-        </View>
-      ))}
-    </View>
-  ) : null;
+/** The plan as the plan tab draws it, from the same `planPaper`, so the two always match. */
+export function PlanPaperDocument({ p }: { p: PlanFullDto }) {
+  const paper = planPaper(p);
+  const { signature } = paper;
+  const signed = Boolean(p.signed);
+  const heading = {
+    fontSize: 9,
+    fontWeight: 700,
+    color: c.accent,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    paddingBottom: 3,
+    borderBottomWidth: 0.7,
+    borderBottomColor: c.border,
+    marginBottom: 6,
+  } as const;
   return (
-    <PaperDocument
-      title={`Treatment plan · ${p.participant}`}
-      author={p.clinician}
-      footer={`${p.ref} v${p.version} · Confidential health information`}
-      sample={paper.sample}
-      values={paper.values}
-      prompting={paper.prompting}
-      sections={paper.sections}
-      tables={goals ? { goals } : {}}
-    >
-      <View wrap={false} style={{ marginTop: 28 }}>
-        <Text style={{ fontSize: 9, color: c.ink500, marginBottom: 2 }}>
-          {p.signed ? "Signed by" : "Not signed yet"}
-        </Text>
-        {p.signed && (
-          <Text style={para}>
-            {p.signed.by} · {p.discipline} · {day(p.signed.at)}
+    <Doc title={`Treatment plan · ${p.participant}`} author={p.clinician}>
+      <DocPage
+        kind="Treatment plan"
+        footer={`${p.ref} v${p.version} · Confidential health information`}
+      >
+        <TitleBlock title={paper.title} subtitle={`${paper.reference} · ${paper.date}`} />
+        {paper.sections.map((section) => (
+          <View key={section.heading} style={{ marginBottom: space.md }}>
+            <Text style={heading} minPresenceAhead={40}>
+              {section.heading}
+            </Text>
+            {section.block?.kind === "text" && <Text style={para}>{section.block.text}</Text>}
+            {section.block?.kind === "facts" && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                {section.block.facts.map(([label, value]) => (
+                  <View key={label} style={{ width: "50%", flexDirection: "row", marginBottom: 3 }}>
+                    <Text style={{ width: 70, fontSize: 9, color: c.ink500 }}>{label}</Text>
+                    <Text style={{ flex: 1, fontSize: 9, fontWeight: 600, color: c.ink900 }}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {section.block?.kind === "table" && (
+              <DataTable
+                striped={false}
+                columns={section.block.columns.map((col, i) => ({
+                  key: `c${i}`,
+                  label: col.label,
+                  flex: col.flex,
+                  align: "left" as const,
+                  bold: section.block?.kind === "table" && section.block.strong === i,
+                }))}
+                rows={section.block.rows.map((row) =>
+                  Object.fromEntries(row.map((value, i) => [`c${i}`, value])),
+                )}
+              />
+            )}
+            {!section.block && (
+              <Text style={[para, { color: c.over }]}>Still to write: {section.missing}.</Text>
+            )}
+          </View>
+        ))}
+        <View wrap={false} style={{ marginTop: space.lg }}>
+          {signed && (
+            <Text style={{ fontSize: 16, color: c.ink900, marginBottom: 4 }}>{signature.name}</Text>
+          )}
+          <Text style={{ fontSize: 10, color: c.ink900 }}>
+            {signature.name} · {signature.role}
           </Text>
-        )}
-      </View>
-    </PaperDocument>
+          <Text style={{ fontSize: 8.5, color: c.ink500, marginTop: 2 }}>{signature.line}</Text>
+          {signature.sentTo && (
+            <Text style={{ fontSize: 8.5, color: c.ink500, marginTop: 2 }}>
+              Sent to: {signature.sentTo}
+            </Text>
+          )}
+        </View>
+      </DocPage>
+    </Doc>
   );
 }

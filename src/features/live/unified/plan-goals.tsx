@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Check, Lock, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -13,6 +13,7 @@ import {
   gasLevels,
   goalsId,
   interventionGroups,
+  itemById,
   ratedCopm,
 } from "@/lib/live/ot-flow";
 import type { GoalDto, PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
@@ -32,11 +33,36 @@ type Suggestion = {
   quoted: boolean;
   baseline: number | null;
   importance: number | null;
+  /** A starred result from the assessment: the goal keeps its number and unit. */
+  item?: { id: string; value: string; unit: string; conditions: string };
 };
+
+const isNumber = (x: string) => /^-?\d+(\.\d+)?$/.test(x);
+
+/** The sentence a measured goal carries until the therapist rewords it. */
+const measuredWords = (first: string, title: string, from: string, to: string, unit: string) =>
+  to
+    ? `${first} will go from ${from} to ${to} ${unit} in ${title.toLowerCase()}.`
+    : `${first} will improve in ${title.toLowerCase()}, from ${from} ${unit} now.`;
 
 /** What the assessment says the goals could be: rated activities, then the patient's own words. */
 function useSuggestions(): Suggestion[] {
   const { f } = useUnified();
+  const measured = Object.entries(f.items).flatMap(([id, r]) => {
+    const name = itemById[id]?.name;
+    if (!name || !r.baseline || !isNumber(r.value.trim())) return [];
+    const unit = r.unit.trim() || "points";
+    return [
+      {
+        title: name,
+        sub: `Measure: ${r.value} ${unit} · ${r.how.toLowerCase() || "recorded"}`,
+        quoted: false,
+        baseline: Number(r.value),
+        importance: null,
+        item: { id, value: r.value.trim(), unit, conditions: r.conditions },
+      },
+    ];
+  });
   const rated = ratedCopm(f).map((r) => ({
     title: r.activity,
     sub: `Measure: ${r.performance} of 10 now${r.importance === null ? "" : ` · importance ${r.importance}/10`}`,
@@ -56,17 +82,19 @@ function useSuggestions(): Suggestion[] {
       baseline: null,
       importance: null,
     }));
-  return [...rated, ...own];
+  return [...measured, ...rated, ...own];
 }
 
 /** A suggestion stays ticked after its goal is reworded, while the title or the words name it. */
 const isFrom = (g: GoalDto, s: Suggestion) =>
-  g.title === s.title || g.description.toLowerCase().includes(s.title.toLowerCase());
+  s.item
+    ? g.sourceItem === s.item.id
+    : g.title === s.title || g.description.toLowerCase().includes(s.title.toLowerCase());
 
 /** The goals: suggestions to tick, each goal's fields, and a line for one in the therapist's words. */
 export function GoalsFields({ p, draft }: { p: PlanFullDto; draft: PlanDraft }) {
   const { a, planAct } = useUnified();
-  const { live, addGoal } = draft;
+  const { live, addGoal, addMeasured } = draft;
   const suggestions = useSuggestions();
   const [openId, setOpenId] = useState<string | null>(live[0]?.id ?? null);
   const [own, setOwn] = useState("");
@@ -95,8 +123,13 @@ export function GoalsFields({ p, draft }: { p: PlanFullDto; draft: PlanDraft }) 
                   aria-checked={Boolean(g)}
                   disabled={busy}
                   onClick={() => {
-                    if (g) setRemoving(g);
-                    else void add(s.title, s.baseline, s.importance, s.quoted);
+                    if (g) return setRemoving(g);
+                    if (!s.item) return void add(s.title, s.baseline, s.importance, s.quoted);
+                    setBusy(true);
+                    void addMeasured({ title: s.title, ...s.item }).then((id) => {
+                      if (id) setOpenId(id);
+                      setBusy(false);
+                    });
                   }}
                   className={cn(
                     "flex cursor-pointer items-start gap-2.5 rounded-(--radius-field) border px-3.5 py-2.5 text-left transition-colors duration-(--duration-fast) disabled:cursor-wait",
@@ -280,7 +313,27 @@ function GoalRow({
 /** Everything about one goal that can change while the plan is a draft. */
 function GoalFields({ p, g, onRemove }: { p: PlanFullDto; g: GoalDto; onRemove: () => void }) {
   const { f, planAct } = useUnified();
+  const { a } = useUnified();
   const rated = g.unit === "/10";
+  const first = a.participant.split(" ")[0] ?? a.participant;
+  const locked = Boolean(g.sourceItem);
+  // A measured goal keeps its number and unit; only where it is heading changes.
+  const setMeasuredTarget = (value: string) => {
+    const target = value.trim();
+    const auto = measuredWords(first, g.title, g.baseline, g.target, g.unit);
+    void planAct(
+      goalBody(g, {
+        target,
+        ...(target && g.baseline
+          ? { direction: Number(target) < Number(g.baseline) ? "Decrease" : "Increase" }
+          : {}),
+        ...(g.description === auto
+          ? { description: measuredWords(first, g.title, g.baseline, target, g.unit) }
+          : {}),
+      }),
+      "Saved",
+    );
+  };
   const fromAssessment = ratedCopm(f).some(
     (r) => r.activity === g.title && String(r.performance) === g.baseline,
   );
@@ -299,7 +352,10 @@ function GoalFields({ p, g, onRemove }: { p: PlanFullDto; g: GoalDto; onRemove: 
     <div className="mt-3">
       <div className="grid items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.35fr_1.6fr]">
         <div>
-          <Lab aside={fromAssessment ? "from assessment" : undefined}>Baseline</Lab>
+          <Lab aside={fromAssessment || locked ? "from assessment" : undefined}>
+            Baseline
+            {locked && <Lock className="ml-1 inline size-3" aria-label="Fixed" />}
+          </Lab>
           {rated ? (
             <Select
               aria-label={`${g.title}: where they are now, 0 to 10`}
@@ -335,7 +391,13 @@ function GoalFields({ p, g, onRemove }: { p: PlanFullDto; g: GoalDto; onRemove: 
               ))}
             </Select>
           ) : (
-            <Fixed>{`${g.target || "–"} ${g.unit}`}</Fixed>
+            <SaveText
+              single
+              label={`${g.title}: target in ${g.unit}`}
+              placeholder={g.unit}
+              value={g.target}
+              onSave={setMeasuredTarget}
+            />
           )}
         </div>
         <div>
@@ -360,7 +422,7 @@ function GoalFields({ p, g, onRemove }: { p: PlanFullDto; g: GoalDto; onRemove: 
               if (e.target.value) void saveGas(g.gas, e.target.value);
             }}
           >
-            {!g.timeframe && <option value="">Choose</option>}
+            {!g.timeframe && <option value="">{due ? planDay(due) : "Choose"}</option>}
             {[...new Set([...timeframes, ...(g.timeframe ? [g.timeframe] : [])])].map((x) => {
               const day = dueDate(x, p.startDate);
               return (

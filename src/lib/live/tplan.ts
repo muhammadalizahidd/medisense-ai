@@ -222,6 +222,8 @@ export type GoalDto = {
   /** What each goal attainment level looks like, -2 to +2, in the therapist's words. */
   gas: GasText;
   timeframe: string;
+  /** The assessment activity the baseline was measured on; that baseline is then fixed. */
+  sourceItem: string;
 };
 export type GasText = Record<"-2" | "-1" | "0" | "1" | "2", string>;
 export const blankGas = (): GasText => ({ "-2": "", "-1": "", "0": "", "1": "", "2": "" });
@@ -236,7 +238,7 @@ export type PlanOtDto = {
   /** Start time of every session, "HH:MM"; the sessions are booked when the plan is signed. */
   time?: string;
   deliveredBy: string[];
-  actions: { id: string; text: string; owner: string }[];
+  actions: { id: string; text: string; owner: string; due?: string }[];
   homeProgram: string[];
   notes: string;
   order: string[];
@@ -329,6 +331,15 @@ export type PlanFullDto = {
   ot: PlanOtDto;
   /** Sessions booked from this plan. */
   booked: number;
+  /** What the printed plan says about the patient and who signs it. */
+  patient: {
+    dateOfBirth: string | null;
+    suburb: string;
+    program: string;
+    referrer: string;
+    gp: string;
+  };
+  registration: { body: string; number: string } | null;
   contacts: string[];
   restricted: boolean;
   canEdit: boolean;
@@ -395,7 +406,8 @@ export const goalInput = z.object({
   direction: z.enum(directions),
   baseline: t(120),
   target: t(120),
-  unit: t(30),
+  unit: t(60),
+  sourceItem: t(160).optional(),
   instrument: t(120),
   context: t(300),
   reviewFrequency: z.enum(reviewFrequencies),
@@ -529,7 +541,7 @@ export const planActionSchema = z.discriminatedUnion("type", [
     time: z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)]).optional(),
     deliveredBy: z.array(t(80)).max(6).optional(),
     actions: z
-      .array(z.object({ id: t(60), text: t(300).min(2), owner: t(60) }))
+      .array(z.object({ id: t(60), text: t(300).min(2), owner: t(60), due: day.optional() }))
       .max(30)
       .optional(),
     homeProgram: z.array(t(200)).max(20).optional(),

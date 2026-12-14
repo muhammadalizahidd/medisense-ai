@@ -32,6 +32,7 @@ const goal = (x: Partial<GoalDto> = {}): GoalDto => ({
   shared: false,
   gas: blankGas(),
   timeframe: "6 weeks",
+  sourceItem: "",
   ...x,
 });
 const session = (gas: Record<string, number>, attendance = "Completed"): PlanSessionRow => ({

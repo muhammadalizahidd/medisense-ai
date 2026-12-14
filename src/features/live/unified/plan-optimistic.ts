@@ -62,6 +62,7 @@ function blankGoal(id: string, g: Body): GoalDto {
     shared: false,
     gas: blankGas(),
     timeframe: "",
+    sourceItem: "",
   };
 }
 
@@ -76,6 +77,7 @@ function goalFields(g: GoalDto, b: Body): GoalDto {
     "priority",
     "category",
     "context",
+    "sourceItem",
   ] as const)
     if (typeof b[k] === "string") out[k] = b[k];
   return out;
@@ -105,6 +107,7 @@ export function applyPlanAction(p: PlanFullDto, body: unknown): PlanFullDto {
           id: str(x.id),
           text: str(x.text),
           owner: str(x.owner),
+          ...(x.due ? { due: str(x.due) } : {}),
         }));
       return { ...p, ot };
     }

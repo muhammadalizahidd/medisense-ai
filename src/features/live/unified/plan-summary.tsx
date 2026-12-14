@@ -310,8 +310,13 @@ function BookCard({ p, dates, review }: { p: PlanFullDto; dates: string[]; revie
 /** The home program and actions to read, one per line. */
 function ActionsList({ p }: { p: PlanFullDto }) {
   const rows = [
-    ...p.ot.homeProgram.map((x) => ({ key: `h-${x}`, text: x, owner: "" })),
-    ...p.ot.actions.map((x) => ({ key: x.id, text: x.text, owner: x.owner || "Not assigned" })),
+    ...p.ot.homeProgram.map((x) => ({ key: `h-${x}`, text: x, owner: "", due: "" })),
+    ...p.ot.actions.map((x) => ({
+      key: x.id,
+      text: x.text,
+      owner: x.owner || "Not assigned",
+      due: x.due ?? "",
+    })),
   ];
   if (!rows.length && !p.ot.notes.trim())
     return <p className="text-small text-ink-500">No actions or home program yet.</p>;
@@ -322,7 +327,9 @@ function ActionsList({ p }: { p: PlanFullDto }) {
           <li key={x.key} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
             <span className="text-ink-900">{x.text}</span>
             {x.owner ? (
-              <Chip tone="watch">Action · {x.owner}</Chip>
+              <Chip tone="watch">
+                {x.due ? `Follow-up · due ${planDay(x.due)}` : `Action · ${x.owner}`}
+              </Chip>
             ) : (
               <span className="flex-none text-small text-ink-500">Home program</span>
             )}

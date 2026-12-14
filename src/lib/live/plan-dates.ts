@@ -1,6 +1,42 @@
+import { publicHoliday } from "./holidays";
 import { sessionDates } from "./ot-flow";
 
 const DAY = 86_400_000;
+
+/**
+ * The day a visit can happen for a date the pattern lands on: a weekend moves to Monday unless
+ * that weekday was chosen, and a public holiday is skipped.
+ */
+export function workingDay(ymd: string, chosen: number[] = []) {
+  const at = new Date(`${ymd}T00:00:00Z`);
+  const weekday = at.getUTCDay();
+  const shift = chosen.length ? 0 : weekday === 6 ? 2 : weekday === 0 ? 1 : 0;
+  const day = new Date(at.getTime() + shift * DAY).toISOString().slice(0, 10);
+  return publicHoliday(day) ? null : day;
+}
+
+/** The planned visit days: the pattern's dates on working days, until the count is reached. */
+export function plannedDates(start: string, count: number, everyDays: number, days: number[] = []) {
+  const out: string[] = [];
+  for (const raw of sessionDates(start, 60, everyDays, days)) {
+    if (out.length >= count) break;
+    const day = workingDay(raw, days);
+    if (day && !out.includes(day)) out.push(day);
+  }
+  return out;
+}
+
+/** The public holidays the pattern stepped over, for saying so under the dates. */
+export function skippedHolidays(dates: string[], everyDays: number, days: number[] = []) {
+  const last = dates.at(-1);
+  if (!dates[0] || !last) return [];
+  return sessionDates(dates[0], 60, everyDays, days)
+    .filter((d) => d <= last)
+    .flatMap((d) => {
+      const name = publicHoliday(d);
+      return name ? [name] : [];
+    });
+}
 
 /**
  * The days still to book for a plan, YYYY-MM-DD: its own dates from the start, leaving out those
@@ -26,7 +62,10 @@ export function daysToBook(o: {
       .filter((t) => Math.abs(t - at) <= o.near * DAY)
       .sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
     if (match !== undefined) open.delete(match);
-    else if (day >= o.from) out.push(day);
+    else if (day >= o.from) {
+      const free = workingDay(day, o.days);
+      if (free && !out.includes(free)) out.push(free);
+    }
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { registrationOf } from "./registration";
 import { can } from "./permissions";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
@@ -44,9 +45,11 @@ type GoalExt = Omit<
   | "shared"
   | "gas"
   | "timeframe"
+  | "sourceItem"
 > & {
   gas?: GasText;
   timeframe?: string;
+  sourceItem?: string;
   closure: { reason: string; note: string; by: string; at: Date } | null;
   points: { value: string; date: Date; source: string; context: string; by: string }[];
   baselineAlternative: string;
@@ -273,7 +276,64 @@ function goalDto(
     shared: sharedIds.includes(g.id),
     gas: x.gas ?? blankGas(),
     timeframe: x.timeframe ?? "",
+    sourceItem: x.sourceItem ?? "",
   };
+}
+
+/**
+ * An action with a due date becomes one follow-up task. The key is the patient and the action,
+ * so signing a later version of the plan never makes a second one.
+ */
+async function actionFollowUps(
+  u: UserDoc,
+  client: ClientDoc,
+  p: PlanDoc,
+  e: PlanExtDoc,
+  actions: { id: string; text: string; owner: string; due?: string }[],
+  discipline: string,
+) {
+  const dated = actions.filter((x) => x.due);
+  if (!dated.length) return;
+  const { therapists } = await collections();
+  const t = await therapists.findOne({ _id: p.therapistId }, { projection: { userId: 1 } });
+  for (const x of dated) {
+    const mine = !x.owner || x.owner === "Therapist";
+    await insertTask(u, {
+      title: `${x.text}${mine ? "" : ` (${x.owner})`}: ${client.name}`.slice(0, 200),
+      category: "Care Coordination",
+      status: mine && t ? "Assigned" : "New",
+      priority: "Normal",
+      urgentReason: "",
+      team: "Clinical",
+      assigneeId: mine ? (t?.userId ?? null) : null,
+      assigneeName: mine && t ? p.therapistName : null,
+      related: {
+        kind: "Participant",
+        ref: client.mrn ?? client.name,
+        label: client.name,
+        href: `/care/plans/${p._id.toHexString()}`,
+      },
+      clientId: client._id,
+      referralId: null,
+      appointmentId: null,
+      participant: client.name,
+      service: p.support,
+      discipline,
+      locationType: e.setting,
+      dueAt: new Date(`${x.due}T17:00:00+10:00`),
+      sla: "Standard",
+      visibility: "Team Only",
+      source: "Rule",
+      ruleCode: "PLAN-ACTION",
+      ruleVersion: 1,
+      idemKey: `plan-action:${client._id.toHexString()}:${x.id}`,
+      suggestion: false,
+      scenario: null,
+      restrictedNote: null,
+      recordingHref: null,
+      historyNote: `Action from plan ${e.ref}`,
+    }).catch(() => undefined);
+  }
 }
 
 function defaultGoalExt(g: PlanDoc["goals"][number]): GoalExt {
@@ -313,6 +373,13 @@ function defaultGoalExt(g: PlanDoc["goals"][number]): GoalExt {
   };
 }
 
+function referredBy(source: ClientDoc["referralSource"]): { referrer: string; gp: string } {
+  const who = source ? [source.name, source.organisation].filter(Boolean).join(" · ") : "";
+  return /^(gp|general practitioner)\b/i.test(source?.role ?? "")
+    ? { referrer: "", gp: who }
+    : { referrer: who, gp: "" };
+}
+
 function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
   const out: string[] = [];
   if (!["Draft", "Pending Review", "Ready for Approval"].includes(e.state)) return out;
@@ -323,6 +390,10 @@ function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
       (g) => !["Discontinued", "Revised"].includes((e.goals[g.id] ?? defaultGoalExt(g)).state),
     );
     if (!goals.length) out.push("Add at least one goal.");
+    // A goal built on a measured result is only a goal once it says where it is going.
+    for (const g of goals)
+      if (e.goals[g.id]?.sourceItem && !g.target)
+        out.push(`"${e.goals[g.id]?.title}": set a target.`);
     if (p.reviewDate && e.startDate && p.reviewDate < e.startDate)
       out.push("The review date is before the start date.");
     if (e.informed === "Pending" || e.informed === "Capacity / representative review")
@@ -519,6 +590,13 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
       ? { ...blankPlanOt(), ...e.ot }
       : { ...blankPlanOt(), sessions: e.ot?.sessions ?? null, interval: e.ot?.interval ?? "" },
     booked,
+    patient: {
+      dateOfBirth: client.dateOfBirth ? new Date(client.dateOfBirth).toISOString() : null,
+      suburb: client.suburb ?? "",
+      program: client.funding ?? "",
+      ...referredBy(client.referralSource),
+    },
+    registration: await registrationOf(p.therapistId),
     contacts: [
       "Participant",
       ...(client.contacts ?? [])
@@ -829,6 +907,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
             reviewFrequency: g.reviewFrequency,
             targetDate: g.targetDate,
             baselineAlternative: g.baselineAlternative,
+            sourceItem: g.sourceItem ?? prev?.sourceItem,
             state: prev?.state ?? "Not Started",
           },
         };
@@ -1160,6 +1239,7 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
           ],
           historyNote: `Plan ${e.ref} v${p.version} activated`,
         }).catch(() => undefined);
+        await actionFollowUps(u, client, p, e, e.ot?.actions ?? [], discipline);
         note = `Signed and activated by ${u.name} (version ${p.version})`;
         bookOnSign = true;
         break;

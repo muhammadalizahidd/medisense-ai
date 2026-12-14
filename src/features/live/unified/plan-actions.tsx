@@ -3,6 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
@@ -10,27 +11,32 @@ import { actionOwners, homeProgramOptions } from "@/lib/live/ot-flow";
 import type { PlanFullDto } from "@/lib/live/tplan";
 import { AddPill, Lab, Pills, SaveText, fieldHeight } from "./bits";
 import { useUnified } from "./context";
+import { planDay } from "./plan-bits";
 
 /** Who does what, and what the patient does at home. These may change after the plan is signed. */
 export function ActionsFields({ p }: { p: PlanFullDto }) {
   const { planAct } = useUnified();
   const [text, setText] = useState("");
   const [owner, setOwner] = useState("");
+  const [due, setDue] = useState("");
   return (
     <>
-      <Lab>Actions · each with an owner</Lab>
+      <Lab>Actions · become follow-ups with an owner and due date</Lab>
       {p.ot.actions.length > 0 && (
         <ul className="mb-2.5 divide-y divide-dashed divide-border-strong">
           {p.ot.actions.map((x) => (
             <li
               key={x.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-small sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]"
+              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-small sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto]"
             >
               <span className="text-ink-900">{x.text}</span>
               <span>
-                <span className="inline-flex min-h-8 items-center rounded-full bg-accent-fill px-3.5 text-small font-semibold text-on-accent">
+                <span className="inline-flex min-h-8 items-center rounded-full bg-select px-3.5 text-small font-semibold text-on-select">
                   {x.owner || "Not assigned"}
                 </span>
+              </span>
+              <span className="text-caption text-ink-500 max-sm:hidden">
+                {x.due ? `Due ${planDay(x.due)}` : "No due date"}
               </span>
               <button
                 type="button"
@@ -49,7 +55,7 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
           ))}
         </ul>
       )}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]">
         <input
           className={inputClass}
           aria-label="New action"
@@ -71,17 +77,19 @@ export function ActionsFields({ p }: { p: PlanFullDto }) {
             </option>
           ))}
         </Select>
+        <DateInput aria-label="Due date" value={due} onChange={(e) => setDue(e.target.value)} />
         <Button
           variant="soft"
           disabled={text.trim().length < 2}
           onClick={async () => {
             const actions = [
               ...p.ot.actions,
-              { id: crypto.randomUUID(), text: text.trim(), owner },
+              { id: crypto.randomUUID(), text: text.trim(), owner, ...(due ? { due } : {}) },
             ];
             if (await planAct({ type: "ot-plan", actions }, "Action added")) {
               setText("");
               setOwner("");
+              setDue("");
             }
           }}
         >

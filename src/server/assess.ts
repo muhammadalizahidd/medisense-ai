@@ -45,6 +45,7 @@ import {
 import { OT_TEMPLATE } from "@/lib/live/templates";
 import { blankItem, itemSummary, suggestAreas } from "@/lib/live/assess-items";
 import { otContext } from "@/lib/live/ot-report";
+import { registrationOf } from "./registration";
 import { planAction, planDetail } from "./tplan";
 import { startPlan } from "./clinical";
 import { collections } from "./db";
@@ -459,13 +460,6 @@ function otProgress(e: AssessExtDoc) {
     done += p.done;
   }
   return total ? Math.round((done / total) * 100) : 0;
-}
-
-async function registrationOf(therapistId: ObjectId) {
-  const { therapists } = await collections();
-  const t = await therapists.findOne({ _id: therapistId }, { projection: { staff: 1 } });
-  const found = t?.staff?.credentials.find((c) => c.kind === "Registration" && c.number);
-  return found ? { body: found.body, number: found.number } : null;
 }
 
 /** The patient details the profile card and the report use. */

@@ -1,114 +1,128 @@
-import { sampleReport, sampleTherapyOf, type SampleReportContent } from "@/data/sample-report";
-import { gasLevels, intervals, sessionDates, type IntervalName } from "./ot-flow";
-import type { PaperSection } from "./report-paper";
+import { gasLevels, intervals, type IntervalName } from "./ot-flow";
+import { plannedDates } from "./plan-dates";
 import type { PlanFullDto } from "./tplan";
 
 /**
- * The treatment plan laid out like the assessment report (the sample report's paper layout),
- * worked out once for the page and the PDF: the header and details table, the standing
- * paragraphs, then each section with what the therapist set and, until it is signed, the prompts
- * for what is still empty.
+ * The treatment plan as a finished document, worked out once for the screen and the PDF: who it is
+ * for, why, the goals as a table, the sessions, what happens between them, the agreement and the
+ * signature. Only filled parts print; a draft says what is still to write.
  */
-export type PlanGoalRow = {
-  n: number;
-  title: string;
-  description: string;
-  change: string;
-  timeframe: string;
-  levels: { level: string; text: string }[];
-  interventions: string[];
-};
+export type PlanBlock =
+  | { kind: "text"; text: string }
+  /** Label and value, two pairs to a row. */
+  | { kind: "facts"; facts: [string, string][] }
+  | {
+      kind: "table";
+      columns: { label: string; flex: number }[];
+      rows: string[][];
+      /** Column drawn in bold. */
+      strong?: number;
+    };
 
 export type PlanPaper = {
-  sample: SampleReportContent;
-  values: Record<string, string>;
-  prompting: boolean;
-  sections: PaperSection[];
-  goals: PlanGoalRow[];
+  reference: string;
+  date: string;
+  title: string;
+  sections: { heading: string; block: PlanBlock | null; missing: string }[];
+  signature: { name: string; role: string; line: string; sentTo: string };
 };
 
-const fullDate = (ymd: string) =>
-  ymd
+const at = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00+10:00` : value);
+
+const short = (value: string) =>
+  value
     ? new Intl.DateTimeFormat("en-AU", {
+        weekday: "short",
         day: "numeric",
-        month: "long",
-        year: "numeric",
+        month: "short",
         timeZone: "Australia/Brisbane",
-      }).format(new Date(ymd.length === 10 ? `${ymd}T00:00:00+10:00` : ymd))
+      }).format(at(value))
     : "";
 
-const short = (ymd: string) =>
+const time = (value: string) =>
   new Intl.DateTimeFormat("en-AU", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
     timeZone: "Australia/Brisbane",
-  }).format(new Date(`${ymd}T00:00:00+10:00`));
+  }).format(at(value));
 
-const level = (v: number) => (v > 0 ? `+${v}` : String(v));
+const age = (dateOfBirth: string | null) => {
+  if (!dateOfBirth) return "";
+  const born = new Date(dateOfBirth);
+  const now = new Date();
+  const had =
+    now.getMonth() > born.getMonth() ||
+    (now.getMonth() === born.getMonth() && now.getDate() >= born.getDate());
+  return String(now.getFullYear() - born.getFullYear() - (had ? 0 : 1));
+};
 
-export function planPaper(p: PlanFullDto, dateOfBirth: string | null): PlanPaper {
-  const therapy = sampleTherapyOf(p.discipline);
-  const base = sampleReport(therapy);
-  const lower = therapy.toLowerCase();
+const unit = (value: string, u: string) =>
+  value ? `${value}${u === "/10" ? " of 10" : u ? ` ${u}` : ""}` : "–";
+
+export function planPaper(p: PlanFullDto): PlanPaper {
   const draft = !p.signed;
   const first = p.participant.split(" ")[0] ?? p.participant;
   const live = p.goals.filter((g) => !["Discontinued", "Revised"].includes(g.state));
   const every = intervals[p.ot.interval as IntervalName] ?? 7;
-  const dates = p.startDate && p.ot.sessions ? sessionDates(p.startDate, p.ot.sessions, every) : [];
+  const days = p.ot.interval === "Weekly" ? (p.ot.days ?? []) : [];
+  const dates =
+    p.startDate && p.ot.sessions ? plannedDates(p.startDate, p.ot.sessions, every, days) : [];
   const last = dates.at(-1);
-  const review = p.reviewDate || (last ? (sessionDates(last, 2, 7)[1] ?? "") : "");
+  const review = p.reviewDate || (last ? (plannedDates(last, 2, 7)[1] ?? "") : "");
+  const before = review ? dates.filter((d) => d <= review).length : 0;
+  const setting = p.setting === "Home" || !p.setting ? "Home visit" : p.setting;
 
-  const sample: SampleReportContent = {
-    ...base,
-    heading: ["Confidential information", `${therapy} treatment plan`],
-    details: [
-      ["Name", "Plan Reference"],
-      ["Birth Date", "Plan Date"],
-      ["Treating Therapist", "First Session"],
-      ["Plan Status", "Review Date"],
-    ],
-    intro: [
-      (base.intro[0] ?? "").replace("assessment report", "treatment plan"),
-      `This plan sets out the ${lower} agreed with the participant after their assessment: the goals they are working towards, the sessions recommended to reach them, and how progress will be measured. It is reviewed with the participant at the review date, or sooner if their needs change.`,
-    ],
+  const facts = (list: [string, string][]): PlanBlock | null => {
+    const filled = list.filter(([, v]) => v);
+    return filled.length ? { kind: "facts", facts: filled } : null;
   };
+  const text = (value: string): PlanBlock | null =>
+    value.trim() ? { kind: "text", text: value.trim() } : null;
 
-  const goals: PlanGoalRow[] = live.map((g, i) => ({
-    n: i + 1,
-    title: g.title,
-    description: g.description,
-    change:
-      g.baseline || g.target
-        ? `${g.baseline || "–"}${g.unit} now, aiming for ${g.target || "–"}${g.unit}`
-        : "",
-    timeframe: g.timeframe,
-    levels: [...gasLevels]
+  const goals: PlanBlock | null = live.length
+    ? {
+        kind: "table",
+        columns: [
+          { label: "#", flex: 0.4 },
+          { label: "Goal (SMART)", flex: 3.4 },
+          { label: "Measure", flex: 1.6 },
+          { label: "Baseline", flex: 1 },
+          { label: "Target", flex: 1 },
+          { label: "By", flex: 1 },
+        ],
+        rows: live.map((g, i) => {
+          const weeks = Number(/^(\d+) weeks?$/.exec(g.timeframe)?.[1]);
+          const due =
+            g.targetDate ||
+            (weeks && p.startDate ? (plannedDates(p.startDate, 2, weeks * 7)[1] ?? "") : "");
+          return [
+            `G${i + 1}`,
+            g.description,
+            g.title,
+            unit(g.baseline, g.unit),
+            unit(g.target, g.unit),
+            due ? short(due) : g.timeframe ? `Within ${g.timeframe}` : "–",
+          ];
+        }),
+        strong: 4,
+      }
+    : null;
+
+  // Written levels are part of what was agreed, so they print under the goals.
+  const levels = live.flatMap((g, i) =>
+    [...gasLevels]
       .reverse()
-      .filter((v) => g.gas[String(v) as keyof typeof g.gas])
-      .map((v) => ({ level: level(v), text: g.gas[String(v) as keyof typeof g.gas] })),
-    interventions: p.interventions.filter((x) => x.goalIds.includes(g.id)).map((x) => x.name),
-  }));
+      .map((v) => ({ v, words: g.gas[String(v) as keyof typeof g.gas] }))
+      .filter((x) => x.words.trim())
+      .map((x) => [`G${i + 1}`, x.v > 0 ? `+${x.v}` : String(x.v), x.words]),
+  );
 
-  const sessionsBody = p.ot.sessions
-    ? [
-        `${p.ot.sessions} session${p.ot.sessions === 1 ? "" : "s"}${p.ot.interval ? `, ${p.ot.interval.toLowerCase()}` : ""}${p.ot.minutes ? `, ${p.ot.minutes} minutes each` : ""}.`,
-        p.ot.deliveredBy.length ? `Delivered by: ${p.ot.deliveredBy.join(", ")}.` : "",
-        dates.length ? `Planned dates: ${dates.map(short).join(" · ")}.` : "",
-        review ? `Review: ${fullDate(review)}.` : "",
-        p.booked ? `${p.booked} booked so far.` : "",
-      ]
-        .filter(Boolean)
-        .join("\n")
-    : "";
+  const interventions = [...new Set(p.interventions.map((x) => x.name))].join(" · ");
 
-  const actions = p.ot.actions.map((x) => `${x.text} (${x.owner || "not assigned"})`);
-  const actionsBody = [
-    actions.length ? `Actions:\n${actions.map((x) => `• ${x}`).join("\n")}` : "",
-    p.ot.homeProgram.length ? `Home program: ${p.ot.homeProgram.join(", ")}.` : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  const actions = [
+    ...p.ot.actions.map((x) => [x.text, x.owner || "Not assigned", x.due ? short(x.due) : "–"]),
+    ...p.ot.homeProgram.map((x) => [x, first, "Ongoing"]),
+  ];
 
   const agreed = [
     p.informed === "Agreed"
@@ -117,79 +131,111 @@ export function planPaper(p: PlanFullDto, dateOfBirth: string | null): PlanPaper
     p.precautions && p.riskAcknowledged
       ? `The precautions were considered in this plan: ${p.precautions}`
       : "",
+    p.informedNotes,
   ]
     .filter(Boolean)
-    .join("\n");
+    .join(" ");
 
-  const section = (
-    key: string,
-    heading: string,
-    intro: string,
-    body: string,
-    prompts: string[],
-    filled = Boolean(body.trim()),
-  ): PaperSection => ({
-    key,
+  const section = (heading: string, block: PlanBlock | null, missing = "") => ({
     heading,
-    intro: intro || null,
-    body: body.trim(),
-    prompts: draft && !filled ? prompts : [],
+    block,
+    missing: draft && !block ? missing : "",
   });
 
-  const sections: PaperSection[] = [
+  const sections = [
     section(
-      "reason",
-      "Reason for the Plan",
-      "Why therapy is recommended, drawn from the clinical interpretation in the assessment report.",
-      p.rationale,
-      ["The main concern found at the assessment", "Why therapy is recommended now"],
+      "Patient",
+      facts([
+        ["Name", p.participant],
+        ["MRN", p.participantId],
+        ["Age", age(p.patient.dateOfBirth)],
+        ["Program", p.patient.program],
+        ["Suburb", p.patient.suburb],
+        ["Setting", setting],
+        ["Referrer", p.patient.referrer],
+        ["GP", p.patient.gp],
+      ]),
+    ),
+    section("Why this plan", text(p.rationale), "Say why therapy is recommended"),
+    section(`${first}’s priorities`, text(p.priorities)),
+    section("Goals", goals, "Add at least one goal"),
+    section(
+      "Goal attainment levels",
+      levels.length
+        ? {
+            kind: "table",
+            columns: [
+              { label: "Goal", flex: 0.6 },
+              { label: "Level", flex: 0.6 },
+              { label: "What it looks like", flex: 5 },
+            ],
+            rows: levels,
+          }
+        : null,
     ),
     section(
-      "goals",
-      "Goals",
-      "Each goal was set with the participant. The goal attainment levels describe what each result looks like, from -2 (worse than at the assessment) to +2 (much better than expected); 0 is the expected outcome.",
-      "",
-      ["At least one goal agreed with the participant", "Its baseline and target"],
-      goals.length > 0,
+      "Sessions",
+      p.ot.sessions
+        ? facts([
+            [
+              "Frequency",
+              `${p.ot.interval || "To be set"} · ${p.ot.sessions} session${p.ot.sessions === 1 ? "" : "s"}`,
+            ],
+            [
+              "Length",
+              [p.ot.minutes ? `${p.ot.minutes} min` : "", setting].filter(Boolean).join(" · "),
+            ],
+            [
+              "Dates",
+              dates.length
+                ? `${short(dates[0] ?? "")} → ${short(last ?? "")}${p.ot.time ? `, ${p.ot.time}` : ""}`
+                : "",
+            ],
+            ["Review", review ? `${short(review)}${before ? ` (session ${before})` : ""}` : ""],
+            ["Therapist", `${p.clinician} (${p.discipline})`],
+            ["Delivered by", p.ot.deliveredBy.join(", ")],
+          ])
+        : null,
+      "Set the number of sessions",
     ),
+    section("Interventions", text(interventions)),
     section(
-      "sessions",
-      "Recommended Sessions",
-      "The sessions recommended to work towards these goals. They are booked once the plan is signed.",
-      sessionsBody,
-      ["Number of sessions", "How often, and how long each runs", "The first session date"],
+      "Actions",
+      actions.length
+        ? {
+            kind: "table",
+            columns: [
+              { label: "Action", flex: 3 },
+              { label: "Who", flex: 1.8 },
+              { label: "Due", flex: 1 },
+            ],
+            rows: actions,
+          }
+        : null,
     ),
-    section(
-      "actions",
-      "Actions and Home Program",
-      "What happens between sessions, and who does it.",
-      actionsBody,
-      ["Actions for the participant, family or other services", "Home program activities"],
-    ),
-    ...(p.ot.notes.trim() ? [section("notes", "Notes", "", p.ot.notes, [])] : []),
-    section(
-      "agreement",
-      "Agreement",
-      "The plan was discussed with the participant, who agreed to it before it was signed.",
-      agreed,
-      ["Record that the participant agrees to the plan"],
-    ),
-  ];
+    section("Notes", text(p.ot.notes)),
+    section("Agreement", text(agreed), `Record that ${first} agrees to the plan`),
+  ].filter((s) => s.block || s.missing);
 
   return {
-    sample,
-    values: {
-      Name: p.participant,
-      "Plan Reference": `${p.ref} v${p.version}`,
-      "Birth Date": dateOfBirth ? fullDate(dateOfBirth) : "",
-      "Plan Date": fullDate(p.signed?.at ?? new Date().toISOString()),
-      "Treating Therapist": p.clinician,
-      "First Session": fullDate(p.startDate),
-      "Plan Status": p.state,
-      "Review Date": fullDate(review),
-    },
-    prompting: sections.some((s) => s.prompts.length > 0),
+    reference: `${p.ref} · Version ${p.version}`,
+    date: short(p.signed?.at ?? new Date().toISOString()),
+    title: `${p.discipline} Treatment Plan`,
     sections,
-    goals,
+    signature: {
+      name: p.signed?.by ?? p.clinician,
+      role: p.discipline,
+      line: [
+        p.registration ? `${p.registration.body} ${p.registration.number}` : "",
+        p.signed ? `signed ${short(p.signed.at)}, ${time(p.signed.at)}` : "not signed yet",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      sentTo: p.sharing.shared
+        ? p.sharing.recipients
+            .map((x) => (x === "Participant" ? `${first} (patient app)` : x))
+            .join(" · ")
+        : "",
+    },
   };
 }

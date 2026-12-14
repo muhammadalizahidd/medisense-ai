@@ -95,7 +95,12 @@ export function FromAssessment() {
               <Chip tone="watch">Not recorded</Chip>
             ),
           },
-          { name: "Measured baselines", value: String(ratedCopm(f).length) },
+          {
+            name: "Measured baselines",
+            value: String(
+              ratedCopm(f).length + Object.values(f.items).filter((r) => r.baseline && r.value).length,
+            ),
+          },
           { name: "Precautions", value: precautions.join(" · ") || "None recorded" },
         ]}
       />

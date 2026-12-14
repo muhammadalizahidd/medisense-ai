@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { createElement } from "react";
-import { ObjectId } from "mongodb";
 import { PlanDocument, PlanPaperDocument } from "@/lib/pdf/documents/plan";
 import { renderPdf } from "@/lib/pdf/render";
 import { requireUser } from "@/server/auth";
-import { collections } from "@/server/db";
 import { handle, parseId, UserFacingError } from "@/server/http";
 import { planSessions } from "@/server/plan-sessions";
 import { planDetail } from "@/server/tplan";
@@ -21,14 +19,9 @@ export async function GET(request: Request, { params }: Params) {
     if (p.view !== "clinical") throw new UserFacingError("Plan not found.", 404);
     // The unified OT workspace asks for the report's paper layout; elsewhere the usual plan PDF.
     const paper = new URL(request.url).searchParams.get("layout") === "paper";
-    const client = paper
-      ? await (
-          await collections()
-        ).clients.findOne({ _id: new ObjectId(p.clientId) }, { projection: { dateOfBirth: 1 } })
-      : null;
     const bytes = await renderPdf(
       paper
-        ? createElement(PlanPaperDocument, { p, dateOfBirth: client?.dateOfBirth ?? null })
+        ? createElement(PlanPaperDocument, { p })
         : createElement(PlanDocument, { p, sessions: await planSessions(id) }),
     );
     const name = `${p.participant.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-treatment-plan-v${p.version}.pdf`;

@@ -2,21 +2,20 @@
 
 import { ArrowLeft, Plus } from "lucide-react";
 import { useState } from "react";
-import { Signature } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
-import { cn } from "@/lib/cn";
 import { api } from "@/lib/live/client";
 import { planPaper } from "@/lib/live/plan-paper";
 import type { PlanFullDto } from "@/lib/live/tplan";
-import { when } from "../ops-bits";
-import { UCard, note } from "./bits";
+import { Tick, UCard, note } from "./bits";
 import { useUnified } from "./context";
 import { isDraft } from "./plan-bits";
 import { EditPlanButton } from "./plan-edit-button";
 import { PlanEditor } from "./plan-editor";
+import { PlanPaperView } from "./plan-paper-view";
 import { PlanPdfLink, PlanSummary } from "./plan-summary";
-import { PaperView } from "./report-document";
+import { usePlanDraft } from "./use-plan-draft";
 
 export function PlanTab() {
   const { a, plan, planLoading, planReport, reload, go } = useUnified();
@@ -71,113 +70,72 @@ export function PlanTab() {
   return isDraft(plan) ? <PlanEditor key={plan.id} p={plan} /> : <PlanSummary p={plan} />;
 }
 
-/** The plan as a document, with the way back and the PDF over it. */
+/** The plan as a document, with the way back, the PDF and signing over it. */
 function PlanReport({ p }: { p: PlanFullDto }) {
   const { setPlanReport } = useUnified();
   return (
-    <UCard
-      title="Treatment plan report"
-      sub={
-        isDraft(p)
-          ? "Built from the plan. Red text shows what is still to write."
-          : `Version ${p.version}, as signed.`
-      }
-      action={
-        <div className="flex flex-wrap gap-2">
-          <Button variant="soft" onClick={() => setPlanReport(false)}>
-            <ArrowLeft className="size-4" aria-hidden="true" /> Back to the plan
-          </Button>
-          <PlanPdfLink p={p} />
-          <EditPlanButton p={p} />
-        </div>
-      }
-    >
-      <PlanPaper p={p} />
-    </UCard>
+    <div className="flex flex-col gap-3.5">
+      <div className="mx-auto flex w-full max-w-230 flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+        <Button variant="soft" onClick={() => setPlanReport(false)}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to plan
+        </Button>
+        <h2 className="min-w-48 flex-1 text-section font-bold text-ink-900">
+          Preview · looks exactly like the PDF
+        </h2>
+        <PlanPdfLink p={p} />
+        {isDraft(p) ? <SignAndSend p={p} /> : <EditPlanButton p={p} />}
+      </div>
+      <PlanPaperView paper={planPaper(p)} />
+    </div>
   );
 }
 
-/** The plan as the finished document, in the report's paper layout. */
-function PlanPaper({ p }: { p: PlanFullDto }) {
-  const { a } = useUnified();
-  const paper = planPaper(p, a.profile.dateOfBirth);
-  const cell = "border border-ink-700 px-1.5 py-1 align-top";
-  const goals =
-    paper.goals.length > 0 ? (
-      <div className="flex flex-col gap-4">
-        {paper.goals.map((g) => (
-          <table key={g.n} className="w-full border-collapse text-small">
-            <thead>
-              <tr>
-                <th colSpan={2} className={cn(cell, "bg-sunken text-left font-semibold")}>
-                  Goal {g.n}: {g.title}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row" className={cn(cell, "w-1/4 text-left font-normal")}>
-                  Goal
-                </th>
-                <td className={cn(cell, "font-semibold")}>{g.description}</td>
-              </tr>
-              {g.change && (
-                <tr>
-                  <th scope="row" className={cn(cell, "text-left font-normal")}>
-                    Baseline and target
-                  </th>
-                  <td className={cn(cell, "font-semibold")}>{g.change}</td>
-                </tr>
-              )}
-              {g.timeframe && (
-                <tr>
-                  <th scope="row" className={cn(cell, "text-left font-normal")}>
-                    Timeframe
-                  </th>
-                  <td className={cn(cell, "font-semibold")}>Within {g.timeframe}</td>
-                </tr>
-              )}
-              {g.levels.length > 0 && (
-                <tr>
-                  <th scope="row" className={cn(cell, "text-left font-normal")}>
-                    Goal attainment levels
-                  </th>
-                  <td className={cn(cell, "font-semibold")}>
-                    {g.levels.map((l) => (
-                      <span key={l.level} className="block">
-                        <span className="inline-block w-8 tabular-nums">{l.level}</span> {l.text}
-                      </span>
-                    ))}
-                  </td>
-                </tr>
-              )}
-              <tr>
-                <th scope="row" className={cn(cell, "text-left font-normal")}>
-                  Interventions
-                </th>
-                <td className={cn(cell, "font-semibold")}>
-                  {g.interventions.join(", ") || (
-                    <span className="font-normal text-over">Choose the interventions</span>
-                  )}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        ))}
-      </div>
-    ) : undefined;
+/** Signs the plan, then shares its goals. Who receives it is shown and confirmed first. */
+function SignAndSend({ p }: { p: PlanFullDto }) {
+  const { planAct } = useUnified();
+  const draft = usePlanDraft(p);
+  const [asking, setAsking] = useState(false);
+  const everyone = p.contacts.length ? p.contacts : ["Participant"];
+  const [recipients, setRecipients] = useState<string[]>(["Participant"]);
+  const name = (x: string) => (x === "Participant" ? `${draft.first} (patient app)` : x);
   return (
-    <PaperView paper={paper} tables={goals ? { goals } : {}}>
-      {p.signed && (
-        <div className="mt-10">
-          <Signature
-            name={p.signed.by}
-            role={p.discipline}
-            when={when(p.signed.at)}
-            label="Plan signed"
-          />
-        </div>
+    <>
+      <Button variant="primary" disabled={!draft.canSign} onClick={() => setAsking(true)}>
+        {draft.signing ? "Signing…" : "Sign & send"}
+      </Button>
+      {asking && (
+        <ConfirmDialog
+          title="Sign and send the plan?"
+          confirmLabel="Sign & send"
+          onClose={() => setAsking(false)}
+          onConfirm={async () => {
+            setAsking(false);
+            if (!(await draft.sign())) return;
+            if (recipients.length)
+              await planAct(
+                { type: "share", recipients, goalIds: draft.live.map((g) => g.id) },
+                "Plan shared",
+              );
+          }}
+        >
+          <p className="mb-2 text-small text-ink-700">
+            Signing books the sessions. The goals are then shared with:
+          </p>
+          <div className="flex flex-col gap-1">
+            {everyone.map((x) => (
+              <Tick
+                key={x}
+                on={recipients.includes(x)}
+                onChange={(on) =>
+                  setRecipients((list) => (on ? [...list, x] : list.filter((y) => y !== x)))
+                }
+              >
+                {name(x)}
+              </Tick>
+            ))}
+          </div>
+        </ConfirmDialog>
       )}
-    </PaperView>
+    </>
   );
 }

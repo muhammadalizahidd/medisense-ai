@@ -1,4 +1,6 @@
+import { goalStanding as byResults } from "@/lib/live/goal-standing";
 import { gasLevels, goalProgress, intervals, sessionDates } from "@/lib/live/ot-flow";
+import { plannedDates } from "@/lib/live/plan-dates";
 import type { IntervalName } from "@/lib/live/ot-flow";
 import {
   progressShare,
@@ -26,7 +28,7 @@ export function schedule(p: PlanFullDto) {
   const every = intervals[p.ot.interval as IntervalName] ?? 7;
   const days = p.ot.interval === "Weekly" ? (p.ot.days ?? []) : [];
   const dates =
-    p.startDate && p.ot.sessions ? sessionDates(p.startDate, p.ot.sessions, every, days) : [];
+    p.startDate && p.ot.sessions ? plannedDates(p.startDate, p.ot.sessions, every, days) : [];
   const last = dates.at(-1);
   const review = last ? (sessionDates(last, 2, 7)[1] ?? "") : "";
   return { dates, review, every };
@@ -72,6 +74,7 @@ export function goalBody(g: GoalDto, change: Partial<Record<string, string>>) {
       context: g.context,
       reviewFrequency: g.reviewFrequency,
       targetDate: g.targetDate,
+      sourceItem: g.sourceItem || undefined,
       baselineAlternative: g.baseline ? "" : "Rated at the first session",
       ...change,
     },
@@ -126,6 +129,18 @@ export function goalStanding(
   if (measured === null && level === undefined)
     return { label: "Not measured yet", tone: "neutral", latest, share: 0 };
   if (share < 0) return { label: "Worse", tone: "over", latest, share: 0 };
-  if (share === 0) return { label: "Slow", tone: "watch", latest, share: 0 };
-  return { label: "On track", tone: "healthy", latest, share: width };
+  // A rule: the share of the way to the target against the share of sessions already held.
+  const rule = byResults({
+    baseline: 0,
+    target: 1,
+    latest: share,
+    attended: sessions.filter(attended).length,
+    planned: sessions.length,
+  });
+  return {
+    label: rule,
+    tone: rule === "Slow" ? "watch" : "healthy",
+    latest,
+    share: width,
+  };
 }
