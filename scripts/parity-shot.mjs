@@ -215,10 +215,15 @@ try {
       await send("Page.navigate", { url: `${base}${shot.path}` });
       await settle();
       if (shot.theme || shot.type) {
+        // The app re-applies the account's saved look once it loads, so the forced one is held.
+        const want = {
+          ...(shot.theme && { theme: shot.theme, accent: "paired" }),
+          ...(shot.type && { type: shot.type }),
+        };
         await run(
-          `(()=>{const h=document.documentElement;${shot.theme ? `h.dataset.theme=${JSON.stringify(shot.theme)};` : ""}${shot.type ? `h.dataset.type=${JSON.stringify(shot.type)};` : ""}})()`,
+          `(()=>{const h=document.documentElement,w=${JSON.stringify(want)};const apply=()=>{for(const [k,v] of Object.entries(w))if(h.dataset[k]!==v)h.dataset[k]=v;if(w.theme&&h.getAttribute("style")?.includes("--color-"))h.removeAttribute("style")};apply();new MutationObserver(apply).observe(h,{attributes:true})})()`,
         );
-        await sleep(300);
+        await sleep(600);
       }
       for (const step of shot.steps ?? []) {
         if (step.click) {

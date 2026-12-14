@@ -5,7 +5,7 @@
 //   1. the signed-in user's saved appearance (server writes it into window.__MS_APPEARANCE__
 //      or straight onto the <html> attributes in layout.tsx);
 //   2. the device copy in localStorage ("ms-appearance");
-//   3. defaults (Navy rail, paired accent, Instrument, comfortable, default size).
+//   3. defaults (Clinical Ink, paired accent, Clinical type, comfortable, default size).
 // "system" follows prefers-color-scheme using the chosen light/dark pair, and keeps
 // following it live while the page is open.
 
@@ -15,6 +15,7 @@ export const THEMES = {
   "premium-light": { dark: false, pair: "blue", name: "Premium Light" },
   "clinical-blue": { dark: false, pair: "blue", name: "Clinical Blue" },
   green: { dark: false, pair: "green", name: "Green" },
+  "clinical-ink": { dark: false, pair: "evergreen", name: "Clinical Ink" },
   "navy-rail": { dark: false, pair: "evergreen", name: "Navy rail" },
   mint: { dark: false, pair: "evergreen", name: "Mint" },
   sand: { dark: false, pair: "blue", name: "Sand" },
@@ -47,7 +48,15 @@ export const ACCENTS = [
   "bronze",
   "custom",
 ] as const;
-export const TYPES = ["instrument", "newsreader", "fraunces", "plex", "inter", "atkinson"] as const;
+export const TYPES = [
+  "clinical",
+  "instrument",
+  "newsreader",
+  "fraunces",
+  "plex",
+  "inter",
+  "atkinson",
+] as const;
 
 export type Appearance = {
   theme: ThemeId | "system";
@@ -61,11 +70,11 @@ export type Appearance = {
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "navy-rail",
-  lightTheme: "navy-rail",
+  theme: "clinical-ink",
+  lightTheme: "clinical-ink",
   darkTheme: "premium-dark",
   accent: "paired",
-  type: "instrument",
+  type: "clinical",
   density: "comfortable",
   text: "default",
 };

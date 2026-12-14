@@ -1,5 +1,5 @@
 // Medisense typefaces. Each font exposes a CSS variable that globals.css reads through
-// data-type="…". Only the default set (Instrument) is preloaded; the others download on demand
+// data-type="…". Only the default set (Clinical: Inter) is preloaded; the others download on demand
 // when someone picks them in Appearance.
 //
 // The files live in src/assets/fonts/web (latin subset, from Google Fonts, all SIL Open Font
@@ -18,6 +18,7 @@ export const instrumentSerif = localFont({
   ],
   variable: "--ff-instrument-serif",
   display: "swap",
+  preload: false,
 });
 
 export const instrumentSans = localFont({
@@ -30,6 +31,7 @@ export const instrumentSans = localFont({
   ],
   variable: "--ff-instrument-sans",
   display: "swap",
+  preload: false,
 });
 
 export const jetbrainsMono = localFont({
@@ -100,7 +102,6 @@ export const inter = localFont({
   src: [{ path: "../assets/fonts/web/inter-100-900.woff2", weight: "100 900", style: "normal" }],
   variable: "--ff-inter",
   display: "swap",
-  preload: false,
 });
 
 export const sourceSerif = localFont({

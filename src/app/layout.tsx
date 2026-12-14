@@ -42,10 +42,10 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html
       lang="en-AU"
-      data-theme="navy-rail"
+      data-theme="clinical-ink"
       data-scheme="light"
       data-accent="paired"
-      data-type="instrument"
+      data-type="clinical"
       data-density="comfortable"
       data-text="default"
       suppressHydrationWarning

@@ -102,3 +102,14 @@
 ## 12. Never change
 
 Routes, functionality, workflows and business rules: Clinical Lead-only triage, risk needs a plan + precaution, no assignment if credentials, scope or risk fail, signed records change only by amendment, patients never see clinical notes, risks or recordings, recording off by default, Finance-only invoices with no clinical narrative, the 48-hour rule, discharge needs outcomes and a signature. Sample modules keep their figures (293 patients, 351 places, 83%, Sarah 27/25, Emma 18/24).
+
+## 13. Clinical Ink (default theme, approved 14 Dec 2026)
+
+Reference: `design-reference/workflow-video/`; plan: `docs/reference-ui-parity-plan.md`. A white sidebar with a solid green active item on a pale grey-green page. Where this section differs from §3 to §8, this section wins.
+
+- **Selection is near-black ink** for chips, filter pills, visit-type tabs, the Assessments / Treatment plans switch and avatar circles. Use `bg-select text-on-select border-select` and `bg-avatar text-on-avatar`, never a colour of your own: in every other theme these tokens resolve to that theme's accent and avatar colours.
+- **Green stays** for primary buttons, the active sidebar item, tab underline, step-card outline, ticked cards, goal number circles and progress bars. Review decisions stay semantic (Achieved and Continue green, Modify amber, Stop red).
+- **Type:** the `clinical` set. Inter everywhere, bold sans titles, drawn at 100% on desktop. The care workspace root carries `data-face="work"`, which switches it to Plus Jakarta Sans.
+- **Tags** are fully round and tinted, and a row may carry several (program, series, setting, readiness). Every tag keeps a text label.
+- Program and visit-kind colours are the `program-*` and `visit-*` tokens (`components/ui/care-tags.tsx`).
+- AI is still the hollow-diamond mark, never a sparkle, and emoji in the frames become lucide icons.

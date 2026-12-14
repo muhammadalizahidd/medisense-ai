@@ -173,10 +173,15 @@ function Section({
 
 const typeSamples: Record<(typeof TYPES)[number], { name: string; display: string; note: string }> =
   {
+    clinical: {
+      name: "Clinical",
+      display: "var(--ff-inter)",
+      note: "Current · clear sans",
+    },
     instrument: {
       name: "Instrument",
       display: "var(--ff-instrument-serif)",
-      note: "Current · editorial",
+      note: "Editorial",
     },
     newsreader: { name: "Newsreader", display: "var(--ff-newsreader)", note: "Bookish, warm" },
     fraunces: { name: "Fraunces", display: "var(--ff-fraunces)", note: "Soft, characterful" },

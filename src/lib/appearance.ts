@@ -52,6 +52,16 @@ export const themePreviews: Record<ThemeId, ThemePreview> = {
     "#101C35",
   ), // design-ok
   green: p("#F2FAF5", "#FFFFFF", "#F2FAF5", "#08844A", "#0A2015", "#E6ECE9", "#08844A", "#0A2015"), // design-ok
+  "clinical-ink": p(
+    "#EDF2F0",
+    "#FFFFFF",
+    "#FFFFFF",
+    "#097739",
+    "#11212C",
+    "#E6EBE9",
+    "#097739",
+    "#3F4F59",
+  ), // design-ok
   "navy-rail": p(
     "#EEF5F2",
     "#FFFFFF",
@@ -123,6 +133,7 @@ export const themeOrigin: Record<ThemeId, "current" | "retired" | "new"> = {
   "premium-light": "new",
   "clinical-blue": "current",
   green: "current",
+  "clinical-ink": "current",
   "navy-rail": "current",
   mint: "current",
   sand: "new",

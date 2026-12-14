@@ -21,6 +21,7 @@ const swatches: Record<ThemeId, [string, string, string]> = {
   "premium-light": ["#F6F4EF", "#EFECE5", "#1570EF"], // design-ok: preview of another theme
   "clinical-blue": ["#F4F8FE", "#F4F8FE", "#1570EF"], // design-ok: preview of another theme
   green: ["#F2FAF5", "#F2FAF5", "#08844A"], // design-ok: preview of another theme
+  "clinical-ink": ["#EDF2F0", "#FFFFFF", "#097739"], // design-ok: preview of another theme
   "navy-rail": ["#EEF5F2", "#172B36", "#0D7A43"], // design-ok: preview of another theme
   mint: ["#EEF7F2", "#FFFFFF", "#0D7A43"], // design-ok: preview of another theme
   sand: ["#F1EADC", "#E9E0CE", "#1570EF"], // design-ok: preview of another theme

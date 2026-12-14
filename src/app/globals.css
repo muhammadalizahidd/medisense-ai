@@ -164,11 +164,51 @@
   --duration-sheet: 260ms;
 }
 
+/*
+ * Selection, avatars, tracks and the patient-program and visit-kind colours. Every theme gets these
+ * from here (selection follows its accent fill); Clinical Ink and the dark themes override below.
+ */
+@theme static {
+  --color-select: var(--color-accent-fill);
+  --color-on-select: var(--color-on-accent);
+  --color-select-hover: var(--color-accent-fill-hover);
+  --color-avatar: var(--color-sunken);
+  --color-on-avatar: var(--color-ink-700);
+  --color-track: var(--color-border);
+  --color-program-ndis: #6741b8;
+  --color-program-ndis-bg: #ece7f8;
+  --color-program-aged: #0f6e6e;
+  --color-program-aged-bg: #dfefef;
+  --color-program-workers: #9a4f08;
+  --color-program-workers-bg: #fbebd9;
+  --color-program-early: #b02a66;
+  --color-program-early-bg: #fbe5ee;
+  --color-program-private: #475661;
+  --color-program-private-bg: #edf1f0;
+  --color-visit-session: #097739;
+  --color-visit-assessment: #6741b8;
+  --color-visit-review: #b07a0a;
+  --color-visit-meeting: #8a969c;
+}
+
+@theme static {
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.2;
+  --text-hero-name: 1.875rem;
+  --text-hero-name--line-height: 1.2;
+  --text-kpi: 1.875rem;
+  --text-kpi--line-height: 1.1;
+  --text-card: 1.125rem;
+  --text-card--line-height: 1.3;
+}
+
 /* Non-utility typography settings (kept out of @theme so Tailwind does not make font-* utilities from them) */
 :root {
   --font-display-weight: 400;
   --font-display-tracking: -0.005em;
   --font-features: "ss01", "tnum";
+  /* The care workspace's own face, where a type set has one. */
+  --font-work: var(--font-sans);
 }
 
 /* ==========================================================================
@@ -413,6 +453,72 @@
   --radius-sheet: 28px;
   --shadow-lift: 0 4px 12px rgb(16 20 28 / 0.06);
   --shadow-overlay: 0 2px 6px rgb(16 20 28 / 0.06), 0 16px 40px rgb(16 20 28 / 0.14);
+}
+/* Clinical Ink · light · the reference design (docs/reference-ui-parity-plan.md) · Evergreen */
+:root[data-theme="clinical-ink"] {
+  --color-page: #edf2f0;
+  --color-canvas: #edf2f0;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-sunken: #f3f5f5;
+  --color-border: #e6ebe9;
+  --color-border-strong: #d3dbd8;
+  --color-ink-900: #11212c;
+  --color-ink-700: #3f4f59;
+  --color-ink-500: #5b6a73;
+  --color-ink-400: #63727b;
+  --color-sidebar: #ffffff;
+  --color-sidebar-ink: #3f4f59;
+  --color-sidebar-muted: #63727b;
+  --color-sidebar-hover: #f0f5f2;
+  --color-sidebar-active: #097739;
+  --color-sidebar-active-ink: #ffffff;
+  --color-sidebar-border: #e6ebe9;
+  --color-topbar: #edf2f0;
+  --color-draft: #f2f8f4;
+  --color-draft-rule: #7fbf9a;
+  --color-healthy: #0a6b3c;
+  --color-healthy-bg: #e1efe8;
+  --color-healthy-dot: #0a6b3c;
+  --color-watch: #8f500c;
+  --color-watch-bg: #faecda;
+  --color-watch-dot: #8f500c;
+  --color-over: #b0201a;
+  --color-over-bg: #fbe4e1;
+  --color-over-dot: #b0201a;
+  --color-available: #1d5fa8;
+  --color-available-bg: #e5eefa;
+  --color-available-dot: #1d5fa8;
+  --color-live: #1d5fa8;
+  --color-live-dot: #1d5fa8;
+  --color-series-1: #097739;
+  --color-series-2: #7a5af8;
+  --color-series-3: #0e9fc4;
+  --color-series-4: #c4679b;
+  --color-chart-grid: #e6ebe9;
+  --color-chart-axis: #5b6a73;
+  --color-scrim: rgb(16 20 28 / 0.32);
+  --color-accent: #086c34;
+  --color-accent-hover: #075a2b;
+  --color-accent-tint: #e8f5ec;
+  --color-accent-fill: #097739;
+  --color-accent-fill-hover: #08682f;
+  --color-accent-fill-pressed: #075a2b;
+  --color-on-accent: #ffffff;
+  --color-focus: #097739;
+  --radius-tag: 999px;
+  --radius-control: 10px;
+  --radius-field: 10px;
+  --radius-card: 16px;
+  --radius-sheet: 20px;
+  --shadow-lift: 0 4px 12px rgb(16 20 28 / 0.06);
+  --shadow-overlay: 0 2px 6px rgb(16 20 28 / 0.06), 0 16px 40px rgb(16 20 28 / 0.14);
+  --color-select: #11222e;
+  --color-on-select: #ffffff;
+  --color-select-hover: #1e3341;
+  --color-avatar: #11222e;
+  --color-on-avatar: #ffffff;
+  --color-track: #e9edeb;
 }
 /* Mint · light · your current palette · pairs with Evergreen */
 :root[data-theme="mint"] {
@@ -776,6 +882,19 @@
 }
 /* Premium Dark · dark · new · pairs with Blue */
 :root[data-theme="premium-dark"] {
+  --color-program-ndis: #c7b2f5;
+  --color-program-ndis-bg: #2a2344;
+  --color-program-aged: #7ed6d2;
+  --color-program-aged-bg: #123535;
+  --color-program-workers: #f2bb7a;
+  --color-program-workers-bg: #3a2912;
+  --color-program-early: #f5a3c4;
+  --color-program-early-bg: #3d1c2c;
+  --color-program-private: #c4d0d8;
+  --color-program-private-bg: #262e34;
+  --color-visit-session: #3fbf77;
+  --color-visit-assessment: #a78bfa;
+  --color-visit-review: #e0a93a;
   --color-page: #161616;
   --color-canvas: #161616;
   --color-surface: #1e1e1e;
@@ -836,6 +955,19 @@
 }
 /* Midnight · dark · new · pairs with Blue */
 :root[data-theme="midnight"] {
+  --color-program-ndis: #c7b2f5;
+  --color-program-ndis-bg: #2a2344;
+  --color-program-aged: #7ed6d2;
+  --color-program-aged-bg: #123535;
+  --color-program-workers: #f2bb7a;
+  --color-program-workers-bg: #3a2912;
+  --color-program-early: #f5a3c4;
+  --color-program-early-bg: #3d1c2c;
+  --color-program-private: #c4d0d8;
+  --color-program-private-bg: #262e34;
+  --color-visit-session: #3fbf77;
+  --color-visit-assessment: #a78bfa;
+  --color-visit-review: #e0a93a;
   --color-page: #0e1626;
   --color-canvas: #0e1626;
   --color-surface: #152036;
@@ -896,6 +1028,19 @@
 }
 /* OLED Dark · dark · new · pairs with Blue */
 :root[data-theme="oled"] {
+  --color-program-ndis: #c7b2f5;
+  --color-program-ndis-bg: #2a2344;
+  --color-program-aged: #7ed6d2;
+  --color-program-aged-bg: #123535;
+  --color-program-workers: #f2bb7a;
+  --color-program-workers-bg: #3a2912;
+  --color-program-early: #f5a3c4;
+  --color-program-early-bg: #3d1c2c;
+  --color-program-private: #c4d0d8;
+  --color-program-private-bg: #262e34;
+  --color-visit-session: #3fbf77;
+  --color-visit-assessment: #a78bfa;
+  --color-visit-review: #e0a93a;
   --color-page: #000000;
   --color-canvas: #000000;
   --color-surface: #0b0b0b;
@@ -1305,6 +1450,21 @@
   --font-display-tracking: -0.025em;
   --font-features: "tnum";
 }
+:root[data-type="clinical"] {
+  --font-display: var(--ff-inter), "Inter", system-ui, sans-serif;
+  --font-sans: var(--ff-inter), "Inter", system-ui, sans-serif;
+  --font-mono: var(--ff-jetbrains-mono), "JetBrains Mono", monospace;
+  --font-display-weight: 700;
+  --font-display-tracking: -0.015em;
+  --font-features: "tnum";
+  --font-work: var(--ff-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+}
+/* The care workspace is drawn in Plus Jakarta Sans when the type set has its own face. */
+[data-face="work"] {
+  --font-sans: var(--font-work);
+  --font-display: var(--font-work);
+  font-family: var(--font-sans);
+}
 :root[data-type="atkinson"] {
   --font-display: var(--ff-literata), "Literata", serif;
   --font-sans: var(--ff-atkinson), "Atkinson Hyperlegible", system-ui, sans-serif;
@@ -1340,6 +1500,18 @@
   }
   :root[data-text="larger"] {
     font-size: 101.25%;
+  }
+  /* The Clinical type set is drawn at full size, as the reference frames are. */
+  :root[data-type="clinical"] {
+    font-size: 100%;
+    --sidebar-w: 15.25rem;
+    --gutter: 2rem;
+  }
+  :root[data-type="clinical"][data-text="large"] {
+    font-size: 106.25%;
+  }
+  :root[data-type="clinical"][data-text="larger"] {
+    font-size: 112.5%;
   }
 }
 
@@ -2446,6 +2618,12 @@ html[data-embedded] *::-webkit-scrollbar {
    ========================================================================== */
 [data-app-kind],
 [data-app-embed] body {
+  --color-select: var(--color-accent-fill);
+  --color-on-select: var(--color-on-accent);
+  --color-select-hover: var(--color-accent-fill-hover);
+  --color-avatar: var(--color-sunken);
+  --color-on-avatar: var(--color-ink-700);
+  --color-track: var(--color-border);
   /* The website's Inter, so the apps and the site read as one product. */
   --font-sans: var(--ff-inter), "Inter", system-ui, sans-serif;
   --font-display: var(--ff-inter), "Inter", system-ui, sans-serif;

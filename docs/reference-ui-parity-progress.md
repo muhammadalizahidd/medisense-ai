@@ -5,7 +5,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 ## Sections
 
 - [x] 2. Baseline and tools
-- [ ] 3. Clinical Ink theme
+- [x] 3. Clinical Ink theme
 - [ ] 4. Shared parts
 - [ ] 5. Sidebar and shell
 - [ ] 6. Today
@@ -36,6 +36,8 @@ So the formatting check used during this work is `prettier --check --end-of-line
 ## Decisions
 
 - Ignored `.claude/**` and `.parity/**` in ESLint and Prettier so the checks run; the old worktrees were left untouched.
+- The `clinical` type set draws at 100% on desktop with a 244px sidebar, because the frames are full scale. Other type sets keep the 90% root size.
+- Regression control "/overview" is `/` (there is no `/overview` route; the plan's path 404s).
 
 ## Test data created
 
@@ -43,7 +45,7 @@ None yet.
 
 ## Open items
 
-None yet.
+- The demo accounts have saved appearances (Sarah: Green), and a saved choice wins, so they don't show Clinical Ink until someone picks it under Appearance. No stored preference was changed.
 
 ## Feature inventory (before)
 
