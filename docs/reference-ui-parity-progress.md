@@ -6,8 +6,8 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 
 - [x] 2. Baseline and tools
 - [x] 3. Clinical Ink theme
-- [ ] 4. Shared parts
-- [ ] 5. Sidebar and shell
+- [x] 4. Shared parts
+- [x] 5. Sidebar and shell
 - [ ] 6. Today
 - [ ] 7. Schedule and visit drawer
 - [ ] 8. Assessment steps 1 to 4
@@ -38,6 +38,10 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - Ignored `.claude/**` and `.parity/**` in ESLint and Prettier so the checks run; the old worktrees were left untouched.
 - The `clinical` type set draws at 100% on desktop with a 244px sidebar, because the frames are full scale. Other type sets keep the 90% root size.
 - Regression control "/overview" is `/` (there is no `/overview` route; the plan's path 404s).
+- Button variants are unchanged: screens whose frames show a white button use `secondary`, instead of restyling `soft`.
+- Avatars keep uploaded and stock photos; initials in ink circles show where there is none.
+- The therapist's labelled sidebar drops the logo mark and keeps menu search behind an icon, to match the frames. Admin's long menu keeps the visible search box.
+- The Follow-ups badge counts the same overdue list the Follow-ups page shows (care coordination rows), not the office work queue.
 
 ## Test data created
 
@@ -46,6 +50,7 @@ None yet.
 ## Open items
 
 - The demo accounts have saved appearances (Sarah: Green), and a saved choice wins, so they don't show Clinical Ink until someone picks it under Appearance. No stored preference was changed.
+- `route-permissions.test.ts` timed out once while the dev server and build were running; it passes on its own (397/397).
 
 ## Feature inventory (before)
 

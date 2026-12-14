@@ -147,7 +147,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/documentation", label: "Documentation", icon: FileSignature, roles: [L, A] },
       { href: "/care/progress", label: "Progress and reports", icon: TrendingUp, roles: [L, A] },
       { href: "/care/coordination", label: "Care coordination", icon: Workflow, roles: [L, A] },
-      { href: "/therapist/records", label: "Clinical records", icon: FileText, roles: [C] },
+      { href: "/therapist/records", label: "Clinical work", icon: FileText, roles: [C] },
       { href: "/therapist/assessments", label: "Assessments", icon: ClipboardList, roles: [C] },
       { href: "/therapist/plans", label: "Treatment plans", icon: Target, roles: [C] },
       { href: "/therapist/sessions", label: "My sessions", icon: CalendarCheck, roles: [C] },
@@ -161,7 +161,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/therapist/ai", label: "AI assistants", icon: BotMessageSquare, roles: [C] },
       {
         href: "/therapist/coordination",
-        label: "Tasks and coordination",
+        label: "Follow-ups",
         icon: Workflow,
         roles: [C],
       },
@@ -203,7 +203,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/therapist/home", label: "Today", icon: Sun, roles: [C] },
       { href: "/therapist/patients", label: "Patients", icon: Contact, roles: [C] },
       { href: "/therapist/workspace", label: "My workspace", icon: Briefcase, roles: [C] },
-      { href: "/therapist/tasks", label: "My tasks", icon: ListChecks, roles: [C] },
+      { href: "/therapist/tasks", label: "My follow-ups", icon: ListChecks, roles: [C] },
       { href: "/therapist/reports", label: "My reports", icon: ChartColumn, roles: [C] },
       { href: "/therapist/schedule", label: "My schedule", icon: CalendarRange, roles: [C] },
       { href: "/therapist", label: "My new patients", icon: BellRing, roles: [C] },
@@ -301,8 +301,8 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         { href: "/therapist/schedule", label: "Schedule" },
         "/therapist/patients",
         { href: "/therapist/documentation", label: "Notes", icon: FileText },
-        { href: "/therapist/records", label: "Clinical", icon: Stethoscope },
-        { href: "/therapist/coordination", label: "Tasks", icon: ListChecks },
+        { href: "/therapist/records", label: "Clinical work", icon: Stethoscope },
+        { href: "/therapist/coordination", label: "Follow-ups", icon: ListChecks },
         "/messages",
         { href: "/therapist/progress", label: "Reports", icon: ChartColumn },
       ],
@@ -619,11 +619,11 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/coordination/",
-    meta: { section: "Tasks", page: "Task", role: "Clinician" },
+    meta: { section: "Follow-ups", page: "Follow-up", role: "Clinician" },
   },
   {
     prefix: "/therapist/coordination",
-    meta: { section: "My work", page: "Tasks", role: "Clinician" },
+    meta: { section: "My work", page: "Follow-ups", role: "Clinician" },
   },
   {
     prefix: "/care/progress/reports/",
@@ -719,11 +719,11 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/records/",
-    meta: { section: "Clinical", page: "Record", role: "Clinician" },
+    meta: { section: "Clinical work", page: "Record", role: "Clinician" },
   },
   {
     prefix: "/therapist/records",
-    meta: { section: "Live care", page: "Clinical", role: "Clinician" },
+    meta: { section: "Live care", page: "Clinical work", role: "Clinician" },
   },
   {
     prefix: "/care/operations/tasks/",
@@ -747,7 +747,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/tasks",
-    meta: { section: "Live care", page: "My tasks", role: "Clinician" },
+    meta: { section: "Live care", page: "My follow-ups", role: "Clinician" },
   },
   {
     prefix: "/therapist/assessments/",

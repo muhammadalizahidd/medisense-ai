@@ -12,15 +12,20 @@ import { cn } from "@/lib/cn";
 import { isActive, isStandalone, navigationFor, roleUsers } from "@/lib/navigation";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { useUnreadMessages } from "@/features/live/conversations";
-import { preload, useSession } from "@/lib/live/client";
+import { preload, useResource, useSession } from "@/lib/live/client";
 import { defaultSystemFilters, systemOverviewUrl } from "@/lib/live/system-reports";
 import { useDemoStore } from "@/state/demo-store";
 import { photoFor } from "@/lib/avatars";
+import type { TaskRow } from "@/lib/live/coord";
+import type { WorkspaceDto } from "@/lib/live/workspace";
+import { myFollowUps, notesToFinish } from "@/lib/live/workspace-counts";
 
 export const darkFocus = { "--shadow-focus": "var(--shadow-focus-dark)" } as CSSProperties;
 
 // v2: most admin groups now start folded, so an older saved list would mean the opposite.
 const COLLAPSED_KEY = "ms-nav-collapsed-v2";
+
+const roleName = (role: string) => `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
 
 /** In the admin menu only these groups start open; the rest start folded. */
 const ADMIN_START_OPEN = new Set(["Home", "Care", "Scheduling"]);
@@ -113,6 +118,24 @@ export function Sidebar() {
   const unreadMessages = useUnreadMessages(
     account?.role === "therapist" || account?.role === "admin",
   );
+  // A therapist's menu shows what is waiting: the same figures Today counts.
+  const workspace = useResource<WorkspaceDto>(
+    therapist ? "/api/care/workspace" : null,
+    (e) => e.type === "care" || e.type === "notification",
+  ).data;
+  const followUps = useResource<{ rows: TaskRow[] }>(
+    therapist ? "/api/care/coordination" : null,
+    (e) => e.type === "care",
+  ).data;
+  const waiting: Record<string, number> = {
+    "/messages": unreadMessages,
+    "/care/messages": unreadMessages,
+    "/therapist/documentation": workspace ? notesToFinish(workspace).length : 0,
+    "/therapist/coordination": followUps
+      ? myFollowUps(followUps.rows).filter((r) => r.overdue).length
+      : 0,
+  };
+  const [searching, setSearching] = useState(false);
   const [collapsed, toggle] = useCollapsed();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -143,11 +166,16 @@ export function Sidebar() {
     // of theirs; every other group starts open and folds.
     const startsFolded = more || bottom || (adminMenu && !ADMIN_START_OPEN.has(group));
     const open = startsFolded && items.some((i) => isActive(pathname, i.href));
+    // A therapist's everyday pages need no heading over them, and so never fold away.
+    const headless = therapist && live && !more;
     const folded =
-      !q && !open && (startsFolded ? !collapsed.includes(group) : collapsed.includes(group));
+      !headless &&
+      !q &&
+      !open &&
+      (startsFolded ? !collapsed.includes(group) : collapsed.includes(group));
     return (
       <div key={group} className="flex flex-col gap-0.5">
-        {live && !more ? (
+        {headless ? null : live && !more ? (
           <button
             type="button"
             aria-expanded={!folded}
@@ -190,7 +218,7 @@ export function Sidebar() {
         {items.map(({ href, label, icon: Icon, badge }) => {
           const active = isActive(pathname, href);
           const count = href.startsWith("/case-notes") ? notesLeft : badge;
-          const unread = href === "/messages" || href === "/care/messages" ? unreadMessages : 0;
+          const alert = waiting[href] ?? 0;
           return (
             <Link
               key={href}
@@ -199,7 +227,8 @@ export function Sidebar() {
               aria-label={label}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "h-9 items-center justify-center gap-2.5 rounded-control px-2.5 text-small transition-colors duration-(--duration-fast) hover:no-underline xl:justify-start",
+                "items-center justify-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--duration-fast) hover:no-underline xl:justify-start",
+                therapist ? "h-10 text-body" : "h-9 text-small",
                 folded ? "flex xl:hidden" : "flex",
                 active
                   ? "bg-sidebar-active font-semibold text-sidebar-active-ink shadow-[inset_3px_0_0_var(--color-accent-fill)]"
@@ -215,7 +244,7 @@ export function Sidebar() {
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                {unread > 0 && (
+                {alert > 0 && (
                   <i
                     aria-hidden="true"
                     className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-sidebar bg-over-dot xl:hidden"
@@ -223,10 +252,12 @@ export function Sidebar() {
                 )}
               </span>
               <span className="hidden flex-1 truncate xl:block">{label}</span>
-              {unread > 0 && (
+              {alert > 0 && (
                 <span className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-over-bg px-1.5 text-label font-semibold text-over xl:flex">
-                  {unread}
-                  <span className="sr-only"> unread</span>
+                  {alert}
+                  <span className="sr-only">
+                    {href.endsWith("messages") ? " unread" : " waiting"}
+                  </span>
                 </span>
               )}
               {count !== undefined && count > 0 && (
@@ -255,28 +286,53 @@ export function Sidebar() {
           aria-label="Medisense home"
           className="flex items-center justify-center gap-2.5 px-1 pb-2 text-sidebar-ink hover:text-sidebar-ink hover:no-underline xl:justify-start xl:px-2"
         >
-          {/* The mark sits straight on the sidebar: no tile behind it. */}
-          <MedisenseMark className="h-8 w-auto" />
+          {/* The mark sits straight on the sidebar: no tile behind it. A therapist's labelled menu
+              is just the name; the mark stays on the narrow rail. */}
+          <MedisenseMark className={cn("h-8 w-auto", therapist && "xl:hidden")} />
           <span className="hidden min-w-0 flex-col leading-tight xl:flex">
-            <span className="text-[15px] font-bold">Medisense</span>
+            <span className="text-section font-bold">Medisense</span>
             <span className="truncate text-label text-sidebar-muted">
-              Clinical Operations &amp; Supervision
+              {account
+                ? `${roleName(account.role)} · ${account.name}`
+                : "Clinical Operations & Supervision"}
             </span>
           </span>
         </Link>
+        {therapist && !searching && (
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            aria-label="Search the menu"
+            title="Search the menu"
+            className="absolute top-4 right-2 hidden size-8 cursor-pointer items-center justify-center rounded-control text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink xl:flex"
+          >
+            <Search className="size-4" aria-hidden="true" />
+          </button>
+        )}
 
-        <div className="hidden xl:block">
+        <div className={cn("hidden", (!therapist || searching) && "xl:block")}>
           <label className="flex h-9 items-center gap-2 rounded-control border border-sidebar-border bg-sidebar-hover px-2.5 text-sidebar-ink focus-within:border-accent-fill focus-within:shadow-focus">
             <Search className="size-4 flex-none text-sidebar-muted" aria-hidden="true" />
             <input
               type="search"
+              // Opened from the icon, the box takes the typing straight away.
+              ref={(el) => {
+                if (searching) el?.focus();
+              }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => {
+                if (!query) setSearching(false);
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setQuery("");
+                if (e.key === "Escape") {
+                  setQuery("");
+                  setSearching(false);
+                }
                 if (e.key === "Enter" && firstMatch) {
                   router.push(firstMatch.href);
                   setQuery("");
+                  setSearching(false);
                 }
               }}
               aria-label="Search the menu"

@@ -746,7 +746,7 @@ export const guides: Record<string, PageGuide> = {
     "Your day done with nothing outstanding.",
   ),
   "/therapist/tasks": g(
-    "My tasks",
+    "My follow-ups",
     "Tasks routed to you by rules and colleagues: documentation, follow-ups, reviews and care coordination.",
     [
       "See your open, due-today and overdue tasks",
@@ -770,7 +770,7 @@ export const guides: Record<string, PageGuide> = {
 
   /* ------------------------------------------------------------------ live care: clinical (modules 11 to 15) */
   "/care/records": g(
-    "Clinical",
+    "Clinical work",
     "Every patient's clinical side in one place: records, assessments, treatment plans, and progress and reports.",
     [
       "Clinical records: open a record, or request access to a locked one",
@@ -796,7 +796,7 @@ export const guides: Record<string, PageGuide> = {
     "A reviewed, current clinical record.",
   ),
   "/therapist/records": g(
-    "Clinical",
+    "Clinical work",
     "Your patients' clinical side in one place: records, assessments and treatment plans.",
     [
       "Clinical records: find a record, sign drafts, review items",
@@ -1116,7 +1116,7 @@ export const guides: Record<string, PageGuide> = {
     "A governed report, ready to release.",
   ),
   "/therapist/coordination": g(
-    "Tasks",
+    "Follow-ups",
     "Every follow-up, handover, referral, supervision request and booking request you own, with a due date and an owner.",
     [
       "See your tasks, team tasks, overdue and waiting work",

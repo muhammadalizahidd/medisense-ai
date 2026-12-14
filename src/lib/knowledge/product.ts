@@ -799,7 +799,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Where",
         detail:
-          "Therapists: Live care › Clinical records (their assigned participants). Admin and the Clinical Lead: Live care › Clinical records, shown at the level their role allows.",
+          "Therapists: Live care › Clinical work (their assigned participants). Admin and the Clinical Lead: Live care › Clinical records, shown at the level their role allows.",
         href: "/therapist/records",
       },
       {

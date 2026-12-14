@@ -10,6 +10,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { useNow, useResource } from "@/lib/live/client";
+import { isOpenTask } from "@/lib/live/workspace-counts";
 import { statusTone, type TaskRow } from "@/lib/live/coord";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { NewTask, type Options } from "./coord-hub";
@@ -22,7 +23,6 @@ const bne = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", ...o }).format(new Date(iso));
 
 type Show = "mine" | "overdue" | "today" | "upcoming" | "waiting" | "done" | "team";
-const isOpen = (r: TaskRow) => r.status !== "Completed" && r.status !== "Cancelled";
 const isWaiting = (r: TaskRow) => r.status.startsWith("Waiting") || r.status === "Pending Review";
 
 /** "Waiting on Patient" reads as "Waiting on patient". */
@@ -45,7 +45,7 @@ export function TasksPage() {
   const view = useMemo(() => {
     const rows = (data?.rows ?? []).filter((r) => r.suggestion !== "pending");
     const mine = rows.filter((r) => r.mine);
-    const open = mine.filter(isOpen);
+    const open = mine.filter(isOpenTask);
     const today = now === null ? "" : dayKey(now);
     return {
       rows,
@@ -87,8 +87,8 @@ export function TasksPage() {
             : show === "waiting"
               ? view.waiting
               : show === "done"
-                ? view.mine.filter((r) => !isOpen(r))
-                : view.rows.filter(isOpen);
+                ? view.mine.filter((r) => !isOpenTask(r))
+                : view.rows.filter(isOpenTask);
   const shown = base
     .filter(
       (r) =>
@@ -131,7 +131,7 @@ export function TasksPage() {
     <>
       <PageHeader
         eyebrow="My work"
-        title="Tasks"
+        title="Follow-ups"
         description="Follow-ups, handovers, referrals and requests, each with a due date. Overdue first."
         actions={
           <div className="flex items-center gap-3">
@@ -321,7 +321,7 @@ function DueLeaf({ r }: { r: TaskRow }) {
       </span>
     );
   }
-  const late = r.overdue && isOpen(r);
+  const late = r.overdue && isOpenTask(r);
   return (
     <span
       className={cn(
@@ -351,7 +351,7 @@ function TaskLine({
   team: boolean;
   onOpen: () => void;
 }) {
-  const open = isOpen(r);
+  const open = isOpenTask(r);
   const urgent = r.priority === "High" || r.priority === "Urgent";
   return (
     <li>

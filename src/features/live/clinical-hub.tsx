@@ -34,11 +34,11 @@ function TherapistClinical() {
     <>
       <PageHeader
         eyebrow="Live care"
-        title="Clinical"
+        title="Clinical work"
         description="Your patients' records, assessments and treatment plans in one place"
         actions={<LiveBadge />}
       />
-      <Tabs label="Clinical" tabs={therapistTabs} value={tab} onChange={setTab} />
+      <Tabs label="Clinical work" tabs={therapistTabs} value={tab} onChange={setTab} />
       <TabPanel id="records" value={tab}>
         <RecordList base="/therapist/records" embedded />
       </TabPanel>

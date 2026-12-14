@@ -104,9 +104,7 @@ export function CoordHub({
       {!embedded && (
         <PageHeader
           eyebrow="Live care"
-          title={
-            base === "/therapist/coordination" ? "Tasks and care coordination" : "Care coordination"
-          }
+          title={base === "/therapist/coordination" ? "Follow-ups" : "Care coordination"}
           description="Follow-ups, handovers, referrals, supervision and requests, each with an owner and a due date"
           actions={
             <div className="flex items-center gap-2">
