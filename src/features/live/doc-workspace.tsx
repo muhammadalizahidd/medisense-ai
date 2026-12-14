@@ -1,32 +1,34 @@
 "use client";
 
-import { useAiEnabled } from "@/components/ai/ai-switch";
+import { AiOnly, useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   FileSignature,
   FileText,
   History,
   Lock,
   Mic,
+  NotebookPen,
   Pause,
   Play,
   RefreshCcw,
   Share2,
   ShieldAlert,
   Square,
+  TriangleAlert,
   UserCheck,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AiDraft, RuleMark, Signature } from "@/components/ai/provenance";
-import { Button, ButtonLink } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page";
-import { Stepper } from "@/components/ui/premium";
+import { AiDraft, AiIcon, RuleMark, Signature } from "@/components/ai/provenance";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
-import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
+import { useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { useResource } from "@/lib/live/client";
 import {
@@ -40,75 +42,38 @@ import {
   type TranscriptSeg,
 } from "@/lib/live/docs";
 import { cn } from "@/lib/cn";
+import { timeOfDay } from "@/lib/live/time";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
+import { GoalResults, TimeAndBilling, VisitFollowUps, WhatWasDone, useVisit } from "./doc-visit";
 import { FCard } from "./funding-bits";
 import { ops, textArea, when } from "./ops-bits";
 
+/* The address still takes the old tab names, so saved links keep opening the right part. */
 const allTabs = [
   { id: "overview", label: "Overview" },
   { id: "capture", label: "Capture" },
   { id: "transcript", label: "Transcript" },
-  { id: "draft", label: "Sources & draft" },
+  { id: "draft", label: "Draft" },
   { id: "sign", label: "Review & sign" },
   { id: "share", label: "Addenda & sharing" },
   { id: "history", label: "History" },
 ] as const;
 type T = (typeof allTabs)[number]["id"];
 type Post = (body: unknown, ok: string, detail?: string) => Promise<boolean>;
-const flow = ["Capture", "Draft", "Review", "Signed"];
+type Step = "capture" | "draft" | "sign";
+type View = Step | "share" | "history";
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-/** The one thing to do next, so the clinician never has to work out the order. */
-function nextStep(p: DocFull): { text: string; tab: T; button: string } {
-  if (p.offline.state === "Conflict")
-    return {
-      text: "The phone and web versions differ. Choose one.",
-      tab: "sign",
-      button: "Resolve conflict",
-    };
-  if (p.status === "Awaiting Co-sign")
-    return {
-      text: `Signed by you; with ${p.coSign.supervisor} for co-signature.`,
-      tab: "history",
-      button: "View history",
-    };
-  if (["Signed", "Addendum"].includes(p.status))
-    return {
-      text: "Signed and locked. Add an addendum or share an approved summary.",
-      tab: "share",
-      button: "Addenda & sharing",
-    };
-  if (!p.observations && !p.transcript.length && !p.sections.some((s) => s.text))
-    return {
-      text: "Capture what happened: type or dictate.",
-      tab: "capture",
-      button: "Start capture",
-    };
-  if (p.transcript.some((s) => s.uncertain && !s.corrected))
-    return {
-      text: "Some transcript words are uncertain. Correct or confirm them.",
-      tab: "transcript",
-      button: "Review transcript",
-    };
-  if (!p.sections.some((s) => s.text) && !p.selected.length)
-    return {
-      text: "Choose the sources for the AI draft, or write the note yourself.",
-      tab: "draft",
-      button: "Choose sources",
-    };
-  if (p.sections.some((s) => s.origin === "ai" && s.state === "pending"))
-    return {
-      text: "Accept, edit or reject each AI section.",
-      tab: "draft",
-      button: "Review AI sections",
-    };
-  if (p.warnings.some((w) => !w.resolved))
-    return { text: "Resolve the review warnings.", tab: "sign", button: "Resolve warnings" };
-  return {
-    text: "Confirm you reviewed and verified the note, then sign.",
-    tab: "sign",
-    button: "Review and sign",
-  };
+/** Where the note stands decides the step it opens on. */
+function firstStep(p: DocFull): Step {
+  if (["Signed", "Addendum", "Awaiting Co-sign"].includes(p.status)) return "sign";
+  if (p.offline.state === "Conflict") return "sign";
+  const written = p.sections.some((s) => s.text);
+  if (!p.observations && !p.transcript.length && !written) return "capture";
+  if (p.transcript.some((s) => s.uncertain && !s.corrected)) return "capture";
+  if (!written || p.sections.some((s) => s.origin === "ai" && s.state === "pending"))
+    return "draft";
+  return "sign";
 }
 
 export function DocWorkspace({
@@ -132,126 +97,48 @@ export function DocWorkspace({
     if (res) reload();
     return Boolean(res);
   };
-  const step = ["Signed", "Addendum"].includes(p.status)
-    ? 3
-    : p.status === "Awaiting Co-sign" || p.status === "Needs Review"
-      ? 2
-      : p.sections.some((s) => s.text)
-        ? 1
-        : 0;
-  const visible =
-    p.view === "status"
-      ? allTabs.filter((t) => t.id === "overview" || t.id === "history")
-      : allTabs;
-  const current = visible.some((t) => t.id === tab) ? tab : "overview";
+  const asked: View = tab === "overview" ? firstStep(p) : tab === "transcript" ? "capture" : tab;
+  // A role that only sees progress has the timeline and nothing else.
+  const view: View = p.view === "status" ? "history" : asked;
   const k = p.timeline.length;
-  const open = p.warnings.filter((w) => !w.resolved).length;
   return (
-    <>
-      <PageHeader
-        eyebrow="Live care"
-        leading={
-          <ButtonLink size="sm" variant="ghost" href={base}>
-            <ArrowLeft className="size-3.5" aria-hidden="true" />{" "}
-            {base === "/therapist/documentation" ? "My documentation" : "Documentation"}
-          </ButtonLink>
-        }
-        title={p.noteType}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{p.ref}</span>
-            <Tag tone={statusTone[p.status]}>{p.status}</Tag>
-            {p.overdue && <Tag tone="over">Overdue</Tag>}
-            {p.restricted && (
-              <Tag tone="outline">
-                <Lock className="size-3" aria-hidden="true" /> Protected
-              </Tag>
-            )}
-          </span>
-        }
-        actions={<LiveBadge />}
-      />
-      <section className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:grid-cols-12">
-        <div className="border-b border-border p-6 xl:col-span-4 xl:border-r xl:border-b-0">
-          <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-            Participant
-          </p>
-          <p className="mt-1 type-display text-h2 text-ink-900">{p.participant}</p>
-          <p className="font-mono text-caption text-ink-500">{p.participantId}</p>
-          <p className="mt-2 text-small text-ink-700">
-            {p.discipline} · {p.clinician}
-          </p>
-          <p className="text-small text-ink-700">
-            {when(p.encounterAt)} · {p.mode}
-            {p.appointment ? ` · ${p.appointment.ref}` : ` · not linked: ${p.unlinkedReason}`}
-          </p>
-        </div>
-        <div className="flex flex-col justify-center gap-4 p-6 xl:col-span-8">
-          <Stepper steps={flow} current={step} />
-          <div className="flex flex-wrap gap-2">
-            <Tag tone="outline">{p.capture}</Tag>
-            <Tag tone={p.consents.ai === "Granted" ? "healthy" : "outline"}>
-              AI processing: {p.consents.ai}
-            </Tag>
-            {p.mode === "Telehealth" && (
-              <Tag tone={p.consents.recording === "Granted" ? "healthy" : "outline"}>
-                Recording: {p.consents.recording}
-              </Tag>
-            )}
-            {open > 0 && <Tag tone="over">{open} warning(s) to resolve</Tag>}
-            {p.coSign.required && (
-              <Tag tone={p.coSign.status === "Approved" ? "healthy" : "watch"}>
-                Co-sign: {p.coSign.status}
-              </Tag>
-            )}
-            {p.offline.state !== "Synced" && <Tag tone="over">{p.offline.state}</Tag>}
-          </div>
-        </div>
-      </section>
-      {p.view === "status" && (
+    <div className="flex flex-col gap-4">
+      <NoteHeader p={p} base={base} view={view} go={setTab} />
+      {p.view === "status" ? (
         <p className="flex items-center gap-2 rounded-card border border-border bg-sunken px-4 py-3 text-small text-ink-700">
           <Lock className="size-4 text-ink-500" aria-hidden="true" /> Status view: completion and
           timeline only. Note content, transcripts and recordings aren&apos;t shown to your role.
         </p>
+      ) : (
+        <Steps p={p} view={view} go={setTab} />
       )}
-      <div className="mt-2">
-        <Tabs
-          label="Note"
-          tabs={visible.map((t) => ({
-            ...t,
-            count:
-              t.id === "transcript"
-                ? p.transcript.filter((s) => s.uncertain && !s.corrected).length || undefined
-                : t.id === "sign"
-                  ? p.blockers.length || undefined
-                  : t.id === "draft"
-                    ? p.sections.filter((s) => s.origin === "ai" && s.state === "pending").length ||
-                      undefined
-                    : undefined,
-          }))}
-          value={current}
-          onChange={(t: T) => setTab(t)}
+      {view === "capture" && (
+        <div className="flex flex-col gap-4">
+          <Capture key={k} p={p} post={post} />
+          <Transcript key={`t${k}`} p={p} post={post} />
+          <div className="flex justify-end">
+            <Button variant="primary" onClick={() => setTab("draft")}>
+              Next: Draft <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
+      {view === "draft" && (
+        <Draft
+          p={p}
+          post={post}
+          go={setTab}
+          base={base.startsWith("/care") ? "/care" : "/therapist"}
         />
-      </div>
-      <TabPanel id="overview" value={current}>
-        <Overview p={p} go={setTab} post={post} />
-      </TabPanel>
-      <TabPanel id="capture" value={current}>
-        <Capture key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="transcript" value={current}>
-        <Transcript key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="draft" value={current}>
-        <Draft p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="sign" value={current}>
-        <Sign key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="share" value={current}>
-        <Share key={k} p={p} post={post} />
-      </TabPanel>
-      <TabPanel id="history" value={current}>
+      )}
+      {view === "sign" && (
+        <>
+          {p.canSupervise && <SupervisorReview post={post} />}
+          <Sign key={k} p={p} post={post} />
+        </>
+      )}
+      {view === "share" && <Share key={k} p={p} post={post} />}
+      {view === "history" && (
         <FCard
           icon={History}
           title="Audit timeline"
@@ -270,124 +157,229 @@ export function DocWorkspace({
             ))}
           </ol>
         </FCard>
-      </TabPanel>
-    </>
+      )}
+    </div>
   );
 }
 
-/* ------------------------------------------------------------------ overview */
+/* ------------------------------------------------------------------ header and steps */
 
-function Overview({ p, go, post }: { p: DocFull; go: (t: T) => void; post: Post }) {
-  const n = nextStep(p);
-  const [note, setNote] = useState("");
+const noteName = (type: string) =>
+  type === "Therapy session note" ? "Session note" : /^[A-Z]+$/.test(type) ? `${type} note` : type;
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+function NoteHeader({
+  p,
+  base,
+  view,
+  go,
+}: {
+  p: DocFull;
+  base: "/therapist/documentation" | "/care/documentation";
+  view: View;
+  go: (t: T) => void;
+}) {
+  const open = p.warnings.filter((w) => !w.resolved).length;
+  const saved = p.timeline[0]?.at;
+  const more = [
+    ["share", "Addenda & sharing"],
+    ["history", "History"],
+  ] as const;
   return (
-    <div className="grid items-stretch gap-6 xl:grid-cols-12">
-      <FCard
-        icon={FileText}
-        title="Note sections"
-        sub="Who wrote each section, and its review state"
-        className="xl:col-span-7"
-        flush
+    <section className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface px-5 py-4">
+      <span
+        aria-hidden="true"
+        className="flex size-14 flex-none items-center justify-center rounded-full bg-avatar text-section font-bold text-on-avatar"
       >
-        <ul className="divide-y divide-border">
-          {p.sections.map((s) => (
-            <li key={s.key} className="flex items-center gap-3 px-5 py-3">
-              <span className="min-w-0 flex-1">
-                <span className="text-small font-semibold text-ink-900">{s.title}</span>
-                {s.required && <span className="ml-1.5 text-caption text-ink-500">required</span>}
-                {p.view !== "status" && s.text && (
-                  <span className="block truncate text-caption text-ink-500">{s.text}</span>
-                )}
-              </span>
-              <Tag
-                tone={s.origin === "ai" ? (s.state === "pending" ? "watch" : "outline") : "outline"}
-              >
-                {s.origin === "ai"
-                  ? s.state === "pending"
-                    ? "AI · not verified"
-                    : `AI · ${s.state}`
-                  : s.text
-                    ? "Clinician"
-                    : "Empty"}
-              </Tag>
-            </li>
-          ))}
-        </ul>
-      </FCard>
-      <div className="flex flex-col gap-6 xl:col-span-5 [&>*:last-child]:flex-1">
-        {p.view === "edit" && (
-          <FCard icon={ArrowRight} title="Next step" sub="One step at a time; nothing is skipped">
-            <p className="text-body text-ink-900">{n.text}</p>
-            <Button className="mt-4" variant="primary" onClick={() => go(n.tab)}>
-              {n.button} <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-          </FCard>
+        {initials(p.participant)}
+      </span>
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="flex flex-wrap items-center gap-1.5 text-caption text-ink-500">
+          <Link href={base} className="inline-flex items-center gap-1 hover:text-accent">
+            <ArrowLeft className="size-3.5" aria-hidden="true" /> Notes
+          </Link>
+          · <span className="font-mono">{p.ref}</span>
+          {saved && <span>· saved {timeOfDay(saved)}</span>}
+        </p>
+        <h1 className="text-h2 font-bold text-ink-900">
+          {noteName(p.noteType)} · {p.participant}
+        </h1>
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-small text-ink-500">
+          <Tag tone="healthy">{p.discipline}</Tag>
+          {p.appointment && <Tag tone="outline">{p.appointment.ref}</Tag>}
+          <Tag tone="outline">{p.mode === "Home" ? "Home visit" : p.mode}</Tag>
+          <span>
+            {when(p.encounterAt)} · {p.clinician}
+            {!p.appointment && ` · not linked: ${p.unlinkedReason}`}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Tag tone={statusTone[p.status]}>{p.status}</Tag>
+        {p.overdue && <Tag tone="over">Late</Tag>}
+        {p.restricted && (
+          <Tag tone="outline">
+            <Lock className="size-3" aria-hidden="true" /> Protected
+          </Tag>
         )}
-        {p.canSupervise ? (
-          <FCard
-            icon={UserCheck}
-            title="Supervisor review"
-            sub="Approve to co-sign, or send it back with a reason"
-            action={<RuleMark>Policy</RuleMark>}
-          >
-            <textarea
-              aria-label="Feedback"
-              placeholder="Feedback for the author"
-              className={textArea}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                onClick={() => post({ type: "co-sign", decision: "Approve", note }, "Co-signed")}
-              >
-                Approve and co-sign
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  post(
-                    { type: "co-sign", decision: "Request changes", note },
-                    "Changes requested",
-                    "The author has a correction task",
-                  )
-                }
-              >
-                Request changes
-              </Button>
+        {open > 0 && <Tag tone="over">{open} to resolve</Tag>}
+        {p.coSign.required && (
+          <Tag tone={p.coSign.status === "Approved" ? "healthy" : "watch"}>
+            Co-sign: {p.coSign.status}
+          </Tag>
+        )}
+        {p.offline.state !== "Synced" && <Tag tone="over">{p.offline.state}</Tag>}
+        <LiveBadge />
+        {p.view !== "status" && (
+          <details key={view} className="relative">
+            <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-control border border-border-strong px-3 text-small font-semibold text-ink-900 hover:bg-sunken">
+              More <ChevronDown className="size-3.5" aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 flex w-52 flex-col rounded-card border border-border bg-surface p-1 shadow-overlay">
+              {more.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={view === id ? "page" : undefined}
+                  className="cursor-pointer rounded-control px-3 py-2 text-left text-small text-ink-900 hover:bg-sunken"
+                  onClick={() => go(id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          </FCard>
-        ) : (
-          <FCard
-            icon={FileSignature}
-            title="Signature"
-            sub={
-              p.coSign.required
-                ? `Supervised: ${p.coSign.supervisor} co-signs`
-                : "The treating clinician signs"
-            }
-          >
-            {p.signed ? (
-              <div className="flex flex-col gap-3">
-                <Signature name={p.signed.by} when={when(p.signed.at)} label="Author signed" />
-                {p.coSign.required && (
-                  <p className="text-small text-ink-700">
-                    Supervisor: {p.coSign.status}
-                    {p.coSign.note ? ` · ${p.coSign.note}` : ""}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-small text-ink-500">
-                Not signed.{" "}
-                {p.view === "edit" ? `${p.blockers.length} item(s) before signing.` : ""}
-              </p>
-            )}
-          </FCard>
+          </details>
         )}
       </div>
-    </div>
+    </section>
+  );
+}
+
+function Steps({ p, view, go }: { p: DocFull; view: View; go: (t: T) => void }) {
+  const unsure = p.transcript.filter((x) => x.uncertain && !x.corrected).length;
+  const written = p.sections.some((x) => x.text);
+  const pending = p.sections.filter((x) => x.origin === "ai" && x.state === "pending").length;
+  const captured = Boolean(p.observations) || p.transcript.length > 0;
+  const steps: { id: Step; label: string; line: string; done: boolean }[] = [
+    {
+      id: "capture",
+      label: "Capture",
+      line: p.dictation.seconds
+        ? `Dictation ${mmss(p.dictation.seconds)} · ${unsure ? `${unsure} to check` : "transcript checked"}`
+        : p.observations
+          ? "Observations typed"
+          : "Type or dictate",
+      done: captured && !unsure,
+    },
+    {
+      id: "draft",
+      label: "Draft",
+      line: pending
+        ? `AI draft ready · check ${pending} part${pending === 1 ? "" : "s"}`
+        : written
+          ? "Written"
+          : "Choose sources, or write it",
+      done: written && !pending,
+    },
+    {
+      id: "sign",
+      label: "Review & sign",
+      line: p.signed
+        ? `Signed ${when(p.signed.at)}`
+        : p.blockers.length
+          ? `${p.blockers.length} to do before signing`
+          : "Ready to sign",
+      done: Boolean(p.signed),
+    },
+  ];
+  return (
+    <ol role="tablist" aria-label="Note steps" className="grid gap-2.5 md:grid-cols-3">
+      {steps.map((x, i) => {
+        const on = x.id === view;
+        return (
+          <li key={x.id} className="flex">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => go(x.id)}
+              className={cn(
+                "flex w-full cursor-pointer items-center gap-3 rounded-card border px-4 py-3 text-left transition-colors duration-(--duration-fast)",
+                on
+                  ? "border-accent-fill bg-accent-tint"
+                  : "border-border bg-surface hover:bg-sunken",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex size-7 flex-none items-center justify-center rounded-full text-small font-bold",
+                  on
+                    ? "bg-accent-fill text-on-accent"
+                    : x.done
+                      ? "bg-accent-tint text-accent"
+                      : "bg-sunken text-ink-500",
+                )}
+              >
+                {x.done && !on ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-section font-bold text-ink-900">{x.label}</span>
+                <span className="block text-caption text-ink-500">{x.line}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/* ------------------------------------------------------------------ supervisor */
+
+function SupervisorReview({ post }: { post: Post }) {
+  const [note, setNote] = useState("");
+  return (
+    <FCard
+      icon={UserCheck}
+      title="Supervisor review"
+      sub="Approve to co-sign, or send it back with a reason"
+      action={<RuleMark>Policy</RuleMark>}
+    >
+      <textarea
+        aria-label="Feedback"
+        placeholder="Feedback for the author"
+        className={textArea}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          onClick={() => post({ type: "co-sign", decision: "Approve", note }, "Co-signed")}
+        >
+          Approve and co-sign
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() =>
+            post(
+              { type: "co-sign", decision: "Request changes", note },
+              "Changes requested",
+              "The author has a correction task",
+            )
+          }
+        >
+          Request changes
+        </Button>
+      </div>
+    </FCard>
   );
 }
 
@@ -426,7 +418,7 @@ function Capture({ p, post }: { p: DocFull; post: Post }) {
         <textarea
           aria-label="Observations"
           disabled={!can}
-          className={cn(textArea, "h-full min-h-72")}
+          className={cn(textArea, "min-h-72")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="For example: Dressing, upper body independent with set-up; lower body needed physical help with socks."
@@ -779,81 +771,109 @@ function SectionCard({ s, p, post }: { s: DocSection; p: DocFull; post: Post }) 
   );
 }
 
-function Draft({ p, post }: { p: DocFull; post: Post }) {
-  const [sel, setSel] = useState<string[]>(p.selected);
+/** SOAP reads as what was reported, what was observed, and progress with the plan. */
+function groups(p: DocFull): { heading: string; sections: DocSection[] }[] {
+  const by = (keys: string[]) => p.sections.filter((s) => keys.includes(s.key));
+  if (p.noteType === "SOAP")
+    return [
+      { heading: "Reported", sections: by(["s"]) },
+      { heading: "Observed", sections: by(["o"]) },
+      { heading: "Progress & plan", sections: by(["a", "p"]) },
+    ];
+  return p.sections.map((s) => ({ heading: s.title, sections: [s] }));
+}
+
+function Cites({ cites }: { cites: string[] }) {
+  return cites.map((c) => (
+    <span
+      key={c}
+      title={`Source ${c}`}
+      className={cn(
+        "ml-1 inline-block rounded-tag px-1.5 align-baseline text-label font-bold",
+        c.startsWith("G") ? "bg-healthy-bg text-healthy" : "bg-available-bg text-available",
+      )}
+    >
+      {c}
+    </span>
+  ));
+}
+
+function Draft({
+  p,
+  post,
+  go,
+  base,
+}: {
+  p: DocFull;
+  post: Post;
+  go: (t: T) => void;
+  base: "/therapist" | "/care";
+}) {
+  const visit = useVisit(p.appointment?.id ?? null, base);
+  const aiText = useAiText();
+  // Until something is chosen, this visit's own material is ticked; nothing is sent until asked.
+  const [sel, setSel] = useState<string[]>(() =>
+    p.selected.length || !p.canEdit
+      ? p.selected
+      : p.sources
+          .filter((x) => ["Observation", "Transcript", "Session activity"].includes(x.kind))
+          .map((x) => x.id),
+  );
   const [busy, setBusy] = useState(false);
-  const toggle = (id: string) =>
-    setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  const [editing, setEditing] = useState(false);
+  const toggle = (id: string) => {
+    const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+    setSel(next);
+    void post({ type: "sources", selected: next }, "");
+  };
   const aiBlocked = p.consents.ai === "Declined" || p.consents.ai === "Withdrawn";
   const aiPending = p.consents.ai === "Pending";
+  const written = p.sections.some((s) => s.text);
+  const fromAi = p.sections.some((s) => s.origin === "ai" && s.text);
+  const draft = async () => {
+    setBusy(true);
+    if (sel.join() !== p.selected.join()) await post({ type: "sources", selected: sel }, "");
+    await post({ type: "generate" }, "Draft generated", "Check each part before signing");
+    setBusy(false);
+  };
   return (
-    <div className="grid items-stretch gap-6 xl:grid-cols-12">
-      <div className="flex flex-col gap-6 xl:col-span-4 [&>*:last-child]:flex-1">
-        <FCard
-          icon={FileText}
-          title="Sources"
-          sub="Only what you tick is used; other patients' notes are never available"
-          flush
-          footer={
-            p.canEdit && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => post({ type: "sources", selected: sel }, "Sources saved")}
-              >
-                Save selection
-              </Button>
-            )
-          }
-        >
-          <ul className="max-h-[560px] divide-y divide-border overflow-y-auto">
-            {p.sources.map((s, i) => (
-              <li key={s.id} className="px-4 py-2.5">
-                <label className="flex items-start gap-2.5 text-small">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    disabled={!p.canEdit}
-                    checked={sel.includes(s.id)}
-                    onChange={() => toggle(s.id)}
-                  />
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-caption text-ink-500">
-                        S{p.selected.includes(s.id) ? p.selected.indexOf(s.id) + 1 : i + 1}
-                      </span>
-                      <span className="font-semibold text-ink-900">{s.label}</span>
-                      <Tag tone="outline">{s.reported}</Tag>
-                    </span>
-                    <span className="mt-0.5 block text-caption text-ink-700">{s.text}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-            {!p.sources.length && (
-              <li className="px-4 py-8 text-center text-small text-ink-500">
-                No sources yet. Capture observations or dictate first.
-              </li>
-            )}
-          </ul>
-        </FCard>
-      </div>
-      <div className="flex flex-col gap-4 xl:col-span-8">
-        {busy ? (
-          <AiDraft label="Drafting from your chosen sources" suggestionsOnly generating />
-        ) : (
-          <AiDraft
-            label="AI draft"
-            suggestionsOnly
-            meta={p.aiAt ? `Generated ${when(p.aiAt)}` : `${sel.length} source(s) chosen`}
-          >
-            <p className="text-small text-ink-700">
-              {aiBlocked
-                ? "AI processing consent isn't in place. Write each section yourself below."
-                : "The draft uses only your ticked sources, cites them, keeps reported and observed apart, and never adds measurements or diagnoses."}
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {visit && <GoalResults v={visit} />}
+        {visit && <WhatWasDone v={visit} />}
+        <section className="rounded-card border border-border bg-surface p-4">
+          <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <NotebookPen className="size-4 flex-none text-accent" aria-hidden="true" />
+            <h2 className="text-section font-bold text-ink-900">{noteName(p.noteType)}</h2>
+            <p className="min-w-0 flex-1 text-small text-ink-500">
+              {p.noteType} template · {p.mode === "Home" ? "home visit" : p.mode.toLowerCase()}
             </p>
-            {p.canEdit && aiPending && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-control border border-watch bg-watch-bg p-3 text-small">
+            {p.canEdit && !aiBlocked && !aiPending && (
+              <AiOnly>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || !sel.length}
+                  onClick={draft}
+                >
+                  <AiIcon className="size-3.5" /> {p.aiAt ? "Redraft" : "Draft with AI"}
+                </Button>
+              </AiOnly>
+            )}
+            {p.canEdit && (
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-pressed={editing}
+                onClick={() => setEditing((x) => !x)}
+              >
+                {editing ? "Done editing" : "Edit all"}
+              </Button>
+            )}
+          </header>
+          {p.canEdit && aiPending && (
+            <AiOnly>
+              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-control border border-watch bg-watch-bg p-3 text-small">
                 <span className="min-w-0 flex-1">
                   AI processing consent is pending. Nothing is sent to AI until it is recorded.
                 </span>
@@ -866,35 +886,194 @@ function Draft({ p, post }: { p: DocFull; post: Post }) {
                   Participant consented to AI processing
                 </Button>
               </div>
-            )}
-            {p.canEdit && !aiBlocked && !aiPending && (
-              <Button
-                className="mt-3"
-                size="sm"
-                variant="soft"
-                disabled={!sel.length}
-                onClick={async () => {
-                  setBusy(true);
-                  if (sel.join() !== p.selected.join())
-                    await post({ type: "sources", selected: sel }, "Sources saved");
-                  await post(
-                    { type: "generate" },
-                    "Draft generated",
-                    "Review every section before signing",
-                  );
-                  setBusy(false);
-                }}
-              >
-                {p.aiAt ? "Generate again" : "Generate draft"}
-              </Button>
-            )}
-          </AiDraft>
-        )}
-        {p.sections.map((s) => (
-          <SectionCard key={`${s.key}-${s.state}-${s.text.length}`} s={s} p={p} post={post} />
-        ))}
+            </AiOnly>
+          )}
+          {aiBlocked && (
+            <p className="mb-3 text-small text-ink-700">
+              AI processing consent isn&apos;t in place. Write each section yourself.
+            </p>
+          )}
+          {busy ? (
+            <AiDraft label="Drafting from your chosen sources" suggestionsOnly generating />
+          ) : editing ? (
+            <div className="flex flex-col gap-3">
+              {p.sections.map((s) => (
+                <SectionCard key={`${s.key}-${s.state}-${s.text.length}`} s={s} p={p} post={post} />
+              ))}
+            </div>
+          ) : (
+            <div className={cn("rounded-card p-4", fromAi ? "surface-draft" : "bg-sunken")}>
+              {groups(p).map((g) => (
+                <div key={g.heading} className="mb-4 last:mb-0">
+                  <h3 className="mb-1 text-label font-bold tracking-[0.06em] text-ink-500 uppercase">
+                    {g.heading}
+                  </h3>
+                  {g.sections.every((s) => !s.text) ? (
+                    <p className="text-small text-ink-500">Nothing written yet.</p>
+                  ) : (
+                    g.sections
+                      .filter((s) => s.text)
+                      .map((s) => (
+                        <div key={s.key} className="mb-2 last:mb-0">
+                          <p className="text-body leading-relaxed whitespace-pre-line text-ink-900">
+                            {s.text}
+                            <Cites cites={s.cites} />
+                          </p>
+                          {p.canEdit && s.origin === "ai" && s.state === "pending" && (
+                            <div className="mt-1 flex flex-wrap gap-2">
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() =>
+                                  post(
+                                    {
+                                      type: "section",
+                                      key: s.key,
+                                      text: s.text,
+                                      state: "accepted",
+                                    },
+                                    "Section accepted",
+                                  )
+                                }
+                              >
+                                <Check className="size-3.5" aria-hidden="true" /> Accept
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  post(
+                                    { type: "section", key: s.key, text: "", state: "rejected" },
+                                    "Section rejected",
+                                  )
+                                }
+                              >
+                                <X className="size-3.5" aria-hidden="true" /> Reject
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ))
+                  )}
+                </div>
+              ))}
+              {fromAi && (
+                <p className="mt-3 flex items-center gap-1.5 text-caption text-ink-500">
+                  <AiIcon className="size-3.5" />
+                  {aiText("AI draft · sources shown after each part · check before signing")}
+                </p>
+              )}
+              {!written && p.canEdit && (
+                <Button size="sm" variant="soft" className="mt-3" onClick={() => setEditing(true)}>
+                  Write it yourself
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
+        {visit && <VisitFollowUps v={visit} />}
       </div>
+      <aside className="flex flex-col gap-4">
+        <section className="rounded-card border border-border bg-surface p-4">
+          <header className="mb-2 flex items-center gap-2">
+            <FileText className="size-4 text-accent" aria-hidden="true" />
+            <h2 className="min-w-0 flex-1 text-section font-bold text-ink-900">
+              Sources for the draft
+            </h2>
+            <span className="text-caption text-ink-500">{sel.length} chosen</span>
+          </header>
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto">
+            {p.sources.map((x, i) => (
+              <li key={x.id} className="py-2">
+                <label className="flex cursor-pointer items-start gap-2.5 text-small">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 accent-accent-fill"
+                    disabled={!p.canEdit}
+                    checked={sel.includes(x.id)}
+                    onChange={() => toggle(x.id)}
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink-900">
+                      <span className="mr-1.5 font-mono text-caption text-ink-500">
+                        S{p.selected.includes(x.id) ? p.selected.indexOf(x.id) + 1 : i + 1}
+                      </span>
+                      {x.label}
+                    </span>
+                    <span className="line-clamp-2 text-caption text-ink-500">
+                      {x.reported} · {x.text}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+            {!p.sources.length && (
+              <li className="py-4 text-small text-ink-500">
+                No sources yet. Capture observations or dictate first.
+              </li>
+            )}
+          </ul>
+          <p className="mt-2 text-caption text-ink-500">
+            Only what is ticked is used. Other patients&apos; notes are never available.
+          </p>
+        </section>
+        {written && <DraftChecks p={p} go={go} />}
+        {visit && <TimeAndBilling v={visit} />}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => go("capture")}>
+            <ArrowLeft className="size-4" aria-hidden="true" /> Capture
+          </Button>
+          <Button variant="primary" className="flex-1" onClick={() => go("sign")}>
+            Next: Review &amp; sign <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </aside>
     </div>
+  );
+}
+
+const checkKinds: [string, string][] = [
+  ["Conflict", "No conflicting measures"],
+  ["Unsupported", "No unsupported statements"],
+  ["Mismatch", "Measures match the records"],
+  ["Uncertain", "No uncertain words left"],
+  ["Risk", "No open risk wording"],
+];
+
+/** What the rules found in the note as it stands; anything open links to where it's resolved. */
+function DraftChecks({ p, go }: { p: DocFull; go: (t: T) => void }) {
+  return (
+    <section className="rounded-card border border-border bg-surface p-4">
+      <header className="mb-2 flex items-center gap-2">
+        <ShieldAlert className="size-4 text-accent" aria-hidden="true" />
+        <h2 className="min-w-0 flex-1 text-section font-bold text-ink-900">Draft checks</h2>
+        <RuleMark>Rule</RuleMark>
+      </header>
+      <ul className="flex flex-col gap-2 text-small text-ink-900">
+        {checkKinds.map(([kind, clear]) => {
+          const found = p.warnings.filter((w) => w.kind === kind && !w.resolved);
+          return found.length ? (
+            found.map((w) => (
+              <li key={w.id} className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 size-4 flex-none text-watch" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="cursor-pointer text-left hover:text-accent hover:underline"
+                  onClick={() => go("sign")}
+                >
+                  {w.text}
+                </button>
+              </li>
+            ))
+          ) : (
+            <li key={kind} className="flex items-center gap-2">
+              <Check className="size-4 flex-none text-accent" strokeWidth={3} aria-hidden="true" />
+              {clear}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

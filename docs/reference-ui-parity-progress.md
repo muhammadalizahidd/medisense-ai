@@ -13,7 +13,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 8. Assessment steps 1 to 4
 - [x] 9. Plan and goals
 - [x] 10. Sessions list and session steps
-- [ ] 11. Notes and the AI note
+- [x] 11. Notes and the AI note
 - [ ] 12. Review and progress report
 - [ ] 13. Patient profile
 - [-] 14a. Remaining therapist pages (dropped)
@@ -70,6 +70,11 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - Section 10: the reasons for "not measured" are the plan's list, not the frame's.
 - Section 10: a near fall or fall raises a Clinical Lead task, as an adverse event does.
 - Section 10: step screenshots used in-browser stand-ins; saving and signing need the section 15 run.
+- Section 11: the note page is the three steps of the frames; Share and History are under More, and old `?tab=` links still work. The notes list and other note pages are not in a frame, so they keep their layout.
+- Section 11: there is no service that suggests follow-ups from a note, so the card lists the follow-ups raised at the visit instead of the frame's AI suggestions.
+- Section 11: the checks card shows only what the rules really check (conflicts, unsupported statements, measures, uncertain words, risk wording), marked Rule, not the frame's "no diagnosis added".
+- Section 11: travel distance is not on the visit record, so Time & billing shows time, setting and program.
+- Section 11: this visit's own observations, transcript and activities are ticked as sources when nothing has been chosen; nothing is sent until a draft is asked for.
 - Section 8: screenshots used an in-browser stand-in for the saved data, so nothing was written. Saving and signing an item result still need a run on a test patient (section 15).
 
 ## Test data created
