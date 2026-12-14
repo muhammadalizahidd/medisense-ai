@@ -212,8 +212,14 @@ try {
         signedIn = who;
       }
       errors.length = 0;
+      // `init` runs before the page's own scripts: used to preview states without saving them.
+      const init = shot.init
+        ? await send("Page.addScriptToEvaluateOnNewDocument", { source: shot.init })
+        : null;
       await send("Page.navigate", { url: `${base}${shot.path}` });
       await settle();
+      if (init)
+        await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: init.identifier });
       if (shot.theme || shot.type) {
         // The app re-applies the account's saved look once it loads, so the forced one is held.
         const want = {

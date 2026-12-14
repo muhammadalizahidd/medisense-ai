@@ -40,7 +40,10 @@ import {
   reportText,
   sectionProgress,
   type OtFlow,
+  itemById,
 } from "@/lib/live/ot-flow";
+import { OT_TEMPLATE } from "@/lib/live/templates";
+import { blankItem, itemSummary, suggestAreas } from "@/lib/live/assess-items";
 import { otContext } from "@/lib/live/ot-report";
 import { planAction, planDetail } from "./tplan";
 import { startPlan } from "./clinical";
@@ -298,6 +301,7 @@ const patchLabels: Record<string, string> = {
   identity: "identity check",
   consentAssess: "consent to assessment",
   consentShare: "consent to share",
+  recommendations: "recommendations",
   consentPhotos: "photo permission",
   historyVerified: "history verified",
   precautions: "precautions",
@@ -384,7 +388,8 @@ function statusOf(a: AssessmentDoc, e: AssessExtDoc, coSignRequired: boolean): A
     e.observations.length ||
     e.measurements.length ||
     e.scores.length ||
-    Object.keys(e.ot?.answers ?? {}).length
+    Object.keys(e.ot?.answers ?? {}).length ||
+    Object.keys(e.ot?.items ?? {}).length
   )
     return "In Progress";
   if (e.respondents.length || e.risk !== "Unknown" || e.checkIn) return "Ready";
@@ -456,6 +461,13 @@ function otProgress(e: AssessExtDoc) {
   return total ? Math.round((done / total) * 100) : 0;
 }
 
+async function registrationOf(therapistId: ObjectId) {
+  const { therapists } = await collections();
+  const t = await therapists.findOne({ _id: therapistId }, { projection: { staff: 1 } });
+  const found = t?.staff?.credentials.find((c) => c.kind === "Registration" && c.number);
+  return found ? { body: found.body, number: found.number } : null;
+}
+
 /** The patient details the profile card and the report use. */
 async function profileFor(
   client: ClientDoc,
@@ -474,6 +486,7 @@ async function profileFor(
     age: ageOf(client.dateOfBirth),
     dateOfBirth: client.dateOfBirth,
     suburb: client.suburb,
+    program: client.funding ?? "",
     reason: need?.concern || a.support,
     referral: clinical ? (need?.details ?? "") : "",
     precautions: client.precautions ?? "",
@@ -596,7 +609,14 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
     outcomeNote: clinical ? e.outcomeNote : "",
     coSign: { required: cs, by: e.coSign?.by ?? null, at: iso(e.coSign?.at) },
     release: { ...e.release, at: iso(e.release.at) },
-    signed: a.signed ? { by: a.signed.byName, at: a.signed.at.toISOString() } : null,
+    signed: a.signed
+      ? {
+          by: a.signed.byName,
+          at: a.signed.at.toISOString(),
+          registration: a.signed.registration,
+        }
+      : null,
+    registration: await registrationOf(a.therapistId),
     amendments: clinical
       ? a.amendments.map((m) => ({
           reason: m.reason,
@@ -791,6 +811,9 @@ export async function createAssess(
   await db.assessments.insertOne(doc);
   const e = blankExt(doc._id, doc, await nextRef());
   e.mode = (need.location as string) ?? "Home";
+  // A rule, not AI: the areas the referral's own words point to start ticked.
+  if (e.ot?.bank === OT_TEMPLATE)
+    e.ot.scenarios = suggestAreas([need.support, need.concern, need.details].join(" "));
   e.history.push({ at: now, by: u.name, action: `Assessment started (${kind})`, reason: "" });
   await (await exts()).insertOne(e);
   await audit(u, `Started ${kind.toLowerCase()} ${need.support} assessment`, clientId);
@@ -914,6 +937,19 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
         set.ot = next;
         set.risk = riskOf(next, e.risk);
         note = `Answer recorded: ${q.t}`;
+        break;
+      }
+      case "ot-item": {
+        if (!isOt(e)) throw new UserFacingError("This assessment doesn't use the OT flow.", 409);
+        const item = itemById[action.id];
+        if (!item) throw new UserFacingError("That activity isn't in the assessment.");
+        const f = flowOf(e);
+        // One activity is merged at a time, so two people scoring different rows don't collide.
+        const result = { ...blankItem, ...f.items[action.id], ...action.patch };
+        const next = { ...f, items: { ...f.items, [action.id]: result } };
+        set.ot = next;
+        set.risk = riskOf(next, e.risk);
+        note = `${item.area}, ${item.name}: ${itemSummary(result) || "cleared"}`;
         break;
       }
       case "ot-report-section": {
@@ -1496,7 +1532,12 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           {
             $set: {
               status: "Signed",
-              signed: { byName: u.name, at: now },
+              // Kept with the signature, so a later renewal never rewrites a signed report.
+              signed: {
+                byName: u.name,
+                at: now,
+                registration: (await registrationOf(a.therapistId))?.number,
+              },
               consent: { obtained: e.consent === "Obtained", notes: e.consent },
               // A plan started from an OT report takes the interpretation as its rationale.
               findings: isOt(e) ? flowOf(e).interpretation : (e.report?.text ?? ""),

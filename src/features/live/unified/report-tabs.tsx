@@ -25,6 +25,7 @@ import {
   answerRows,
   escalations,
   isEscalation,
+  itemRows,
   limitOptions,
   nextSteps,
   phrases,
@@ -35,6 +36,7 @@ import {
   sectionName,
   strengthOptions,
 } from "@/lib/live/ot-flow";
+import { recommendationOptions } from "@/lib/live/assess-items";
 import { otContext } from "@/lib/live/ot-report";
 import { dayOnly, when } from "../ops-bits";
 import { th, td } from "../funding-bits";
@@ -66,8 +68,17 @@ const suggestion =
 export function FindingsTab() {
   const { f, patch, locked } = useUnified();
   const { flags, recs } = ruleResults(f);
-  // A recommendation agreed earlier stays listed even if the answer behind it has changed since.
-  const options = [...new Set([...recs.map((r) => r.text), ...f.recsAgreed])];
+  const { a } = useUnified();
+  const usual = recommendationOptions(a.discipline);
+  const own = f.recommendations.filter((x) => !usual.includes(x));
+  const [adding, setAdding] = useState("");
+  const [open, setOpen] = useState(false);
+  const addOwn = () => {
+    const x = adding.trim();
+    if (x && !f.recommendations.includes(x)) patch({ recommendations: [...f.recommendations, x] });
+    setAdding("");
+    setOpen(false);
+  };
   return (
     <div className="flex flex-col gap-3.5">
       <UCard
@@ -87,7 +98,7 @@ export function FindingsTab() {
                   suggestion,
                   isEscalation(x.text)
                     ? "border-over/50 bg-over-bg"
-                    : "border-watch-dot/50 bg-watch-bg",
+                    : "border-accent-fill/50 bg-accent-tint/40",
                 )}
               >
                 <TriangleAlert
@@ -178,7 +189,9 @@ export function FindingsTab() {
             <Required />
           </>
         }
-        action={<span className="text-small text-ink-500">In your own words</span>}
+        action={
+          <span className="text-small text-ink-500">In your own words · AI never writes this</span>
+        }
       >
         <SaveText
           label="Clinical interpretation"
@@ -189,9 +202,11 @@ export function FindingsTab() {
           placeholder="What the findings mean for this patient's daily life"
         />
         {!locked && (
-          <>
-            <Lab>Quick phrases</Lab>
-            <div className="flex flex-wrap gap-1.5">
+          <details className="mt-2">
+            <summary className="cursor-pointer text-caption font-semibold text-ink-700">
+              Quick phrases
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {phrases.map((p) => (
                 <AddPill
                   key={p}
@@ -205,22 +220,41 @@ export function FindingsTab() {
                 </AddPill>
               ))}
             </div>
-          </>
+          </details>
         )}
-        {options.length > 0 && (
-          <>
-            <Lab>Recommendations</Lab>
-            <Pills
-              multi
-              tick={false}
-              label="Recommendations"
-              options={options}
-              value={f.recsAgreed}
-              disabled={locked}
-              onChange={(v) => patch({ recsAgreed: [v].flat() })}
-            />
-          </>
-        )}
+        <Lab>Recommendations</Lab>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Pills
+            multi
+            tick={false}
+            label="Recommendations"
+            options={[...usual, ...own]}
+            value={f.recommendations}
+            disabled={locked}
+            onChange={(v) => patch({ recommendations: [v].flat() })}
+          />
+          {!locked &&
+            (open ? (
+              <input
+                autoFocus
+                className={cn(inputClass, "max-w-72")}
+                aria-label="Add a recommendation"
+                placeholder="Type it, then press Enter"
+                maxLength={200}
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                onBlur={addOwn}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") setAdding("");
+                }}
+              />
+            ) : (
+              <AddPill disabled={f.recommendations.length >= 30} onClick={() => setOpen(true)}>
+                <Plus className="size-3.5" aria-hidden="true" /> Add
+              </AddPill>
+            ))}
+        </div>
         <div id="fi-next" className="mt-4 scroll-mt-40">
           <Lab>Agreed next step</Lab>
           <Pills
@@ -321,16 +355,23 @@ export function ReportTab() {
   const answers = activeSections(f)
     .map((id) => ({ id, rows: answerRows(id, f) }))
     .filter((x) => x.rows.length);
-  const blockers = reportBlockers(f);
-  const esc = escalations(f);
   const [heading, setHeading] = useState("");
   const [body, setBody] = useState("");
-  const [signing, setSigning] = useState(false);
   // The finished document shows first; the section fields open with Edit report.
   const [editing, setEditing] = useState(false);
   const [reopening, setReopening] = useState(false);
   const pdf = `/api/care/assessments/${a.id}/pdf`;
-  const answersTable = answers.map((x) => (
+  // Two frames: the section cards have to be drawn before one can be scrolled to.
+  const editSection = (key: string) => {
+    setEditing(true);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        document.getElementById(`rs-${key}`)?.scrollIntoView({ block: "center" }),
+      ),
+    );
+  };
+  const results = itemRows(f);
+  const grouped = answers.map((x) => (
     <div key={x.id} className="mt-3 first:mt-0">
       <p className="mb-1 text-caption font-semibold text-ink-700">{sectionName(x.id)}</p>
       <dl className="grid gap-x-4 gap-y-1 text-small md:grid-cols-[1fr_1fr]">
@@ -343,19 +384,25 @@ export function ReportTab() {
       </dl>
     </div>
   ));
+  const answersTable = (
+    <>
+      {results.length > 0 && <ResultsTable rows={results} />}
+      {grouped}
+    </>
+  );
   const tables: Partial<Record<string, ReactNode>> = {};
   for (const s of list) {
     if (s.table === "copm" && copm.length) tables[s.key] = <CopmTable rows={copm} />;
-    if (s.table === "answers" && answers.length) tables[s.key] = answersTable;
+    if (s.table === "answers" && (answers.length || results.length)) tables[s.key] = answersTable;
   }
   return (
     <div className="flex flex-col gap-4">
       <UCard
-        title="Report preview"
+        title="Assessment report"
         sub={
           editing
             ? "Edit any section, leave out what doesn't apply, or add your own. Changes show in the report straight away."
-            : "Built from your answers. Red text shows what is still to write."
+            : "Built from your answers · looks exactly like the PDF"
         }
         action={
           <div className="flex flex-wrap gap-2">
@@ -388,13 +435,21 @@ export function ReportTab() {
             </ButtonLink>
           </div>
         }
-      >
-        {!editing && <ReportDocument a={a} sections={list} tables={tables} progress={progress} />}
-      </UCard>
+      ></UCard>
+      {!editing && (
+        <ReportDocument
+          a={a}
+          sections={list}
+          tables={tables}
+          progress={progress}
+          onEdit={locked ? undefined : editSection}
+        />
+      )}
       {editing &&
         list.map((s, i) => (
           <UCard
             key={s.key}
+            id={`rs-${s.key}`}
             className={cn(!s.included && "opacity-60")}
             title={
               <span className="flex flex-wrap items-center gap-2">
@@ -496,7 +551,7 @@ export function ReportTab() {
                 <CopmTable rows={copm} />
               </div>
             )}
-            {s.table === "answers" && answers.length > 0 && (
+            {s.table === "answers" && answers.length + results.length > 0 && (
               <div className="mt-3">{answersTable}</div>
             )}
           </UCard>
@@ -551,77 +606,128 @@ export function ReportTab() {
           }}
         />
       )}
-      <UCard id="rp-sign" title={a.signed ? "Signed" : "Sign the report"}>
-        {a.signed ? (
-          <div className="flex flex-col gap-3">
-            <Signature
-              name={a.signed.by}
-              role={sentence(practitioner[a.discipline as Discipline] ?? "Therapist")}
-              when={when(a.signed.at)}
-            />
-            <p className={goodNote}>
-              {a.canReopen
-                ? "Need to change something? Edit report reopens every step; you sign the changed report again."
-                : "Signed reports change only by amendment."}{" "}
-              {f.nextStep === "Start treatment plan" && (
-                <button
-                  type="button"
-                  className="cursor-pointer font-semibold text-accent hover:underline"
-                  onClick={() => go("plan")}
-                >
-                  Go to the treatment plan
-                </button>
-              )}
+    </div>
+  );
+}
+
+/** Signing, in the right column: who signs, their registration, the confirmation and the button. */
+export function SignCard() {
+  const { a, f, act, patch, go } = useUnified();
+  const blockers = reportBlockers(f);
+  const esc = escalations(f);
+  const [signing, setSigning] = useState(false);
+  const role = sentence(practitioner[a.discipline as Discipline] ?? "Therapist");
+  const body = a.registration?.body || "Ahpra";
+  const box = "rounded-(--radius-field) border border-border px-3 py-2 text-small text-ink-900";
+  return (
+    <UCard id="rp-sign" title={a.signed ? "Signed" : "Sign the report"}>
+      {a.signed ? (
+        <div className="flex flex-col gap-3">
+          <Signature name={a.signed.by} role={role} when={when(a.signed.at)} />
+          {a.signed.registration && (
+            <p className="text-small text-ink-700">
+              {body} {a.signed.registration}
             </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {esc.length > 0 && (
-              <div className={alertNote}>
-                <p className="mb-2 font-semibold">
-                  Escalation flag: {esc.map((x) => x.text).join("; ")}
-                </p>
-                <Tick on={f.leadTold} onChange={(v) => patch({ leadTold: v })}>
-                  I have told the Clinical Lead (creates a task for them)
-                </Tick>
-              </div>
-            )}
-            {!f.nextStep && (
-              <p className={note}>
-                No next step chosen, so this signs as report only.{" "}
-                <button
-                  type="button"
-                  className="cursor-pointer font-semibold text-accent hover:underline"
-                  onClick={() => go("findings", "fi-next")}
-                >
-                  Choose the next step
-                </button>
-              </p>
-            )}
-            <Tick on={f.confirm} onChange={(v) => patch({ confirm: v })}>
-              I confirm this report is accurate and reflects my clinical judgement.
-            </Tick>
-            <div className="flex items-center justify-end gap-3">
-              {blockers.length > 0 && (
-                <span className="text-caption text-ink-500">
-                  Still needed: {blockers.map((x) => x.label.toLowerCase()).join(", ")}.
-                </span>
-              )}
-              <Button
-                variant="primary"
-                disabled={blockers.length > 0 || signing}
-                onClick={async () => {
-                  setSigning(true);
-                  await act({ type: "sign" }, "Report signed");
-                  setSigning(false);
-                }}
+          )}
+          <p className={goodNote}>
+            {a.canReopen
+              ? "Need to change something? Edit report reopens every step; you sign the changed report again."
+              : "Signed reports change only by amendment."}{" "}
+            {f.nextStep === "Start treatment plan" && (
+              <button
+                type="button"
+                className="cursor-pointer font-semibold text-accent hover:underline"
+                onClick={() => go("plan")}
               >
-                Sign report
-              </Button>
-            </div>
+                Go to the treatment plan
+              </button>
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div>
+            <Lab>Signed by</Lab>
+            <p className={box}>
+              {a.clinician} · {role}
+            </p>
+            <Lab>{body} registration</Lab>
+            <p className={box}>{a.registration?.number || "Registration not recorded"}</p>
           </div>
-        )}
-      </UCard>
+          {esc.length > 0 && (
+            <div className={alertNote}>
+              <p className="mb-2 font-semibold">
+                Escalation flag: {esc.map((x) => x.text).join("; ")}
+              </p>
+              <Tick on={f.leadTold} onChange={(v) => patch({ leadTold: v })}>
+                I have told the Clinical Lead (creates a task for them)
+              </Tick>
+            </div>
+          )}
+          {!f.nextStep && (
+            <p className={note}>
+              No next step chosen, so this signs as report only.{" "}
+              <button
+                type="button"
+                className="cursor-pointer font-semibold text-accent hover:underline"
+                onClick={() => go("findings", "fi-next")}
+              >
+                Choose the next step
+              </button>
+            </p>
+          )}
+          <Tick on={f.confirm} onChange={(v) => patch({ confirm: v })}>
+            I confirm this report is accurate and reflects my clinical judgement.
+          </Tick>
+          <Button
+            variant="primary"
+            className="w-full"
+            disabled={blockers.length > 0 || signing}
+            onClick={async () => {
+              setSigning(true);
+              await act({ type: "sign" }, "Report signed");
+              setSigning(false);
+            }}
+          >
+            Sign and lock report
+          </Button>
+          <p className="text-caption text-ink-500">
+            {blockers.length > 0
+              ? `Still needed: ${blockers.map((x) => x.label.toLowerCase()).join(", ")}.`
+              : `After signing, the report is locked and kept on the record${f.nextStep === "Start treatment plan" ? ", and the treatment plan opens" : ""}.`}
+          </p>
+        </div>
+      )}
+    </UCard>
+  );
+}
+
+function ResultsTable({ rows }: { rows: ReturnType<typeof itemRows> }) {
+  return (
+    <div className="mb-3 overflow-x-auto border border-border">
+      <table className="w-full text-small">
+        <thead className="bg-sunken">
+          <tr>
+            {["Area · activity", "Help needed", "Measure", "How we know"].map((h) => (
+              <th key={h} scope="col" className={cn(th, "text-left")}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t border-border">
+              <th scope="row" className={cn(td, "text-left font-normal")}>
+                {r.activity}
+              </th>
+              <td className={td}>{r.help}</td>
+              <td className={td}>{r.measure}</td>
+              <td className={td}>{r.how}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

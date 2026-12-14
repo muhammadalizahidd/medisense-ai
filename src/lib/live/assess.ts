@@ -512,7 +512,9 @@ export type AssessDto = {
     by: string | null;
     at: string | null;
   };
-  signed: { by: string; at: string } | null;
+  signed: { by: string; at: string; registration?: string } | null;
+  /** The assessing therapist's professional registration, as HR holds it. */
+  registration: { body: string; number: string } | null;
   amendments: { reason: string; text: string; by: string; at: string }[];
   history: { at: string; by: string; action: string; reason: string }[];
   blockers: string[];
@@ -542,6 +544,7 @@ export type AssessDto = {
     referral: string;
     precautions: string;
     therapistSafety: string;
+    program: string;
   };
   contacts: string[];
   createdAt: string;

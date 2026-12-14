@@ -8,6 +8,8 @@ import { instruments, templates } from "@/lib/live/assess";
 import {
   activeSections,
   areaOf,
+  assessAreas,
+  sectionItems,
   keyOf,
   levelOptions,
   optionsOf,
@@ -21,6 +23,7 @@ import {
 import { ObservedRows, ScoreRows } from "./also-record";
 import { Chip, Lab, Pills, SaveText, Scale, note } from "./bits";
 import { useUnified } from "./context";
+import { ItemFields, itemStatus } from "./item-row";
 import { OBSERVED, SCORES, followUps, leftIn, openRow, rowsOf } from "./flat-questions";
 
 /** The standardised tools linked to this assessment; COPM and goal scaling have their own places. */
@@ -32,16 +35,24 @@ export function toolsFor(templateId: string) {
 /** The second step: the areas down the left, and one question open at a time on the right. */
 export function AssessStep() {
   const { a, f, spot, setSpot, go } = useUnified();
-  const bank = activeSections(f);
+  const bank = assessAreas(f);
+  // Core and condition questions that aren't one of the areas, still there to answer.
+  const rest = activeSections(f).filter((id) => !bank.includes(id));
   const observed = a.observations.filter((o) => o.accepted).length;
   const hasTools = toolsFor(a.templateId).length > 0 || a.scores.length > 0;
   const extra = [
+    ...rest.map((id) => {
+      const p = sectionProgress(id, f);
+      return { id, name: sectionName(id), count: `${p.done} of ${p.total}` };
+    }),
     { id: OBSERVED, name: "Observed activities", count: `${observed} added` },
     ...(hasTools
       ? [{ id: SCORES, name: "Standardised assessments", count: `${a.scores.length} added` }]
       : []),
   ];
   const known = bank.includes(spot.area) || extra.some((x) => x.id === spot.area);
+  const select = (id: string) =>
+    rest.includes(id) || bank.includes(id) ? open(id) : setSpot({ area: id, row: "" });
   const area = known ? spot.area : (bank[0] ?? "");
   const open = (id: string) => setSpot({ area: id, row: openRow(id, f)?.id ?? "" });
   return (
@@ -71,7 +82,7 @@ export function AssessStep() {
               name={x.name}
               count={x.count}
               on={x.id === area}
-              onClick={() => setSpot({ area: x.id, row: "" })}
+              onClick={() => select(x.id)}
             />
           ))}
         </nav>
@@ -251,6 +262,7 @@ function BankArea({ id }: { id: string }) {
   const { f, spot, setSpot } = useUnified();
   const p = sectionProgress(id, f);
   const rows = rowsOf(id, f);
+  const items = sectionItems(id);
   // Before anything is picked in this area (a link straight to it), the first one to do is open.
   const openId = spot.area === id ? spot.row : openRow(id, f)?.id;
   return (
@@ -260,6 +272,21 @@ function BankArea({ id }: { id: string }) {
       done={`${p.done} of ${p.total} done`}
       sub={sectionNote(id)}
     >
+      {items.map((x) => {
+        const open = x.id === openId;
+        return (
+          <Row
+            key={x.id}
+            id={`q-${x.id}`}
+            title={x.name}
+            open={open}
+            onToggle={() => setSpot({ area: id, row: open ? "" : x.id })}
+            {...itemStatus(f.items[x.id], f.answers[x.id])}
+          >
+            <ItemFields id={x.id} name={x.name} />
+          </Row>
+        );
+      })}
       {rows.map((q) => {
         const open = q.id === openId;
         return (

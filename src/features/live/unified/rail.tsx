@@ -1,23 +1,25 @@
 "use client";
 
-import { FileText, Lock } from "lucide-react";
+import { Check, FileText, Lock } from "lucide-react";
 import { RuleMark } from "@/components/ai/provenance";
 import { ButtonLink } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import {
   bankOf,
   isEscalation,
+  measuredItems,
   ratedCopm,
   reportBlockers,
   reportOptional,
   ruleResults,
+  sectionItems,
   sectionName,
   type OtFlow,
 } from "@/lib/live/ot-flow";
 import { birthDate, timeOfDay } from "@/lib/live/time";
 import { stateTone, type PlanFullDto } from "@/lib/live/tplan";
 import { dayOnly, when } from "../ops-bits";
-import { CheckList, Chip, FactList, RailCard, goodNote } from "./bits";
+import { CheckList, Chip, FactList, RailCard } from "./bits";
 import { useUnified, type TabId } from "./context";
 import { openRow, unfinishedAreas } from "./flat-questions";
 import type { MainTab, StepId } from "./places";
@@ -30,6 +32,7 @@ import {
   PlanFacts,
   PlanVersions,
 } from "./plan-rail";
+import { SignCard } from "./report-tabs";
 import { ReviewRail } from "./review-rail";
 
 const DONE = ["Completed", "Partially Completed"];
@@ -64,7 +67,7 @@ function useNext(main: MainTab, step: StepId | null): { text: string; action?: A
       const q = area && openRow(area, f);
       if (!area || !q)
         return {
-          text: "Every question is answered.",
+          text: "Everything here is filled in.",
           action: { label: "Go to interpretation", tab: "findings" },
         };
       // Whole questions are too long for a button; those name the area instead.
@@ -203,9 +206,10 @@ export function Rail({ main, step }: { main: MainTab; step: StepId | null }) {
     <>
       <NextCard main={main} step={step} />
       {step === "areas" && <ReferralCard />}
-      {(step === "assess" || step === "interpret") && <MeasuredCard quiet={step !== "assess"} />}
+      {step === "assess" && <MeasuredCard />}
       {step === "assess" && <FlagsCard />}
       {step === "sign" && !a.signed && a.canEdit && <BeforeSigning />}
+      {step === "sign" && (a.canEdit || a.signed) && <SignCard />}
       {main !== "assessment" && <PlanCard />}
       {(main !== "assessment" || step === "sign") && <Documents />}
     </>
@@ -288,11 +292,17 @@ function ReferralCard() {
   );
 }
 
-/** The patient's own ratings and any scores: the numbers the plan starts from. Quiet hides it while empty. */
-function MeasuredCard({ quiet }: { quiet: boolean }) {
+/** Measured results, the patient's own ratings and any scores: the numbers the plan starts from. */
+function MeasuredCard() {
   const { a, f } = useUnified();
   const copm = ratedCopm(f);
+  const measured = measuredItems(f);
   const rows = [
+    ...measured.map((m) => ({
+      name: m.name,
+      value: m.value,
+      note: m.baseline ? "Goal baseline" : undefined,
+    })),
     ...copm.map((r) => ({
       name: r.activity,
       value: `${r.performance} of 10`,
@@ -300,7 +310,6 @@ function MeasuredCard({ quiet }: { quiet: boolean }) {
     })),
     ...a.scores.map((s) => ({ name: s.instrument, value: s.score, note: s.notes || undefined })),
   ];
-  if (quiet && !rows.length) return null;
   return (
     <RailCard title="Measured so far">
       {rows.length ? (
@@ -308,9 +317,9 @@ function MeasuredCard({ quiet }: { quiet: boolean }) {
       ) : (
         <p className="text-small text-ink-500">Nothing measured yet.</p>
       )}
-      {copm.length > 0 && (
+      {(copm.length > 0 || measured.some((m) => m.baseline)) && (
         <p className="mt-2 border-t border-dashed border-border-strong pt-2 text-small text-ink-500">
-          Performance as the patient rates it. These become goal baselines in the plan.
+          Starred results and the patient&apos;s own ratings become goal baselines in the plan.
         </p>
       )}
     </RailCard>
@@ -348,6 +357,19 @@ function BeforeSigning() {
   const blockers = reportBlockers(f);
   const optional = optionalLeft(f, a.observations.filter((o) => o.accepted).length);
   const nav = (t: string, x: string) => go(t as TabId, x || undefined);
+  const measured = measuredItems(f).length;
+  const areas = f.scenarios.filter((s) => sectionItems(s).length).length;
+  const unscored = blockers.some((b) => b.label.includes("to score"));
+  const done = [
+    f.consentAssess && `Consent${f.present.length ? " and who was present" : ""}`,
+    a.profile.reason && "Reason for referral",
+    areas > 0 &&
+      !unscored &&
+      `${areas} area${areas === 1 ? "" : "s"} assessed · ${measured} measure${measured === 1 ? "" : "s"}`,
+    (ruleResults(f).flags.length > 0 || f.precautions.length > 0) && "Risks recorded",
+    f.interpretation.trim() && "Clinical interpretation",
+    f.nextStep && "Recommendations and plan",
+  ].filter((x): x is string => Boolean(x));
   return (
     <RailCard
       title={
@@ -357,11 +379,8 @@ function BeforeSigning() {
         </>
       }
     >
-      {blockers.length ? (
-        <CheckList items={blockers} onGo={nav} />
-      ) : (
-        <p className={goodNote}>Everything signing needs is done.</p>
-      )}
+      {done.length > 0 && <Done items={done} />}
+      {blockers.length > 0 && <CheckList items={blockers} onGo={nav} />}
       {optional.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-caption font-semibold text-ink-700">
@@ -373,6 +392,22 @@ function BeforeSigning() {
         </details>
       )}
     </RailCard>
+  );
+}
+
+function Done({ items }: { items: string[] }) {
+  return (
+    <ul className="mb-1 flex flex-col">
+      {items.map((x) => (
+        <li
+          key={x}
+          className="flex items-center gap-2 border-b border-dashed border-border py-1.5 text-small text-ink-900 last:border-0"
+        >
+          <Check className="size-3.5 flex-none text-healthy" aria-hidden="true" />
+          {x}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,6 +1,9 @@
 import {
   activeSections,
+  assessAreas,
   bankOf,
+  itemById,
+  sectionItems,
   sectionProgress,
   sectionQuestions,
   selectedOf,
@@ -9,8 +12,9 @@ import {
   type OtFlow,
   type Question,
 } from "@/lib/live/ot-flow";
+import { itemDone } from "@/lib/live/assess-items";
 
-type Flow = Pick<OtFlow, "scenarios" | "answers" | "bank">;
+type Flow = Pick<OtFlow, "scenarios" | "answers" | "bank"> & Partial<Pick<OtFlow, "items">>;
 
 /** What is open in the Assess step: an area, and one row in it ("" when all are closed). */
 export type Spot = { area: string; row: string };
@@ -31,8 +35,9 @@ export function followUps(q: Question, f: Flow): { because: string; questions: Q
   });
 }
 
+/** The questions of an area; activities with a result have their own rows. */
 export const rowsOf = (area: string, f: Flow) =>
-  sectionQuestions(area).filter((q) => visible(q, f));
+  sectionQuestions(area).filter((q) => visible(q, f) && !itemById[q.id]);
 
 const answered = (q: Question, f: Flow) => {
   const v = f.answers[q.id];
@@ -49,21 +54,25 @@ export function leftIn(q: Question, f: Flow) {
 }
 
 /** The first row in an area that still needs an answer, or its first row. */
-export function openRow(area: string, f: Flow) {
+export function openRow(area: string, f: Flow): { id: string; t: string } | undefined {
+  const items = sectionItems(area);
+  const todo = items.find((i) => !itemDone(f.items?.[i.id]) && !f.answers[i.id]);
+  if (todo) return { id: todo.id, t: todo.name };
   const rows = rowsOf(area, f);
+  if (items[0] && !rows.length) return { id: items[0].id, t: items[0].name };
   const textOnly = rows.every((q) => q.type === "text");
   return rows.find((q) => (textOnly || q.type !== "text") && leftIn(q, f) > 0) ?? rows[0];
 }
 
 export const unfinishedAreas = (f: Flow) =>
-  activeSections(f).filter((id) => {
+  assessAreas(f).filter((id) => {
     const p = sectionProgress(id, f);
     return p.done < p.total;
   });
 
 /** Where assessing starts: the first unanswered question, or the top when all are answered. */
 export function firstSpot(f: Flow): Spot {
-  const area = unfinishedAreas(f)[0] ?? bankOf(f).coreId;
+  const area = unfinishedAreas(f)[0] ?? assessAreas(f)[0] ?? bankOf(f).coreId;
   return { area, row: openRow(area, f)?.id ?? "" };
 }
 
@@ -77,7 +86,11 @@ export function spotFor(anchor: string, f: Flow): Spot | null {
   }
   if (anchor.startsWith("q-")) {
     const row = anchor.slice(2);
-    const area = activeSections(f).find((id) => sectionQuestions(id).some((q) => q.id === row));
+    const area = activeSections(f).find(
+      (id) =>
+        sectionItems(id).some((i) => i.id === row) ||
+        sectionQuestions(id).some((q) => q.id === row),
+    );
     return area ? { area, row } : null;
   }
   return null;

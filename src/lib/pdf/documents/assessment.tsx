@@ -3,6 +3,7 @@ import type { AssessDto } from "@/lib/live/assess";
 import {
   activeSections,
   answerRows,
+  itemRows,
   ratedCopm,
   reportSections,
   sectionName,
@@ -13,7 +14,7 @@ import { practitioner, type Discipline } from "@/lib/live/catalogue";
 import { reportPaper } from "@/lib/live/report-paper";
 import type { GoalProgressTable } from "@/lib/live/goal-progress";
 import type { ReactNode } from "react";
-import { PaperDocument, paperStyles } from "./sample-report";
+import { ClinicalPaperDocument, PaperDocument, paperStyles } from "./sample-report";
 import { pdfColour as c } from "../theme";
 import {
   Callout,
@@ -174,6 +175,12 @@ const copmColumns: TableColumn[] = [
   { key: "p", label: "Performance", align: "right", flex: 1 },
   { key: "s", label: "Satisfaction", align: "right", flex: 1 },
 ];
+const resultColumns: TableColumn[] = [
+  { key: "activity", label: "Area · activity", align: "left", flex: 2, bold: true },
+  { key: "help", label: "Help needed", align: "left", flex: 1.3 },
+  { key: "measure", label: "Measure", align: "left", flex: 2.4 },
+  { key: "how", label: "How we know", align: "left", flex: 1.3 },
+];
 const answerColumns: TableColumn[] = [
   { key: "q", label: "Question", align: "left", flex: 3 },
   { key: "a", label: "Answer", align: "left", flex: 2.2 },
@@ -200,6 +207,7 @@ function OtDocument({
     .map((id) => ({ id, rows: answerRows(id, f) }))
     .filter((x) => x.rows.length);
   const list = reportSections(f, ctx);
+  const results = itemRows(f);
   const tables: Record<string, ReactNode> = {};
   for (const sec of list) {
     if (sec.table === "copm" && copm.length) {
@@ -216,8 +224,8 @@ function OtDocument({
         />
       );
     }
-    if (sec.table === "answers" && answers.length) {
-      tables[sec.key] = answers.map((x) => (
+    if (sec.table === "answers" && (answers.length || results.length)) {
+      const grouped = answers.map((x) => (
         <View key={x.id} style={{ marginBottom: space.md }}>
           <Text style={{ fontSize: 9, fontWeight: 600, color: c.ink700, marginBottom: 4 }}>
             {sectionName(x.id)}
@@ -225,9 +233,55 @@ function OtDocument({
           <DataTable columns={answerColumns} rows={x.rows.map(([q, ans]) => ({ q, a: ans }))} />
         </View>
       ));
+      tables[sec.key] = (
+        <View>
+          {results.length > 0 && (
+            <View style={{ marginBottom: space.md }}>
+              <DataTable
+                striped={false}
+                columns={resultColumns}
+                rows={results.map((r) => ({
+                  activity: r.activity,
+                  help: r.help,
+                  measure: r.measure,
+                  how: r.how,
+                }))}
+              />
+            </View>
+          )}
+          {grouped}
+        </View>
+      );
     }
   }
   const paper = reportPaper(a, list, new Set(Object.keys(tables)));
+  const amendments = a.amendments.length > 0 && (
+    <View>
+      <View />
+      <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
+        Amendments
+      </Text>
+      {a.amendments.map((m, i) => (
+        <Text key={i} style={paperStyles.body}>
+          {day(m.at)} · {m.by}: {m.reason}. {m.text}
+        </Text>
+      ))}
+    </View>
+  );
+  if (paper.clinical)
+    return (
+      <ClinicalPaperDocument
+        title={`${a.discipline} assessment · ${a.participant}`}
+        author={a.clinician}
+        footer={`${a.ref} · Confidential health information`}
+        sections={paper.sections}
+        clinical={paper.clinical}
+        tables={tables}
+      >
+        {progress && <GoalProgressPdf progress={progress} />}
+        {amendments}
+      </ClinicalPaperDocument>
+    );
   return (
     <PaperDocument
       title={`${a.discipline} assessment · ${a.participant}`}
@@ -240,19 +294,7 @@ function OtDocument({
       tables={tables}
     >
       {progress && <GoalProgressPdf progress={progress} />}
-      {a.amendments.length > 0 && (
-        <View>
-          <View />
-          <Text style={paperStyles.sectionTitle} minPresenceAhead={60} wrap={false}>
-            Amendments
-          </Text>
-          {a.amendments.map((m, i) => (
-            <Text key={i} style={paperStyles.body}>
-              {day(m.at)} · {m.by}: {m.reason}. {m.text}
-            </Text>
-          ))}
-        </View>
-      )}
+      {amendments}
       <View wrap={false} style={{ marginTop: 28 }}>
         <Text style={{ fontSize: 9, color: c.ink500, marginBottom: 2 }}>
           {a.signed ? "Electronically signed" : "To be signed by"}

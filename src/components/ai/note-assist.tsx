@@ -12,6 +12,8 @@ import { aiEnabledNow } from "@/state/ai-switch";
 /** Fields that are reasons or addresses get no assist; everything else written by hand does. */
 const SKIP = /\b(reason|address|postcode|email|phone|url|link)\b/i;
 export const wantsAssist = (label: string) => !SKIP.test(label);
+/** The therapist's own clinical judgement: they may dictate it, but AI never writes it. */
+const OWN_WORDS = /\bclinical interpretation\b/i;
 
 /**
  * Dictate with the microphone and tidy with AI, for any note field. AI only rewrites what was
@@ -87,11 +89,12 @@ export function NoteAssist({
       )}
       <button
         data-ai-only
+        hidden={OWN_WORDS.test(label)}
         type="button"
         onClick={write}
         disabled={busy || value.trim().length < 3}
         title={value.trim().length < 3 ? "Write or dictate a few words first" : undefined}
-        className="flex h-7 cursor-pointer items-center gap-1.5 rounded-tag bg-accent-tint px-2 text-caption font-semibold text-accent transition-colors duration-140 hover:bg-accent-fill hover:text-on-accent disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-7 cursor-pointer items-center gap-1.5 rounded-tag bg-accent-tint px-2 text-caption font-semibold text-accent transition-colors duration-140 hover:bg-accent-fill hover:text-on-accent disabled:cursor-not-allowed disabled:opacity-50 [&[hidden]]:hidden"
       >
         {busy ? (
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />

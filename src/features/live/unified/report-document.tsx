@@ -3,7 +3,7 @@ import { MedisenseLogo } from "@/components/ui/brand";
 import { cn } from "@/lib/cn";
 import type { AssessDto } from "@/lib/live/assess";
 import type { GoalProgressTable } from "@/lib/live/goal-progress";
-import { reportPaper, type ReportPaper } from "@/lib/live/report-paper";
+import { reportPaper, type ClinicalPaper, type ReportPaper } from "@/lib/live/report-paper";
 
 type Section = { key: string; heading: string; body: string; included: boolean; custom?: boolean };
 
@@ -17,6 +17,7 @@ export function ReportDocument({
   sections,
   tables,
   progress = null,
+  onEdit,
 }: {
   a: AssessDto;
   sections: Section[];
@@ -24,11 +25,126 @@ export function ReportDocument({
   tables: Partial<Record<string, ReactNode>>;
   /** How each plan goal moved, session by session, once sessions have been rated. */
   progress?: GoalProgressTable | null;
+  /** Opens one section for editing, on a draft. */
+  onEdit?: (key: string) => void;
 }) {
+  const paper = reportPaper(a, sections, new Set(Object.keys(tables)));
+  const after = progress && <GoalProgressSection table={progress} />;
+  if (paper.clinical)
+    return (
+      <ClinicalPaperView
+        clinical={paper.clinical}
+        sections={paper.sections}
+        tables={tables}
+        onEdit={onEdit}
+      >
+        {after}
+      </ClinicalPaperView>
+    );
   return (
-    <PaperView paper={reportPaper(a, sections, new Set(Object.keys(tables)))} tables={tables}>
-      {progress && <GoalProgressSection table={progress} />}
+    <PaperView paper={paper} tables={tables}>
+      {after}
     </PaperView>
+  );
+}
+
+/** The numbered report: letterhead, the details grid, what was filled in, then the signature. */
+function ClinicalPaperView({
+  clinical,
+  sections,
+  tables,
+  onEdit,
+  children,
+}: {
+  clinical: ClinicalPaper;
+  sections: ReportPaper["sections"];
+  tables: Partial<Record<string, ReactNode>>;
+  onEdit?: (key: string) => void;
+  children?: ReactNode;
+}) {
+  const label =
+    "w-[16%] border border-border bg-sunken px-2.5 py-1.5 text-left font-semibold text-ink-900";
+  const value = "w-[34%] border border-border px-2.5 py-1.5 text-ink-900";
+  return (
+    <article
+      data-no-photo
+      className="w-full rounded-card border border-border bg-surface px-10 py-9 text-ink-900 max-sm:px-4"
+    >
+      <div className="flex items-center justify-between gap-6 border-b-2 border-ink-900 pb-5">
+        <MedisenseLogo className="h-14" />
+        <address className="text-right text-caption leading-relaxed text-ink-700 not-italic">
+          {clinical.organisation.map((line) => (
+            <span key={line} className="block">
+              {line}
+            </span>
+          ))}
+        </address>
+      </div>
+      <p className="mt-4 text-center text-caption font-bold tracking-widest text-over uppercase">
+        Confidential
+      </p>
+      <h2 className="text-center text-section font-bold uppercase">{clinical.title}</h2>
+      <table className="mt-4 w-full border-collapse text-small">
+        <tbody>
+          {clinical.details.map(([l1, v1, l2, v2]) => (
+            <tr key={l1}>
+              <th scope="row" className={label}>
+                {l1}
+              </th>
+              <td className={value}>{v1}</td>
+              <th scope="row" className={label}>
+                {l2}
+              </th>
+              <td className={value}>{v2}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {sections.map((s, i) => (
+        <section key={s.key} className="mt-5">
+          <div className="flex items-end justify-between gap-3 border-b border-ink-900 pb-1">
+            <h3 className="text-body font-bold">
+              <span className="mr-2 text-accent">{i + 1}</span>
+              {s.heading}
+            </h3>
+            {onEdit && (
+              <button
+                type="button"
+                className="cursor-pointer rounded-control border border-border px-2.5 py-0.5 text-caption font-semibold text-accent hover:bg-sunken"
+                aria-label={`Edit ${s.heading}`}
+                onClick={() => onEdit(s.key)}
+              >
+                Edit
+              </button>
+            )}
+          </div>
+          {s.body ? (
+            <p className="mt-2 font-serif text-small leading-relaxed whitespace-pre-line">
+              {s.body}
+            </p>
+          ) : (
+            !tables[s.key] && <p className="mt-2 text-small text-over">Still to write.</p>
+          )}
+          {tables[s.key] && <div className="mt-2">{tables[s.key]}</div>}
+        </section>
+      ))}
+      {children}
+      <dl className="mt-7 grid gap-3 border-t border-border-strong pt-3 text-small sm:grid-cols-3">
+        {[
+          [clinical.signature.name, clinical.signature.role],
+          [clinical.signature.body, clinical.signature.number],
+          ["Signed", clinical.signature.signed],
+        ].map(([term, detail]) => (
+          <div key={term}>
+            <dt className="font-bold">{term}</dt>
+            <dd className="text-ink-700">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 border-t border-border pt-2 text-caption text-ink-500">
+        {clinical.footnote}
+      </p>
+    </article>
   );
 }
 

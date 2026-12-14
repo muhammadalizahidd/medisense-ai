@@ -1,6 +1,8 @@
 import { sectionTemplate } from "@/data/report-template";
 import { sampleReport, sampleTherapyOf, type SampleReportContent } from "@/data/sample-report";
 import type { AssessDto } from "./assess";
+import { practitioner, type Discipline } from "./catalogue";
+import { usesItems } from "./ot-flow";
 
 /**
  * The assessment report laid out as the sample report, worked out once for the page and the PDF:
@@ -25,7 +27,76 @@ export type ReportPaper = {
   /** Show the red note: some section still shows its prompts. */
   prompting: boolean;
   sections: PaperSection[];
+  /** The numbered layout for reports built from measured results. */
+  clinical?: ClinicalPaper;
 };
+
+export type ClinicalPaper = {
+  organisation: readonly string[];
+  title: string;
+  /** Four cells a row: label, value, label, value. */
+  details: readonly (readonly [string, string, string, string])[];
+  signature: { name: string; role: string; body: string; number: string; signed: string };
+  footnote: string;
+};
+
+const shortDate = (iso: string) =>
+  new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Australia/Brisbane",
+  }).format(new Date(iso));
+
+function clinicalPaper(a: AssessDto, sample: SampleReportContent): ClinicalPaper {
+  const p = a.profile;
+  const assessed = a.visits[0]?.date ?? a.startedAt ?? a.createdAt;
+  const role = practitioner[a.discipline as Discipline] ?? "Therapist";
+  const visit = a.ot?.visitType || (a.mode === "Home" ? "Home visit" : a.mode);
+  return {
+    organisation: [
+      "Medisense Allied Health",
+      sample.address.slice(0, 2).join(", "),
+      [sample.address[2], sample.website.href.replace(/^https?:\/\//, "")]
+        .filter(Boolean)
+        .join(" · "),
+    ],
+    title: `${a.discipline} assessment report`,
+    details: [
+      ["Name", a.participant, "MRN", a.participantId],
+      [
+        "Date of birth",
+        p.dateOfBirth
+          ? `${shortDate(p.dateOfBirth).replace(/^\w+,? /, "")}${p.age !== null ? ` (${p.age} years)` : ""}`
+          : "",
+        "Program",
+        p.program,
+      ],
+      [
+        "Assessment date",
+        shortDate(assessed),
+        "Setting",
+        [visit, p.suburb].filter(Boolean).join(" · "),
+      ],
+      [
+        "Assessment",
+        `${a.purpose} · ${a.ref}`,
+        "Report date",
+        shortDate(a.signed?.at ?? new Date().toISOString()),
+      ],
+    ],
+    signature: {
+      name: a.signed?.by ?? a.clinician,
+      role,
+      body: a.registration?.body || "Ahpra",
+      number: (a.signed ? a.signed.registration : a.registration?.number) || "Not recorded",
+      signed: a.signed ? shortDate(a.signed.at) : "Not signed yet",
+    },
+    footnote:
+      "This report contains confidential health information. Share only with the people named in the consent above.",
+  };
+}
 
 type Section = { key: string; heading: string; body: string; included: boolean; custom?: boolean };
 
@@ -61,10 +132,19 @@ export function reportPaper(a: AssessDto, sections: Section[], tables: Set<strin
   const tested = [...new Set(a.visits.map((v) => fullDate(v.date)))];
   if (!tested.length && a.startedAt) tested.push(fullDate(a.startedAt));
 
+  const clinical = a.ot && usesItems(a.ot) ? clinicalPaper(a, sample) : undefined;
   const shown = sections
     .filter((s) => s.included)
+    // Only filled sections print; a required one stays on the draft until it is written.
+    .filter(
+      (s) =>
+        !clinical ||
+        s.body.trim() ||
+        tables.has(s.key) ||
+        (!a.signed && s.key === "interpretation"),
+    )
     .map((s): PaperSection => {
-      const t = s.custom ? null : sectionTemplate(s.key, therapy);
+      const t = s.custom || clinical ? null : sectionTemplate(s.key, therapy);
       const empty = !s.body.trim() && !tables.has(s.key);
       return {
         key: s.key,
@@ -86,5 +166,6 @@ export function reportPaper(a: AssessDto, sections: Section[], tables: Set<strin
     },
     prompting: shown.some((s) => s.prompts.length > 0),
     sections: shown,
+    clinical,
   };
 }

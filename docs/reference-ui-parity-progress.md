@@ -10,7 +10,7 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
 - [x] 5. Sidebar and shell
 - [x] 6. Today
 - [x] 7. Schedule and visit drawer
-- [ ] 8. Assessment steps 1 to 4
+- [x] 8. Assessment steps 1 to 4
 - [ ] 9. Plan and goals
 - [ ] 10. Sessions list and session steps
 - [ ] 11. Notes and the AI note
@@ -53,6 +53,12 @@ So the formatting check used during this work is `prettier --check --end-of-line
 - The visit drawer's Reschedule asks scheduling (the dialog the Schedule already used); Cancel opens the 48-hour cancel and rebook panel. "Check in here" keeps the in-drawer visit record, with offline drafts and ending early.
 - The drawer's program block shows only the agreed limits a therapist could already see. Insurer, claim number and report due date are Finance's and are not shown.
 - Two new optional saved fields: `onTheWayAt` on the visit, and access notes added from the drawer go to the visit's site details.
+
+- Section 8: the nine functional areas with activities belong to the occupational therapy bank (`ot-home`); other templates use their own items in the same editor. Drafts without areas or results keep the old layout, checks and report.
+- Section 8: areas suggested from the referral are ticked when an assessment is started (a keyword rule, marked Rule); older untouched drafts get a "Tick these" line, so opening one never writes to it.
+- Section 8: the clinical interpretation keeps Dictate but no longer offers "Write with AI" (plan decision 8).
+- Section 8: reports with measured results use the numbered layout (screen and PDF); signed and older reports keep the sample-report layout. The signer's registration is stored with the signature.
+- Section 8: screenshots used an in-browser stand-in for the saved data, so nothing was written. Saving and signing an item result still need a run on a test patient (section 15).
 
 ## Test data created
 

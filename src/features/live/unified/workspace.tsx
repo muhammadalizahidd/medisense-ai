@@ -85,7 +85,7 @@ export function UnifiedWorkspace({
   reload: () => void;
   base: string;
 }) {
-  const { f, patch, answer, flush, offline, unsaved } = useFlowState(a, url);
+  const { f, patch, answer, item, flush, offline, unsaved } = useFlowState(a, url);
   const planUrl = a.planId ? `/api/care/plans/${a.planId}` : null;
   const planRes = useResource<{ plan: PlanFullDto }>(planUrl, (e) => e.type === "care");
   const sessRes = useResource<{ sessions: PlanSessionRow[] }>(
@@ -225,6 +225,7 @@ export function UnifiedWorkspace({
     locked,
     patch,
     answer,
+    item,
     flush,
     act,
     planAct,
@@ -248,7 +249,7 @@ export function UnifiedWorkspace({
   return (
     <UnifiedProvider value={value}>
       {/* The header runs edge to edge under the top bar, so it cancels the page's own padding. */}
-      <div className="-mx-4 -mt-4 md:-mx-6 md:-mt-5 xl:-mx-10">
+      <div data-face="work" className="-mx-4 -mt-4 md:-mx-6 md:-mt-5 xl:-mx-10">
         <AssessHeader a={a} f={{ ...f, review }} plan={plan} done={done.length} base={base} />
         <Tabs
           attached
@@ -275,8 +276,8 @@ export function UnifiedWorkspace({
           <TabPanel id={main} value={main}>
             <div className="flex flex-col gap-4">
               {step && <StepCards step={step} />}
-              <div className="grid gap-4 xl:grid-cols-4">
-                <div className="flex min-w-0 flex-col gap-4 xl:col-span-3">
+              <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+                <div className="flex min-w-0 flex-col gap-4">
                   {step === "areas" && <ScenarioTab />}
                   {step === "assess" && <AssessStep />}
                   {step === "interpret" && (

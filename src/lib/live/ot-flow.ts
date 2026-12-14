@@ -1,3 +1,10 @@
+import {
+  functionalAreas,
+  itemDone,
+  itemHelpLevels,
+  itemSources,
+  type ItemResult,
+} from "./assess-items";
 import { z } from "zod";
 
 /**
@@ -925,7 +932,15 @@ export const sections: Record<
  * and the COPM; every other discipline asks about the areas of its assessment template, each item
  * rated on the same assistance scale, so every patient runs through the same workspace.
  */
-export type BankSection = { id: string; name: string; desc: string; note?: string; qs: Question[] };
+export type BankSection = {
+  id: string;
+  name: string;
+  desc: string;
+  note?: string;
+  qs: Question[];
+  /** Activities that take a measured result each. */
+  items?: { id: string; name: string }[];
+};
 export type Bank = {
   id: string;
   discipline: string;
@@ -947,21 +962,30 @@ export const levelOptions = [
   "Not assessed",
 ] as const;
 
-const otBank: Bank = {
-  id: OT_TEMPLATE,
-  discipline: "Occupational Therapy",
-  coreId: "core",
-  core: coreQuestions,
-  sections: scenarioIds.map((id) => ({ id, ...sections[id] })),
-  copm: true,
-};
-
 /** A template's areas as sections: each item a rating, then notes for the area. */
 export const itemId = (template: string, domain: string, item: string) =>
   `${template}:${domain}:${keyOf(item)}`;
 export const notesId = (template: string, domain: string) => `${template}:${domain}:notes`;
 export const concernsId = (template: string) => `${template}:concerns`;
 export const goalsId = (template: string) => `${template}:goals`;
+
+const otBank: Bank = {
+  id: OT_TEMPLATE,
+  discipline: "Occupational Therapy",
+  coreId: "core",
+  core: coreQuestions,
+  sections: [
+    ...functionalAreas.map((a) => ({
+      id: a.id,
+      name: a.name,
+      desc: a.desc,
+      qs: [],
+      items: a.items.map((name) => ({ id: itemId(OT_TEMPLATE, a.id, name), name })),
+    })),
+    ...scenarioIds.map((id) => ({ id, ...sections[id] })),
+  ],
+  copm: true,
+};
 
 const banks = new Map<string, Bank>([[OT_TEMPLATE, otBank]]);
 for (const t of templates) {
@@ -978,6 +1002,7 @@ for (const t of templates) {
       id: `${t.id}:${d.key}`,
       name: d.title,
       desc: d.hint || d.items.slice(0, 4).join(", "),
+      items: d.items.map((item) => ({ id: itemId(t.id, d.key, item), name: item })),
       qs: [
         ...d.items.map((item) =>
           one(itemId(t.id, d.key, item), item, levelOptions, d.hint ? { hint: d.hint } : {}),
@@ -994,11 +1019,17 @@ export const bankFor = (template: string | undefined) => banks.get(template ?? "
 export const bankOf = (f: Pick<OtFlow, "bank">) => bankFor(f.bank);
 
 const sectionIndex = new Map<string, BankSection>();
+/** Every activity that takes a result, by id, with the area it sits in. */
+export const itemById: Record<string, { name: string; area: string; section: string }> = {};
 const coreIndex = new Map<string, Bank>();
 for (const b of banks.values()) {
   coreIndex.set(b.coreId, b);
-  for (const x of b.sections) sectionIndex.set(x.id, x);
+  for (const x of b.sections) {
+    sectionIndex.set(x.id, x);
+    for (const i of x.items ?? []) itemById[i.id] = { name: i.name, area: x.name, section: x.id };
+  }
 }
+export const sectionItems = (id: string) => sectionIndex.get(id)?.items ?? [];
 
 /** Every question by id, follow-ups included, across every bank. */
 export const questionById: Record<string, Question> = {};
@@ -1216,7 +1247,11 @@ export type OtFlow = {
   /** The areas assessed: the bank's scenarios (OT) or template areas (everyone else). */
   scenarios: string[];
   answers: Record<string, Answer>;
+  /** The measured result for each activity assessed. */
+  items: Record<string, ItemResult>;
   recsAgreed: string[];
+  /** What the therapist recommends, from the usual list or in their own words. */
+  recommendations: string[];
   interpretation: string;
   strengths: string[];
   limits: string[];
@@ -1257,7 +1292,9 @@ export function blankFlow(bank: string = OT_TEMPLATE): OtFlow {
     precautions: [],
     scenarios: [],
     answers: {},
+    items: {},
     recsAgreed: [],
+    recommendations: [],
     interpretation: "",
     strengths: [],
     limits: [],
@@ -1276,8 +1313,12 @@ export function blankFlow(bank: string = OT_TEMPLATE): OtFlow {
 
 /* ------------------------------------------------------------------ engine */
 
+const conditionsOf = (chosen: string[]) =>
+  chosen.filter((s): s is Scenario => (scenarioIds as readonly string[]).includes(s));
+
 export function copmOptions(f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
-  const scen: readonly string[] = f.scenarios.length ? f.scenarios : scenarioIds;
+  const picked = conditionsOf(f.scenarios);
+  const scen: readonly string[] = picked.length ? picked : scenarioIds;
   const set = new Set(scen.flatMap((s) => related[s as Scenario] ?? []));
   const chosen = f.answers.copm;
   if (Array.isArray(chosen)) chosen.forEach((x) => set.add(x));
@@ -1295,7 +1336,8 @@ export function selectedOf(q: Question, answers: Record<string, Answer>): string
 }
 
 export function visible(q: Question, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
-  if (q.scen && f.scenarios.length && !q.scen.some((s) => f.scenarios.includes(s))) return false;
+  const picked = conditionsOf(f.scenarios);
+  if (q.scen && picked.length && !q.scen.some((s) => picked.includes(s))) return false;
   if (q.act) {
     const chosen = f.answers.copm;
     if (!Array.isArray(chosen) || !q.act.some((x) => chosen.includes(x))) return false;
@@ -1332,10 +1374,29 @@ export const activeSections = (f: Pick<OtFlow, "scenarios" | "bank">): SectionId
   ...f.scenarios.filter((s) => sectionIndex.has(s)),
 ];
 
+/**
+ * The areas listed as "Your areas" in the second step. Where the chosen ones have activities to
+ * score they are listed on their own, and the rest (core and condition questions) sit under
+ * "Also record". Older drafts keep the list they were written with.
+ */
+export function assessAreas(f: Pick<OtFlow, "scenarios" | "bank">): SectionId[] {
+  const withItems = f.scenarios.filter((s) => sectionItems(s).length);
+  return withItems.length ? withItems : activeSections(f);
+}
+
 const answered = (a: Answer | undefined) =>
   a !== undefined && a !== "" && !(Array.isArray(a) && !a.length);
 
-export function sectionProgress(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
+export function sectionProgress(
+  id: SectionId,
+  f: Pick<OtFlow, "scenarios" | "answers" | "bank"> & Partial<Pick<OtFlow, "items">>,
+) {
+  const items = sectionItems(id);
+  if (items.length) {
+    // An answer given before activities had results still counts.
+    const done = items.filter((i) => itemDone(f.items?.[i.id]) || answered(f.answers[i.id])).length;
+    return { total: items.length, done };
+  }
   let total = 0;
   let done = 0;
   // Free-text questions count only in a section that has nothing else (the core questions of
@@ -1353,7 +1414,9 @@ export function sectionProgress(id: SectionId, f: Pick<OtFlow, "scenarios" | "an
 export type RuleItem = { text: string; from: string[] };
 
 /** Flags and suggested recommendations from what the therapist recorded. Suggestions only. */
-export function ruleResults(f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
+export function ruleResults(
+  f: Pick<OtFlow, "scenarios" | "answers" | "bank"> & Partial<Pick<OtFlow, "items">>,
+) {
   const flags = new Map<string, Set<string>>();
   const recs = new Map<string, Set<string>>();
   const add = (m: Map<string, Set<string>>, k: string, from: string) => {
@@ -1375,12 +1438,26 @@ export function ruleResults(f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
   }
   const list = (m: Map<string, Set<string>>): RuleItem[] =>
     [...m.entries()].map(([text, from]) => ({ text, from: [...from] }));
+  for (const id of f.scenarios) {
+    for (const item of sectionItems(id)) {
+      const r = f.items?.[item.id];
+      if (!r || r.how === "Not assessed") continue;
+      const from = `${item.name}: ${r.help.toLowerCase()}`;
+      const heavy = ["Moderate help", "Maximal help", "Dependent"].includes(r.help);
+      if (id === "fa-mobility" && heavy) add(flags, "Falls risk", from);
+      if (id === "fa-personal" && ["Maximal help", "Dependent"].includes(r.help))
+        add(recs, "Plan carer training for personal care", from);
+      if (id === "fa-home" && r.note.trim())
+        add(recs, "Review home modifications", `${item.name}: ${r.note.trim()}`);
+    }
+  }
   return { flags: list(flags), recs: list(recs) };
 }
 
 export const isEscalation = (flag: string) => flag.startsWith("Escalate");
-export const escalations = (f: Pick<OtFlow, "scenarios" | "answers" | "bank">) =>
-  ruleResults(f).flags.filter((x) => isEscalation(x.text));
+export const escalations = (
+  f: Pick<OtFlow, "scenarios" | "answers" | "bank"> & Partial<Pick<OtFlow, "items">>,
+) => ruleResults(f).flags.filter((x) => isEscalation(x.text));
 
 export type CopmRow = {
   activity: string;
@@ -1417,10 +1494,46 @@ export const average = (list: (number | null | undefined)[]) => {
 };
 
 /** The answers of a section as question and answer pairs, COPM ratings left to their table. */
-export function answerRows(id: SectionId, f: Pick<OtFlow, "scenarios" | "answers" | "bank">) {
+/** The findings table: one row for each activity with a result, in the chosen areas. */
+export function itemRows(f: Pick<OtFlow, "scenarios" | "items">) {
+  return f.scenarios.flatMap((id) =>
+    sectionItems(id).flatMap((item) => {
+      const r = f.items[item.id];
+      if (!r || !(itemDone(r) || r.value || r.note)) return [];
+      return [
+        {
+          id: item.id,
+          activity: `${itemById[item.id]?.area ?? ""} · ${item.name}`,
+          help: r.how === "Not assessed" ? "Not assessed" : r.help || "–",
+          measure:
+            [r.value && `${r.value} ${r.unit}`.trim(), r.conditions, r.note]
+              .filter(Boolean)
+              .join(", ") || "–",
+          how: r.how === "Not assessed" ? r.reason || "–" : r.how || "–",
+        },
+      ];
+    }),
+  );
+}
+
+/** What has been measured so far, the starred results marked. */
+export const measuredItems = (f: Pick<OtFlow, "scenarios" | "items">) =>
+  f.scenarios.flatMap((id) =>
+    sectionItems(id).flatMap((item) => {
+      const r = f.items[item.id];
+      return r?.value
+        ? [{ name: item.name, value: `${r.value} ${r.unit}`.trim(), baseline: r.baseline }]
+        : [];
+    }),
+  );
+
+export function answerRows(
+  id: SectionId,
+  f: Pick<OtFlow, "scenarios" | "answers" | "bank"> & Partial<Pick<OtFlow, "items">>,
+) {
   const out: [string, string][] = [];
   walk(sectionQuestions(id), f, (q) => {
-    if (q.id === "copm" || /^c[IPS]/.test(q.id)) return;
+    if (q.id === "copm" || /^c[IPS]/.test(q.id) || f.items?.[q.id]) return;
     const a = f.answers[q.id];
     if (!answered(a)) return;
     out.push([q.t, Array.isArray(a) ? a.join(", ") : String(a)]);
@@ -1469,6 +1582,12 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
       : [];
   const included = f.comments.filter((x) => x.inReport).map((x) => x.text);
   const limits = f.limits.filter((x) => x !== "None");
+  // Drafts with measured results print the shorter numbered report.
+  const measured = usesItems(f);
+  const next = f.nextStep
+    ? `${f.nextStep}.${f.nextStep !== "No follow-up planned" && (f.nextOwner || f.nextDue) ? ` Owner: ${f.nextOwner || "not set"}${f.nextDue ? `, due ${f.nextDue}` : ""}.` : ""}`
+    : "";
+  const recommended = [...new Set([...agreed, ...f.recommendations])];
   return [
     {
       key: "reason",
@@ -1477,7 +1596,7 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     },
     {
       key: "history",
-      heading: "Background and history",
+      heading: measured ? "Background and precautions" : "Background and history",
       body: [
         c.referral ? `${c.referral.replace(/\.$/, "")}.` : "",
         `Precautions: ${
@@ -1498,7 +1617,11 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     },
     {
       key: "priorities",
-      heading: bank.copm ? "Occupational priorities" : "Priorities",
+      heading: measured
+        ? `${c.patientFirst}’s priorities`
+        : bank.copm
+          ? "Occupational priorities"
+          : "Priorities",
       body:
         Array.isArray(priorities) && priorities.length
           ? `What matters most to ${c.patientFirst}: ${priorities.join(", ").toLowerCase()}.`
@@ -1510,7 +1633,7 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
     { key: "tools", heading: "Standardised assessments", body: bullets(c.tools) },
     {
       key: "flags",
-      heading: "Areas requiring review",
+      heading: measured ? "Risks" : "Areas requiring review",
       body: flags.length
         ? `${bullets(flags.map((x) => x.text))}\nRequires review based on what the therapist recorded; not a diagnosis.`
         : "",
@@ -1526,17 +1649,19 @@ export function generatedSections(f: OtFlow, c: ReportContext): ReportSection[] 
       body: f.interpretation.trim(),
       must: true,
     },
-    { key: "recommendations", heading: "Recommendations", body: bullets(agreed) },
+    {
+      key: "recommendations",
+      heading: measured ? "Recommendations and plan" : "Recommendations",
+      body: bullets(measured && next ? [...recommended, `Next step: ${next}`] : recommended),
+    },
     {
       key: "plan",
       heading: "Plan and next steps",
-      body: f.nextStep
-        ? `${f.nextStep}.${f.nextStep !== "No follow-up planned" && (f.nextOwner || f.nextDue) ? ` Owner: ${f.nextOwner || "not set"}${f.nextDue ? `, due ${f.nextDue}` : ""}.` : ""}`
-        : "",
+      body: measured ? "" : next,
     },
     {
       key: "limits",
-      heading: "Limitations of this assessment",
+      heading: measured ? "Limitations" : "Limitations of this assessment",
       body: limits.length ? `${limits.join(", ")}.` : "",
     },
     {
@@ -1604,8 +1729,33 @@ export type Check = { label: string; tab: string; anchor: string };
  * Only what makes the record valid blocks signing; everything else is optional. Identity and
  * consent are recorded at intake, so the assessment doesn't ask for them again.
  */
+/** Drafts that record results per activity; older ones keep the checks they were written under. */
+export const usesItems = (f: Pick<OtFlow, "scenarios" | "items">) =>
+  Object.keys(f.items).length > 0 || f.scenarios.some((s) => s.startsWith("fa-"));
+
 export function reportBlockers(f: OtFlow, live: { recording: boolean } = { recording: false }) {
   const out: Check[] = [];
+  if (usesItems(f)) {
+    if (!f.consentAssess)
+      out.push({ label: "Record consent", tab: "scenario", anchor: "fi-consent" });
+    for (const id of f.scenarios) {
+      const left = sectionItems(id).filter(
+        (i) => !itemDone(f.items[i.id]) && !answered(f.answers[i.id]),
+      );
+      if (left.length)
+        out.push({
+          label: `Finish ${sectionName(id)}: ${left.length} to score`,
+          tab: "assess",
+          anchor: `sec-${id}`,
+        });
+    }
+    if (!f.nextStep) out.push({ label: "Agree the next step", tab: "findings", anchor: "fi-next" });
+    if (
+      f.nextStep === "Start treatment plan" &&
+      !Object.values(f.items).some((r) => r.baseline && r.value.trim())
+    )
+      out.push({ label: "Star at least one baseline measure", tab: "assess", anchor: "" });
+  }
   if (!f.interpretation.trim())
     out.push({ label: "Write your interpretation", tab: "findings", anchor: "fi-interp" });
   if (escalations(f).length && !f.leadTold)
@@ -1701,8 +1851,9 @@ export const otPatchSchema = z
     consentPhotos: z.boolean(),
     historyVerified: z.boolean(),
     precautions: list(),
-    scenarios: z.array(t(80)).max(16),
+    scenarios: z.array(t(80)).max(24),
     recsAgreed: list(60),
+    recommendations: list(30),
     interpretation: t(4000),
     strengths: list(),
     limits: list(),
@@ -1717,7 +1868,22 @@ export const otPatchSchema = z
   .partial();
 export type OtPatch = z.infer<typeof otPatchSchema>;
 
+const itemPatchSchema = z
+  .object({
+    help: z.union([z.enum(itemHelpLevels), z.literal("")]),
+    how: z.union([z.enum(itemSources), z.literal("")]),
+    reason: t(200),
+    value: t(40),
+    unit: t(60),
+    conditions: t(200),
+    baseline: z.boolean(),
+    note: t(600),
+  })
+  .partial();
+export type ItemPatch = z.infer<typeof itemPatchSchema>;
+
 export const otActions = [
+  z.object({ type: z.literal("ot-item"), id: t(160), patch: itemPatchSchema }),
   z.object({ type: z.literal("ot"), patch: otPatchSchema }),
   z.object({
     type: z.literal("ot-answer"),

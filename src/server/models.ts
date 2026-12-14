@@ -808,7 +808,7 @@ export interface AssessmentDoc {
   limitations: string;
   recommendation: { decision: Recommendation | ""; notes: string };
   released: { summary: string; byName: string; at: Date } | null;
-  signed: { byName: string; at: Date } | null;
+  signed: { byName: string; at: Date; registration?: string } | null;
   amendments: { reason: string; text: string; byName: string; at: Date }[];
   reviews?: AssessmentReview[];
   cancelled?: { reason: string; byName: string; at: Date } | null;

@@ -86,13 +86,13 @@ export function AssessHeader({
       <div className={cn(gutter, "flex items-center gap-4 py-5")}>
         <span
           aria-hidden="true"
-          className="flex size-14.5 flex-none items-center justify-center rounded-full bg-ink-900 text-section font-bold text-surface max-sm:hidden"
+          className="flex size-11.5 flex-none items-center justify-center rounded-full bg-avatar text-body font-bold text-on-avatar max-sm:hidden"
         >
           {initials(a.participant)}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            <h1 className="text-h2 font-bold text-ink-900">
+            <h1 data-no-photo className="text-h2 font-bold text-ink-900">
               <Link href={patientHref} className="hover:underline">
                 {a.participant}
               </Link>

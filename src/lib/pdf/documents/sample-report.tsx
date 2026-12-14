@@ -1,7 +1,7 @@
 import { Document, Image, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import type { SampleReportContent } from "@/data/sample-report";
-import type { PaperSection } from "@/lib/live/report-paper";
+import type { ClinicalPaper, PaperSection } from "@/lib/live/report-paper";
 import { PDF_LOGO_PNG } from "../logo-full";
 import { pdfColour as c } from "../theme";
 
@@ -178,6 +178,120 @@ export function PaperDocument({
             {footer}
           </Text>
         )}
+      </Page>
+    </Document>
+  );
+}
+
+/** The numbered report built from measured results, matching the screen. */
+export function ClinicalPaperDocument({
+  title,
+  author,
+  footer,
+  sections,
+  clinical,
+  tables = {},
+  children,
+}: {
+  title: string;
+  author: string;
+  footer: string;
+  sections: PaperSection[];
+  clinical: ClinicalPaper;
+  tables?: Partial<Record<string, ReactNode>>;
+  children?: ReactNode;
+}) {
+  const label = [s.cell, { width: "16%", fontFamily: BOLD, backgroundColor: c.mintSoft }];
+  const value = [s.cell, { width: "34%" }];
+  const { signature } = clinical;
+  return (
+    <Document title={title} author={author}>
+      <Page size="A4" style={s.page}>
+        <View style={[s.top, { paddingBottom: 12, borderBottomWidth: 1.6, borderColor: LINE }]}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
+          <Image src={PDF_LOGO_PNG} style={{ width: 84, height: 56 }} />
+          <View>
+            {clinical.organisation.map((line) => (
+              <Text key={line} style={{ fontSize: 9, textAlign: "right", color: c.ink700 }}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        </View>
+        <Text
+          style={{
+            marginTop: 12,
+            fontFamily: BOLD,
+            fontSize: 9,
+            textAlign: "center",
+            color: c.over,
+            letterSpacing: 1.2,
+          }}
+        >
+          CONFIDENTIAL
+        </Text>
+        <Text
+          style={{
+            fontFamily: BOLD,
+            fontSize: 12,
+            textAlign: "center",
+            textTransform: "uppercase",
+          }}
+        >
+          {clinical.title}
+        </Text>
+        <View style={[s.table, { marginTop: 10 }]}>
+          {clinical.details.map(([l1, v1, l2, v2]) => (
+            <View key={l1} style={s.row} wrap={false}>
+              <Text style={label}>{l1}</Text>
+              <Text style={value}>{v1}</Text>
+              <Text style={label}>{l2}</Text>
+              <Text style={value}>{v2}</Text>
+            </View>
+          ))}
+        </View>
+        {sections.map((section, i) => (
+          <View key={section.key}>
+            <View />
+            <View
+              style={{ marginTop: 14, paddingBottom: 2, borderBottomWidth: 0.8, borderColor: LINE }}
+              minPresenceAhead={60}
+              wrap={false}
+            >
+              <Text style={{ fontFamily: BOLD, fontSize: 10.5 }}>
+                {i + 1} {section.heading}
+              </Text>
+            </View>
+            {section.body ? (
+              <Text style={{ marginTop: 6, fontSize: 9.5 }}>{section.body}</Text>
+            ) : (
+              !tables[section.key] && (
+                <Text style={{ marginTop: 6, fontSize: 9.5, color: c.over }}>Still to write.</Text>
+              )
+            )}
+            {tables[section.key] && <View style={{ marginTop: 6 }}>{tables[section.key]}</View>}
+          </View>
+        ))}
+        {children}
+        <View
+          style={[s.row, { marginTop: 24, paddingTop: 8, borderTopWidth: 0.8, borderColor: LINE }]}
+          wrap={false}
+        >
+          {[
+            [signature.name, signature.role],
+            [signature.body, signature.number],
+            ["Signed", signature.signed],
+          ].map(([term, detail]) => (
+            <View key={term} style={{ flex: 1 }}>
+              <Text style={{ fontFamily: BOLD, fontSize: 9.5 }}>{term}</Text>
+              <Text style={{ fontSize: 9, color: c.ink700 }}>{detail}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={{ marginTop: 10, fontSize: 8, color: c.ink500 }}>{clinical.footnote}</Text>
+        <Text style={s.footerLeft} fixed>
+          {footer}
+        </Text>
       </Page>
     </Document>
   );

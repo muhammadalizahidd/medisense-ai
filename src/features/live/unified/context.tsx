@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import type { AssessDto } from "@/lib/live/assess";
+import { blankItem } from "@/lib/live/assess-items";
 import { api, ApiError } from "@/lib/live/client";
-import type { Answer, OtFlow, OtPatch } from "@/lib/live/ot-flow";
+import type { Answer, ItemPatch, OtFlow, OtPatch } from "@/lib/live/ot-flow";
 import type { PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import type { Spot } from "./flat-questions";
 
@@ -33,6 +34,8 @@ type Ctx = {
   locked: boolean;
   patch: (p: OtPatch) => void;
   answer: (id: string, value: Answer | null) => void;
+  /** Saves part of one activity's result. */
+  item: (id: string, p: ItemPatch) => void;
   /** Waits for background saves, before an action that reads the saved flow. */
   flush: () => Promise<void>;
   /** Posts an assessment action and reloads; returns whether it worked. */
@@ -73,10 +76,13 @@ export const UnifiedProvider = UnifiedContext.Provider;
 
 type Op =
   | { key: string; kind: "patch"; p: OtPatch; saved: boolean }
-  | { key: string; kind: "answer"; id: string; value: Answer | null; saved: boolean };
+  | { key: string; kind: "answer"; id: string; value: Answer | null; saved: boolean }
+  | { key: string; kind: "item"; id: string; p: ItemPatch; saved: boolean };
 
 const applyOp = (f: OtFlow, op: Op): OtFlow => {
   if (op.kind === "patch") return { ...f, ...op.p };
+  if (op.kind === "item")
+    return { ...f, items: { ...f.items, [op.id]: { ...blankItem, ...f.items[op.id], ...op.p } } };
   const answers = { ...f.answers };
   if (op.value === null) delete answers[op.id];
   else answers[op.id] = op.value;
@@ -90,7 +96,9 @@ const reflected = (server: OtFlow, op: Op) =>
 const bodyOf = (op: Op) =>
   op.kind === "patch"
     ? { type: "ot", patch: op.p }
-    : { type: "ot-answer", id: op.id, value: op.value };
+    : op.kind === "item"
+      ? { type: "ot-item", id: op.id, patch: op.p }
+      : { type: "ot-answer", id: op.id, value: op.value };
 
 /** No connection, or the server was briefly unreachable: keep the tap and send it again later. */
 const retryable = (e: unknown) =>
@@ -205,6 +213,12 @@ export function useFlowState(a: AssessDto, url: string) {
     [push],
   );
 
+  const item = useCallback(
+    (id: string, p: ItemPatch) =>
+      push({ key: crypto.randomUUID(), kind: "item", id, p, saved: false }),
+    [push],
+  );
+
   const flush = useCallback(async () => {
     if (!opsRef.current.some((o) => !o.saved)) return;
     if (offline)
@@ -219,5 +233,5 @@ export function useFlowState(a: AssessDto, url: string) {
 
   const f = ops.reduce(applyOp, server);
   const unsaved = ops.filter((o) => !o.saved).length;
-  return { f, patch, answer, flush, offline, unsaved };
+  return { f, patch, answer, item, flush, offline, unsaved };
 }

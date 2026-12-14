@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { StepStrip } from "@/components/care/step-strip";
 import { Button } from "@/components/ui/button";
-import { activeSections, sectionProgress } from "@/lib/live/ot-flow";
+import { assessAreas, sectionProgress } from "@/lib/live/ot-flow";
 import { useUnified } from "./context";
 import { stepIds, stepTab, type StepId } from "./places";
 
@@ -17,7 +17,7 @@ const titles: Record<StepId, string> = {
 /** The four steps of the assessment. Any of them opens at any time; a tick means it's complete. */
 export function StepCards({ step }: { step: StepId }) {
   const { a, f, go } = useUnified();
-  const asked = activeSections(f).map((id) => sectionProgress(id, f));
+  const asked = assessAreas(f).map((id) => sectionProgress(id, f));
   const done = asked.reduce((n, x) => n + x.done, 0);
   const total = asked.reduce((n, x) => n + x.total, 0);
   const areas = f.scenarios.length;
