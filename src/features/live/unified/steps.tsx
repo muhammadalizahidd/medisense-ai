@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { StepStrip } from "@/components/care/step-strip";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 import { activeSections, sectionProgress } from "@/lib/live/ot-flow";
 import { useUnified } from "./context";
 import { stepIds, stepTab, type StepId } from "./places";
@@ -34,48 +34,17 @@ export function StepCards({ step }: { step: StepId }) {
     sign: { sub: a.signed ? "Signed" : "Preview and sign", ok: Boolean(a.signed) },
   };
   return (
-    <ol aria-label="Assessment steps" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {stepIds.map((id, i) => {
-        const on = id === step;
-        const { sub, ok } = state[id];
-        return (
-          <li key={id}>
-            <button
-              type="button"
-              aria-current={on ? "step" : undefined}
-              onClick={() => go(stepTab[id])}
-              className={cn(
-                "flex h-full w-full cursor-pointer items-center gap-3 rounded-card border bg-surface px-4 py-3 text-left transition-colors duration-(--duration-fast) max-sm:px-3",
-                on
-                  ? "border-accent-fill ring-1 ring-accent-fill"
-                  : "border-border hover:border-border-strong hover:bg-sunken",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex size-7 flex-none items-center justify-center rounded-full text-small font-bold",
-                  on
-                    ? "border-2 border-accent-fill text-accent"
-                    : ok
-                      ? "bg-accent-fill text-on-accent"
-                      : "bg-sunken text-ink-900",
-                )}
-              >
-                {ok && !on ? <Check className="size-4" /> : i + 1}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-body font-bold text-ink-900">
-                  {titles[id]}
-                  {ok && <span className="sr-only"> (complete)</span>}
-                </span>
-                <span className="block text-small text-ink-500">{sub}</span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+    <StepStrip
+      label="Assessment steps"
+      current={step}
+      onGo={(id) => go(stepTab[id])}
+      steps={stepIds.map((id) => ({
+        id,
+        title: titles[id],
+        sub: state[id].sub,
+        done: state[id].ok,
+      }))}
+    />
   );
 }
 

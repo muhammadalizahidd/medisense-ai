@@ -29,7 +29,7 @@ export const OVERLAY_FRAME =
  * or a short form, `lg` (the default) for a record with work beside its history. Every popup is
  * only as tall as what it holds, up to 90% of the screen, and fills the screen on a phone.
  */
-export type OverlaySize = "sm" | "md" | "lg" | "xl";
+export type OverlaySize = "sm" | "md" | "lg" | "xl" | "drawer";
 
 const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   sm: "sm:max-w-xl",
@@ -37,11 +37,19 @@ const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   lg: "sm:max-w-295",
   /** Side-by-side comparisons that need nearly the whole screen. */
   xl: "sm:max-w-[min(96vw,92rem)]",
+  /** A column down the right edge; on a phone it rises from the bottom. */
+  drawer: "sm:max-w-122",
 };
 
 /** `tall` holds a fixed height near the full screen, so a stepped flow doesn't resize as it moves. */
+/** A drawer sits against the right edge; every other popup is centred. */
+export const overlayFrame = (size: OverlaySize = "lg") =>
+  size === "drawer" ? "fixed inset-0 flex items-end justify-end sm:items-stretch" : OVERLAY_FRAME;
+
 export const overlayPanel = (size: OverlaySize = "lg", tall = false) =>
-  `dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-raised shadow-overlay ${tall ? "sm:h-[94dvh] sm:max-h-[94dvh]" : "sm:h-auto sm:max-h-[90dvh]"} sm:rounded-sheet ${OVERLAY_WIDTH[size]}`;
+  size === "drawer"
+    ? `dialog-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-sheet bg-raised shadow-overlay sm:h-full sm:max-h-none sm:rounded-none sm:rounded-l-sheet ${OVERLAY_WIDTH.drawer}`
+    : `dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-raised shadow-overlay ${tall ? "sm:h-[94dvh] sm:max-h-[94dvh]" : "sm:h-auto sm:max-h-[90dvh]"} sm:rounded-sheet ${OVERLAY_WIDTH[size]}`;
 
 export const OVERLAY_PANEL = overlayPanel();
 

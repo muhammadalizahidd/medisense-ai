@@ -52,6 +52,8 @@ function optionsOf(children: ReactNode): Option[] {
 
 const field =
   "h-9 w-full rounded-control border border-border-strong bg-raised px-3 text-small text-ink-900";
+const chipField =
+  "h-8 w-auto rounded-full border border-border-strong bg-surface px-3 text-small font-semibold text-ink-900";
 
 /**
  * A designed dropdown that takes the same `<option>` children as a native select. The list opens
@@ -65,6 +67,9 @@ export function Select({
   id,
   disabled,
   "aria-label": ariaLabel,
+  lead,
+  prefix,
+  chip = false,
 }: {
   value: string | number;
   onChange?: (event: SelectChange) => void;
@@ -73,6 +78,12 @@ export function Select({
   id?: string;
   disabled?: boolean;
   "aria-label"?: string;
+  /** An icon before the chosen value. */
+  lead?: ReactNode;
+  /** Names what is chosen inside the control: "Therapy: All". */
+  prefix?: string;
+  /** A round filter chip rather than a form field. */
+  chip?: boolean;
 }) {
   const options = optionsOf(children);
   const current = String(value);
@@ -207,13 +218,23 @@ export function Select({
         onKeyDown={onKeyDown}
         className={cn(
           // A width given by the page replaces the full-width default.
-          /(^|\s)(w-|min-w-)/.test(className ?? "") ? field.replace("w-full", "") : field,
+          chip
+            ? chipField
+            : /(^|\s)(w-|min-w-)/.test(className ?? "")
+              ? field.replace("w-full", "")
+              : field,
           className,
           "flex cursor-pointer items-center justify-between gap-2 text-left transition-colors hover:border-accent disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent shadow-focus",
         )}
       >
-        <span className="min-w-0 truncate">{selected?.label ?? ""}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {lead}
+          <span className="truncate">
+            {prefix && `${prefix}: `}
+            {selected?.label ?? ""}
+          </span>
+        </span>
         <ChevronDown
           className={cn(
             "size-4 flex-none text-ink-500 transition-transform duration-160",

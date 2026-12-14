@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CaseloadStatus, Priority } from "@/data/types";
 import { cn } from "@/lib/cn";
@@ -22,17 +23,30 @@ const tones: Record<TagTone, { tag: string; dot?: string }> = {
   live: { tag: "border border-border text-live", dot: "bg-live-dot" },
 };
 
-export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) {
+export function Tag({
+  tone,
+  icon: Icon,
+  children,
+}: {
+  tone: TagTone;
+  /** Takes the place of the dot. */
+  icon?: LucideIcon;
+  children: ReactNode;
+}) {
   const { tag, dot } = tones[tone];
   return (
     <span
       data-tag
       className={cn(
-        "inline-flex h-5.5 items-center gap-1.5 rounded-tag px-2 text-caption leading-none font-semibold whitespace-nowrap",
+        "inline-flex h-6 items-center gap-1.5 rounded-tag px-2.5 text-caption leading-none font-semibold whitespace-nowrap",
         tag,
       )}
     >
-      {dot && <i className={cn("size-1.5 flex-none rounded-full", dot)} aria-hidden="true" />}
+      {Icon ? (
+        <Icon className="size-3.5 flex-none" aria-hidden="true" />
+      ) : (
+        dot && <i className={cn("size-1.5 flex-none rounded-full", dot)} aria-hidden="true" />
+      )}
       {children}
     </span>
   );

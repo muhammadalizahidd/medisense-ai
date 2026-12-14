@@ -4,24 +4,31 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Select } from "./select";
 
-export type SegmentOption<T extends string> = { id: T; label: string };
+export type SegmentOption<T extends string> = { id: T; label: string; count?: number };
 
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   label,
+  look = "ink",
 }: {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
   label: string;
+  /** "ink" fills the chosen item; "soft" raises it out of a grey well. */
+  look?: "ink" | "soft";
 }) {
+  const soft = look === "soft";
   return (
     <div
       role="group"
       aria-label={label}
-      className="flex max-w-full flex-wrap gap-1 rounded-control border border-border-strong bg-surface p-1 shadow-lift"
+      className={cn(
+        "flex max-w-full flex-wrap gap-1 rounded-control p-1",
+        soft ? "w-fit bg-sunken" : "border border-border-strong bg-surface shadow-lift",
+      )}
     >
       {options.map((o) => (
         <button
@@ -31,12 +38,14 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.id)}
           className={cn(
             "h-8 cursor-pointer rounded-[8px] px-3.5 text-small whitespace-nowrap transition-colors duration-(--duration-fast)",
-            value === o.id
-              ? "bg-accent-fill font-semibold text-on-accent shadow-lift"
-              : "font-medium text-ink-700 hover:bg-canvas hover:text-ink-900",
+            value !== o.id && "font-medium text-ink-700 hover:text-ink-900",
+            value !== o.id && !soft && "hover:bg-canvas",
+            value === o.id && "font-semibold shadow-lift",
+            value === o.id && (soft ? "bg-surface text-accent" : "bg-select text-on-select"),
           )}
         >
           {o.label}
+          {o.count !== undefined && <span className="ml-1.5 font-medium">{o.count}</span>}
         </button>
       ))}
     </div>

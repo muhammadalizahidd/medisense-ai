@@ -11,7 +11,7 @@ export function initialsOf(name: string) {
     .join("");
 }
 
-/** Initials on a quiet tint. */
+/** Initials in a circle, or the person's photo. */
 export function Avatar({
   name,
   size = 40,
@@ -48,7 +48,7 @@ export function Avatar({
       data-avatar=""
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
       className={cn(
-        "flex flex-none items-center justify-center rounded-full bg-sunken font-semibold text-ink-700",
+        "flex flex-none items-center justify-center rounded-full bg-avatar font-bold text-on-avatar",
         className,
       )}
     >

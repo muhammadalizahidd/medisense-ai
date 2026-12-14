@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { portalHost } from "./portal-host";
 import {
-  OVERLAY_FRAME,
+  overlayFrame,
   overlayPanel,
   useOverlayStack,
   useScrollLock,
@@ -29,8 +29,11 @@ export function Sheet({
   size = "md",
   fluid = false,
   tall = false,
+  eyebrow,
 }: {
   title: string;
+  /** Tags above the title. */
+  eyebrow?: ReactNode;
   description?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -84,7 +87,7 @@ export function Sheet({
   }, []);
 
   return createPortal(
-    <div className={`${OVERLAY_FRAME} ${above ? "z-60" : "z-50"}`}>
+    <div className={`${overlayFrame(size)} ${above ? "z-60" : "z-50"}`}>
       <button
         type="button"
         aria-label="Close"
@@ -102,6 +105,7 @@ export function Sheet({
         <OverlayCrumbs title={title} below={below} onClose={onClose} />
         <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div className="min-w-0">
+            {eyebrow && <div className="mb-2 flex flex-wrap items-center gap-2">{eyebrow}</div>}
             <h2 className="type-display text-h2 text-ink-900">{title}</h2>
             {description && <div className="mt-1 text-small text-ink-700">{description}</div>}
           </div>

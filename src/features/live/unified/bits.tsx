@@ -65,6 +65,33 @@ export function FigureRow({
   );
 }
 
+const figureTones = {
+  default: "bg-sunken text-ink-900",
+  target: "bg-accent-tint text-accent",
+  over: "bg-over-bg text-over",
+};
+
+/** A quiet tile inside a card: a caps label over one value. */
+export function FigureTile({
+  label,
+  value,
+  sub,
+  tone = "default",
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: keyof typeof figureTones;
+}) {
+  return (
+    <div className={cn("min-w-0 rounded-control px-3.5 py-2.5", figureTones[tone])}>
+      <p className="text-label font-bold tracking-[0.05em] text-ink-500 uppercase">{label}</p>
+      <p className="mt-0.5 text-body font-bold">{value}</p>
+      {sub && <p className="text-small text-ink-500">{sub}</p>}
+    </div>
+  );
+}
+
 /** A card in the right-hand column. */
 export function RailCard({
   title,
@@ -153,9 +180,10 @@ export function Required() {
   );
 }
 
+// A pill looks 32px high; on a phone or tablet its hit area reaches 44px.
 const pill =
-  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-small font-medium transition-colors duration-(--duration-fast) active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
-const pillOn = "border-accent-fill bg-accent-fill text-on-accent";
+  "relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1 text-body font-semibold transition-colors duration-(--duration-fast) active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-1.5";
+const pillOn = "border-select bg-select text-on-select";
 const pillOff = "border-border-strong bg-surface text-ink-900 hover:bg-sunken";
 
 /** Choice pills: one answer (radio) or several (checkbox). Nothing is chosen until tapped. */
@@ -258,7 +286,9 @@ export function Tick({
       onClick={() => onChange(!on)}
       className={cn(
         "mb-2 flex w-full cursor-pointer items-start gap-3 rounded-control border p-3.5 text-left text-small text-ink-900 transition-colors duration-(--duration-fast) last:mb-0 disabled:cursor-not-allowed disabled:opacity-70",
-        on ? "border-accent bg-accent-tint" : "border-border-strong bg-surface hover:bg-sunken",
+        on
+          ? "border-accent-fill bg-accent-tint shadow-[inset_0_0_0_1px_var(--color-accent-fill)]"
+          : "border-border-strong bg-surface hover:bg-sunken",
       )}
     >
       <span

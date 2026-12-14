@@ -1,0 +1,74 @@
+import { ArrowRight, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+/**
+ * One headline figure: a coloured rule along the top, its icon in a tinted tile, the figure in the
+ * same colour and a line beneath. The whole card opens the list it counts.
+ */
+export type KpiTone = "ink" | "available" | "over" | "watch" | "healthy";
+
+const looks: Record<KpiTone, { bar: string; figure: string; tile: string }> = {
+  ink: { bar: "border-t-ink-900", figure: "text-ink-900", tile: "bg-sunken text-ink-900" },
+  available: {
+    bar: "border-t-available",
+    figure: "text-available",
+    tile: "bg-available-bg text-available",
+  },
+  over: { bar: "border-t-over", figure: "text-over", tile: "bg-over-bg text-over" },
+  watch: { bar: "border-t-watch", figure: "text-watch", tile: "bg-watch-bg text-watch" },
+  healthy: { bar: "border-t-healthy", figure: "text-healthy", tile: "bg-healthy-bg text-healthy" },
+};
+
+export function KpiCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  tone = "ink",
+  href,
+}: {
+  label: string;
+  value: number | string;
+  sub?: ReactNode;
+  icon: LucideIcon;
+  tone?: KpiTone;
+  href: string;
+}) {
+  const look = looks[tone];
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group flex min-w-0 flex-col rounded-card border border-t-[3px] border-border bg-surface px-4 pt-3.5 pb-3 transition-shadow duration-(--duration-fast) hover:no-underline hover:shadow-lift",
+        look.bar,
+      )}
+    >
+      <span className="flex items-start justify-between gap-2">
+        <span className="pt-1 text-small leading-snug font-semibold text-ink-700">{label}</span>
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-9 flex-none items-center justify-center rounded-control",
+            look.tile,
+          )}
+        >
+          <Icon className="size-4.5" />
+        </span>
+      </span>
+      <span className={cn("mt-1 text-kpi font-bold tabular-nums", look.figure)}>{value}</span>
+      <span className="mt-2 flex items-end justify-between gap-2 text-caption text-ink-500">
+        <span className="min-w-0">{sub}</span>
+        <ArrowRight
+          className="size-4 flex-none text-accent transition-transform group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </span>
+    </Link>
+  );
+}
+
+export function KpiRow({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{children}</div>;
+}
