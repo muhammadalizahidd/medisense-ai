@@ -343,7 +343,7 @@ export function CopmTable({
 /* ------------------------------------------------------------------ report */
 
 export function ReportTab() {
-  const { a, f, act, patch, locked, go, plan, sessions } = useUnified();
+  const { a, f, act, locked, go, plan, sessions } = useUnified();
   const progress = goalProgressTable(
     (plan?.goals ?? []).filter((g) => !["Discontinued", "Revised"].includes(g.state)),
     sessions,
@@ -435,7 +435,7 @@ export function ReportTab() {
             </ButtonLink>
           </div>
         }
-      ></UCard>
+      />
       {!editing && (
         <ReportDocument
           a={a}

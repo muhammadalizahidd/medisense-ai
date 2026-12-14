@@ -98,7 +98,8 @@ export function FromAssessment() {
           {
             name: "Measured baselines",
             value: String(
-              ratedCopm(f).length + Object.values(f.items).filter((r) => r.baseline && r.value).length,
+              ratedCopm(f).length +
+                Object.values(f.items).filter((r) => r.baseline && r.value).length,
             ),
           },
           { name: "Precautions", value: precautions.join(" · ") || "None recorded" },

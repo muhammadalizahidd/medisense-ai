@@ -1,4 +1,4 @@
-import { GOAL_MEASURE } from "@/lib/live/goal-results";
+import { GOAL_MEASURE, without } from "@/lib/live/goal-results";
 import {
   emptyWrap,
   type AttendeeRec,
@@ -78,16 +78,15 @@ export function applySessionAction(s: SessionFull, body: unknown): SessionFull {
         narrative: str(x.narrative),
         response: str(x.response),
       };
-      const { [goalId]: _gone, ...notMeasured } = s.notMeasured;
       return {
         ...s,
-        notMeasured,
+        notMeasured: without(s.notMeasured, goalId),
         interventions: [...s.interventions.filter((r) => !isResult(r, goalId)), rec],
       };
     }
     case "not-measured": {
       const goalId = str(body.goalId);
-      const { [goalId]: _gone, ...rest } = s.notMeasured;
+      const rest = without(s.notMeasured, goalId);
       return {
         ...s,
         notMeasured: str(body.reason) ? { ...rest, [goalId]: str(body.reason) } : rest,
@@ -95,7 +94,7 @@ export function applySessionAction(s: SessionFull, body: unknown): SessionFull {
       };
     }
     case "wrap": {
-      const { type: _type, ...patch } = body;
+      const patch = without(body, "type");
       return { ...s, wrap: { ...(s.wrap ?? emptyWrap), ...(patch as Partial<typeof emptyWrap>) } };
     }
     default:

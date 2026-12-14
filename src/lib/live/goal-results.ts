@@ -6,6 +6,10 @@
 /** The method that marks an activity as a goal's measured result. */
 export const GOAL_MEASURE = "Goal measure";
 
+/** The same record without one goal's entry. */
+export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
 export const notMeasuredReasons = [
   "Not today's focus",
   "Patient tired or unwell",

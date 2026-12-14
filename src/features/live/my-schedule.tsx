@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, ChevronLeft, ChevronRight, Clock, FileSignature } from "lucide-react";
+import { BellRing, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { shortDiscipline, VisitRow } from "@/components/care/visit-row";

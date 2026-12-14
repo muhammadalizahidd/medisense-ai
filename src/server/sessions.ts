@@ -9,7 +9,13 @@ import { gasLevels, goalProgress, type GasLevel } from "@/lib/live/ot-flow";
 import { programOf } from "@/lib/live/program";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { GAS_UNIT } from "@/lib/live/tplan";
-import { GOAL_MEASURE, isMeasure, measuredResults, withUnit } from "@/lib/live/goal-results";
+import {
+  GOAL_MEASURE,
+  isMeasure,
+  measuredResults,
+  withUnit,
+  without,
+} from "@/lib/live/goal-results";
 import {
   checklistFor,
   measurementFlags,
@@ -1071,8 +1077,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         const rec = { ...i, id: i.id ?? randomUUID(), flags, at: now, by: u.name };
         if (goalId) {
           set.interventions = [...e.interventions.filter((x) => !isGoalResult(x, goalId)), rec];
-          const { [goalId]: _gone, ...rest } = e.notMeasured ?? {};
-          set.notMeasured = rest;
+          set.notMeasured = without(e.notMeasured ?? {}, goalId);
         } else
           set.interventions = i.id
             ? e.interventions.map((x) => (x.id === i.id ? rec : x))
@@ -1105,7 +1110,7 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
         if (recordOf(a) === "Signed" || recordOf(a) === "Amended")
           throw new UserFacingError("The note is signed. Add an addendum instead.", 409);
         set.interventions = e.interventions.filter((x) => !isGoalResult(x, action.goalId));
-        const { [action.goalId]: _gone, ...rest } = e.notMeasured ?? {};
+        const rest = without(e.notMeasured ?? {}, action.goalId);
         set.notMeasured = action.reason ? { ...rest, [action.goalId]: action.reason } : rest;
         note = action.reason ? `Goal not measured: ${action.reason}` : "Cleared a goal result";
         break;

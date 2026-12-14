@@ -41,16 +41,16 @@ export function WorkspaceMenu() {
   const account = live.user;
   const user = account
     ? {
-      name: account.name,
-      initials: account.name
-        .split(" ")
-        .map((p) => p[0])
-        .slice(0, 2)
-        .join(""),
-      title: account.staffRoles?.length
-        ? account.staffRoles.join(" · ")
-        : accountLabel[account.role],
-    }
+        name: account.name,
+        initials: account.name
+          .split(" ")
+          .map((p) => p[0])
+          .slice(0, 2)
+          .join(""),
+        title: account.staffRoles?.length
+          ? account.staffRoles.join(" · ")
+          : accountLabel[account.role],
+      }
     : sample;
   const [open, setOpen] = useState(false);
 
