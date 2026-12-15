@@ -20,7 +20,7 @@ import { shortDiscipline, VisitRow } from "@/components/care/visit-row";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { programLook, settingOf, visitKindOf } from "@/components/ui/care-tags";
 import { FilterChips, type ChipOption } from "@/components/ui/filter-chips";
-import { KpiCard, KpiRow } from "@/components/ui/kpi-card";
+import { KpiRow, TintCard } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
 import { api, useNow, useResource } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
@@ -97,10 +97,6 @@ export function TodayPage() {
     "/api/conversations",
     (e) => e.type === "message" || e.type === "read" || e.type === "care",
   );
-  const billing = useResource<{ lines: { confirmed: boolean; needsTravel: boolean }[] }>(
-    "/api/me/billing",
-    (e) => e.type === "care",
-  );
   const clock = useNow();
   const params = useSearchParams();
   const pathname = usePathname();
@@ -142,6 +138,20 @@ export function TodayPage() {
       )
       .sort((a, b) => a.start.localeCompare(b.start))[0] ?? null;
   const listed = visits.filter((v) => ofKind(kind, v));
+  const ahead = visits.filter((v) => v.status === "booked" && new Date(v.end).getTime() > now);
+  const assessments = visits.filter((v) => visitKindOf(v.purpose) === "assessment");
+  const sessions = visits.filter((v) => visitKindOf(v.purpose) === "session");
+  const tele = visits.filter((v) => v.mode === "Telehealth");
+  const nextLine = (list: WsVisit[], none: string, series = false, link = false) => {
+    const pick = list.find((v) => ahead.includes(v));
+    if (!pick) return none;
+    const count = series && pick.series ? ` · ${pick.series.index} of ${pick.series.total}` : "";
+    const sent =
+      link && data.telehealth.find((t) => t.visitId === pick.id)?.link === "Sent"
+        ? " · link sent"
+        : "";
+    return `Next: ${shortDay(pick.start)} ${timeOfDay(pick.start)} · ${pick.clientName.split(" ")[0]}${count}${sent}`;
+  };
   const toBook = data.toBook.filter(
     (r) => matches(data, filters, r) && (kind === "all" || kind === "review"),
   );
@@ -151,9 +161,6 @@ export function TodayPage() {
   const late = notes.filter((n) => n.ageHours > 48);
   const oldest = Math.floor(Math.max(0, ...notes.map((n) => n.ageHours)) / 24);
   const toRecord = (home.data?.toRecord ?? []).filter((v) => matches(data, filters, v));
-  const billingLeft = (billing.data?.lines ?? []).filter(
-    (l) => !l.confirmed || l.needsTravel,
-  ).length;
   const due = myFollowUps(followUps.data?.rows ?? []).filter((r) =>
     matches(data, filters, { clientId: r.clientId }),
   );
@@ -343,69 +350,81 @@ export function TodayPage() {
       </div>
 
       <KpiRow>
-        <KpiCard
-          label="Visits this week"
-          value={visits.length}
-          icon={CalendarDays}
-          href="/therapist/schedule"
-          sub={
-            split.size ? (
-              <span className="font-semibold">
-                {[...split].map(([program, n], i) => (
-                  <span key={program} className={programLook[program].icons}>
-                    {i > 0 && <span className="text-ink-400"> · </span>}
-                    {shortProgram[program]} {n}
-                  </span>
-                ))}
-              </span>
-            ) : (
-              "None booked"
-            )
-          }
+        <TintCard
+          tone="assessment"
+          icon={ClipboardList}
+          title="Assessments"
+          value={assessments.length}
+          caption={`this week · ${assessments.filter((v) => v.status !== "completed").length} to finish`}
+          next={nextLine(assessments, "No assessments booked")}
+          action="Open assessments"
+          href="/therapist/assessments"
         />
-        <KpiCard
-          label="Telehealth"
-          value={visits.filter((v) => v.mode === "Telehealth").length}
-          icon={Video}
-          tone="available"
-          href="/therapist/schedule"
-          sub={plural(visits.filter((v) => v.mode === "Home").length, "home visit")}
-        />
-        <KpiCard
-          label="Notes to finish"
-          value={notes.length}
-          icon={NotebookPen}
-          tone="over"
-          href="/therapist/documentation"
-          sub={
-            notes.length === 0
-              ? "All signed"
-              : `${late.length === notes.length ? "all late" : `${late.length} late`} · oldest ${oldest} d`
-          }
-        />
-        <KpiCard
-          label="Visits to close off"
-          value={toRecord.length}
+        <TintCard
+          tone="session"
           icon={CalendarCheck}
-          tone="watch"
+          title="Sessions"
+          value={sessions.length}
+          caption={`this week · ${toRecord.length} to close off`}
+          next={nextLine(sessions, "No sessions booked", true)}
+          action="Open sessions"
           href="/therapist/schedule?range=past"
-          sub={billingLeft ? `+ ${billingLeft} billing to confirm` : "Billing confirmed"}
         />
-        <KpiCard
-          label="Follow-ups due"
-          value={due.length}
-          icon={ListChecks}
-          tone="watch"
-          href="/therapist/coordination"
-          sub={`${due.filter((r) => r.overdue).length} overdue`}
+        <TintCard
+          tone="telehealth"
+          icon={Video}
+          title="Telehealth"
+          value={tele.length}
+          caption="this week"
+          next={nextLine(tele, "No video visits booked", false, true)}
+          action="Join next call"
+          href={tele[0] ? `/therapist/sessions/${tele[0].id}` : "/therapist/schedule"}
         />
-        <KpiCard
-          label="Messages"
-          value={unread}
+        <TintCard
+          tone="message"
           icon={MessageSquare}
-          tone="healthy"
+          title="Messages"
+          value={unread}
+          caption="unread"
+          next={
+            unreadChats[0]
+              ? `${unreadChats[0].title.split(" ")[0]}: “${(unreadChats[0].lastMessage ?? "").slice(0, 38)}…”`
+              : "All read"
+          }
+          action="Reply"
           href="/messages"
-          sub={unreadChats[0] ? `unread · from ${unreadChats[0].title.split(" ")[0]}` : "All read"}
+        />
+        <TintCard
+          tone="note"
+          icon={NotebookPen}
+          title="Notes"
+          value={notes.length}
+          caption={
+            notes.length === 0
+              ? "all signed"
+              : `to finish · ${late.length === notes.length ? "all late" : `${late.length} late`}`
+          }
+          next={
+            notes.length
+              ? `Oldest: ${notes[0]?.clientName ?? ""} · ${oldest} days`
+              : "Nothing waiting"
+          }
+          action="Finish notes"
+          href="/therapist/documentation"
+        />
+        <TintCard
+          tone="followup"
+          icon={ListChecks}
+          title="Follow-ups"
+          value={due.length}
+          caption={`due · ${due.filter((r) => r.overdue).length} overdue`}
+          next={
+            due[0]
+              ? `${due[0].title}${due[0].dueAt ? ` · due ${dayOfMonth(due[0].dueAt)}` : ""}`
+              : "Nothing due"
+          }
+          action="Open follow-ups"
+          href="/therapist/coordination"
         />
       </KpiRow>
 

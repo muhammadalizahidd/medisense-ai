@@ -91,3 +91,85 @@ export function KpiCard({
 export function KpiRow({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{children}</div>;
 }
+
+export type TintTone = "assessment" | "session" | "telehealth" | "message" | "note" | "followup";
+
+/** Each tone pairs an existing tint with its solid colour, so the card reads as one family. */
+const tints: Record<TintTone, { card: string; solid: string; text: string }> = {
+  assessment: {
+    card: "bg-program-ndis-bg border-program-ndis/25",
+    solid: "bg-program-ndis",
+    text: "text-program-ndis",
+  },
+  session: {
+    card: "bg-healthy-bg border-healthy/25",
+    solid: "bg-healthy",
+    text: "text-healthy",
+  },
+  telehealth: {
+    card: "bg-available-bg border-available/25",
+    solid: "bg-available",
+    text: "text-available",
+  },
+  message: {
+    card: "bg-program-aged-bg border-program-aged/25",
+    solid: "bg-program-aged",
+    text: "text-program-aged",
+  },
+  note: { card: "bg-over-bg border-over/25", solid: "bg-over", text: "text-over" },
+  followup: { card: "bg-watch-bg border-watch/25", solid: "bg-watch", text: "text-watch" },
+};
+
+/** The Today figure card: a tinted panel, a very large figure, what is next and the way in. */
+export function TintCard({
+  title,
+  value,
+  caption,
+  next,
+  action,
+  icon: Icon,
+  tone,
+  href,
+}: {
+  title: string;
+  value: number | string;
+  caption: ReactNode;
+  next: ReactNode;
+  action: string;
+  icon: LucideIcon;
+  tone: TintTone;
+  href: string;
+}) {
+  const look = tints[tone];
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group flex min-w-0 flex-col rounded-[1.25rem] border p-4 hover:no-underline hover:shadow-lift",
+        "transition-shadow duration-(--duration-fast)",
+        look.card,
+      )}
+    >
+      <span className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-12 flex-none items-center justify-center rounded-[0.9rem] text-surface",
+            look.solid,
+          )}
+        >
+          <Icon className="size-6" />
+        </span>
+        <span className={cn("text-section font-bold", look.text)}>{title}</span>
+      </span>
+      <span className="mt-3 text-[3rem] leading-none font-bold text-ink-900 tabular-nums">
+        {value}
+      </span>
+      <span className="mt-1 text-small text-ink-700">{caption}</span>
+      <span className="mt-3 min-h-10 text-small text-ink-700">{next}</span>
+      <span className={cn("mt-3 text-small font-bold", look.text)}>
+        {action} <ArrowRight className="inline size-4" aria-hidden="true" />
+      </span>
+    </Link>
+  );
+}
