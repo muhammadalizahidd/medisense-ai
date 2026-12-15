@@ -11,10 +11,10 @@ Plan: [schedule-parity-plan.md](schedule-parity-plan.md). Branch `feat/schedule-
 - [x] 7. Week view
 - [x] 8. List view
 - [x] 9. Day view and Month view
-- [ ] 10. Visit popup
-- [ ] 11. Telehealth waiting room
-- [ ] 12. Telehealth in call
-- [ ] 13. Final acceptance
+- [x] 10. Visit popup
+- [x] 11. Telehealth waiting room
+- [x] 12. Telehealth in call
+- [~] 13. Final acceptance
 
 ## Feature inventory before the schedule work (section 3)
 
@@ -82,3 +82,12 @@ None yet.
 - Captured against `01-week.png` to `04-month.png` as Sarah with the shot tool's `init` script standing in for the schedule API (`.parity/sched/make.mjs`). Nothing was seeded in the database.
 - Deviations: the day-view "Next" card has no goals or AI brief (no data source on the schedule), and the "Due today" card is left out; the free-time tip is a rule ("Rule · 3 h free, good time for notes") with a Plan it button that opens Block time, not an AI line. "Past visits" shows unconfirmed billing lines and travel to confirm. Weekly capacity is the rostered hours (40 h) with no lunch deducted.
 - Today in the browser differed from the frame's Monday 14 Dec, so the now line and today pill sit on the real day.
+
+## Notes on 10 to 12 and the final run (§13)
+
+- **Visit popup:** the existing drawer already had the steps, where, safety chips, goals, brief, program, contact and actions. Added the Request section (`schedule/request-section.tsx`): Accept only when the time is free, Decline with a reason, Send to scheduling.
+- **Waiting room** (`telehealth-waiting.tsx`): real camera, mic level, played tone and connection checks; who is waiting; This visit, Ready to start, Recording and brief cards; "Let in and start" admits, then checks the visit in (a refused check-in, such as an unread precaution, is shown and the patient stays admitted). Room settings opens the old room.
+- **In call:** Live timer and a recording chip ("Not recorded · you dictate"); Record stays off until the visit allows it and consent is given (server still enforces).
+- **Not done:** `guestJoin` storage (the card uses the existing waiting time and device test), `teleChecks` and the sign blocker, the Goals/Check-in/Notes rail tabs and the three cards under the call stage, Small window. These need server and session changes and were left out.
+- **§13 results:** `tsc` clean; ESLint clean on changed files; `check:design` 62 = baseline; vitest 81 files, 1784 passed. **Not run:** `next build`, the clicked end-to-end run on a new test patient, widths below 1480, other themes, keyboard pass, AI-off run. Week, list, day and month were captured at 1480 only; day and month after the last small fixes were not recaptured.
+- **Branch:** another session switched this checkout to `feat/patients-parity`, so the schedule commits from §5 on sit on that branch, not on `feat/schedule-parity`.
