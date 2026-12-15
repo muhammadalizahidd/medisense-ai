@@ -528,6 +528,31 @@ export const checkInSchema = z.object({
 });
 
 /** Arrival: identity, location and attendees confirmed, immediate safety checked, time captured. */
+/** The patient's precaution for this visit, and whether the visiting therapist has read it. */
+export async function precautionRead(user: UserDoc, id: ObjectId, mark: boolean) {
+  const { appointments } = await collections();
+  const { visit, actsFor } = await visitFor(user, id);
+  if (actsFor !== "therapist")
+    throw new UserFacingError("Only the visiting therapist reads the precaution here.", 409);
+  const { client } = await partiesOf(visit);
+  const precaution = client.precautions?.trim() || null;
+  let read = visit.safetyRead ?? null;
+  if (mark && precaution && !read) {
+    read = { at: new Date(), byId: user._id, byName: user.name };
+    await appointments.updateOne({ _id: id }, { $set: { safetyRead: read } });
+    await audit(
+      user,
+      `Read the precaution before the visit on ${slotLabel(visit.start)}`,
+      client._id,
+    );
+    await changed(client, user._id);
+  }
+  return {
+    precaution,
+    read: read ? { at: read.at.toISOString(), byName: read.byName } : null,
+  };
+}
+
 export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof checkInSchema>) {
   const { appointments } = await collections();
   const { visit, actsFor } = await visitFor(user, id);
@@ -536,6 +561,10 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
   if (visit.status !== "booked")
     throw new UserFacingError("Only a booked visit can be checked in.", 409);
   if (visit.checkIn) throw new UserFacingError("Already checked in.", 409);
+  const { client } = await partiesOf(visit);
+  // The precaution must be opened and read before the visit starts (Patients spec, 15 Dec 2026).
+  if (client.precautions?.trim() && !visit.safetyRead)
+    throw new UserFacingError("Read the precaution before starting this visit.", 409);
   const at = input.at ? new Date(input.at) : new Date();
   // The therapist may start a session whenever they choose, even before its booked day (decided
   // 11 Dec 2026). An early start moves the visit to now, keeping its length, so the record and the
@@ -564,7 +593,6 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
       },
     },
   );
-  const { client } = await partiesOf(visit);
   await audit(
     user,
     early

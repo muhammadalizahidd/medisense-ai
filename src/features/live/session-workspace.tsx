@@ -63,6 +63,7 @@ import { VisitClosure } from "./intake/visit-closure";
 import { dayOnly, ops, textArea, when } from "./ops-bits";
 import { nowInput } from "@/lib/live/time";
 import { DateTimeInput } from "@/components/ui/date-picker";
+import { PrecautionRead, usePrecaution } from "./precaution-read";
 
 const allTabs = [
   { id: "overview", label: "Overview" },
@@ -893,6 +894,7 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
   });
   const [reason, setReason] = useState("");
   const booked = ["Scheduled", "Confirmed"].includes(p.attendance);
+  const precaution = usePrecaution(booked && !p.identity ? p.id : null);
   const live = p.attendance === "In Progress";
   return (
     <div className="grid items-stretch gap-6 xl:grid-cols-12">
@@ -906,6 +908,7 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
           booked && (
             <Button
               variant={c.safety === "Unsafe to Proceed" ? "danger" : "primary"}
+              disabled={precaution.blocking && c.safety !== "Unsafe to Proceed"}
               onClick={() =>
                 post(
                   { type: "check-in", ...c },
@@ -965,6 +968,11 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
           </div>
         ) : booked && p.canEdit ? (
           <div className="flex flex-col gap-3">
+            <PrecautionRead
+              visitId={p.id}
+              state={precaution.data ?? undefined}
+              onRead={precaution.reload}
+            />
             <label className="flex items-center gap-2 text-small">
               <input
                 type="checkbox"

@@ -47,6 +47,7 @@ import {
 import { applySessionAction } from "./session-optimistic";
 import { useQueued } from "./use-queued";
 import { useOnline, useOutbox } from "@/lib/live/outbox";
+import { PrecautionRead, usePrecaution } from "../precaution-read";
 
 /* ------------------------------------------------------------------ one session */
 
@@ -373,6 +374,7 @@ function CheckIn({
   // Off until the therapist records that everyone present agrees.
   const [agrees, setAgrees] = useState(saved ? agreed : false);
   const [busy, setBusy] = useState(false);
+  const precaution = usePrecaution(saved ? null : s.id);
   const online = useOnline();
   const first = firstName(s);
   if (!saved && ENDED.includes(s.attendance))
@@ -526,12 +528,24 @@ function CheckIn({
             Finish <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         ) : (
-          <Button variant="primary" disabled={!attendance || !safety || busy} onClick={checkIn}>
+          <Button
+            variant="primary"
+            disabled={!attendance || !safety || busy || precaution.blocking}
+            onClick={checkIn}
+          >
             Check in <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         )
       }
     >
+      {!saved && (
+        <PrecautionRead
+          visitId={s.id}
+          state={precaution.data ?? undefined}
+          onRead={precaution.reload}
+          className="mb-4"
+        />
+      )}
       <Lab>Attendance</Lab>
       <Pills
         accent

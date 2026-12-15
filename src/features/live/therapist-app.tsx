@@ -64,6 +64,7 @@ import { ConversationList, useConversations, useUnreadMessages } from "./convers
 import { MyEarnings } from "./my-earnings";
 import { SignInForm } from "./sign-in-form";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
+import { PrecautionRead, usePrecaution } from "./precaution-read";
 
 /* ------------------------------------------------------------------ frame */
 
@@ -1191,6 +1192,7 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
   const brief = useResource<{ briefing: Briefing }>(`/api/visits/${visit.id}/briefing`);
   const b = brief.data?.briefing;
   const [step, setStep] = useState<"brief" | "checkin">("brief");
+  const precaution = usePrecaution(visit.checkIn ? null : visit.id);
   const [attendees, setAttendees] = useState("");
   const [notes, setNotes] = useState("");
   const [safe, setSafe] = useState(true);
@@ -1268,7 +1270,7 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
         variant="primary"
         className={footerPrimary}
         loading={busy}
-        disabled={attendees.trim().length < 2 || !safe}
+        disabled={attendees.trim().length < 2 || !safe || precaution.blocking}
         onClick={() =>
           run("Checked in", `/api/visits/${visit.id}/checkin`, {
             attendees,
@@ -1317,6 +1319,11 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
         </PersonBlock>
         {step === "checkin" && !visit.checkIn ? (
           <div className="flex flex-col gap-5">
+            <PrecautionRead
+              visitId={visit.id}
+              state={precaution.data ?? undefined}
+              onRead={precaution.reload}
+            />
             <Choices
               label="Arrived at"
               value={arrived}

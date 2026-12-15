@@ -23,6 +23,7 @@ import { cn } from "@/lib/cn";
 import { ErrorNote, Skeleton } from "./bits";
 import { TextArea, TextField, Tick } from "./form-bits";
 import { DateTimeInput } from "@/components/ui/date-picker";
+import { PrecautionRead, usePrecaution } from "./precaution-read";
 
 export type Briefing = {
   visitId: string;
@@ -122,6 +123,7 @@ export function VisitSheet({
   const [checkedIn, setCheckedIn] = useState(Boolean(visit.checkIn));
   const [attendees, setAttendees] = useState(visit.checkIn?.attendees ?? "");
   const [safe, setSafe] = useState(true);
+  const precaution = usePrecaution(visit.checkIn ? null : visit.id);
   const [arrivalNotes, setArrivalNotes] = useState("");
   const [inAt, setInAt] = useState(local(visit.checkIn?.at ?? visit.start));
   const [outAt, setOutAt] = useState(local(visit.end));
@@ -230,7 +232,7 @@ export function VisitSheet({
       <>
         <Button
           variant="primary"
-          disabled={busy || !safe || attendees.trim().length < 2}
+          disabled={busy || !safe || attendees.trim().length < 2 || precaution.blocking}
           onClick={() =>
             run(async () => {
               await api(`/api/visits/${visit.id}/checkin`, {
@@ -429,6 +431,11 @@ export function VisitSheet({
         <div className="flex flex-col gap-5">
           {stage === "brief" && (
             <>
+              <PrecautionRead
+                visitId={visit.id}
+                state={precaution.data ?? undefined}
+                onRead={precaution.reload}
+              />
               <section
                 aria-label="Pre-visit summary"
                 className="rounded-card border border-border bg-surface p-4 text-small"
