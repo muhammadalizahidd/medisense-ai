@@ -44,8 +44,20 @@ export const leaveRequestSchema = z
     to: day,
     type: z.enum(leaveTypes),
     note: z.string().trim().max(400),
+    /** Part of one day, in minutes after midnight (Brisbane). Leave both out for whole days. */
+    startMin: z.number().int().min(0).max(1440).nullish(),
+    endMin: z.number().int().min(0).max(1440).nullish(),
   })
-  .refine((v) => v.from <= v.to, { message: "The leave must end after it starts", path: ["to"] });
+  .refine((v) => v.from <= v.to, { message: "The leave must end after it starts", path: ["to"] })
+  .refine(
+    (v) =>
+      (typeof v.startMin !== "number" && typeof v.endMin !== "number") ||
+      (v.from === v.to &&
+        typeof v.startMin === "number" &&
+        typeof v.endMin === "number" &&
+        v.startMin < v.endMin),
+    { message: "Part of a day is for one day, and must end after it starts", path: ["endMin"] },
+  );
 export type LeaveRequestInput = z.infer<typeof leaveRequestSchema>;
 
 export const leaveDecisionSchema = z
@@ -98,6 +110,9 @@ export type LeaveRequestDto = {
   from: string;
   to: string;
   note: string;
+  /** Part of a single day, in minutes after midnight; null for whole days. */
+  startMin?: number | null;
+  endMin?: number | null;
   status: LeaveStatus;
   requestedAt: string;
   decidedBy: string | null;

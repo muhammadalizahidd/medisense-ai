@@ -191,6 +191,7 @@
   --color-visit-assessment: #6741b8;
   --color-visit-review: #b07a0a;
   --color-visit-meeting: #8a969c;
+  --color-visit-discharge: #5f6e77;
 }
 
 @theme static {

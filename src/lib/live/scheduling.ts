@@ -27,6 +27,8 @@ export const appointmentPurposes = [
   "Treatment Session",
   "Review",
   "Telehealth Consultation",
+  "Discharge Visit",
+  "Case Conference",
 ] as const;
 export type AppointmentPurpose = (typeof appointmentPurposes)[number];
 

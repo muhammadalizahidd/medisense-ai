@@ -54,7 +54,8 @@ describe("availability in matching", () => {
     const t = therapist({ timeOff: [off] });
     expect(isAway(t, addDays(tomorrow, 2))).toBe(true);
     for (const s of openSlots(t, [], { limit: 12, perDay: 3 })) {
-      expect(key(s) > off.to).toBe(true);
+      // A slot before the leave starts (later today) is fine; none may fall inside it.
+      expect(key(s) >= off.from && key(s) <= off.to).toBe(false);
     }
   });
 

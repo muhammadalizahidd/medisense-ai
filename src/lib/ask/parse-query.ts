@@ -36,6 +36,8 @@ const PURPOSE_WORDS: [(typeof reportPurposes)[number], RegExp][] = [
   ["Assessment Continuation", /\bassessment continuations?\b/i],
   ["Treatment Session", /\btreatment sessions?\b|\btherapy sessions?\b/i],
   ["Review", /\breviews?\b(?! the)/i],
+  ["Discharge Visit", /\bdischarge visits?\b/i],
+  ["Case Conference", /\bcase conferences?\b/i],
 ];
 
 const STATUS_WORDS: [CustomQuery["statuses"][number], RegExp][] = [

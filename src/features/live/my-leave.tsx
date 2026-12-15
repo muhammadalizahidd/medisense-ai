@@ -23,6 +23,28 @@ import { DateInput } from "@/components/ui/date-picker";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+type PartOfDay = "whole" | "morning" | "afternoon" | "hours";
+const partChoices: { id: PartOfDay; label: string }[] = [
+  { id: "whole", label: "Whole day" },
+  { id: "morning", label: "Morning" },
+  { id: "afternoon", label: "Afternoon" },
+  { id: "hours", label: "Hours" },
+];
+
+/** Minutes after midnight for a part of a day; null for a whole day or times that don't make sense. */
+function partWindow(part: PartOfDay, from: string, to: string) {
+  if (part === "morning") return { start: 9 * 60, end: 12 * 60 };
+  if (part === "afternoon") return { start: 12 * 60, end: 17 * 60 };
+  if (part !== "hours") return null;
+  const minutes = (t: string) => {
+    const [h = "", m = ""] = t.split(":");
+    return h && m ? Number(h) * 60 + Number(m) : null;
+  };
+  const start = minutes(from);
+  const end = minutes(to);
+  return start !== null && end !== null && start < end ? { start, end } : null;
+}
+
 function BalanceCard({ title, b }: { title: string; b: LeaveBalanceDto }) {
   const total = Math.max(b.entitlement, b.taken + b.booked + b.pending, 1);
   const pct = (n: number) => `${(n / total) * 100}%`;
@@ -61,6 +83,9 @@ export function MyLeave() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [note, setNote] = useState("");
+  const [part, setPart] = useState<PartOfDay>("whole");
+  const [hoursFrom, setHoursFrom] = useState("13:00");
+  const [hoursTo, setHoursTo] = useState("17:00");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -76,18 +101,32 @@ export function MyLeave() {
   for (let d = start; d <= end && covered.length < 400; d = plusDays(d, 1))
     if (works(d)) covered.push(d);
   const picked = Boolean(from);
+  // Part of a day is for a single day; a longer range is always whole days.
+  const single = start === end;
+  const slice = single ? partWindow(part, hoursFrom, hoursTo) : null;
 
   async function submit() {
+    if (single && part !== "whole" && !slice) {
+      setFormError("Choose a start time that is before the end time.");
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
       const r = await api<{ ref: string }>("/api/me/leave", {
-        body: { type, from: start, to: end, note: note.trim() },
+        body: {
+          type,
+          from: start,
+          to: end,
+          note: note.trim(),
+          ...(slice ? { startMin: slice.start, endMin: slice.end } : {}),
+        },
       });
       toast(`Leave requested (${r.ref}). You'll be notified when it's decided.`);
       setFrom("");
       setTo("");
       setNote("");
+      setPart("whole");
       reload();
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Couldn't send the request.");
@@ -186,6 +225,57 @@ export function MyLeave() {
             />
           </label>
         </div>
+        {single && (
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div
+              role="radiogroup"
+              aria-label="How much of the day"
+              className="flex flex-wrap gap-2"
+            >
+              {partChoices.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={part === p.id}
+                  onClick={() => setPart(p.id)}
+                  className={cn(
+                    "h-9 cursor-pointer rounded-full border px-4 text-small font-semibold transition-colors duration-140",
+                    part === p.id
+                      ? "border-accent bg-accent-tint text-accent"
+                      : "border-border-strong bg-surface text-ink-700 hover:bg-sunken",
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {part === "hours" && (
+              <>
+                <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
+                  From
+                  <input
+                    type="time"
+                    step={900}
+                    value={hoursFrom}
+                    onChange={(e) => setHoursFrom(e.target.value)}
+                    className={`${inputClass} w-32`}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-caption font-semibold text-ink-700">
+                  To
+                  <input
+                    type="time"
+                    step={900}
+                    value={hoursTo}
+                    onChange={(e) => setHoursTo(e.target.value)}
+                    className={`${inputClass} w-32`}
+                  />
+                </label>
+              </>
+            )}
+          </div>
+        )}
         {type === "Annual leave" && from && start < plusDays(today, leaveRules.noticeDays) && (
           <p className="mt-3 text-caption text-watch">
             Less than {leaveRules.noticeDays} days&apos; notice: it can still be approved, but

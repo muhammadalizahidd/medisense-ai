@@ -69,6 +69,8 @@ export const reportPurposes = [
   "Treatment Session",
   "Review",
   "Telehealth Consultation",
+  "Discharge Visit",
+  "Case Conference",
   "Not recorded",
 ] as const;
 export const groupDimensions = [
@@ -99,7 +101,7 @@ export const customQuerySchema = z.object({
   timeZone: z.literal("Australia/Brisbane").default("Australia/Brisbane"),
   settings: z.array(z.enum(reportSettings)).max(6).default([]),
   disciplines: z.array(z.string().max(40)).max(10).default([]),
-  purposes: z.array(z.enum(reportPurposes)).max(6).default([]),
+  purposes: z.array(z.enum(reportPurposes)).max(8).default([]),
   statuses: z.array(z.enum(reportStatuses)).max(6).default([]),
   therapistId: z
     .string()

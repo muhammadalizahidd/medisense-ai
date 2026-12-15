@@ -30,6 +30,8 @@ export function AppointmentLink({ token }: { token: string }) {
   const { data, error, reload } = useResource<{ appointment: Appointment }>(url);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState("");
+  const [when, setWhen] = useState("");
+  const [video, setVideo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
 
@@ -105,12 +107,40 @@ export function AppointmentLink({ token }: { token: string }) {
               onChange={setNote}
               placeholder="For example, any weekday after 3 pm next week"
             />
+            <label className="flex flex-col gap-1 text-small font-medium text-ink-900">
+              A time that would suit (optional)
+              <input
+                type="datetime-local"
+                step={900}
+                value={when}
+                onChange={(e) => setWhen(e.target.value)}
+                className="h-10 max-w-64 rounded-control border border-border-strong bg-surface px-3 text-body"
+              />
+            </label>
+            {a.mode !== "Video visit" && (
+              <label className="flex items-center gap-2 text-small text-ink-900">
+                <input
+                  type="checkbox"
+                  checked={video}
+                  onChange={(e) => setVideo(e.target.checked)}
+                  className="size-4"
+                />
+                I&apos;d rather have a video visit
+              </label>
+            )}
             <div className="flex gap-2">
               <Button
                 variant="primary"
                 loading={busy}
                 disabled={note.trim().length < 5}
-                onClick={() => send({ action: "change", note })}
+                onClick={() =>
+                  send({
+                    action: "change",
+                    note,
+                    ...(when ? { start: new Date(when).toISOString() } : {}),
+                    ...(video ? { setting: "telehealth" } : {}),
+                  })
+                }
               >
                 Send request
               </Button>

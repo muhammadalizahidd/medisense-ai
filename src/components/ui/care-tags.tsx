@@ -7,6 +7,7 @@ import {
   HardHat,
   HeartHandshake,
   House,
+  LogOut,
   MapPin,
   School,
   Target,
@@ -118,7 +119,7 @@ export function SettingTag({ mode, className }: { mode: string; className?: stri
   );
 }
 
-export type VisitKindId = "session" | "assessment" | "review" | "meeting";
+export type VisitKindId = "session" | "assessment" | "review" | "discharge" | "meeting";
 
 export const visitKinds: Record<
   VisitKindId,
@@ -137,6 +138,12 @@ export const visitKinds: Record<
     text: "text-visit-assessment",
   },
   review: { label: "Plan review", icon: Target, bar: "bg-visit-review", text: "text-visit-review" },
+  discharge: {
+    label: "Discharge visit",
+    icon: LogOut,
+    bar: "bg-visit-discharge",
+    text: "text-ink-700",
+  },
   meeting: {
     label: "Case conference",
     icon: Users,
@@ -167,8 +174,9 @@ export function IconTag({
 
 /** Which colour a visit takes, from the purpose it was booked for. */
 export function visitKindOf(purpose: string): VisitKindId {
+  if (/discharge/i.test(purpose)) return "discharge";
   if (/assessment/i.test(purpose)) return "assessment";
   if (/review/i.test(purpose)) return "review";
-  if (/meeting/i.test(purpose)) return "meeting";
+  if (/meeting|conference/i.test(purpose)) return "meeting";
   return "session";
 }

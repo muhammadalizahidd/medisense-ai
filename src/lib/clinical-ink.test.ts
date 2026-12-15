@@ -44,6 +44,7 @@ describe("Clinical Ink", () => {
       "program-ndis-bg",
       "visit-session",
       "visit-meeting",
+      "visit-discharge",
     ])
       expect(shared.has(`--color-${name}`), name).toBe(true);
   });

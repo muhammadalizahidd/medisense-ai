@@ -41,6 +41,8 @@ export interface LeaveRequestDoc {
   from: string;
   to: string;
   note: string;
+  startMin?: number | null;
+  endMin?: number | null;
   status: LeaveStatus;
   requestedAt: Date;
   decidedBy: string | null;
@@ -93,9 +95,11 @@ function balance(
   let booked = 0;
   for (const off of t.timeOff ?? []) {
     if (balanceOf(off.reason) !== kind) continue;
+    // Part of a day uses a half day of the balance.
+    const weight = typeof off.startMin === "number" ? 0.5 : 1;
     for (const k of workingDays(t, off.from, off.to).days.filter(inYear)) {
-      if (k <= on) taken += 1;
-      else booked += 1;
+      if (k <= on) taken += weight;
+      else booked += weight;
     }
   }
   const waiting = pending
@@ -202,6 +206,8 @@ function toDto(r: LeaveRequestDoc, ctx: Context, t: TherapistDoc | undefined): L
     from: r.from,
     to: r.to,
     note: r.note,
+    startMin: r.startMin ?? null,
+    endMin: r.endMin ?? null,
     status: r.status,
     requestedAt: r.requestedAt.toISOString(),
     decidedBy: r.decidedBy,
@@ -423,6 +429,9 @@ export async function requestLeave(user: UserDoc, input: LeaveRequestInput) {
     from: input.from,
     to: input.to,
     note: input.note,
+    ...(typeof input.startMin === "number" && typeof input.endMin === "number"
+      ? { startMin: input.startMin, endMin: input.endMin }
+      : {}),
     status: "Pending",
     requestedAt: new Date(),
     decidedBy: null,
@@ -490,7 +499,17 @@ export async function decideLeave(
     await therapists.updateOne(
       { _id: r.therapistId },
       {
-        $push: { timeOff: { id: r._id.toHexString(), from: r.from, to: r.to, reason: r.type } },
+        $push: {
+          timeOff: {
+            id: r._id.toHexString(),
+            from: r.from,
+            to: r.to,
+            reason: r.type,
+            ...(typeof r.startMin === "number" && typeof r.endMin === "number"
+              ? { startMin: r.startMin, endMin: r.endMin }
+              : {}),
+          },
+        },
         $set: { availabilityUpdatedAt: decidedAt },
       },
     );

@@ -232,6 +232,21 @@ export interface TimeOff {
   from: string;
   to: string;
   reason: string;
+  /** Part of a single day: minutes after midnight, Brisbane. Missing means the whole day. */
+  startMin?: number | null;
+  endMin?: number | null;
+}
+
+/** Time a clinician has set aside (notes, travel, a meeting, admin): no visit is booked into it. */
+export interface ScheduleBlock {
+  id: string;
+  start: Date;
+  end: Date;
+  kind: "Notes" | "Travel" | "Meeting" | "Admin";
+  note: string;
+  createdAt: Date;
+  /** Set when removed; the record stays so the audit trail still makes sense. */
+  removedAt?: Date | null;
 }
 
 export interface TherapistProfile {
@@ -266,6 +281,8 @@ export interface TherapistDoc {
   weekly: WeeklyHours[];
   /** Leave and other days away; no new visits are offered on these days. */
   timeOff?: TimeOff[];
+  /** Blocked time. Kept on the clinician so every free-time check already has it. */
+  blocks?: ScheduleBlock[];
   /** One-off hours for a single date (Brisbane, YYYY-MM-DD) that replace the weekly hours that day. */
   extraDays?: { day: string; start: number; end: number }[];
   profile?: TherapistProfile;
@@ -578,7 +595,26 @@ export interface AppointmentDoc {
   noShow?: { attempts: string; concern: boolean; byName: string; at: Date } | null;
   /** A secure link the participant opens without an account to confirm or ask for a change. */
   publicLink?: { hash: string; expiresAt: Date } | null;
-  changeRequests?: { at: Date; note: string; resolved: boolean }[];
+  changeRequests?: {
+    at: Date;
+    note: string;
+    resolved: boolean;
+    /** What was asked for. Older requests carry only the note and read as "other". */
+    kind?: "time" | "setting" | "other";
+    start?: Date;
+    end?: Date;
+    setting?: VisitSetting;
+    /** "Patient", "Linh (mother)" or "Clinician". */
+    by?: string;
+    reason?: string;
+    /** How the clinician answered, once they have. */
+    decision?: {
+      outcome: "Accepted" | "Declined" | "Sent to scheduling";
+      note: string;
+      byName: string;
+      at: Date;
+    } | null;
+  }[];
   /** A custom series agreed at booking, instead of the referral frequency's default. */
   seriesPlan?: { visits: number; everyDays: number } | null;
   /** When the visit was moved, from where, why and by whom (AT-13). */

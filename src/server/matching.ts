@@ -56,10 +56,24 @@ function bookedOn(day: Date, appointments: AppointmentDoc[]): Interval[] {
     .map((a) => ({ start: brisbaneMinutes(a.start), end: brisbaneMinutes(a.end) }));
 }
 
-/** True when the day falls inside any of the therapist's time off. */
+/** True when the day falls inside any of the therapist's whole-day time off. */
 export function isAway(t: TherapistDoc, day: Date) {
   const key = day.toISOString().slice(0, 10);
-  return (t.timeOff ?? []).some((off) => off.from <= key && key <= off.to);
+  return (t.timeOff ?? []).some(
+    (off) => off.from <= key && key <= off.to && typeof off.startMin !== "number",
+  );
+}
+
+/** Part-day leave and blocked time on a day, as minutes after midnight. */
+function setAsideOn(t: TherapistDoc, day: Date): Interval[] {
+  const key = day.toISOString().slice(0, 10);
+  const leave = (t.timeOff ?? [])
+    .filter((off) => off.from <= key && key <= off.to && typeof off.startMin === "number")
+    .map((off) => ({ start: off.startMin ?? 0, end: off.endMin ?? 24 * 60 }));
+  const blocks = (t.blocks ?? [])
+    .filter((b) => !b.removedAt && brisbaneDay(b.start).getTime() === day.getTime())
+    .map((b) => ({ start: brisbaneMinutes(b.start), end: brisbaneMinutes(b.end) }));
+  return [...leave, ...blocks];
 }
 
 /** The hours worked on a day: a one-off date's hours if set, otherwise the weekly hours. */
@@ -87,6 +101,7 @@ export function isSlotFree(t: TherapistDoc, start: Date, appointments: Appointme
   const hours = hoursOn(t, day);
   if (!hours || slot.start < hours.start || slot.end > hours.end) return false;
   if (start.getTime() < Date.now() + 60 * 60_000) return false;
+  if (setAsideOn(t, day).some((s) => slot.start < s.end && s.start < slot.end)) return false;
   return ![...caseloadVisits(t, day), ...bookedOn(day, appointments)].some((busy) =>
     overlaps(busy, slot),
   );

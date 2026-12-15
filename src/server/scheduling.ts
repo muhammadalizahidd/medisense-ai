@@ -864,6 +864,10 @@ export const publicActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("change"),
     note: z.string().trim().min(5, "Tell us what would suit you").max(500),
+    /** The time they would like instead, when they name one. */
+    start: z.iso.datetime().optional(),
+    /** Or a different way to meet. */
+    setting: z.enum(["home", "telehealth"]).optional(),
   }),
 ]);
 
@@ -882,9 +886,31 @@ export async function publicAppointmentAction(
   if (input.action === "confirm") {
     await appointments.updateOne({ _id: v._id }, { $set: { confirmedByPatient: new Date() } });
   } else {
+    const wanted = input.start ? new Date(input.start) : null;
+    if (wanted && wanted.getTime() < Date.now()) {
+      throw new UserFacingError("Choose a time that hasn't passed.", 400);
+    }
     await appointments.updateOne(
       { _id: v._id },
-      { $push: { changeRequests: { at: new Date(), note: input.note, resolved: false } } },
+      {
+        $push: {
+          changeRequests: {
+            at: new Date(),
+            note: input.note,
+            resolved: false,
+            kind: wanted ? "time" : input.setting ? "setting" : "other",
+            by: "Patient",
+            reason: input.note,
+            ...(wanted
+              ? {
+                  start: wanted,
+                  end: new Date(wanted.getTime() + (v.end.getTime() - v.start.getTime())),
+                }
+              : {}),
+            ...(input.setting ? { setting: input.setting } : {}),
+          },
+        },
+      },
     );
     await notify(await adminIds(), {
       title: `Change requested for ${v.ref ?? "an appointment"}`,

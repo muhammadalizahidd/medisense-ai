@@ -39,6 +39,8 @@ export const PURPOSE_LABEL: Record<string, string> = {
   "Treatment Session": "Therapy session",
   Review: "Review",
   "Telehealth Consultation": "Telehealth consultation",
+  "Discharge Visit": "Discharge visit",
+  "Case Conference": "Case conference",
 };
 export const purposeLabel = (p: string | null | undefined) =>
   (p && PURPOSE_LABEL[p]) || "Not given";
