@@ -339,7 +339,6 @@ export function WaitingRoom({
             </p>
           )}
           <Button
-            size="lg"
             variant="primary"
             className="w-full"
             disabled={!waiting || busy || starting}
