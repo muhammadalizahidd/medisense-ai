@@ -54,9 +54,9 @@
 
 ## 7. Layout
 
-- Shell: sidebar 256px (64px rail at 1024–1279, drawer + bottom tab bar under 1024) · top bar 60px, sticky · content gutter 40px desktop / 24 tablet / 16 phone.
+- Shell (decided 15 Dec 2026): **the top navigation is the default** for every staff page and role, with the side bar as an option (Appearance, Navigation; saved as `appearance.nav`, `data-nav` on `<html>`). Top navigation: one `bg-surface` bar 72px tall (`--topnav-h`, which also sets `--topbar-h` from 768px), logo, the role's first menu section as items with count pills, **More ▾** for everything else (same list and search as the sidebar, from `navigationFor`), a next-visit pill with Start for therapists, Ask, New, Guide, Appearance, notifications and the avatar menu. Items that don't fit move into More from the right; the bar never wraps. Side layout: sidebar 256px (64px rail at 768–1279) · top bar 60px, sticky. Under 768px both use the bottom tab bar. Content gutter 40px desktop / 24 tablet / 16 phone.
 - Sidebar: "Live care" pinned first with a live dot; groups for sample modules carry a quiet "Sample" label; active item = `bg-sidebar-active text-sidebar-active-ink` + 3px accent inset bar; count badges are pills (`bg-accent-tint text-accent`; waiting/alert counts `bg-over-bg text-over`).
-- Top bar: breadcrumb · centred Ask Medisense field with ⌘K · + New · bell · audit · appearance · account (avatar, name, role).
+- Side-layout top bar: breadcrumb · centred Ask Medisense field with ⌘K · + New · bell · audit · appearance · account (avatar, name, role).
 - **Page headers, two variants only:**
   - `PageHeader variant="landing"`: Overview and therapist home only. A flat `bg-surface` panel, eyebrow, `text-display` greeting, one summary line, status on the right. No gradient, no photo inside working screens.
   - `PageHeader variant="compact"` (everything else, about 104px): back link, `text-h1-compact` title, status tag, Live badge, one meta line (age · suburb · funding · `font-mono` reference), actions on the right (one secondary, ghost for the rest, danger as red ghost text, overflow ⋯).
@@ -105,7 +105,7 @@ Routes, functionality, workflows and business rules: Clinical Lead-only triage, 
 
 ## 13. Clinical Ink (default theme, approved 14 Dec 2026)
 
-Reference: `design-reference/workflow-video/`; plan: `docs/reference-ui-parity-plan.md`. A white sidebar with a solid green active item on a pale grey-green page. Where this section differs from §3 to §8, this section wins.
+Reference: `design-reference/workflow-video/`; plan: `docs/reference-ui-parity-plan.md`. A white navigation (the top bar by default; a white sidebar in side mode) with a solid green active item on a pale grey-green page. Where this section differs from §3 to §8, this section wins.
 
 - **Selection is near-black ink** for chips, filter pills, visit-type tabs, the Assessments / Treatment plans switch and avatar circles. Use `bg-select text-on-select border-select` and `bg-avatar text-on-avatar`, never a colour of your own: in every other theme these tokens resolve to that theme's accent and avatar colours.
 - **Green stays** for primary buttons, the active sidebar item, tab underline, step-card outline, ticked cards, goal number circles and progress bars. Review decisions stay semantic (Achieved and Continue green, Modify amber, Stop red).

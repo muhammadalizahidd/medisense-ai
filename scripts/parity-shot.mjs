@@ -222,11 +222,12 @@ try {
       await settle();
       if (init)
         await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: init.identifier });
-      if (shot.theme || shot.type) {
+      if (shot.theme || shot.type || shot.nav) {
         // The app re-applies the account's saved look once it loads, so the forced one is held.
         const want = {
           ...(shot.theme && { theme: shot.theme, accent: "paired" }),
           ...(shot.type && { type: shot.type }),
+          ...(shot.nav && { nav: shot.nav }),
         };
         await run(
           `(()=>{const h=document.documentElement,w=${JSON.stringify(want)};const apply=()=>{for(const [k,v] of Object.entries(w))if(h.dataset[k]!==v)h.dataset[k]=v;if(w.theme&&h.getAttribute("style")?.includes("--color-"))h.removeAttribute("style")};apply();new MutationObserver(apply).observe(h,{attributes:true})})()`,
