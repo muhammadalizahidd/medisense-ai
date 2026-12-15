@@ -11,7 +11,9 @@ import {
   THEMES,
   type ThemeId,
 } from "@/app/theme-script";
+import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
+import { useNavMode } from "@/lib/nav-mode";
 
 /**
  * Page, sidebar and accent of each theme, for the swatches only. These preview other themes, so
@@ -70,6 +72,7 @@ export function ThemeMenu({
   brand?: { active: boolean; onChange: (on: boolean) => void };
 }) {
   const theme = useSyncExternalStore(subscribe, activeTheme, () => DEFAULT_APPEARANCE.theme);
+  const navMode = useNavMode();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -203,6 +206,24 @@ export function ThemeMenu({
               ))}
             </div>
           ))}
+          {!floating && !brand && (
+            <div className="mt-1 border-t border-border px-1 pt-2 pb-1">
+              <p className="px-1.5 pb-1.5 label-caps">Navigation</p>
+              <Segmented
+                label="Navigation"
+                value={navMode === "side" ? "side" : "top"}
+                onChange={(nav) => {
+                  const next = { ...loadAppearance(), nav };
+                  saveAppearance(next);
+                  persistAppearance(next);
+                }}
+                options={[
+                  { id: "top", label: "Top bar" },
+                  { id: "side", label: "Side bar" },
+                ]}
+              />
+            </div>
+          )}
           {/* The profile page isn't open to everyone who uses an app, so the apps leave it out. */}
           {!floating && !brand && (
             <Link

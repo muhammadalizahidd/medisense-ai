@@ -48,6 +48,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       data-type="clinical"
       data-density="comfortable"
       data-text="default"
+      data-nav="top"
       suppressHydrationWarning
       className={fontVariables}
     >
@@ -68,7 +69,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <NoteAssistEverywhere />
         <NamePhotos />
         <div className="flex min-h-screen bg-page">
-          <div data-chrome className="contents">
+          <div data-chrome data-side-only className="contents">
             <Suspense
               fallback={
                 <div className="xl:w-sidebar hidden h-screen w-16 flex-none border-r border-sidebar-border bg-sidebar md:block" />

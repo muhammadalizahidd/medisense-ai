@@ -5,7 +5,6 @@ import { WelcomeTour } from "./welcome-tour";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Bell,
   ChevronRight,
   HeartPulse,
   History,
@@ -18,18 +17,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAiEnabled, useAiText } from "@/components/ai/ai-switch";
 import { AiIcon } from "@/components/ai/provenance";
-import { cn } from "@/lib/cn";
-import { api, useLiveEvents, useResource, useSession } from "@/lib/live/client";
-import { toast } from "@/components/ui/toast";
-import { relativeTime } from "@/lib/live/time";
-import type { NotificationDto } from "@/lib/live/types";
+import { useSession } from "@/lib/live/client";
+import { useNavMode } from "@/lib/nav-mode";
 import { isStandalone, routeMeta } from "@/lib/navigation";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
-import { useUnreadMessages } from "@/features/live/conversations";
 import { useDemoStore } from "@/state/demo-store";
+import { Notifications } from "./notifications";
 import { QuickAdd } from "./quick-add";
 import { ShellDate } from "./shell-date";
 import { ThemeMenu } from "./theme-menu";
+import { TopNav } from "./top-nav";
 import { WorkspaceMenu } from "./workspace-menu";
 
 /** Both open only on a click, so their code (the assistant alone is 500+ lines) loads then. */
@@ -39,172 +36,6 @@ const AssistantPanel = dynamic(() => import("./assistant-panel").then((m) => m.A
 const AuditDrawer = dynamic(() => import("./audit-drawer").then((m) => m.AuditDrawer), {
   ssr: false,
 });
-
-function Notifications() {
-  const role = useDemoStore((s) => s.role);
-  const all = useDemoStore((s) => s.story.notices);
-  const markRead = useDemoStore((s) => s.markNoticesRead);
-  const notices = all.filter((n) => n.to === role);
-  const { user } = useSession();
-  const live = useResource<{ notifications: NotificationDto[] }>(
-    user ? "/api/notifications" : null,
-    (event) => event.type === "notification",
-  );
-  const liveNotes = user ? (live.data?.notifications ?? []) : [];
-  const liveUnread = liveNotes.filter((n) => !n.read).length;
-  const unreadMessages = useUnreadMessages(user?.role === "therapist" || user?.role === "admin");
-  const unread = notices.filter((n) => !n.read).length + liveUnread + unreadMessages;
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  // A new notification pops up at once, so nobody has to notice a dot to know something arrived.
-  useLiveEvents((event) => {
-    if (event.type === "notification")
-      toast(event.payload.title, { tone: "info", detail: "Open the bell to see it." });
-  }, Boolean(user));
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
-    const onClick = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onClick);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onClick);
-    };
-  }, [open]);
-
-  return (
-    <div className="relative">
-      <button
-        ref={button}
-        type="button"
-        aria-expanded={open}
-        aria-label={unread ? `${unread} new notifications` : "Notifications"}
-        onClick={() => {
-          if (!open) {
-            markRead(role);
-            if (liveUnread)
-              void api("/api/notifications", { method: "POST" }).then(live.reload, () => undefined);
-          }
-          setOpen(!open);
-        }}
-        className={cn(
-          "relative flex size-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-fast)",
-          unread > 0
-            ? "bg-over-bg text-over hover:bg-over-bg"
-            : "text-ink-700 hover:bg-sunken hover:text-ink-900",
-        )}
-      >
-        {unread > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 animate-ping rounded-full bg-over-bg motion-reduce:hidden"
-            style={{ animationIterationCount: 3 }}
-          />
-        )}
-        <Bell className="relative size-5" strokeWidth={2} aria-hidden="true" />
-        {unread > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-over px-1 text-caption font-bold text-on-accent ring-2 ring-topbar"
-          >
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </button>
-      {open && (
-        <div
-          ref={panel}
-          className="absolute top-12 right-0 z-30 w-96 overflow-hidden rounded-card border border-border bg-raised shadow-overlay"
-        >
-          <div className="flex items-center justify-between gap-3 bg-sunken px-4 py-3">
-            <h2 className="flex items-center gap-2 text-section font-semibold">
-              <Bell className="size-4.5 text-accent" aria-hidden="true" /> Notifications
-            </h2>
-            {unread > 0 && (
-              <span className="rounded-full bg-over px-2 py-0.5 text-caption font-bold text-on-accent">
-                {unread} new
-              </span>
-            )}
-          </div>
-          {unreadMessages > 0 && (
-            <Link
-              href={user?.role === "admin" ? "/care/messages" : "/messages"}
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 border-t border-border bg-accent-tint px-4 py-2.5 text-small font-semibold text-ink-900 hover:no-underline"
-            >
-              <span className="size-2 rounded-full bg-over-dot" aria-hidden="true" />
-              {unreadMessages} unread {unreadMessages === 1 ? "message" : "messages"}
-            </Link>
-          )}
-          {liveNotes.length > 0 && (
-            <ul className="max-h-[26rem] overflow-y-auto">
-              {liveNotes.map((n) => (
-                <li key={n.id} className="border-t border-border">
-                  <Link
-                    href={n.href}
-                    onClick={() => setOpen(false)}
-                    className={cn(
-                      "relative flex gap-3 px-4 py-3 text-ink-900 hover:bg-canvas hover:no-underline",
-                      !n.read && "bg-accent-tint",
-                    )}
-                  >
-                    {!n.read && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent-fill"
-                      />
-                    )}
-                    <span className="grid size-9 flex-none place-items-center rounded-full bg-surface text-accent shadow-lift">
-                      <Bell className="size-4" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-small font-semibold">{n.title}</span>
-                      <span className="block text-caption text-ink-700">{n.body}</span>
-                      <span className="mt-0.5 block text-caption text-ink-500">
-                        {relativeTime(n.createdAt)}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {(liveNotes.length > 0 || unreadMessages > 0) &&
-          notices.length === 0 ? null : notices.length === 0 ? (
-            <p className="border-t border-border px-4 py-4 text-small text-ink-700">
-              Nothing new. Reminders and escalations will appear here.
-            </p>
-          ) : (
-            <ul>
-              {notices.map((n) => (
-                <li key={n.id} className="border-t border-border">
-                  <Link
-                    href={n.href}
-                    onClick={() => setOpen(false)}
-                    className="block px-4 py-2.5 text-small text-ink-900 hover:bg-canvas hover:no-underline"
-                  >
-                    {n.text}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * Back on every page but the home page: to the page before, or one level up when this page was
@@ -239,13 +70,16 @@ export function TopBar() {
   const ai = useAiEnabled();
   const text = useAiText();
   const askField = useRef<HTMLInputElement>(null);
+  const mode = useNavMode();
 
   // Cmd/Ctrl+K jumps to Ask Medisense from anywhere.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        askField.current?.focus();
+        // The side layout has the Ask field; the top navigation opens the panel itself.
+        if (document.documentElement.dataset.nav === "side") askField.current?.focus();
+        else openAssistant("");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -272,84 +106,90 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-8 print:hidden">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          {pathname !== "/" && <BackButton pathname={pathname} />}
-          <nav
-            aria-label="Breadcrumb"
-            className="hidden min-w-0 items-center gap-1.5 text-small sm:flex"
-          >
-            <span className="hidden text-ink-500 2xl:inline">{text(section)}</span>
-            <ChevronRight
-              className="hidden size-3.5 flex-none text-ink-500 2xl:block"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            <span className="max-w-48 truncate font-medium text-ink-900" aria-current="page">
-              {text(page)}
-            </span>
-          </nav>
-
-          <form
-            data-ai-only
-            data-tour="ask"
-            onSubmit={(e) => {
-              e.preventDefault();
-              openAssistant(draftQuestion);
-            }}
-            className="hidden h-9 max-w-115 min-w-56 flex-1 items-center gap-2 rounded-control border border-border bg-surface pr-1.5 pl-3 text-ink-500 focus-within:border-accent focus-within:shadow-focus lg:flex"
-          >
-            <AiIcon className="size-4" />
-            <input
-              ref={askField}
-              type="text"
-              value={draftQuestion}
-              onChange={(e) => setDraftQuestion(e.target.value)}
-              aria-label="Ask Medisense"
-              aria-keyshortcuts="Control+K Meta+K"
-              placeholder="Ask Medisense about patients, referrals, visits…"
-              className="min-w-0 flex-1 border-0 bg-transparent text-small text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
-            />
-            <kbd className="hidden rounded-tag border border-border px-1.5 font-mono text-label text-ink-500 2xl:block">
-              ⌘K
-            </kbd>
-            <button
-              type="submit"
-              className="group inline-flex h-7 flex-none cursor-pointer items-center gap-1 rounded-tag bg-accent-fill px-2.5 text-caption font-semibold text-on-accent shadow-lift transition-all duration-(--duration-fast) hover:-translate-y-px hover:bg-accent-fill-hover active:scale-95"
+      {mode !== "side" && <TopNav onAsk={() => openAssistant("")} />}
+      {mode !== "top" && (
+        <header
+          data-side-only
+          className="sticky top-0 z-20 flex min-h-(--topbar-h) items-center justify-between gap-4 border-b border-border bg-topbar px-4 py-2 md:px-6 xl:pr-6 xl:pl-8 print:hidden"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            {pathname !== "/" && <BackButton pathname={pathname} />}
+            <nav
+              aria-label="Breadcrumb"
+              className="hidden min-w-0 items-center gap-1.5 text-small sm:flex"
             >
-              Ask
-              <ArrowUpRight
-                className="size-3.5 transition-transform duration-(--duration-fast) group-hover:translate-x-px group-hover:-translate-y-px"
+              <span className="hidden text-ink-500 2xl:inline">{text(section)}</span>
+              <ChevronRight
+                className="hidden size-3.5 flex-none text-ink-500 2xl:block"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
+              <span className="max-w-48 truncate font-medium text-ink-900" aria-current="page">
+                {text(page)}
+              </span>
+            </nav>
+
+            <form
+              data-ai-only
+              data-tour="ask"
+              onSubmit={(e) => {
+                e.preventDefault();
+                openAssistant(draftQuestion);
+              }}
+              className="hidden h-9 max-w-115 min-w-56 flex-1 items-center gap-2 rounded-control border border-border bg-surface pr-1.5 pl-3 text-ink-500 focus-within:border-accent focus-within:shadow-focus lg:flex"
+            >
+              <AiIcon className="size-4" />
+              <input
+                ref={askField}
+                type="text"
+                value={draftQuestion}
+                onChange={(e) => setDraftQuestion(e.target.value)}
+                aria-label="Ask Medisense"
+                aria-keyshortcuts="Control+K Meta+K"
+                placeholder="Ask Medisense about patients, referrals, visits…"
+                className="min-w-0 flex-1 border-0 bg-transparent text-small text-ink-900 outline-none placeholder:text-ink-500 focus-visible:shadow-none"
+              />
+              <kbd className="hidden rounded-tag border border-border px-1.5 font-mono text-label text-ink-500 2xl:block">
+                ⌘K
+              </kbd>
+              <button
+                type="submit"
+                className="group inline-flex h-7 flex-none cursor-pointer items-center gap-1 rounded-tag bg-accent-fill px-2.5 text-caption font-semibold text-on-accent shadow-lift transition-all duration-(--duration-fast) hover:-translate-y-px hover:bg-accent-fill-hover active:scale-95"
+              >
+                Ask
+                <ArrowUpRight
+                  className="size-3.5 transition-transform duration-(--duration-fast) group-hover:translate-x-px group-hover:-translate-y-px"
+                  aria-hidden="true"
+                />
+              </button>
+            </form>
+          </div>
+
+          <div className="flex flex-none items-center justify-end gap-1">
+            <AppLinks />
+            <PageGuideButton />
+            <QuickAdd />
+
+            <Notifications />
+
+            <button
+              type="button"
+              aria-label="Open audit trail"
+              onClick={() => setAuditOpen(true)}
+              className="flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900"
+            >
+              <History className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
-          </form>
-        </div>
 
-        <div className="flex flex-none items-center justify-end gap-1">
-          <AppLinks />
-          <PageGuideButton />
-          <QuickAdd />
+            <ThemeMenu />
 
-          <Notifications />
+            <ShellDate className="hidden text-small whitespace-nowrap text-ink-700" />
 
-          <button
-            type="button"
-            aria-label="Open audit trail"
-            onClick={() => setAuditOpen(true)}
-            className="flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-700 transition-colors duration-(--duration-fast) hover:bg-sunken hover:text-ink-900"
-          >
-            <History className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
-          </button>
-
-          <ThemeMenu />
-
-          <ShellDate className="hidden text-small whitespace-nowrap text-ink-700" />
-
-          <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border sm:block" />
-          <WorkspaceMenu />
-        </div>
-      </header>
+            <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border sm:block" />
+            <WorkspaceMenu />
+          </div>
+        </header>
+      )}
 
       <WelcomeTour />
       {auditOpen && <AuditDrawer open onClose={() => setAuditOpen(false)} />}

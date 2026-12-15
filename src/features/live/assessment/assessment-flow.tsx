@@ -244,7 +244,7 @@ export function AssessmentFlow({
         })}
       </ol>
 
-      <div className="sticky top-15 z-10">
+      <div className="sticky top-(--topbar-h) z-10">
         <RecordingBar a={a} rec={rec} />
       </div>
 

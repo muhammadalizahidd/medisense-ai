@@ -11,14 +11,11 @@ import { caseNotes } from "@/data/case-note";
 import { cn } from "@/lib/cn";
 import { isActive, isStandalone, navigationFor, roleUsers } from "@/lib/navigation";
 import { pageAccessFor } from "@/lib/permissions/pages";
-import { useUnreadMessages } from "@/features/live/conversations";
-import { preload, useResource, useSession } from "@/lib/live/client";
+import { preload, useSession } from "@/lib/live/client";
 import { defaultSystemFilters, systemOverviewUrl } from "@/lib/live/system-reports";
 import { useDemoStore } from "@/state/demo-store";
 import { photoFor } from "@/lib/avatars";
-import type { TaskRow } from "@/lib/live/coord";
-import type { WorkspaceDto } from "@/lib/live/workspace";
-import { myFollowUps, notesToFinish } from "@/lib/live/workspace-counts";
+import { useMenuAlerts } from "./menu-alerts";
 
 export const darkFocus = { "--shadow-focus": "var(--shadow-focus-dark)" } as CSSProperties;
 
@@ -115,26 +112,8 @@ export function Sidebar() {
     const t = setTimeout(() => preload([systemOverviewUrl(defaultSystemFilters())]), 4000);
     return () => clearTimeout(t);
   }, [readsReports]);
-  const unreadMessages = useUnreadMessages(
-    account?.role === "therapist" || account?.role === "admin",
-  );
   // A therapist's menu shows what is waiting: the same figures Today counts.
-  const workspace = useResource<WorkspaceDto>(
-    therapist ? "/api/care/workspace" : null,
-    (e) => e.type === "care" || e.type === "notification",
-  ).data;
-  const followUps = useResource<{ rows: TaskRow[] }>(
-    therapist ? "/api/care/coordination" : null,
-    (e) => e.type === "care",
-  ).data;
-  const waiting: Record<string, number> = {
-    "/messages": unreadMessages,
-    "/care/messages": unreadMessages,
-    "/therapist/documentation": workspace ? notesToFinish(workspace).length : 0,
-    "/therapist/coordination": followUps
-      ? myFollowUps(followUps.rows).filter((r) => r.overdue).length
-      : 0,
-  };
+  const waiting = useMenuAlerts();
   const [searching, setSearching] = useState(false);
   const [collapsed, toggle] = useCollapsed();
   const router = useRouter();

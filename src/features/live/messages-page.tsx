@@ -155,7 +155,7 @@ export function MessagesPage({
   const messageHits = q.length >= 2 ? hits : [];
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-130 flex-col gap-3">
+    <div className="flex h-[calc(100dvh-var(--topbar-h)-2.75rem)] min-h-130 flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex size-9 items-center justify-center rounded-control bg-accent-tint text-accent">

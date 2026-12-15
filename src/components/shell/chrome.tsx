@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useNavMode } from "@/lib/nav-mode";
 import { isStandalone, usesDemoStore } from "@/lib/standalone";
 
 /*
@@ -28,7 +29,10 @@ function useStaffPage() {
 }
 
 export function ChromeSidebar() {
-  return useStaffPage() ? <Sidebar /> : null;
+  const staff = useStaffPage();
+  const mode = useNavMode();
+  // The top bar mode has no sidebar, so its code is not even fetched.
+  return staff && mode !== "top" ? <Sidebar /> : null;
 }
 
 export function ChromeTopBar() {

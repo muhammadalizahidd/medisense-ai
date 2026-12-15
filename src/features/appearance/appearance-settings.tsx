@@ -526,6 +526,15 @@ export function AppearanceSettings() {
           <Section title="Density and text size">
             <div className="flex flex-wrap items-center gap-4">
               <Segmented
+                label="Navigation"
+                value={a.nav ?? "top"}
+                onChange={(nav) => update({ nav })}
+                options={[
+                  { id: "top", label: "Top bar" },
+                  { id: "side", label: "Side bar" },
+                ]}
+              />
+              <Segmented
                 label="Density"
                 value={a.density}
                 onChange={(density) => update({ density })}

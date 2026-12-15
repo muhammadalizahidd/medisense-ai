@@ -2572,7 +2572,7 @@ function MessagesView({ myId }: { myId: string }) {
       </EmptyNote>
     );
   return (
-    <div className="grid h-[calc(100dvh-19.5rem)] min-h-[440px] overflow-hidden rounded-card border border-border bg-surface shadow-lift md:grid-cols-[320px_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-var(--topbar-h)-15.75rem)] min-h-[440px] overflow-hidden rounded-card border border-border bg-surface shadow-lift md:grid-cols-[320px_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-b border-border md:border-r md:border-b-0">
         <div className="flex h-[66px] flex-none items-center justify-between gap-3 border-b border-border px-4">
           <span className="text-section font-semibold text-ink-900">Conversations</span>

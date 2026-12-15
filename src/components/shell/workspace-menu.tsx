@@ -2,7 +2,16 @@
 
 import { confirmSignOut } from "@/components/shell/sign-out-confirm";
 
-import { ChevronDown, Compass, LayoutGrid, LogIn, LogOut, Palette, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  Compass,
+  History,
+  LayoutGrid,
+  LogIn,
+  LogOut,
+  Palette,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/premium";
@@ -33,9 +42,11 @@ const accountLabel = {
 } as const;
 
 /** The signed-in person, and the way to move between the four workspaces. */
-export function WorkspaceMenu() {
+/** `compact` keeps just the avatar until the window is very wide (the top navigation needs the room). */
+export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
   const role = useDemoStore((s) => s.role);
   const setRole = useDemoStore((s) => s.setRole);
+  const setAuditOpen = useDemoStore((s) => s.setAuditOpen);
   const sample = roleUsers[role];
   const live = useSession();
   const account = live.user;
@@ -122,7 +133,12 @@ export function WorkspaceMenu() {
             user.initials
           )}
         </span>
-        <span className="hidden max-w-44 min-w-0 flex-col md:flex">
+        <span
+          className={cn(
+            "hidden max-w-44 min-w-0 flex-col",
+            compact ? "min-[1700px]:flex" : "md:flex",
+          )}
+        >
           <span className="truncate text-small font-semibold">{user.name}</span>
           <span className="truncate text-caption text-ink-500">{user.title}</span>
         </span>
@@ -174,6 +190,17 @@ export function WorkspaceMenu() {
                       <Palette className="size-4 flex-none text-ink-500" aria-hidden="true" />
                       Appearance
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        setAuditOpen(true);
+                      }}
+                      className={rowClass}
+                    >
+                      <History className="size-4 flex-none text-ink-500" aria-hidden="true" />
+                      Audit trail
+                    </button>
                     <button
                       type="button"
                       onClick={() => {

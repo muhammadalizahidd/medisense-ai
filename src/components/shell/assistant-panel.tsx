@@ -378,7 +378,7 @@ export function AssistantPanel({
         aria-label="Ask Medisense AI"
         className={
           page
-            ? "flex h-[calc(100dvh-8.5rem)] min-h-[600px] flex-col overflow-hidden rounded-card border border-border bg-page"
+            ? "flex h-[calc(100dvh-var(--topbar-h)-4.75rem)] min-h-[600px] flex-col overflow-hidden rounded-card border border-border bg-page"
             : "fixed inset-y-0 right-0 z-41 flex w-180 max-w-full flex-col overflow-hidden rounded-l-sheet bg-page shadow-overlay"
         }
       >

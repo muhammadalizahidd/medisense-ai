@@ -16,7 +16,7 @@ export function AppearanceSync() {
     if (!user?.appearance || applied.current === user.id) return;
     applied.current = user.id;
     if (JSON.stringify(user.appearance) !== JSON.stringify(loadAppearance())) {
-      saveAppearance(user.appearance);
+      saveAppearance({ ...user.appearance, nav: user.appearance.nav ?? "top" });
     }
   }, [user]);
   return null;

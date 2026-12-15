@@ -67,6 +67,8 @@ export type Appearance = {
   type: (typeof TYPES)[number];
   density: "comfortable" | "compact";
   text: "default" | "large" | "larger";
+  /** Where the menu sits: along the top (the default) or down the side. Older saves have none. */
+  nav?: "top" | "side";
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -77,6 +79,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   type: "clinical",
   density: "comfortable",
   text: "default",
+  nav: "top",
 };
 
 // Old data-palette values from the current app (saved as "medisense-theme"), migrated once.
@@ -107,6 +110,7 @@ function apply(){
   h.setAttribute("data-type",s.type);
   h.setAttribute("data-density",s.density);
   h.setAttribute("data-text",s.text);
+  h.setAttribute("data-nav",s.nav==="side"?"side":"top");
   if(s.accent==="custom"&&s.custom){for(var k in s.custom)h.style.setProperty(k,s.custom[k]);}
 }
 apply();
@@ -159,6 +163,7 @@ export function saveAppearance(next: Appearance) {
   h.dataset.type = next.type;
   h.dataset.density = next.density;
   h.dataset.text = next.text;
+  h.dataset.nav = next.nav === "side" ? "side" : "top";
   [
     "--color-accent",
     "--color-accent-hover",
