@@ -46,6 +46,8 @@ const browser = spawn(
     "--hide-scrollbars",
     "--no-first-run",
     "--use-fake-ui-for-media-stream",
+    // Captures must never show whoever is in front of this computer's real camera.
+    "--use-fake-device-for-media-stream",
     "--force-device-scale-factor=1",
     "about:blank",
   ],
