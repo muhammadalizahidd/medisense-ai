@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useResource, useToday } from "@/lib/live/client";
 import type { Program } from "@/lib/live/program";
 import {
@@ -132,9 +132,9 @@ export function useScheduleState() {
   );
 
   // Keep showing the last schedule while the next range loads, so moving between weeks doesn't blank.
-  const last = useRef<MyScheduleDto | null>(null);
-  if (resource.data) last.current = resource.data;
-  const data = resource.data ?? last.current;
+  const [last, setLast] = useState<MyScheduleDto | null>(null);
+  if (resource.data && resource.data !== last) setLast(resource.data);
+  const data = resource.data ?? last;
 
   const setView = useCallback((next: ScheduleView) => setViewState(next), []);
   const go = useCallback(

@@ -94,7 +94,7 @@ export function RequestSection({
                   className="text-caption font-semibold text-ink-700"
                   htmlFor={`decline-${r.index}`}
                 >
-                  Why can't you do it? The patient will see this.
+                  Why can&apos;t you do it? The patient will see this.
                 </label>
                 <input
                   id={`decline-${r.index}`}
@@ -145,7 +145,7 @@ export function RequestSection({
                 </Button>
                 {r.fit !== "free" && r.to.start !== null && (
                   <span className="text-caption text-ink-500">
-                    Can't accept: the time isn't free.
+                    Can&apos;t accept: the time isn&apos;t free.
                   </span>
                 )}
               </div>

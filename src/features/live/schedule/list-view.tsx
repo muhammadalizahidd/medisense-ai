@@ -4,6 +4,7 @@ import { Clock } from "lucide-react";
 import { VisitRow, shortDiscipline } from "@/components/care/visit-row";
 import { Button, ButtonLink } from "@/components/ui/button";
 import type { TagTone } from "@/components/ui/tag";
+import { useNow } from "@/lib/live/client";
 import { publicHoliday } from "@/lib/live/holidays";
 import {
   addDays,
@@ -115,11 +116,12 @@ export function ListView({ s }: { s: ScheduleState }) {
 }
 
 function Row({ e, s }: { e: ScheduleVisit; s: ScheduleState }) {
+  const now = useNow() ?? 0;
   const risk = e.flags.find((f) => f.kind === "risk");
   const video = e.setting === "Telehealth";
   const series = e.series ? `${e.series.index} of ${e.series.total} · ` : "";
   const startable = e.rawStatus === "booked" && dayOf(e.start) === s.today;
-  const upcoming = e.rawStatus === "booked" && Date.parse(e.start) > Date.now();
+  const upcoming = e.rawStatus === "booked" && Date.parse(e.start) > now;
   const open = () => s.setVisit(e.id);
   return (
     <div id={`visit-${e.id}`}>

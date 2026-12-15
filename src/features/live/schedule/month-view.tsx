@@ -3,6 +3,7 @@
 import { Check, Flag, Plane } from "lucide-react";
 import { programLook, ProgramTag, visitKinds } from "@/components/ui/care-tags";
 import { cn } from "@/lib/cn";
+import { useNow } from "@/lib/live/client";
 import { publicHoliday } from "@/lib/live/holidays";
 import {
   addDays,
@@ -36,13 +37,12 @@ function weeksOf(focus: string) {
   const rows = Math.ceil((Date.parse(last) - Date.parse(start)) / 86_400_000 / 7 + 1 / 7);
   return Array.from({ length: rows * 7 }, (_, i) => addDays(start, i));
 }
-
 export function MonthView({ s }: { s: ScheduleState }) {
+  const timeStamp = useNow() ?? 0;
   const data = s.data;
   if (!data) return null;
   const month = s.focus.slice(0, 7);
   const days = weeksOf(s.focus);
-  const timeStamp = Date.now();
   return (
     <section
       aria-label="Month"

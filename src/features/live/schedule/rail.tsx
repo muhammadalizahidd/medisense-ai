@@ -18,7 +18,6 @@ import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { api, useResource } from "@/lib/live/client";
-import { publicHoliday } from "@/lib/live/holidays";
 import {
   addDays,
   awayLabel,
@@ -366,7 +365,7 @@ export function BeforeVisitsCard({ events }: { events: ScheduleVisit[] }) {
   return (
     <RailCard title="Before this week's visits">
       {rows.length === 0 ? (
-        <p className="text-small text-ink-500">Nothing is waiting on this week's visits.</p>
+        <p className="text-small text-ink-500">Nothing is waiting on this week&apos;s visits.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {rows.map((g) => (

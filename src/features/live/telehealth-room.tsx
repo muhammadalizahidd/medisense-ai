@@ -122,9 +122,9 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
   const [settings, setSettings] = useState(false);
 
   const now = useNow();
-  const [, tick] = useState(0);
+  const [clock, setClock] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 1000);
+    const t = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   const device = useDeviceTest();
@@ -170,7 +170,7 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
   // Recording needs the clinician's go-ahead and every person's consent; the server enforces it too.
   const recordOk = c.recordingAllowed && Boolean(c.consents.recording?.given);
   const liveSec = c.admittedAt
-    ? Math.max(0, Math.floor((Date.now() - Date.parse(c.admittedAt)) / 1000))
+    ? Math.max(0, Math.floor((clock - Date.parse(c.admittedAt)) / 1000))
     : 0;
   const liveClock = `${Math.floor(liveSec / 60)}:${String(liveSec % 60).padStart(2, "0")}`;
   const beforeCall = c.state === "Not started" || c.state === "Waiting";
