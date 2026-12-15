@@ -625,6 +625,8 @@ export interface AppointmentDoc {
   feedback?: { rating: number; comment: string; at: Date } | null;
   /** The pre-visit brief AI drafted for the therapist, kept so it is written once. */
   aiBrief?: { points: { text: string; source: string }[]; checks: string[]; at: Date } | null;
+  /** The visiting therapist opened and read the patient's precaution for this visit. */
+  safetyRead?: { at: Date; byId: ObjectId; byName: string } | null;
   /** Travel planned at booking and recorded on the day, kept apart from clinical time. */
   travelPlan?: { bookedMinutes: number; recordedMinutes: number | null; charge: string } | null;
   /** Shared history created by reports-demo.ts; removable in one query. */
