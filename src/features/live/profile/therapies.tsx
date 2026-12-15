@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Hand, HeartPulse, Home, Plus, Video } from "lucide-react";
+import { ArrowRight, CircleDot, Hand, HeartPulse, Home, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -212,6 +212,7 @@ export function Therapies({
         me={me}
         canBook={canBook}
         onBook={onBook}
+        onPick={setPicked}
       />
     </div>
   );
@@ -225,6 +226,7 @@ function TherapyView({
   me,
   canBook,
   onBook,
+  onPick,
 }: {
   t: Therapy;
   p: ClientDetailDto;
@@ -233,6 +235,7 @@ function TherapyView({
   me: string | undefined;
   canBook: boolean;
   onBook: () => void;
+  onPick: (key: string) => void;
 }) {
   const office = base === "/care";
   const now = useNow() ?? 0;
@@ -336,7 +339,21 @@ function TherapyView({
       fill: p.discharged ? 100 : 0,
     },
   ];
-  const step = steps.findIndex((x) => x.fill < 100);
+  // An assessment with no plan behind it is a report-only service: three steps, no sessions.
+  const assessOnly = Boolean(currentRow) && !planId && !p.discharged;
+  const shownSteps = assessOnly
+    ? [
+        { label: "Assessment visit", sub: "", fill: a ? 100 : 0, late: false },
+        {
+          label: "Report & sign",
+          sub: "",
+          fill: a?.signedAt ? 100 : a ? 50 : 0,
+          late: false,
+        },
+        { label: "Closed", sub: "", fill: a?.reviewed || a?.signedAt ? 100 : 0, late: false },
+      ]
+    : steps;
+  const step = shownSteps.findIndex((x) => x.fill < 100);
 
   // The one thing waiting in this therapy, if any: a session to close off or a note to sign.
   const waiting = sessions.find(
@@ -371,15 +388,38 @@ function TherapyView({
     body = (
       <div className="grid items-stretch gap-3.5 lg:grid-cols-[515fr_645fr]">
         <AssessmentPanel row={currentRow} others={rowsFor} base={base} />
-        <PlanPanel
-          plan={plan}
-          sessions={sessions}
-          assessmentHref={href}
-          canAct={canAct}
-          loading={Boolean(planId) && !latest.error}
-          draft={draft}
-          base={base}
-        />
+        {assessOnly ? (
+          <section className="flex flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface px-6 py-10 text-center">
+            <CircleDot className="size-8 text-ink-700" aria-hidden="true" />
+            <h3 className="text-section font-bold text-ink-900">No plan for this assessment</h3>
+            <p className="max-w-md text-small text-ink-500">
+              This is an assessment-only service. Its result is a report and a recommendation
+              {p.needs.some((n) => n.id !== t.key)
+                ? " that can lead to another service on this record."
+                : "."}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {p.needs
+                .filter((n) => n.id !== t.key)
+                .slice(0, 1)
+                .map((n) => (
+                  <Button key={n.id} variant="secondary" size="sm" onClick={() => onPick(n.id)}>
+                    Open {n.support}
+                  </Button>
+                ))}
+            </div>
+          </section>
+        ) : (
+          <PlanPanel
+            plan={plan}
+            sessions={sessions}
+            assessmentHref={href}
+            canAct={canAct}
+            loading={Boolean(planId) && !latest.error}
+            draft={draft}
+            base={base}
+          />
+        )}
       </div>
     );
 
@@ -391,7 +431,10 @@ function TherapyView({
             <Icon className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-section font-bold text-ink-900">{t.name}</h2>
+            <h2 className="text-section font-bold text-ink-900">
+              {t.name}
+              {assessOnly ? " · Assessment only" : ""}
+            </h2>
             <p className="flex flex-wrap items-center gap-x-1 text-caption text-ink-500">
               {therapist ?? "No therapist yet"}
               {where && (
@@ -412,13 +455,16 @@ function TherapyView({
           )}
           {href && (
             <ButtonLink href={href} size="sm" variant="primary">
-              Open {t.discipline === "Occupational Therapy" ? "OT care" : "care"}
+              Open{assessOnly ? "" : t.discipline === "Occupational Therapy" ? " OT care" : " care"}
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </ButtonLink>
           )}
         </div>
-        <ol aria-label="Where this therapy is" className="mt-3 grid grid-cols-5 gap-1.5">
-          {steps.map((x, i) => (
+        <ol
+          aria-label="Where this therapy is"
+          className={cn("mt-3 grid gap-1.5", assessOnly ? "grid-cols-3 md:w-2/3" : "grid-cols-5")}
+        >
+          {shownSteps.map((x, i) => (
             <li key={x.label} aria-current={i === step ? "step" : undefined} className="min-w-0">
               <span className="block h-1.5 overflow-hidden rounded-full bg-sunken">
                 <span

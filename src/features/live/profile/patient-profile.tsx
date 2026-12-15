@@ -49,7 +49,12 @@ import { ProfileHeader, ProfileTabs } from "./profile-header";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
 import { Therapies } from "./therapies";
 import { TherapistOverview } from "./therapist-overview";
-import { TherapistDetails, TherapistDocuments, TherapistHistory } from "./therapist-tabs";
+import {
+  TherapistDetails,
+  TherapistDocuments,
+  TherapistHistory,
+  TherapistVisits,
+} from "./therapist-tabs";
 import { treatmentsOf } from "./treatments";
 
 type TabId = "overview" | "therapies" | "visits" | "documents" | "details" | "history";
@@ -432,55 +437,58 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="visits" value={tab}>
-        <Panel title="Visits">
-          {!office && (
-            <div className="mb-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <FigureTile label="Upcoming" value={upcoming.length} />
-                <FigureTile
-                  label="To close off"
-                  value={closeOff.length}
-                  tone={closeOff.length ? "over" : "default"}
-                />
-                <FigureTile
-                  label="Completed"
-                  value={past.filter((v) => v.status === "completed").length}
-                />
-                <FigureTile
-                  label="Did not attend"
-                  value={past.filter((v) => v.status === "no-show").length}
-                />
+        {!office && <TherapistVisits visits={visits} now={now} onChanged={reload} />}
+        {office && (
+          <Panel title="Visits">
+            {!office && (
+              <div className="mb-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <FigureTile label="Upcoming" value={upcoming.length} />
+                  <FigureTile
+                    label="To close off"
+                    value={closeOff.length}
+                    tone={closeOff.length ? "over" : "default"}
+                  />
+                  <FigureTile
+                    label="Completed"
+                    value={past.filter((v) => v.status === "completed").length}
+                  />
+                  <FigureTile
+                    label="Did not attend"
+                    value={past.filter((v) => v.status === "no-show").length}
+                  />
+                </div>
+                <div className="w-fit max-w-full">
+                  <Segmented
+                    label="Show visits"
+                    options={[
+                      { id: "all" as const, label: "All" },
+                      { id: "upcoming" as const, label: "Upcoming" },
+                      { id: "closeoff" as const, label: "To close off" },
+                      { id: "past" as const, label: "Past" },
+                    ]}
+                    value={visitFilter}
+                    onChange={setVisitFilter}
+                  />
+                </div>
               </div>
-              <div className="w-fit max-w-full">
-                <Segmented
-                  label="Show visits"
-                  options={[
-                    { id: "all" as const, label: "All" },
-                    { id: "upcoming" as const, label: "Upcoming" },
-                    { id: "closeoff" as const, label: "To close off" },
-                    { id: "past" as const, label: "Past" },
-                  ]}
-                  value={visitFilter}
-                  onChange={setVisitFilter}
-                />
-              </div>
-            </div>
-          )}
-          <VisitList
-            visits={
-              office || visitFilter === "all"
-                ? [...upcoming, ...past]
-                : visitFilter === "upcoming"
-                  ? upcoming
-                  : visitFilter === "closeoff"
-                    ? closeOff
-                    : past
-            }
-            show="therapist"
-            onChanged={reload}
-            emptyText="No visits yet."
-          />
-        </Panel>
+            )}
+            <VisitList
+              visits={
+                office || visitFilter === "all"
+                  ? [...upcoming, ...past]
+                  : visitFilter === "upcoming"
+                    ? upcoming
+                    : visitFilter === "closeoff"
+                      ? closeOff
+                      : past
+              }
+              show="therapist"
+              onChanged={reload}
+              emptyText="No visits yet."
+            />
+          </Panel>
+        )}
       </TabPanel>
 
       <TabPanel id="details" value={tab}>

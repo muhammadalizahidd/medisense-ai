@@ -3,12 +3,14 @@
 import { FileText, Search, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import type { AssessRow } from "@/lib/live/assess";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
-import { birthDate, relativeTime, shortDate } from "@/lib/live/time";
-import type { ClientDetailDto } from "@/lib/live/types";
+import { api } from "@/lib/live/client";
+import { birthDate, relativeTime, shortDate, timeOfDay } from "@/lib/live/time";
+import type { AppointmentDto, ClientDetailDto } from "@/lib/live/types";
+import { VisitList } from "../visit-list";
 import { Panel } from "../bits";
 import { Chip } from "../unified/bits";
 
@@ -415,5 +417,194 @@ export function TherapistHistory({ p }: { p: ClientDetailDto }) {
         </Link>
       </p>
     </Panel>
+  );
+}
+
+const PAGE = 10;
+
+/** Visits in the order a therapist works them: what is ahead, what needs closing off, then history by month. */
+export function TherapistVisits({
+  visits,
+  now,
+  onChanged,
+}: {
+  visits: AppointmentDto[];
+  now: number;
+  onChanged: () => void;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [discipline, setDiscipline] = useState("all");
+
+  const kept = visits.filter((v) => discipline === "all" || v.discipline === discipline);
+  const upcoming = kept
+    .filter((v) => v.status === "booked" && new Date(v.end).getTime() >= now)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const toClose = kept
+    .filter((v) => v.status === "booked" && new Date(v.end).getTime() < now)
+    .sort((a, b) => b.start.localeCompare(a.start));
+  const past = kept
+    .filter((v) => v.status !== "booked")
+    .sort((a, b) => b.start.localeCompare(a.start));
+  const pages = Math.max(1, Math.ceil(past.length / PAGE));
+  const shown = past.slice((page - 1) * PAGE, page * PAGE);
+  const byMonth = shown.reduce<Record<string, AppointmentDto[]>>((acc, v) => {
+    const key = new Date(v.start).toLocaleDateString("en-AU", { month: "long", year: "numeric" });
+    (acc[key] ??= []).push(v);
+    return acc;
+  }, {});
+  const disciplines = [...new Set(visits.map((v) => v.discipline))];
+
+  async function didNotAttend() {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const id of picked)
+        await api(`/api/visits/${id}/outcome`, { body: { outcome: "no-show" } });
+      setPicked([]);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't record that.");
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tile = (label: string, value: number, hot = false) => (
+    <div
+      className={`rounded-control px-3.5 py-2.5 ${hot ? "bg-over-bg text-over" : "bg-sunken text-ink-900"}`}
+    >
+      <p className="label-caps">{label}</p>
+      <p className="text-section font-bold">{value}</p>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {tile("Upcoming", upcoming.length)}
+        {tile("To close off", toClose.length, toClose.length > 0)}
+        {tile("Completed", visits.filter((v) => v.status === "completed").length)}
+        {tile("Did not attend", visits.filter((v) => v.status === "no-show").length)}
+      </div>
+      {disciplines.length > 1 && (
+        <Segmented
+          label="Therapy"
+          options={[
+            { id: "all", label: "All therapies" },
+            ...disciplines.map((d) => ({ id: d, label: d })),
+          ]}
+          value={discipline}
+          onChange={(d) => {
+            setDiscipline(d);
+            setPage(1);
+          }}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-small text-over">
+          {error}
+        </p>
+      )}
+
+      <Panel title={`Upcoming ${upcoming.length}`}>
+        <VisitList
+          visits={upcoming}
+          show="therapist"
+          onChanged={onChanged}
+          emptyText="Nothing booked ahead."
+        />
+      </Panel>
+
+      {toClose.length > 0 && (
+        <Panel title={`To close off ${toClose.length}`}>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-small">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={picked.length === toClose.length}
+                onChange={(e) => setPicked(e.target.checked ? toClose.map((v) => v.id) : [])}
+              />
+              Select all
+            </label>
+            {picked.length > 0 && (
+              <>
+                <span className="text-ink-500">{picked.length} selected</span>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={didNotAttend}>
+                  Did not attend
+                </Button>
+              </>
+            )}
+            <span className="ml-auto text-caption text-ink-500">
+              Open a visit to mark it attended and write the note.
+            </span>
+          </div>
+          <ul className="divide-y divide-border">
+            {toClose.map((v) => (
+              <li key={v.id} className="flex items-center gap-3 py-2.5 text-small">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${shortDate(v.start)}`}
+                  checked={picked.includes(v.id)}
+                  onChange={(e) =>
+                    setPicked(
+                      e.target.checked ? [...picked, v.id] : picked.filter((x) => x !== v.id),
+                    )
+                  }
+                />
+                <span className="w-28 flex-none">
+                  <b className="block text-ink-900">{timeOfDay(v.start)}</b>
+                  <span className="text-caption text-ink-500">{shortDate(v.start)}</span>
+                </span>
+                <span className="min-w-0 flex-1 text-ink-700">
+                  {v.discipline} · {v.therapistName}
+                </span>
+                <ButtonLink href={`/therapist/sessions/${v.id}`} size="sm" variant="secondary">
+                  Open visit
+                </ButtonLink>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      <Panel title={`Past visits ${past.length}`}>
+        {Object.entries(byMonth).map(([month, list]) => (
+          <section key={month} className="mb-4 last:mb-0">
+            <h3 className="mb-2 label-caps">{month}</h3>
+            <VisitList visits={list} show="therapist" onChanged={onChanged} emptyText="" />
+          </section>
+        ))}
+        {past.length === 0 && <p className="text-small text-ink-500">No past visits yet.</p>}
+        {pages > 1 && (
+          <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-small">
+            <span className="text-ink-500">
+              Page {page} of {pages}
+            </span>
+            <span className="flex gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={page === pages}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </Button>
+            </span>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
