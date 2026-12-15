@@ -112,7 +112,7 @@ function Tile({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-control border-2 px-3.5 py-2.5",
+        "min-w-0 rounded-control border-2 px-3.5 py-2.5 focus-within:shadow-focus",
         look === "today"
           ? "border-accent-fill bg-surface"
           : look === "target"
