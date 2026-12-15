@@ -23,6 +23,7 @@ export function ProfileHeader({
   tags,
   actions,
   more,
+  call,
 }: {
   name: string;
   photo: string | null;
@@ -32,6 +33,8 @@ export function ProfileHeader({
   actions: ReactNode;
   /** Less used actions, folded behind "More". */
   more: ReactNode;
+  /** The phone number, first among the actions. */
+  call?: ReactNode;
 }) {
   return (
     <section
@@ -62,6 +65,7 @@ export function ProfileHeader({
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">{tags}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {call}
         {more && (
           <details className="relative">
             <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3.5 text-small font-semibold text-ink-900 hover:bg-sunken [&::-webkit-details-marker]:hidden">

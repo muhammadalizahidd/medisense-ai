@@ -6,8 +6,10 @@ import {
   HeartPulse,
   MessageCircle,
   Phone,
+  Info,
   Plus,
   ShieldAlert,
+  TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -41,10 +43,12 @@ import { usePatientWork } from "../patient-actions";
 import { BookVisitPanel } from "../quick-book";
 import { ServiceLimits } from "../therapist-funding";
 import { VisitList } from "../visit-list";
-import { Chip } from "../unified/bits";
+import { Chip, FigureTile } from "../unified/bits";
 import { CareLine, visitHref, type Base } from "./care-parts";
 import { ProfileHeader, ProfileTabs } from "./profile-header";
+import type { PatientSummaryDto } from "@/lib/live/patient-summary";
 import { Therapies } from "./therapies";
+import { TherapistOverview } from "./therapist-overview";
 import { treatmentsOf } from "./treatments";
 
 type TabId = "overview" | "therapies" | "visits" | "documents" | "details" | "history";
@@ -91,6 +95,11 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const chats = useConversations();
   const conversationId = chats.data?.conversations.find((c) => c.clientId === clientId)?.id ?? null;
   const participant = useParticipant(clientId, reload, office);
+  const summary = useResource<{ summary: PatientSummaryDto }>(
+    office ? null : `/api/care/patients/${clientId}/summary`,
+    (event) =>
+      event.type === "care" && (!event.payload.clientId || event.payload.clientId === clientId),
+  );
   const profile = participant.data?.profile;
   const work = usePatientWork(clientId);
   const me = user?.name;
@@ -98,6 +107,7 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const [booking, setBooking] = useState(false);
   const [addingService, setAddingService] = useState(false);
   const [intaking, setIntaking] = useState(false);
+  const [visitFilter, setVisitFilter] = useState<"all" | "upcoming" | "closeoff" | "past">("all");
   const intakeRules = useResource<IntakeSettingsDto>(intaking ? "/api/care/intake/settings" : null);
 
   const p = data?.client;
@@ -149,6 +159,7 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const past = visits
     .filter((v) => !(v.status === "booked" && new Date(v.start).getTime() >= now))
     .reverse();
+  const closeOff = visits.filter((v) => v.status === "booked" && new Date(v.start).getTime() < now);
   const lastSeen = past.find((v) => v.status === "completed") ?? null;
   const next = upcoming[0] ?? null;
 
@@ -204,6 +215,14 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
     </p>
   );
   const intake = office && p.intakePending.length > 0;
+  // Short safety words from the precaution line, and the first short line of the patient's notes.
+  const precautionChips = (p.precautions ?? "")
+    .split(/[.\n;]+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 2 && x.length <= 28)
+    .slice(0, 3);
+  const visitNote = p.notes.split(/\n/)[0]?.trim() ?? "";
+  const visitNoteShort = visitNote.length > 2 && visitNote.length <= 48 ? visitNote : "";
 
   return (
     <div data-face="work">
@@ -233,13 +252,34 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
                 {flagged ? "Risk flagged" : "Risks not reviewed"}
               </Chip>
             )}
+            {!office &&
+              precautionChips.map((t, i) => (
+                <Chip key={t} tone="over">
+                  {i === 0 && <TriangleAlert className="size-3" aria-hidden="true" />}
+                  {t}
+                </Chip>
+              ))}
             {p.interpreter && <Chip>Interpreter: {p.interpreter}</Chip>}
+            {!office && visitNoteShort && (
+              <Chip tone="available">
+                <Info className="size-3" aria-hidden="true" />
+                {visitNoteShort}
+              </Chip>
+            )}
             {intake && (
               <button type="button" className="cursor-pointer" onClick={() => setIntaking(true)}>
                 <Chip tone="watch">Intake: {p.intakePending.length} to complete</Chip>
               </button>
             )}
           </>
+        }
+        call={
+          p.phone ? (
+            <ButtonLink href={`tel:${p.phone.replace(/\s+/g, "")}`} variant="secondary">
+              <Phone className="size-4" aria-hidden="true" />
+              {p.phone}
+            </ButtonLink>
+          ) : null
         }
         more={
           <>
@@ -273,10 +313,19 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
                 Open next visit
               </ButtonLink>
             )}
-            {office && canBook && !p.discharged && (
-              <Button variant="primary" onClick={() => setBooking(true)}>
-                <CalendarPlus className="size-4" aria-hidden="true" />
-                Book visit
+            {(office ? canBook : true) && !p.discharged && (
+              <Button
+                variant="primary"
+                onClick={() =>
+                  p.needs.length === 0 && !office ? setAddingService(true) : setBooking(true)
+                }
+              >
+                {p.needs.length === 0 && !office ? (
+                  <Plus className="size-4" aria-hidden="true" />
+                ) : (
+                  <CalendarPlus className="size-4" aria-hidden="true" />
+                )}
+                {p.needs.length === 0 && !office ? "Add therapy" : "Book visit"}
               </Button>
             )}
           </>
@@ -302,37 +351,60 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       <ProfileTabs tabs={tabs} value={tab} onChange={openTab} />
 
       <TabPanel id="overview" value={tab}>
-        {notices}
-        {office && <ClinicalReviewPanel client={p} onChanged={reload} />}
-        <section className="mb-3.5 overflow-hidden rounded-card border border-border bg-surface">
-          <CareLine now={now} lastSeen={lastSeen} next={next} />
-        </section>
-        <Panel title="Outstanding">
-          {p.intakePending.length + (waiting ?? 0) + (contactAlerts ?? 0) === 0 ? (
-            <p className="text-small text-ink-500">Nothing is waiting.</p>
-          ) : (
-            <ul className="flex flex-col gap-2 text-small text-ink-900">
-              {p.intakePending.length > 0 && (
-                <li>Intake to complete: {pendingSummary(p.intakePending).toLowerCase()}</li>
+        {!office && (
+          <>
+            {notices}
+            <TherapistOverview
+              p={p}
+              profile={summary.data?.summary}
+              plans={plans}
+              assessments={assessments}
+              visits={visits}
+              next={next}
+              now={now}
+              conversationId={conversationId}
+              unread={chats.data?.conversations.find((c) => c.clientId === clientId)?.unread ?? 0}
+              openTab={(t) => openTab(t)}
+              addTherapy={() => setAddingService(true)}
+              bookVisit={() => setBooking(true)}
+            />
+          </>
+        )}
+        {office && notices}
+        {office && (
+          <>
+            <ClinicalReviewPanel client={p} onChanged={reload} />
+            <section className="mb-3.5 overflow-hidden rounded-card border border-border bg-surface">
+              <CareLine now={now} lastSeen={lastSeen} next={next} />
+            </section>
+            <Panel title="Outstanding">
+              {p.intakePending.length + (waiting ?? 0) + (contactAlerts ?? 0) === 0 ? (
+                <p className="text-small text-ink-500">Nothing is waiting.</p>
+              ) : (
+                <ul className="flex flex-col gap-2 text-small text-ink-900">
+                  {p.intakePending.length > 0 && (
+                    <li>Intake to complete: {pendingSummary(p.intakePending).toLowerCase()}</li>
+                  )}
+                  {Boolean(waiting) && (
+                    <li>
+                      {waiting} service{waiting === 1 ? "" : "s"} waiting for a therapist
+                    </li>
+                  )}
+                  {Boolean(contactAlerts) && (
+                    <li>
+                      {contactAlerts} contact{contactAlerts === 1 ? "" : "s"} to verify
+                    </li>
+                  )}
+                </ul>
               )}
-              {Boolean(waiting) && (
-                <li>
-                  {waiting} service{waiting === 1 ? "" : "s"} waiting for a therapist
-                </li>
+              {p.notes && (
+                <p className="mt-3 border-t border-border pt-3 text-small whitespace-pre-line text-ink-700">
+                  {p.notes}
+                </p>
               )}
-              {Boolean(contactAlerts) && (
-                <li>
-                  {contactAlerts} contact{contactAlerts === 1 ? "" : "s"} to verify
-                </li>
-              )}
-            </ul>
-          )}
-          {p.notes && (
-            <p className="mt-3 border-t border-border pt-3 text-small whitespace-pre-line text-ink-700">
-              {p.notes}
-            </p>
-          )}
-        </Panel>
+            </Panel>
+          </>
+        )}
       </TabPanel>
 
       <TabPanel id="therapies" value={tab}>
@@ -360,8 +432,49 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
 
       <TabPanel id="visits" value={tab}>
         <Panel title="Visits">
+          {!office && (
+            <div className="mb-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <FigureTile label="Upcoming" value={upcoming.length} />
+                <FigureTile
+                  label="To close off"
+                  value={closeOff.length}
+                  tone={closeOff.length ? "over" : "default"}
+                />
+                <FigureTile
+                  label="Completed"
+                  value={past.filter((v) => v.status === "completed").length}
+                />
+                <FigureTile
+                  label="Did not attend"
+                  value={past.filter((v) => v.status === "no-show").length}
+                />
+              </div>
+              <div className="w-fit max-w-full">
+                <Segmented
+                  label="Show visits"
+                  options={[
+                    { id: "all" as const, label: "All" },
+                    { id: "upcoming" as const, label: "Upcoming" },
+                    { id: "closeoff" as const, label: "To close off" },
+                    { id: "past" as const, label: "Past" },
+                  ]}
+                  value={visitFilter}
+                  onChange={setVisitFilter}
+                />
+              </div>
+            </div>
+          )}
           <VisitList
-            visits={[...upcoming, ...past]}
+            visits={
+              office || visitFilter === "all"
+                ? [...upcoming, ...past]
+                : visitFilter === "upcoming"
+                  ? upcoming
+                  : visitFilter === "closeoff"
+                    ? closeOff
+                    : past
+            }
             show="therapist"
             onChanged={reload}
             emptyText="No visits yet."
