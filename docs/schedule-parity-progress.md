@@ -6,7 +6,7 @@ Plan: [schedule-parity-plan.md](schedule-parity-plan.md). Branch `feat/schedule-
 
 - [x] 3. Baseline
 - [x] 4. Shell: top navigation by default, sidebar as an option
-- [ ] 5. Data and back end
+- [x] 5. Data and back end
 - [ ] 6. Page frame, header and filters
 - [ ] 7. Week view
 - [ ] 8. List view
@@ -32,9 +32,32 @@ Everything below exists today and must still work afterwards. "Before" captures 
 - From 768px the top navigation replaces the sidebar. The plan said 1024px; the bottom tab bar already takes over under 768px, and the rail between the two had nothing the bar lacks, so the bar is used from 768px.
 - The breadcrumb and Back button are gone in top mode (each page has its own back link). The audit trail moved into the account menu. Guide, New, Appearance and the bell stay as icons so nothing is lost.
 - The bell is kept (not a speech bubble) so it isn't mistaken for Messages.
-- The next-visit pill hides when no visit is left today. It could not be shown live: every booked visit on Sarah's record today has already ended. It uses the same data as Today's up-next card.
+- The next-visit pill hides when no visit is left today. It did not appear in the captures (none was left at capture time), so it has not been seen on screen. It reads the same data as Today's up-next card.
 - Checked at 1480 in top mode: 12 therapist routes, every Super Admin route and the extra leadership routes (about 44 pages), and Jo's home pages. No page error and no sideways scroll on any; sticky headers sit flush under the bar. Side mode was captured for the therapist home and schedule, Super Admin care and Jo's home: unchanged.
 - Keyboard: Tab reaches More; Enter opens it with focus in the search field; ArrowDown moves between entries; Escape closes it and returns focus to More; the current page carries `aria-current="page"`.
+
+## Notes on section 5
+
+- `GET /api/care/schedule/mine?from&to` returns the range response (`MyScheduleDto` in `src/lib/live/schedule-view.ts`, built in `src/server/schedule-view.ts`). `ahead` and `back` still work. A check against Sarah's real response found no key that looks like money.
+- **Blocked time is stored on the clinician's record** (`blocks` on the therapist, soft-removed with `removedAt`), not in a new `scheduleBlocks` collection as the plan said. Every free-time check (`isSlotFree`) already loads the therapist, so one place covers booking, the open times, intake, quick book, the booking agent and the admin move. A separate collection would have needed each of those eight callers changed.
+- **Part-day leave** is `startMin` and `endMin` on a time-off entry and on the leave request (one day only). `isAway` now means whole-day leave; `isSlotFree` also refuses the hours of part-day leave and blocked time. Part-day leave uses half a day of the balance. The admin calendar, timesheets and reports still read any time-off entry as the whole day (see open items).
+- **Visit settings:** School, Daycare and Day Program are worked out from the place's name (`settingOf`), not added to `visitSettings`. The intake forms and eight server paths test for `community`, so adding stored values would have reached well beyond the schedule. Old records are unchanged.
+- **New purposes:** `Discharge Visit` and `Case Conference` are added to `appointmentPurposes` (booking form, reports, ask-style filters and the operational labels follow). `--color-visit-discharge` is a grey token set once for every theme.
+- **Requests:** a patient's change request can now carry a wanted time and a wish for video (patient link form), stored as `kind`, `start`, `end`, `setting`, `by`, `reason`. `POST /api/me/requests` accepts, declines or sends to scheduling. `fit` reads "free" only when booking would go ahead (hours, holidays, leave, blocks, other visits, travel buffers and the clinician's other load), so Accept is never offered for a time the move would refuse. Declining needs a note; accepting a time uses scheduling's own `move`. A setting request is accepted only for Home and Video (the existing modality change).
+- The patient app's own change path (booking agent) was not given the time and setting fields; it still sends free text, read as "other".
+- Checked live on Daniel Okafor's schedule (see test data): add, overlap, holiday, outside hours, too short and remove for blocked time; a request in the past refused; decline without a note refused; decline; a request that fails the free-time check shows "clash" and is not accepted; a free one is accepted and the visit moves with the old visit marked Rescheduled.
+- A date-dependent unit test (`matching.test.ts`, "offers nothing during time off") failed whenever a slot was still free later today; it now only forbids slots inside the leave.
+
+## Appendix A: stored data added (all optional, nothing migrated)
+
+| Where                          | Field                                                         | Meaning                                               |
+| ------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------- |
+| therapist                      | `blocks[]`                                                    | `{id, start, end, kind, note, createdAt, removedAt?}` |
+| therapist `timeOff[]`          | `startMin`, `endMin`                                          | part of one day, minutes after midnight Brisbane      |
+| leave request                  | `startMin`, `endMin`                                          | the same, until approved                              |
+| appointment `changeRequests[]` | `kind`, `start`, `end`, `setting`, `by`, `reason`, `decision` | what was asked and how it was answered                |
+| user appearance                | `nav`                                                         | `top` or `side`; missing reads as `top`               |
+| `appointmentPurposes`          | `Discharge Visit`, `Case Conference`                          | new values                                            |
 
 ## Decisions
 
@@ -43,7 +66,11 @@ Everything below exists today and must still work afterwards. "Before" captures 
 
 ## Test data created
 
-None yet.
+Section 5 checks, on the existing test patient Fergus Thornquist (therapist Daniel Okafor). Nothing was deleted.
+
+- One blocked-time entry on Daniel's schedule (Wed 30 Dec 10:00, Notes), added then removed (kept, marked removed).
+- Two patient links for visit APT-1002091 and three change requests on it: one declined, one that failed the free-time check (still open, answered by the next request), and one accepted. APT-1002091 (Tue 29 Dec 1:30 pm) is now Rescheduled; a new visit for Fergus is booked Wed 16 Dec 10:30 am.
+- In-app notifications to Fergus's portal user and the admins. No email or SMS was sent.
 
 ## Open items
 
