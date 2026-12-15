@@ -91,6 +91,7 @@ export function SchedulePage() {
           visitId={s.visit}
           onClose={() => s.setVisit(null)}
           onChanged={s.reload}
+          requests={s.data.requests.filter((q) => q.appointmentId === s.visit)}
         />
       )}
     </>
