@@ -69,7 +69,7 @@ Everything below exists today and must still work afterwards. "Before" captures 
 Section 5 checks, on the existing test patient Fergus Thornquist (therapist Daniel Okafor). Nothing was deleted.
 
 - One blocked-time entry on Daniel's schedule (Wed 30 Dec 10:00, Notes), added then removed (kept, marked removed).
-- Two patient links for visit APT-1002091 and three change requests on it: one declined, one that failed the free-time check (still open, answered by the next request), and one accepted. APT-1002091 (Tue 29 Dec 1:30 pm) is now Rescheduled; a new visit for Fergus is booked Wed 16 Dec 10:30 am.
+- Two patient links for visit APT-1002091 and two change requests on it: the first (Tue 3:30 pm) failed the free-time check when accepted, so it was declined with a note; the second (Wed 16 Dec 10:30 am) was accepted. APT-1002091 (Tue 29 Dec 1:30 pm) is now Rescheduled; a new visit for Fergus is booked Wed 16 Dec 10:30 am.
 - In-app notifications to Fergus's portal user and the admins. No email or SMS was sent.
 
 ## Open items
