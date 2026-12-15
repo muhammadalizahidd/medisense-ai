@@ -75,13 +75,22 @@ export function ProgramTag({ program, className }: { program: Program; className
   );
 }
 
-export type SettingKind = "Home" | "Telehealth" | "Clinic" | "School" | "Community";
+export type SettingKind =
+  | "Home"
+  | "Telehealth"
+  | "Clinic"
+  | "School"
+  | "Daycare"
+  | "Day Program"
+  | "Community";
 
 const settingIcons: Record<SettingKind, LucideIcon> = {
   Home: House,
   Telehealth: Video,
   Clinic: Building2,
   School,
+  Daycare: Baby,
+  "Day Program": Users,
   Community: MapPin,
 };
 
@@ -90,13 +99,17 @@ const settingText: Record<SettingKind, string> = {
   Telehealth: "Telehealth",
   Clinic: "Clinic",
   School: "School",
+  Daycare: "Daycare",
+  "Day Program": "Day Program",
   Community: "Community",
 };
 
 export function settingOf(mode: string): SettingKind {
   if (/tele|video/i.test(mode)) return "Telehealth";
   if (/home/i.test(mode)) return "Home";
-  if (/school|daycare|day program/i.test(mode)) return "School";
+  if (/day ?program/i.test(mode)) return "Day Program";
+  if (/day ?care|child ?care/i.test(mode)) return "Daycare";
+  if (/school/i.test(mode)) return "School";
   if (/clinic|centre|center/i.test(mode)) return "Clinic";
   return "Community";
 }
