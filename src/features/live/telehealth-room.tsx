@@ -31,6 +31,7 @@ import { relativeTime, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { ErrorNote, LiveBadge, Panel, Skeleton } from "./bits";
+import { WaitingRoom } from "./telehealth-waiting";
 import { NoteSheet } from "./care-sheets";
 import { TextArea, TextField, Tick } from "./form-bits";
 
@@ -118,8 +119,14 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
   const [line, setLine] = useState("");
   const [safety, setSafety] = useState("");
   const [noting, setNoting] = useState<AppointmentDto | null>(null);
+  const [settings, setSettings] = useState(false);
 
   const now = useNow();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
   const device = useDeviceTest();
   // A guest in the waiting room has no live connection of their own: check every few seconds too.
   useEffect(() => {
@@ -160,6 +167,24 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
     now !== null && c.state !== "In call" && now > new Date(c.end).getTime() + 60 * 60_000;
   const inCall = c.state === "In call";
   const rec = c.recording.status;
+  // Recording needs the clinician's go-ahead and every person's consent; the server enforces it too.
+  const recordOk = c.recordingAllowed && Boolean(c.consents.recording?.given);
+  const liveSec = c.admittedAt
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(c.admittedAt)) / 1000))
+    : 0;
+  const liveClock = `${Math.floor(liveSec / 60)}:${String(liveSec % 60).padStart(2, "0")}`;
+  const beforeCall = c.state === "Not started" || c.state === "Waiting";
+
+  if (beforeCall && !settings && !closed)
+    return (
+      <WaitingRoom
+        c={c}
+        visitId={visitId}
+        busy={busy}
+        act={act}
+        onSettings={() => setSettings(true)}
+      />
+    );
 
   return (
     <>
@@ -229,6 +254,20 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
                   .join(", ")}
               </p>
             )}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {inCall && c.admittedAt && (
+                <span className="inline-flex h-8 items-center gap-2 rounded-full bg-over-dot px-3 text-small font-semibold text-white">
+                  Live · {liveClock}
+                </span>
+              )}
+              <span className="inline-flex h-8 items-center gap-2 rounded-full bg-call-tile px-3 text-small font-semibold text-call-ink">
+                {rec === "Recording"
+                  ? "Recording"
+                  : rec === "Paused"
+                    ? "Recording paused"
+                    : "Not recorded · you dictate"}
+              </span>
+            </div>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               <CallButton
                 label={mic ? "Mute" : "Unmute"}
@@ -287,7 +326,7 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
                 <CallButton
                   label="Record"
                   on
-                  disabled={!inCall || busy}
+                  disabled={!inCall || busy || !recordOk}
                   onClick={() => act({ action: "record", command: "start" })}
                   icon={Circle}
                 />
@@ -306,6 +345,12 @@ export function TelehealthRoom({ visitId }: { visitId: string }) {
               </button>
             </div>
           </section>
+          {inCall && rec !== "Recording" && rec !== "Paused" && !recordOk && (
+            <p className="text-caption text-ink-500">
+              Record is off until recording is allowed for this visit and everyone present has
+              agreed.
+            </p>
+          )}
           {fail && (
             <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
               {fail}
