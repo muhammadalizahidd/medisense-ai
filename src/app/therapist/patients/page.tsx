@@ -1,17 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
+import { MyPatients } from "@/features/live/my-patients/my-patients";
 import { OfflinePage } from "@/features/live/offline-page";
-import { PatientList } from "@/features/live/patient-list";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Patients · Medisense" };
+export const metadata: Metadata = { title: "My patients · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/therapist/patients", "therapist"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <PatientList />
+      <MyPatients />
     </PageContainer>
   );
 }

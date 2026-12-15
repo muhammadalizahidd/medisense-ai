@@ -8,7 +8,7 @@ import { exts as assessExts } from "./assess";
 import { collections } from "./db";
 import { seriesLookup } from "./dto";
 import { UserFacingError } from "./http";
-import type { AppointmentDoc, ClientDoc, PlanDoc, UserDoc } from "./models";
+import type { AppointmentDoc, AssessmentDoc, ClientDoc, PlanDoc, UserDoc } from "./models";
 import { sessionExts } from "./sessions";
 
 const HOUR = 3_600_000;
@@ -17,6 +17,34 @@ const DAY = 24 * HOUR;
 const NOTE_DUE_HOURS = 48;
 const GONE = ["cancelled", "late-cancelled", "rescheduled"] as const;
 const CURRENT_PLAN = ["Active", "Under Review", "Revised", "Completed"] as const;
+/** Only what the rows use: never finance details, never note or session text. */
+const CLIENT_FIELDS = {
+  name: 1,
+  mrn: 1,
+  dateOfBirth: 1,
+  suburb: 1,
+  funding: 1,
+  needs: 1,
+  consents: 1,
+  precautions: 1,
+  alerts: 1,
+} as const;
+const VISIT_FIELDS = {
+  clientId: 1,
+  start: 1,
+  end: 1,
+  status: 1,
+  holdsSlot: 1,
+  seriesId: 1,
+  planId: 1,
+  needId: 1,
+  purpose: 1,
+  modality: 1,
+  site: 1,
+  changeRequests: 1,
+  safetyRead: 1,
+  "note.status": 1,
+} as const;
 const OPEN_TASK = { $nin: ["Completed", "Cancelled"] as ("Completed" | "Cancelled")[] };
 
 function settingOf(a: AppointmentDoc, client: ClientDoc): string {
@@ -41,7 +69,7 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
   const caseload = await db.clients
     .find(
       { needs: { $elemMatch: { therapistId: t._id, status: "assigned" } }, discharged: null },
-      { projection: { fundingDetails: 0 } },
+      { projection: CLIENT_FIELDS },
     )
     .toArray();
   const ids = caseload.map((c) => c._id);
@@ -54,14 +82,24 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
         status: { $nin: GONE },
         start: { $gte: new Date(now.getTime() - 365 * DAY) },
       })
+      .project<AppointmentDoc>(VISIT_FIELDS)
       .sort({ start: 1 })
       .toArray(),
     db.plans
       .find({ therapistId: t._id, clientId: { $in: ids }, status: { $in: CURRENT_PLAN } })
+      .project<PlanDoc>({
+        clientId: 1,
+        needId: 1,
+        status: 1,
+        reviewDate: 1,
+        goals: 1,
+        createdAt: 1,
+      })
       .sort({ createdAt: -1 })
       .toArray(),
     db.assessments
       .find({ therapistId: t._id, clientId: { $in: ids }, status: { $ne: "Cancelled" } })
+      .project<AssessmentDoc>({ clientId: 1, needId: 1, status: 1, updatedAt: 1 })
       .sort({ updatedAt: -1 })
       .toArray(),
     db.opsTasks
