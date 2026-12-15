@@ -20,7 +20,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource, useSession } from "@/lib/live/client";
 import { pendingSummary, type IntakeSettingsDto } from "@/lib/live/intake";
-import { ageLabel, birthDate, relativeTime, shortDate } from "@/lib/live/time";
+import { ageLabel, birthDate, shortDate } from "@/lib/live/time";
 import type { ClientDetailDto } from "@/lib/live/types";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { EmptyNote, ErrorNote, Panel, Skeleton } from "../bits";
@@ -49,6 +49,7 @@ import { ProfileHeader, ProfileTabs } from "./profile-header";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
 import { Therapies } from "./therapies";
 import { TherapistOverview } from "./therapist-overview";
+import { TherapistDetails, TherapistDocuments, TherapistHistory } from "./therapist-tabs";
 import { treatmentsOf } from "./treatments";
 
 type TabId = "overview" | "therapies" | "visits" | "documents" | "details" | "history";
@@ -483,272 +484,257 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="details" value={tab}>
-        <div className="mb-5 w-fit max-w-full">
-          <Segmented label="Details" options={sections} value={section} onChange={setSection} />
-        </div>
-
-        {section === "basic" &&
-          (office ? (
-            (profileState ??
-            (profile && (
-              <ProfileTab
-                profile={profile}
-                client={p}
-                busy={participant.busy}
-                act={participant.act}
-              />
-            )))
-          ) : (
-            <Panel title="Basic details">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-8 gap-y-3 text-small">
-                <dt className="text-ink-500">Name</dt>
-                <dd className="font-semibold text-ink-900">{p.name}</dd>
-                <dt className="text-ink-500">Born</dt>
-                <dd>{p.dateOfBirth ? birthDate(p.dateOfBirth) : "Not given"}</dd>
-                <dt className="text-ink-500">Lives in</dt>
-                <dd>
-                  {p.suburb}, {p.region}
-                </dd>
-                <dt className="text-ink-500">Phone</dt>
-                <dd>{p.phone ?? "Not given"}</dd>
-                <dt className="text-ink-500">Email</dt>
-                <dd className="break-all">{p.email}</dd>
-                <dt className="text-ink-500">Funding</dt>
-                <dd>{p.funding}</dd>
-                {p.mrn && (
-                  <>
-                    <dt className="text-ink-500">Record number</dt>
-                    <dd className="font-mono">{p.mrn}</dd>
-                  </>
-                )}
-              </dl>
-              {p.notes && (
-                <p className="mt-4 border-t border-border pt-3 text-small whitespace-pre-line text-ink-700">
-                  {p.notes}
-                </p>
-              )}
-            </Panel>
-          ))}
-
-        {section === "contacts" &&
-          (office ? (
-            (profileState ??
-            (profile && (
-              <ContactsTab
-                profile={profile}
-                clientId={p.id}
-                busy={participant.busy}
-                act={participant.act}
-              />
-            )))
-          ) : (
-            <Panel title="Contacts">
-              <dl className="flex flex-col gap-4 text-small">
-                <div>
-                  <dt className="text-caption text-ink-500">Phone</dt>
-                  <dd className="font-semibold text-ink-900">{p.phone ?? "Not given"}</dd>
-                </div>
-                <div>
-                  <dt className="text-caption text-ink-500">Emergency contact</dt>
-                  <dd className="flex items-center gap-2 font-semibold text-ink-900">
-                    {p.emergencyContact ? (
-                      <>
-                        <Phone className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
-                        {p.emergencyContact.name} ({p.emergencyContact.relationship}),{" "}
-                        {p.emergencyContact.phone}
-                      </>
-                    ) : (
-                      "Not given yet"
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-caption text-ink-500">Patient app</dt>
-                  <dd className="font-semibold text-ink-900">{p.account}</dd>
-                </div>
-              </dl>
-            </Panel>
-          ))}
-
-        {section === "consent" &&
-          office &&
-          (profileState ??
-            (profile && (
-              <ConsentTab profile={profile} busy={participant.busy} act={participant.act} />
-            )))}
-
-        {section === "services" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-small text-ink-700">
-                {p.needs.length
-                  ? `${p.needs.length} service${p.needs.length === 1 ? "" : "s"} · ${p.funding}`
-                  : "No services yet."}
-              </p>
-              {office && (
-                <div className="flex flex-wrap gap-2">
-                  <ButtonLink href={`/care/funding/${p.id}`} size="sm" variant="secondary">
-                    Funding and agreements
-                  </ButtonLink>
-                  {!p.discharged && canBook && (
-                    <Button size="sm" onClick={() => setAddingService(true)}>
-                      <Plus className="size-4" aria-hidden="true" />
-                      Add a service
-                    </Button>
-                  )}
-                </div>
-              )}
+        {!office && <TherapistDetails p={p} summary={summary.data?.summary} />}
+        {office && (
+          <>
+            <div className="mb-5 w-fit max-w-full">
+              <Segmented label="Details" options={sections} value={section} onChange={setSection} />
             </div>
-            {office ? (
-              p.needs.length === 0 ? (
-                <EmptyNote title="No services yet.">
-                  Add one to start matching a therapist.
-                </EmptyNote>
-              ) : (
-                p.needs.map((need) => (
-                  <NeedPanel
-                    key={need.id}
-                    clientId={p.id}
-                    need={need}
-                    assignments={p.assignments}
-                    onChange={reload}
+
+            {section === "basic" &&
+              (office ? (
+                (profileState ??
+                (profile && (
+                  <ProfileTab
+                    profile={profile}
+                    client={p}
                     busy={participant.busy}
                     act={participant.act}
                   />
-                ))
-              )
-            ) : (
-              <div className="grid items-start gap-6 lg:grid-cols-2">
-                <Panel title="Services">
-                  <ul className="flex flex-col gap-3">
-                    {p.needs.map((n) => (
-                      <li key={n.id} className="flex items-start gap-3">
-                        <span className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
-                          <HeartPulse className="size-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-small font-semibold text-ink-900">{n.support}</p>
-                          <p className="text-caption text-ink-500">
-                            {n.frequency}, {n.location.toLowerCase()}
-                            {n.therapistName ? ` with ${n.therapistName}` : ""}
-                          </p>
-                        </div>
-                        <Tag tone={n.status === "assigned" ? "healthy" : "watch"}>
-                          {n.status === "assigned" ? "Active" : n.status.replace("-", " ")}
-                        </Tag>
-                      </li>
-                    ))}
-                  </ul>
+                )))
+              ) : (
+                <Panel title="Basic details">
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-8 gap-y-3 text-small">
+                    <dt className="text-ink-500">Name</dt>
+                    <dd className="font-semibold text-ink-900">{p.name}</dd>
+                    <dt className="text-ink-500">Born</dt>
+                    <dd>{p.dateOfBirth ? birthDate(p.dateOfBirth) : "Not given"}</dd>
+                    <dt className="text-ink-500">Lives in</dt>
+                    <dd>
+                      {p.suburb}, {p.region}
+                    </dd>
+                    <dt className="text-ink-500">Phone</dt>
+                    <dd>{p.phone ?? "Not given"}</dd>
+                    <dt className="text-ink-500">Email</dt>
+                    <dd className="break-all">{p.email}</dd>
+                    <dt className="text-ink-500">Funding</dt>
+                    <dd>{p.funding}</dd>
+                    {p.mrn && (
+                      <>
+                        <dt className="text-ink-500">Record number</dt>
+                        <dd className="font-mono">{p.mrn}</dd>
+                      </>
+                    )}
+                  </dl>
+                  {p.notes && (
+                    <p className="mt-4 border-t border-border pt-3 text-small whitespace-pre-line text-ink-700">
+                      {p.notes}
+                    </p>
+                  )}
                 </Panel>
-                <ServiceLimits clientId={p.id} />
+              ))}
+
+            {section === "contacts" &&
+              (office ? (
+                (profileState ??
+                (profile && (
+                  <ContactsTab
+                    profile={profile}
+                    clientId={p.id}
+                    busy={participant.busy}
+                    act={participant.act}
+                  />
+                )))
+              ) : (
+                <Panel title="Contacts">
+                  <dl className="flex flex-col gap-4 text-small">
+                    <div>
+                      <dt className="text-caption text-ink-500">Phone</dt>
+                      <dd className="font-semibold text-ink-900">{p.phone ?? "Not given"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-caption text-ink-500">Emergency contact</dt>
+                      <dd className="flex items-center gap-2 font-semibold text-ink-900">
+                        {p.emergencyContact ? (
+                          <>
+                            <Phone className="size-3.5 flex-none text-ink-500" aria-hidden="true" />
+                            {p.emergencyContact.name} ({p.emergencyContact.relationship}),{" "}
+                            {p.emergencyContact.phone}
+                          </>
+                        ) : (
+                          "Not given yet"
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-caption text-ink-500">Patient app</dt>
+                      <dd className="font-semibold text-ink-900">{p.account}</dd>
+                    </div>
+                  </dl>
+                </Panel>
+              ))}
+
+            {section === "consent" &&
+              office &&
+              (profileState ??
+                (profile && (
+                  <ConsentTab profile={profile} busy={participant.busy} act={participant.act} />
+                )))}
+
+            {section === "services" && (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-small text-ink-700">
+                    {p.needs.length
+                      ? `${p.needs.length} service${p.needs.length === 1 ? "" : "s"} · ${p.funding}`
+                      : "No services yet."}
+                  </p>
+                  {office && (
+                    <div className="flex flex-wrap gap-2">
+                      <ButtonLink href={`/care/funding/${p.id}`} size="sm" variant="secondary">
+                        Funding and agreements
+                      </ButtonLink>
+                      {!p.discharged && canBook && (
+                        <Button size="sm" onClick={() => setAddingService(true)}>
+                          <Plus className="size-4" aria-hidden="true" />
+                          Add a service
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {office ? (
+                  p.needs.length === 0 ? (
+                    <EmptyNote title="No services yet.">
+                      Add one to start matching a therapist.
+                    </EmptyNote>
+                  ) : (
+                    p.needs.map((need) => (
+                      <NeedPanel
+                        key={need.id}
+                        clientId={p.id}
+                        need={need}
+                        assignments={p.assignments}
+                        onChange={reload}
+                        busy={participant.busy}
+                        act={participant.act}
+                      />
+                    ))
+                  )
+                ) : (
+                  <div className="grid items-start gap-6 lg:grid-cols-2">
+                    <Panel title="Services">
+                      <ul className="flex flex-col gap-3">
+                        {p.needs.map((n) => (
+                          <li key={n.id} className="flex items-start gap-3">
+                            <span className="flex size-9 flex-none items-center justify-center rounded-control bg-accent-tint text-accent">
+                              <HeartPulse className="size-4" aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-small font-semibold text-ink-900">{n.support}</p>
+                              <p className="text-caption text-ink-500">
+                                {n.frequency}, {n.location.toLowerCase()}
+                                {n.therapistName ? ` with ${n.therapistName}` : ""}
+                              </p>
+                            </div>
+                            <Tag tone={n.status === "assigned" ? "healthy" : "watch"}>
+                              {n.status === "assigned" ? "Active" : n.status.replace("-", " ")}
+                            </Tag>
+                          </li>
+                        ))}
+                      </ul>
+                    </Panel>
+                    <ServiceLimits clientId={p.id} />
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        {section === "basic" && office && (
-          <div className="mt-4">
-            <AppAccess clientId={p.id} account={p.account} name={p.name} mrn={p.mrn} />
-          </div>
+            {section === "basic" && office && (
+              <div className="mt-4">
+                <AppAccess clientId={p.id} account={p.account} name={p.name} mrn={p.mrn} />
+              </div>
+            )}
+          </>
         )}
       </TabPanel>
 
       <TabPanel id="documents" value={tab}>
-        <div className="grid items-start gap-3.5 lg:grid-cols-2">
-          <Panel title="Documents">
-            {p.documents.length ? (
-              <DocumentList documents={p.documents} />
-            ) : (
-              <p className="text-small text-ink-500">No documents on file.</p>
-            )}
-            {office && p.referrals.length > 0 && (
-              <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
-                From referral{p.referrals.length > 1 ? "s" : ""}{" "}
-                {p.referrals.map((r, i) => (
-                  <span key={r.id}>
-                    {i > 0 && ", "}
-                    <Link href={`/care/referrals/${r.id}`} className="font-semibold text-accent">
-                      {r.reference}
-                    </Link>
-                  </span>
-                ))}
-              </p>
-            )}
-          </Panel>
-          <Panel title="Reports">
-            {assessments.filter((x) => x.signedAt).length === 0 ? (
-              <p className="text-small text-ink-500">No signed reports yet.</p>
-            ) : (
-              <ul className="divide-y divide-border text-small">
-                {assessments
-                  .filter((x) => x.signedAt)
-                  .map((x) => (
-                    <li key={x.id} className="flex items-center gap-3 py-2.5">
-                      <span className="min-w-0 flex-1">
-                        <Link
-                          href={`${base}/assessments/${x.id}?tab=report`}
-                          className="block font-semibold text-ink-900 hover:text-accent"
-                        >
-                          {x.support} assessment · {x.ref}
-                        </Link>
-                        <span className="text-caption text-ink-500">
-                          Signed {shortDate(x.signedAt ?? "")}
-                          {x.reviewed ? " · review signed" : ""}
+        {!office && <TherapistDocuments p={p} assessments={assessments} base={base} />}
+        {office && (
+          <div className="grid items-start gap-3.5 lg:grid-cols-2">
+            <Panel title="Documents">
+              {p.documents.length ? (
+                <DocumentList documents={p.documents} />
+              ) : (
+                <p className="text-small text-ink-500">No documents on file.</p>
+              )}
+              {office && p.referrals.length > 0 && (
+                <p className="mt-3 border-t border-border pt-3 text-caption text-ink-500">
+                  From referral{p.referrals.length > 1 ? "s" : ""}{" "}
+                  {p.referrals.map((r, i) => (
+                    <span key={r.id}>
+                      {i > 0 && ", "}
+                      <Link href={`/care/referrals/${r.id}`} className="font-semibold text-accent">
+                        {r.reference}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+              )}
+            </Panel>
+            <Panel title="Reports">
+              {assessments.filter((x) => x.signedAt).length === 0 ? (
+                <p className="text-small text-ink-500">No signed reports yet.</p>
+              ) : (
+                <ul className="divide-y divide-border text-small">
+                  {assessments
+                    .filter((x) => x.signedAt)
+                    .map((x) => (
+                      <li key={x.id} className="flex items-center gap-3 py-2.5">
+                        <span className="min-w-0 flex-1">
+                          <Link
+                            href={`${base}/assessments/${x.id}?tab=report`}
+                            className="block font-semibold text-ink-900 hover:text-accent"
+                          >
+                            {x.support} assessment · {x.ref}
+                          </Link>
+                          <span className="text-caption text-ink-500">
+                            Signed {shortDate(x.signedAt ?? "")}
+                            {x.reviewed ? " · review signed" : ""}
+                          </span>
                         </span>
-                      </span>
-                      <ButtonLink
-                        href={`/api/care/assessments/${x.id}/pdf`}
-                        size="sm"
-                        variant="secondary"
-                        target="_blank"
-                        rel="noopener"
-                      >
-                        PDF
-                      </ButtonLink>
-                      {x.reviewed && (
                         <ButtonLink
-                          href={`/api/care/assessments/${x.id}/pdf?report=review`}
+                          href={`/api/care/assessments/${x.id}/pdf`}
                           size="sm"
                           variant="secondary"
                           target="_blank"
                           rel="noopener"
                         >
-                          Review PDF
+                          PDF
                         </ButtonLink>
-                      )}
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </Panel>
-        </div>
+                        {x.reviewed && (
+                          <ButtonLink
+                            href={`/api/care/assessments/${x.id}/pdf?report=review`}
+                            size="sm"
+                            variant="secondary"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            Review PDF
+                          </ButtonLink>
+                        )}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </Panel>
+          </div>
+        )}
       </TabPanel>
 
       <TabPanel id="history" value={tab}>
-        {office ? (
-          <PatientHistory client={p} profile={profile} />
-        ) : (
-          <Panel title="Activity">
-            {p.activity.length === 0 ? (
-              <p className="text-small text-ink-500">Nothing yet.</p>
-            ) : (
-              <ol className="relative flex flex-col gap-3 border-l border-border pl-4">
-                {p.activity.slice(0, 30).map((a) => (
-                  <li key={a.id} className="relative text-small">
-                    <i
-                      aria-hidden="true"
-                      className="absolute top-1.5 -left-5.5 size-2.5 rounded-full border-2 border-surface bg-accent-fill"
-                    />
-                    <span className="block">{a.action}</span>
-                    <span className="text-caption text-ink-500">
-                      {a.actor}, {relativeTime(a.at)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Panel>
-        )}
+        {office ? <PatientHistory client={p} profile={profile} /> : <TherapistHistory p={p} />}
       </TabPanel>
 
       {discharging && (

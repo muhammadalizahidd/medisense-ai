@@ -163,7 +163,7 @@ export function Therapies({
             (!me || n.therapistName === me) &&
             !assessments.some((x) => x.needId === n.id || x.support === n.support),
         );
-  const add = office && canBook && !p.discharged && (
+  const add = !p.discharged && (
     <Button size="sm" variant="secondary" className="ml-auto" onClick={onAddService}>
       <Plus className="size-4" aria-hidden="true" /> Add therapy
     </Button>

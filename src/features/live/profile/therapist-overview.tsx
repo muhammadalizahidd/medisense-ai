@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Hand, MessageSquare, Plus, TriangleAlert, Video } from "lucide-react";
+import { ArrowRight, Check, Hand, MessageSquare, Plus, TriangleAlert, Video } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -358,6 +358,30 @@ export function TherapistOverview({
       ),
     })),
   ];
+  const careConsent = (profile?.consents ?? []).find((c) => /care/i.test(c.label));
+  const start = [
+    {
+      title: "Personal details",
+      sub: "Name, date of birth",
+      done: Boolean(p.name && p.dateOfBirth),
+    },
+    {
+      title: "Phone and address",
+      sub: [p.phone, p.suburb].filter(Boolean).join(" · ") || "Needed to book home visits",
+      done: Boolean(p.phone && p.suburb),
+    },
+    {
+      title: "Emergency contact",
+      sub: "Needed before the first home visit",
+      done: Boolean(p.emergencyContact),
+    },
+    {
+      title: "Consent: care & privacy",
+      sub: "Record before the assessment",
+      done: careConsent?.state === "Given",
+    },
+    { title: "Funding", sub: p.funding || "Not set", done: Boolean(p.funding) },
+  ];
   const missing = profile?.completeness.missing ?? p.missing;
   const percent = profile?.completeness.percent ?? p.completeness;
 
@@ -415,6 +439,9 @@ export function TherapistOverview({
               therapist. The first visit is the assessment.
             </p>
             <div className="mt-5 flex justify-center gap-2">
+              <Button variant="secondary" onClick={() => openTab("details")}>
+                Link a referral
+              </Button>
               <Button variant="primary" onClick={addTherapy}>
                 <Plus className="size-4" aria-hidden="true" /> Add therapy
               </Button>
@@ -435,8 +462,44 @@ export function TherapistOverview({
           ))
         )}
 
+        {follow && (
+          <section
+            aria-label="Getting started"
+            className="rounded-card border border-border bg-surface p-5"
+          >
+            <h2 className="text-h2 font-bold text-ink-900">
+              Getting started{" "}
+              <span className="text-small font-normal text-ink-500">
+                {start.filter((x) => x.done).length} of {start.length} done
+              </span>
+            </h2>
+            <ul className="mt-3 divide-y divide-border">
+              {start.map((x) => (
+                <li key={x.title} className="flex items-center gap-4 py-3">
+                  <span
+                    className={cn(
+                      "flex size-10 flex-none items-center justify-center rounded-control font-bold",
+                      x.done ? "bg-healthy-bg text-healthy" : "bg-watch-bg text-watch",
+                    )}
+                  >
+                    {x.done ? <Check className="size-4" aria-hidden="true" /> : "!"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body text-ink-900">{x.title}</p>
+                    <p className="text-small text-ink-500">{x.sub}</p>
+                  </div>
+                  <Button variant="secondary" onClick={() => openTab("details")}>
+                    {x.done ? "Edit" : "Add"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section
           aria-label="Needs doing"
+          hidden={follow}
           className="rounded-card border border-border bg-surface p-5"
         >
           <h2 className="text-h2 font-bold text-ink-900">
@@ -476,6 +539,14 @@ export function TherapistOverview({
       </div>
 
       <aside className="flex flex-col gap-4" aria-label="Patient summary">
+        {follow && (
+          <RailCard title="Other tabs">
+            <p className="text-small text-ink-500">
+              Therapies, Visits and Documents show a short “nothing yet” message with one button
+              (Add therapy · Book visit · Upload). Details and History work as normal.
+            </p>
+          </RailCard>
+        )}
         {next ? (
           <section className="rounded-card bg-accent-fill p-5 text-on-accent">
             <h2 className="text-section font-bold">Next visit</h2>
