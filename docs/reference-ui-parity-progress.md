@@ -30,7 +30,27 @@ Plan: [reference-ui-parity-plan.md](reference-ui-parity-plan.md). Branch `feat/c
   - Older records have no key results, interpretation, actions or session count, so those parts are left out rather than filled in.
 - [-] 14a. Remaining therapist pages (dropped)
 - [-] 14b. Everyone else (dropped)
-- [ ] 15. Final acceptance
+- [ ] 15. Final acceptance (run; row 3 below is still open, so not ticked)
+
+## Final acceptance results (15 Dec)
+
+| #   | Check               | Result                                                                                                                                                                                                                                                                                                                 |
+| --- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Commands            | **Partly passed.** Build, lint, type check and tests (76 files, 1737) pass. `pnpm check` still stops at its format step and `pnpm check:design` still reports 62 violations, both from before this work (see Baseline). Nothing new.                                                                                   |
+| 2   | Frames              | Passed. All 19 frame screens were recaptured and compared. Differences left are data, controls the app already had, and the items under Decisions.                                                                                                                                                                     |
+| 3   | One full run        | **Not done as written.** The whole chain ran on the test patient through the API calls the screens make, not by clicking through the browser. All steps passed, four PDFs downloaded and were read, and the profile was then checked in the browser (v2 current, v1 in History, read-only).                            |
+| 4   | Old records         | Passed for assessments, plans, sessions and notes (10 records). No review signed before this work exists in Sarah's list, so that case was not checked in the browser.                                                                                                                                                 |
+| 5   | Feature inventory   | Checked by searching the source for each label and call: all are present, renamed or moved. It was not a click test of every line, so the boxes below stay unticked. Renamed: Open clinical record → Clinical record, Open treatment → Open OT care, Sign discharge report → Sign review → discharge then Sign report. |
+| 6   | Roles               | Permission tests pass. No separate browser pass for each role.                                                                                                                                                                                                                                                         |
+| 7   | AI off              | Passed on seven screens, with the switch stubbed in the browser (the shared organisation setting was not changed). Server refusal rests on the unit tests. The full run was not repeated with AI off.                                                                                                                  |
+| 8   | AI failure          | Messages show and typed text is kept (Today brief, note draft, session note draft). **There is no separate Retry button**: pressing the draft button again is the retry.                                                                                                                                               |
+| 9   | Themes              | Checked Clinical Ink, Navy rail, High Contrast and Premium Dark. The unreadable Home visit tag in High Contrast was fixed.                                                                                                                                                                                             |
+| 10  | Widths              | No sideways scroll at 1480, 1280, 1024, 768 and 390. Fixed on the way: goal titles overlapping and figures squeezed out on phones, and the Sessions table cut off beside the side rail.                                                                                                                                |
+| 11  | Accessibility       | Keyboard walk through an assessment item, check-in, goals, the note step and the visit drawer. Fixed: no focus ring on the goal figure boxes, and a second press cleared a required check-in answer. Left: arrow keys don't move between choice pills (Tab does).                                                      |
+| 12  | Regression controls | `/mobile/therapist` matches its before image apart from the time of day and unread count. `/mobile/patient`, `/login` and the video room have no before image; they load without errors and their code is unchanged.                                                                                                   |
+| 13  | Clean-up            | No TODO or raw colours added. `KpiBand` stays, as pages outside the frames still use it. Seven files that were already unused before this work were left.                                                                                                                                                              |
+
+The screenshot tool now uses a fake camera. Before that, one video room capture showed the real camera in the self view; the two image files were deleted.
 
 ## Baseline (before any change)
 
@@ -91,11 +111,22 @@ So the formatting check used during this work is `prettier --check --end-of-line
 
 ## Test data created
 
-None yet.
+All on one new fictional test patient, in the shared database. Nothing else was created, changed or deleted.
+
+- Patient Fergus Thornquist (`tp06`, `fergus.thornquist@example.test`), MRN-15122026-0001, therapist Daniel Okafor.
+- Visits APT-1002088 to APT-1002091.
+- One OT service need, assessment ASM-00503 (signed).
+- Treatment plan TP-00473: v1 (superseded) and v2 (active).
+- Sessions SES-000189 and SES-000190 (completed, notes signed).
+- Plan review and progress report (signed).
+- Note DOC-00114 (drafted by AI, signed).
+- Follow-up tasks made by rules, including TASK-000890 to TASK-000896.
 
 ## Open items
 
-- The demo accounts have saved appearances (Sarah: Green), and a saved choice wins, so they don't show Clinical Ink until someone picks it under Appearance. No stored preference was changed.
+- The demo accounts have saved appearances (Sarah: Green at the start, Navy rail with the Instrument type on 15 Dec), and a saved choice wins, so they don't show Clinical Ink until someone picks it under Appearance. This work changed no stored preference.
+- Actions added after a plan is signed don't create follow-ups. Follow-ups made from a plan appear under Tasks (My tasks), not on the Follow-ups page.
+- Arrow keys don't move between choice pills, and pressing a chosen pill clears it on optional fields (as before this work).
 - `route-permissions.test.ts` timed out once while the dev server and build were running; it passes on its own (397/397).
 
 ## Feature inventory (before)
