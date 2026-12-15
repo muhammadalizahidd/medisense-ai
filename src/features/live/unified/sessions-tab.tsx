@@ -538,7 +538,8 @@ function CheckIn({
         label="Attendance"
         options={saved ? [attendance] : ["Attended", "Late", "Cancelled", "Did not attend"]}
         value={attendance}
-        onChange={(v) => !saved && setAttendance(v as string)}
+        // A required answer: pressing the chosen one again keeps it.
+        onChange={(v) => !saved && v && setAttendance(v as string)}
       />
       {missed ? (
         <div className="mt-6">
@@ -602,7 +603,10 @@ function CheckIn({
               label="Safety check"
               options={safetyChoices.map(([, words]) => words)}
               value={safetyChoices.find(([value]) => value === safety)?.[1] ?? ""}
-              onChange={(v) => setSafety(safetyChoices.find(([, words]) => words === v)?.[0] ?? "")}
+              onChange={(v) => {
+                const next = safetyChoices.find(([, words]) => words === v);
+                if (next) setSafety(next[0]);
+              }}
             />
             {(safety === "Concern / Precaution" || safety === "Unsafe to Proceed") && (
               <input
