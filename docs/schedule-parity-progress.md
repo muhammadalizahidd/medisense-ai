@@ -7,10 +7,10 @@ Plan: [schedule-parity-plan.md](schedule-parity-plan.md). Branch `feat/schedule-
 - [x] 3. Baseline
 - [x] 4. Shell: top navigation by default, sidebar as an option
 - [x] 5. Data and back end
-- [ ] 6. Page frame, header and filters
-- [ ] 7. Week view
-- [ ] 8. List view
-- [ ] 9. Day view and Month view
+- [x] 6. Page frame, header and filters
+- [x] 7. Week view
+- [x] 8. List view
+- [x] 9. Day view and Month view
 - [ ] 10. Visit popup
 - [ ] 11. Telehealth waiting room
 - [ ] 12. Telehealth in call
@@ -75,3 +75,10 @@ Section 5 checks, on the existing test patient Fergus Thornquist (therapist Dani
 ## Open items
 
 None yet.
+
+## Notes on 6 to 9 (header, week, list, day, month)
+
+- New code is under `src/features/live/schedule/` (state, header, multi-filter, block-time-sheet, rail, week, list, day, month views). The old `my-schedule.tsx` is removed; the billing section is now a "Close off" side sheet opened from the rail.
+- Captured against `01-week.png` to `04-month.png` as Sarah with the shot tool's `init` script standing in for the schedule API (`.parity/sched/make.mjs`). Nothing was seeded in the database.
+- Deviations: the day-view "Next" card has no goals or AI brief (no data source on the schedule), and the "Due today" card is left out; the free-time tip is a rule ("Rule · 3 h free, good time for notes") with a Plan it button that opens Block time, not an AI line. "Past visits" shows unconfirmed billing lines and travel to confirm. Weekly capacity is the rostered hours (40 h) with no lunch deducted.
+- Today in the browser differed from the frame's Monday 14 Dec, so the now line and today pill sit on the real day.
