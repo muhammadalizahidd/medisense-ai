@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FollowUpMeta } from "./follow-ups";
 
 /* Module 17: Therapist Tasks & Care Coordination. Shared by the server, the API and the screens. */
 
@@ -144,6 +145,8 @@ export type TaskRow = {
   program: string;
   createdAt: string;
   completedAt: string | null;
+  /** Extra details the Follow-ups screen shows. */
+  followUp?: FollowUpMeta;
 };
 
 export type TaskFull = TaskRow & {
@@ -220,6 +223,7 @@ export const taskActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status"), to: z.enum(statuses), reason: t(400), outcome: t(1500) }),
   z.object({ type: z.literal("assign"), assigneeId: t(40).min(1), reason: t(300) }),
   z.object({ type: z.literal("priority"), priority: z.enum(priorities) }),
+  z.object({ type: z.literal("due"), dueAt: t(40).min(1, "Choose a date") }),
   z.object({
     type: z.literal("checklist"),
     index: z.number().int().min(0).max(20),

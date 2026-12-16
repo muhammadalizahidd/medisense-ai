@@ -15,6 +15,7 @@ import {
   type TaskFull,
   type TaskRow,
 } from "@/lib/live/coord";
+import type { FollowUpNotes } from "@/lib/live/follow-ups";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -63,6 +64,7 @@ export interface CareTaskDoc {
   opsTaskId: ObjectId | null;
   createdAt: Date;
   seeded?: boolean;
+  followUp?: FollowUpNotes;
 }
 
 export async function taskCol() {
@@ -193,7 +195,13 @@ const overdue = (t: Pick<CareTaskDoc, "status" | "dueAt">) =>
 async function rowOf(
   u: UserDoc,
   t: CareTaskDoc,
-  clients: ClientDoc[] | Pick<ClientDoc, "_id" | "name" | "mrn" | "needs" | "suburb" | "funding">[],
+  clients:
+    | ClientDoc[]
+    | Pick<ClientDoc, "_id" | "name" | "mrn" | "needs" | "suburb" | "funding" | "dateOfBirth">[],
+  extra: { canEdit: boolean; ownerRole: "admin" | "therapist" } = {
+    canEdit: false,
+    ownerRole: "therapist",
+  },
 ): Promise<TaskRow> {
   const c = clients.find((x) => t.clientId && x._id.equals(t.clientId));
   const need = c?.needs?.find((n) => n.id === t.needId) ?? c?.needs?.[0];
@@ -224,6 +232,11 @@ async function rowOf(
     program: c?.funding ?? "",
     createdAt: t.createdAt.toISOString(),
     completedAt: t.completed?.at.toISOString() ?? null,
+    followUp: {
+      ...t.followUp,
+      ...extra,
+      dob: c?.dateOfBirth ? String(c.dateOfBirth).slice(0, 10) : null,
+    },
   };
 }
 
@@ -237,12 +250,14 @@ export async function taskList(u: UserDoc): Promise<{ rows: TaskRow[]; team: Car
   const clients = await db.clients
     .find(
       { _id: { $in: clientIds } },
-      { projection: { name: 1, mrn: 1, needs: 1, suburb: 1, funding: 1 } },
+      { projection: { name: 1, mrn: 1, needs: 1, suburb: 1, funding: 1, dateOfBirth: 1 } },
     )
     .toArray();
-  const ther = await db.users
-    .find({ role: "therapist" }, { projection: { therapistId: 1 } })
+  const staff = await db.users
+    .find({ role: { $in: ["therapist", "admin"] } }, { projection: { therapistId: 1, role: 1 } })
     .toArray();
+  const ther = staff.filter((x) => x.role === "therapist");
+  const admins = new Set(staff.filter((x) => x.role === "admin").map((x) => x._id.toHexString()));
   const rows: TaskRow[] = [];
   for (const t of tasks) {
     const c = clients.find((x) => t.clientId && x._id.equals(t.clientId));
@@ -252,8 +267,14 @@ export async function taskList(u: UserDoc): Promise<{ rows: TaskRow[]; team: Car
     const team = ther
       .filter((x) => x.therapistId && tids.some((y) => y.equals(x.therapistId as ObjectId)))
       .map((x) => x._id);
-    if (viewOf(u, t, team) === "none") continue;
-    rows.push(await rowOf(u, t, clients));
+    const view = viewOf(u, t, team);
+    if (view === "none") continue;
+    rows.push(
+      await rowOf(u, t, clients, {
+        canEdit: view === "edit" || view === "review",
+        ownerRole: admins.has(t.assigneeId.toHexString()) ? "admin" : "therapist",
+      }),
+    );
   }
   // The care team: every episode for the participants this person works with.
   const mineClients =
@@ -512,6 +533,17 @@ export async function taskAction(u: UserDoc, id: ObjectId, a: TaskAction) {
       set.priority = a.priority;
       note = `Priority: ${t.priority} → ${a.priority}`;
       break;
+    case "due": {
+      if (["Completed", "Cancelled"].includes(t.status))
+        throw new UserFacingError("This task is already closed.", 409);
+      const due = new Date(a.dueAt);
+      if (Number.isNaN(due.getTime())) throw new UserFacingError("Choose a date.");
+      set.dueAt = due;
+      // The note described the old date.
+      if (t.followUp) set.followUp = { ...t.followUp, dueNote: "" };
+      note = "Due date changed";
+      break;
+    }
     case "checklist": {
       const list = [...t.checklist];
       const item = list[a.index];

@@ -4,6 +4,7 @@ import { requireUser } from "@/server/auth";
 import { createTask, taskList } from "@/server/coord";
 import { ensureCoordSeed } from "@/server/coord-seed";
 import { collections } from "@/server/db";
+import { ensureFollowUpSeed } from "@/server/follow-ups-seed";
 import { handle, readJson } from "@/server/http";
 
 /** Module 17: tasks, the care team and the choices for a new task. */
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
     cached(cacheKey(request), 60_000, async () => {
       const user = await requireUser("admin", "therapist");
       await ensureCoordSeed();
+      await ensureFollowUpSeed();
       const db = await collections();
       const clients = await db.clients
         .find(
