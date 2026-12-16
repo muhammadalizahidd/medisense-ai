@@ -802,7 +802,8 @@ export async function writeSoapNote(
     if (input.forPatient.length < 10)
       throw new UserFacingError("Add a short summary for the patient before signing.");
   }
-  if (text.length < 3) throw new UserFacingError("Write the note first.");
+  // The OT workspace's one-box note may be signed empty (decided 16 Dec 2026).
+  if (!input.single && text.length < 3) throw new UserFacingError("Write the note first.");
   const now = new Date();
   await appointments.updateOne(
     { _id: id },

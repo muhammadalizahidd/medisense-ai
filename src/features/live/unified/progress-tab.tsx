@@ -110,7 +110,7 @@ function Outcome({ p }: { p: PlanFullDto }) {
   const { a, act, review: r, editReview, sessions, setReviewReport } = useUnified();
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
-  const { required } = useReviewChecks(p);
+  const { required } = useReviewChecks();
   const locked = Boolean(r.signed);
   const leaving = r.outcome === "Discharge";
   const notes = readNotes(r.comments);

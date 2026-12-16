@@ -1185,26 +1185,6 @@ export async function sessionAction(u: UserDoc, id: ObjectId, action: SessionAct
               409,
             );
         }
-        if (action.sign && action.single) {
-          if (action.subjective.trim().length < 50)
-            throw new UserFacingError("Write at least 50 characters in the note before signing.");
-          if (!action.checked)
-            throw new UserFacingError("Tick that you've checked the note before signing.", 409);
-          const { goals, planState } = await planGoals(db, a);
-          if (["Active", "Under Review"].includes(planState)) {
-            const unanswered = goals.filter(
-              (g) =>
-                g.open &&
-                !e.notMeasured?.[g.id] &&
-                !e.interventions.some((i) => isGoalResult(i, g.id)),
-            );
-            if (unanswered.length)
-              throw new UserFacingError(
-                `Give a result or a reason for: ${unanswered.map((g) => g.title).join(", ")}.`,
-                409,
-              );
-          }
-        }
         await writeSoapNote(u, a._id, {
           ...action,
           aiDrafted: Boolean(a.note?.aiDrafted),

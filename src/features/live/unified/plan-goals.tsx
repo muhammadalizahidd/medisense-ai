@@ -15,6 +15,7 @@ import {
   interventionGroups,
   itemById,
   ratedCopm,
+  isScore,
 } from "@/lib/live/ot-flow";
 import type { GoalDto, PlanFullDto, PlanSessionRow } from "@/lib/live/tplan";
 import { AddPill, Chip, Lab, Pills, SaveText, fieldHeight } from "./bits";
@@ -47,7 +48,17 @@ const measuredWords = (first: string, title: string, from: string, to: string, u
 
 /** What the assessment says the goals could be: rated activities, then the patient's own words. */
 function useSuggestions(): Suggestion[] {
-  const { f } = useUnified();
+  const { a, f } = useUnified();
+  const scored: Suggestion[] = a.scores
+    .filter((s) => isScore(s.score))
+    .map((s) => ({
+      title: s.instrument,
+      sub: `Standardised score: ${s.score.trim()}`,
+      quoted: false,
+      baseline: Number(s.score),
+      importance: null,
+      item: { id: `score:${s.id}`, value: s.score.trim(), unit: "points", conditions: s.version },
+    }));
   const measured = Object.entries(f.items).flatMap(([id, r]) => {
     const name = itemById[id]?.name;
     if (!name || !r.baseline || !isNumber(r.value.trim())) return [];
@@ -82,7 +93,7 @@ function useSuggestions(): Suggestion[] {
       baseline: null,
       importance: null,
     }));
-  return [...measured, ...rated, ...own];
+  return [...scored, ...measured, ...rated, ...own];
 }
 
 /** A suggestion stays ticked after its goal is reworded, while the title or the words name it. */

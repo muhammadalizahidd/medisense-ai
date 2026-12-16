@@ -53,7 +53,7 @@ import {
   reviewedGoals,
   signingChecks,
 } from "@/lib/live/review-measure";
-import { episodeFacts, readNotes, writeNotes } from "@/lib/live/review-paper";
+import { readNotes, writeNotes } from "@/lib/live/review-paper";
 import { planSessions } from "./plan-sessions";
 import { carryReview, planAction, planDetail } from "./tplan";
 import { startPlan } from "./clinical";
@@ -1091,10 +1091,9 @@ export async function assessAction(u: UserDoc, id: ObjectId, action: AssessActio
           throw new UserFacingError("Sign the treatment plan first.", 409);
         const sessions = await planSessions(plan._id);
         const goals = reviewedGoals(p, f.review, sessions);
-        const missing = signingChecks(f.review, goals, {
-          unsigned: episodeFacts(p, sessions).unsigned,
-          leaving: readNotes(f.review.comments).reason,
-          person: "the patient",
+        const missing = signingChecks({
+          comments: readNotes(f.review.comments).advice,
+          leaving: f.review.outcome === "Discharge",
         }).find((x) => !x.ok);
         if (missing) throw new UserFacingError(`Still needed: ${missing.name.toLowerCase()}.`, 409);
         const { outcome } = f.review;

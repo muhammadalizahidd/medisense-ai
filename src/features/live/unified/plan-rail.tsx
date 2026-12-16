@@ -61,6 +61,11 @@ export function BeforeSigningPlan({ p }: { p: PlanFullDto }) {
           </li>
         ))}
       </ul>
+      {canSign && done < checks.length && (
+        <p className="mt-2 text-caption text-ink-500">
+          What is left is optional. You can sign now.
+        </p>
+      )}
       <Button variant="primary" className="mt-3 w-full" disabled={!canSign} onClick={sign}>
         {signing ? "Signing…" : "Sign plan"}
       </Button>

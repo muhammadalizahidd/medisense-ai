@@ -67,7 +67,11 @@ export function PlanEditor({ p }: { p: PlanFullDto }) {
         id="pl-agree"
         title="Agree & sign"
         status={
-          todo.length ? <PartStatus done={false} /> : <Chip tone="healthy">Ready to sign</Chip>
+          draft.required.length ? (
+            <PartStatus done={false} />
+          ) : (
+            <Chip tone="healthy">Ready to sign</Chip>
+          )
         }
       >
         <Lab aside={<Chip>from your clinical interpretation · editable</Chip>}>Why this plan</Lab>
@@ -111,7 +115,9 @@ export function PlanEditor({ p }: { p: PlanFullDto }) {
         )}
         {todo.length > 0 ? (
           <div className="mt-3 text-small text-ink-700">
-            <p className="font-semibold">Needed to sign</p>
+            <p className="font-semibold">
+              {draft.required.length ? "Still to do" : "Optional, not done yet"}
+            </p>
             <ul className="mt-1 flex flex-col gap-1">
               {todo.map((x) => (
                 <li key={x} className="flex items-center gap-2">

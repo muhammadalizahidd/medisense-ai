@@ -80,14 +80,8 @@ describe("the unified OT flow", () => {
   it("blocks signing only on what makes the record valid", () => {
     const empty = reportBlockers(flow()).map((x) => x.label);
     expect(empty).not.toContain("Confirm identity");
-    expect(empty).toContain("Write your interpretation");
-    expect(empty).toContain("Tick the confirmation");
-    const ready = flow({
-      identity: true,
-      consentAssess: true,
-      interpretation: "Safe with supervision for showering.",
-      confirm: true,
-    });
+    expect(empty).toEqual(["Record consent"]);
+    const ready = flow({ consentAssess: true });
     expect(reportBlockers(ready)).toEqual([]);
     expect(reportBlockers(ready, { recording: true }).map((x) => x.label)).toEqual([
       "Stop the recording",

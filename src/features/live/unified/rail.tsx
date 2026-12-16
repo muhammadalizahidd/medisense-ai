@@ -9,6 +9,7 @@ import {
   isEscalation,
   measuredItems,
   ratedCopm,
+  isScore,
   reportBlockers,
   reportOptional,
   ruleResults,
@@ -41,8 +42,8 @@ const DONE = ["Completed", "Partially Completed"];
  * What isn't done but doesn't stop signing. COPM belongs to occupational therapy's questions only,
  * and its ratings sit in the core section.
  */
-export function optionalLeft(f: OtFlow, observations: number) {
-  return reportOptional(f, observations)
+export function optionalLeft(f: OtFlow, observations: number, scored = false) {
+  return reportOptional(f, observations, scored)
     .filter((x) => x.label !== "COPM ratings" || bankOf(f).copm)
     .map((x) => (x.anchor === "core" ? { ...x, anchor: `sec-${bankOf(f).coreId}` } : x));
 }
@@ -362,11 +363,12 @@ function FlagsCard() {
 function BeforeSigning() {
   const { a, f, go } = useUnified();
   const blockers = reportBlockers(f);
-  const optional = optionalLeft(f, a.observations.filter((o) => o.accepted).length);
+  const scores = a.scores.filter((s) => isScore(s.score)).length;
+  const optional = optionalLeft(f, a.observations.filter((o) => o.accepted).length, scores > 0);
   const nav = (t: string, x: string) => go(t as TabId, x || undefined);
-  const measured = measuredItems(f).length;
+  const measured = measuredItems(f).length + scores;
   const areas = f.scenarios.filter((s) => sectionItems(s).length).length;
-  const unscored = blockers.some((b) => b.label.includes("to score"));
+  const unscored = optional.some((b) => b.label.endsWith("not scored"));
   const done = [
     f.consentAssess && `Consent${f.present.length ? " and who was present" : ""}`,
     a.profile.reason && "Reason for referral",

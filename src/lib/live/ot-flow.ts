@@ -1777,8 +1777,8 @@ export function reportText(f: OtFlow, c: ReportContext) {
 export type Check = { label: string; tab: string; anchor: string };
 
 /**
- * Only what makes the record valid blocks signing; everything else is optional. Identity and
- * consent are recorded at intake, so the assessment doesn't ask for them again.
+ * Only the initial consent has to be filled in (decided 16 Dec 2026). The other two checks are not
+ * fields: an escalation the Lead hasn't heard about, and a recording still running.
  */
 /** Drafts that record results per activity; older ones keep the checks they were written under. */
 export const usesItems = (f: Pick<OtFlow, "scenarios" | "items">) =>
@@ -1786,29 +1786,8 @@ export const usesItems = (f: Pick<OtFlow, "scenarios" | "items">) =>
 
 export function reportBlockers(f: OtFlow, live: { recording: boolean } = { recording: false }) {
   const out: Check[] = [];
-  if (usesItems(f)) {
-    if (!f.consentAssess)
-      out.push({ label: "Record consent", tab: "scenario", anchor: "fi-consent" });
-    for (const id of f.scenarios) {
-      const left = sectionItems(id).filter(
-        (i) => !itemDone(f.items[i.id]) && !answered(f.answers[i.id]),
-      );
-      if (left.length)
-        out.push({
-          label: `Finish ${sectionName(id)}: ${left.length} to score`,
-          tab: "assess",
-          anchor: `sec-${id}`,
-        });
-    }
-    if (!f.nextStep) out.push({ label: "Agree the next step", tab: "findings", anchor: "fi-next" });
-    if (
-      f.nextStep === "Start treatment plan" &&
-      !Object.values(f.items).some((r) => r.baseline && r.value.trim())
-    )
-      out.push({ label: "Star at least one baseline measure", tab: "assess", anchor: "" });
-  }
-  if (!f.interpretation.trim())
-    out.push({ label: "Write your interpretation", tab: "findings", anchor: "fi-interp" });
+  if (!f.consentAssess)
+    out.push({ label: "Record consent", tab: "scenario", anchor: "fi-consent" });
   if (escalations(f).length && !f.leadTold)
     out.push({
       label: "Tell the Clinical Lead about the escalation flag",
@@ -1816,12 +1795,39 @@ export function reportBlockers(f: OtFlow, live: { recording: boolean } = { recor
       anchor: "rp-sign",
     });
   if (live.recording) out.push({ label: "Stop the recording", tab: "report", anchor: "" });
-  if (!f.confirm) out.push({ label: "Tick the confirmation", tab: "report", anchor: "rp-sign" });
   return out;
 }
 
-export function reportOptional(f: OtFlow, observations: number) {
+/** A score typed as a plain number, so it can be a goal's starting point. */
+export const isScore = (x: string) => /^-?\d+(\.\d+)?$/.test(x.trim());
+
+export function reportOptional(f: OtFlow, observations: number, scored = false) {
   const out: Check[] = [];
+  if (usesItems(f)) {
+    for (const id of f.scenarios) {
+      const left = sectionItems(id).filter(
+        (i) => !itemDone(f.items[i.id]) && !answered(f.answers[i.id]),
+      );
+      if (left.length)
+        out.push({
+          label: `${sectionName(id)}: ${left.length} not scored`,
+          tab: "assess",
+          anchor: `sec-${id}`,
+        });
+    }
+  }
+  if (!f.interpretation.trim())
+    out.push({ label: "Your interpretation", tab: "findings", anchor: "fi-interp" });
+  if (
+    f.nextStep === "Start treatment plan" &&
+    !scored &&
+    !Object.values(f.items).some((r) => r.baseline && r.value.trim())
+  )
+    out.push({
+      label: "Goal baseline: add a standardised score, or mark an activity result as baseline",
+      tab: "assess",
+      anchor: "",
+    });
   if (!f.scenarios.length) out.push({ label: "Scenario", tab: "scenario", anchor: "" });
   if (!ratedCopm(f).length) out.push({ label: "COPM ratings", tab: "assess", anchor: "core" });
   if (!observations)

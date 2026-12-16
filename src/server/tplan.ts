@@ -384,20 +384,10 @@ function blockersOf(p: PlanDoc, e: PlanExtDoc, client: ClientDoc, cs: boolean) {
   const out: string[] = [];
   if (!["Draft", "Pending Review", "Ready for Approval"].includes(e.state)) return out;
   if (e.ot) {
-    // The unified OT flow keeps almost everything optional (decided 10 Dec 2026). Signing needs
-    // only a goal, the patient's agreement, acknowledged precautions and sane dates.
-    const goals = p.goals.filter(
-      (g) => !["Discontinued", "Revised"].includes((e.goals[g.id] ?? defaultGoalExt(g)).state),
-    );
-    if (!goals.length) out.push("Add at least one goal.");
-    // A goal built on a measured result is only a goal once it says where it is going.
-    for (const g of goals)
-      if (e.goals[g.id]?.sourceItem && !g.target)
-        out.push(`"${e.goals[g.id]?.title}": set a target.`);
+    // Everything in the OT plan is optional (decided 16 Dec 2026). What still blocks a signature
+    // would make it wrong or unsafe: dates, a declined plan, precautions and a Lead's co-signature.
     if (p.reviewDate && e.startDate && p.reviewDate < e.startDate)
       out.push("The review date is before the start date.");
-    if (e.informed === "Pending" || e.informed === "Capacity / representative review")
-      out.push("Record the informed discussion and agreement.");
     if (e.informed === "Declined")
       out.push("The participant declined: record the decline instead of activating.");
     if ((client.precautions || p.precautions) && !e.riskAcknowledged)

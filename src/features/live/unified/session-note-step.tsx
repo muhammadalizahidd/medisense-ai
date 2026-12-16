@@ -33,8 +33,6 @@ import {
   type StepId,
 } from "./session-shared";
 
-const MIN_NOTE = 50;
-
 const noteBody = (text: string, sign: boolean, checked = false) => ({
   type: "note",
   subjective: text,
@@ -147,6 +145,7 @@ export function NoteStep({
   };
 
   const allAnswered = goals.every((g) => answered(s, g.id));
+  // Guidance only: nothing here stops a signature (decided 16 Dec 2026).
   const checks: { ok: boolean; label: string; to?: StepId }[] = [
     {
       ok: Boolean(s.identity),
@@ -156,12 +155,11 @@ export function NoteStep({
       ? [{ ok: allAnswered, label: "Result or reason for every goal", to: "goals" as const }]
       : []),
     {
-      ok: trimmed.length >= MIN_NOTE && checked,
-      label: `Note checked (min. ${MIN_NOTE} characters)`,
+      ok: Boolean(trimmed) && checked,
+      label: "Note written and checked",
     },
     { ok: Boolean(s.actualEnd), label: "End time" },
   ];
-  const ready = checks.every((c) => c.ok);
 
   return (
     <Panel
@@ -186,11 +184,7 @@ export function NoteStep({
             >
               Save draft
             </Button>
-            <Button
-              variant="primary"
-              disabled={busy || !online || !ready}
-              onClick={() => send(true)}
-            >
+            <Button variant="primary" disabled={busy || !online} onClick={() => send(true)}>
               Sign session
             </Button>
           </div>
@@ -297,16 +291,11 @@ export function NoteStep({
             size="sm"
             variant={checked ? "primary" : "secondary"}
             aria-pressed={checked}
-            disabled={trimmed.length < MIN_NOTE || drafting}
+            disabled={!trimmed || drafting}
             onClick={tick}
           >
             <Check className="size-3.5" aria-hidden="true" /> I&apos;ve checked this note
           </Button>
-          {trimmed.length < MIN_NOTE && (
-            <span className="text-caption text-ink-500">
-              {trimmed.length} of {MIN_NOTE} characters
-            </span>
-          )}
         </div>
       )}
       <div className="mt-3">

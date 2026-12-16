@@ -247,8 +247,13 @@ export function usePlanDraft(p: PlanFullDto) {
       anchor: "pl-agree",
     },
   ];
+  // Only what would make the plan wrong or unsafe stops a signature; the rest is optional.
+  const required = [
+    p.informed === "Declined" && "The plan was declined",
+    a.profile.precautions && !p.riskAcknowledged && "Acknowledge the precautions",
+  ].filter((x): x is string => Boolean(x));
   const canSign =
-    !todo.length && !signing && online && !(coSign && p.state !== "Ready for Approval");
+    !required.length && !signing && online && !(coSign && p.state !== "Ready for Approval");
   return {
     first,
     live,
@@ -262,6 +267,7 @@ export function usePlanDraft(p: PlanFullDto) {
     online,
     left,
     todo,
+    required,
     coSign,
     checks,
     canSign,

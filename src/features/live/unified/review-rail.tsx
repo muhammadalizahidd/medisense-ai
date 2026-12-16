@@ -20,7 +20,7 @@ export function ReviewRail({ p }: { p: PlanFullDto }) {
     <>
       {reviewReport && review.signed
         ? !reportSignature(review) && <BeforeSigningReport p={p} />
-        : !review.signed && <BeforeSigningReview p={p} />}
+        : !review.signed && <BeforeSigningReview />}
       <Reports p={p} />
       <Blocking p={p} />
     </>
@@ -69,9 +69,9 @@ const ready = (done: boolean, left: number) => (
   <Chip tone={done ? "healthy" : "watch"}>{done ? "Ready" : `${left} to go`}</Chip>
 );
 
-function BeforeSigningReview({ p }: { p: PlanFullDto }) {
+function BeforeSigningReview() {
   const { go, setReviewReport } = useUnified();
-  const { checks, required } = useReviewChecks(p);
+  const { checks, required } = useReviewChecks();
   return (
     <RailCard title="Before signing" aside={ready(!required.length, required.length)}>
       <ul className={list}>
@@ -106,7 +106,7 @@ function BeforeSigningReport({ p }: { p: PlanFullDto }) {
   const first = p.participant.split(" ")[0] ?? p.participant;
   const canSign = a.view === "clinical";
   return (
-    <RailCard title="Before signing" aside={ready(!left, left)}>
+    <RailCard title="Before signing" aside={left ? <Chip>{left} optional</Chip> : ready(true, 0)}>
       <ul className={list}>
         {checks.map((c) => (
           <CheckLine key={c.name} ok={c.ok}>
@@ -153,7 +153,7 @@ function BeforeSigningReport({ p }: { p: PlanFullDto }) {
       <Button
         variant="primary"
         className="mt-3 w-full justify-center"
-        disabled={!canSign || left > 0 || busy}
+        disabled={!canSign || busy}
         onClick={async () => {
           setBusy(true);
           await act({ type: "ot-review-report", sign: true }, "Progress report signed");

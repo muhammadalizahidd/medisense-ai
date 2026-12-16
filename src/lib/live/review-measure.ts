@@ -109,38 +109,13 @@ export type Gap = { name: string; ok: boolean; anchor: string };
  * What a review needs before it can be signed. The screen lists these and the server refuses a
  * signature on the same ones.
  */
-export function signingChecks(
-  r: Review,
-  goals: ReviewedGoal[],
-  o: { unsigned: number; leaving: string; person: string },
-): Gap[] {
-  const entries = goals.map((g) => entryOf(r, g.id));
-  const unmeasured = entries.filter(
-    (e) => !e.measured.trim() && !(e.decision === "Stop" && e.wording.trim()),
-  ).length;
-  const undecided = entries.filter(
-    (e) => !e.decision || (e.decision === "Modify" && !e.wording.trim() && !e.target.trim()),
-  ).length;
-  const leaving = r.outcome === "Discharge";
-  const count = `${goals.length} goal${goals.length === 1 ? "" : "s"}`;
+export function signingChecks(o: { comments: string; leaving: boolean }): Gap[] {
   return [
-    ...(o.unsigned
-      ? [
-          {
-            name: `${o.unsigned} session note${o.unsigned === 1 ? "" : "s"} to sign`,
-            ok: false,
-            anchor: "pr-home",
-          },
-        ]
-      : []),
-    { name: `All ${count} re-measured`, ok: !unmeasured, anchor: "pr-goals" },
-    { name: "A decision for each goal", ok: goals.length > 0 && !undecided, anchor: "pr-goals" },
     {
-      name: leaving ? "Outcome and reason" : "Outcome chosen",
-      ok: Boolean(r.outcome) && (!leaving || Boolean(o.leaving)),
+      name: o.leaving ? "Recommendations written" : "Review comments written",
+      ok: Boolean(o.comments.trim()),
       anchor: "pr-review",
     },
-    { name: `Reviewed with ${o.person}`, ok: r.confirm, anchor: "pr-sign" },
   ];
 }
 
