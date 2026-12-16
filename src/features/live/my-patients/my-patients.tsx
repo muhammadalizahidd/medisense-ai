@@ -11,11 +11,9 @@ import {
   MessageCircle,
   Search,
   TriangleAlert,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -35,9 +33,11 @@ import {
   type MyPatientsDto,
   type Tab,
 } from "@/lib/live/my-patients";
+import type { TherapistHomeDto } from "@/lib/live/types";
 import { programChoices, type Program } from "@/lib/live/program";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "../bits";
 import { PrecautionRead, usePrecaution } from "../precaution-read";
+import { RequestCard } from "../therapist-home";
 import { BookVisitPanel } from "../quick-book";
 import { PatientCard, PatientTable } from "./rows";
 
@@ -210,15 +210,7 @@ export function MyPatients() {
         </div>
       </header>
 
-      {data.requests > 0 && (
-        <Link
-          href="/therapist"
-          className="flex items-center gap-2 self-start rounded-tag bg-available-bg px-3 py-1.5 text-small font-semibold text-available"
-        >
-          <UserPlus className="size-4" aria-hidden="true" />
-          {data.requests} new patient request{data.requests === 1 ? "" : "s"} · Review on Today
-        </Link>
-      )}
+      {data.requests > 0 && <NewRequests onAnswered={reload} />}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
@@ -641,5 +633,37 @@ function MyPatientsSkeleton() {
       <Skeleton className="h-9 w-2/3" />
       <Skeleton className="h-[640px]" />
     </div>
+  );
+}
+
+/** Patients the office has asked this therapist to take. They join the list once accepted. */
+function NewRequests({ onAnswered }: { onAnswered: () => void }) {
+  const { data, error, reload } = useResource<TherapistHomeDto>(
+    "/api/care/therapist",
+    (e) => e.type === "care" || e.type === "notification",
+  );
+  if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-40" />;
+  const answered = () => {
+    reload();
+    onAnswered();
+  };
+  return (
+    <section aria-label="New patient requests" className="flex flex-col gap-3">
+      <h2 className="text-section font-semibold">
+        Waiting for your answer · {data.requests.length}
+      </h2>
+      <ul className="flex flex-col gap-3">
+        {data.requests.map((r) => (
+          <RequestCard
+            key={r.id}
+            request={r}
+            onDone={answered}
+            // Stay on the list, where the new patient now appears.
+            onAccepted={() => toast(`${r.clientName} is now in your patients`)}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
