@@ -301,7 +301,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         { href: "/therapist/schedule", label: "Schedule" },
         "/therapist/patients",
         { href: "/therapist/documentation", label: "Notes", icon: FileText },
-        { href: "/therapist/records", label: "Clinical work", icon: Stethoscope },
+        { href: "/therapist/records", label: "Clinical", icon: Stethoscope },
         { href: "/therapist/coordination", label: "Follow-ups", icon: ListChecks },
         "/messages",
         { href: "/therapist/progress", label: "Reports", icon: ChartColumn },
@@ -723,7 +723,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/records",
-    meta: { section: "Live care", page: "Clinical work", role: "Clinician" },
+    meta: { section: "Live care", page: "Clinical", role: "Clinician" },
   },
   {
     prefix: "/care/operations/tasks/",

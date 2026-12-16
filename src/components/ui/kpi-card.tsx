@@ -130,6 +130,7 @@ export function TintCard({
   icon: Icon,
   tone,
   href,
+  onClick,
 }: {
   title: string;
   value: number | string;
@@ -138,18 +139,19 @@ export function TintCard({
   action: string;
   icon: LucideIcon;
   tone: TintTone;
-  href: string;
+  /** A link to another page, or `onClick` to filter the list the card sits on. */
+  href?: string;
+  onClick?: () => void;
 }) {
   const look = tints[tone];
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "group flex min-w-0 flex-col rounded-[1.25rem] border p-4 hover:no-underline hover:shadow-lift",
-        "transition-shadow duration-(--duration-fast)",
-        look.card,
-      )}
-    >
+  const cls = cn(
+    "group flex min-w-0 flex-col rounded-[1.25rem] border p-4 text-left hover:no-underline hover:shadow-lift",
+    "transition-shadow duration-(--duration-fast)",
+    onClick && "cursor-pointer",
+    look.card,
+  );
+  const body = (
+    <>
       <span className="flex items-center gap-3">
         <span
           aria-hidden="true"
@@ -170,6 +172,15 @@ export function TintCard({
       <span className={cn("mt-3 text-small font-bold", look.text)}>
         {action} <ArrowRight className="inline size-4" aria-hidden="true" />
       </span>
+    </>
+  );
+  return href !== undefined ? (
+    <Link href={href} className={cls}>
+      {body}
     </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {body}
+    </button>
   );
 }

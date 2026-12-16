@@ -5,7 +5,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { ClinicalHub } from "@/features/live/clinical-hub";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Clinical work · Medisense" };
+export const metadata: Metadata = { title: "Clinical · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/therapist/records", "therapist"))) return <OfflinePage />;
