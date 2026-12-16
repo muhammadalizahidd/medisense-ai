@@ -5,7 +5,9 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import {
+  dueAtOf,
   measuresIn,
+  noteKindOf,
   templates,
   type DocAction,
   type DocFull,
@@ -19,6 +21,7 @@ import {
   type Warning,
 } from "@/lib/live/docs";
 import { brisbaneDayKey } from "@/lib/live/pay";
+import { programOf } from "@/lib/live/program";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -114,9 +117,9 @@ function viewOf(u: UserDoc, d: ClinicalDocDoc): DocFull["view"] | "none" {
   return "status";
 }
 
+/** Late means past the end of the second business day after the visit. */
 const overdueOf = (d: Pick<ClinicalDocDoc, "status" | "encounterAt">) =>
-  !["Signed", "Addendum"].includes(d.status) &&
-  Date.now() - d.encounterAt.getTime() > 2 * 86_400_000;
+  !["Signed", "Addendum"].includes(d.status) && Date.now() > dueAtOf(d.encounterAt).getTime();
 
 function priorityOf(d: ClinicalDocDoc): DocRow["priority"] {
   if (d.warnings.some((w) => w.kind === "Risk" && !w.resolved)) return "Escalated";
@@ -138,7 +141,10 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
   if (u.role !== "therapist" && u.role !== "admin") return [];
   const docs = await col.find(q).sort({ encounterAt: -1 }).limit(600).toArray();
   const clients = await db.clients
-    .find({ _id: { $in: docs.map((d) => d.clientId) } }, { projection: { name: 1, mrn: 1 } })
+    .find(
+      { _id: { $in: docs.map((d) => d.clientId) } },
+      { projection: { name: 1, mrn: 1, funding: 1, dateOfBirth: 1 } },
+    )
     .toArray();
   const ther = await db.therapists.find({}, { projection: { name: 1 } }).toArray();
   const visitIds = docs.flatMap((d) => (d.appointmentId ? [d.appointmentId] : []));
@@ -147,10 +153,26 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
       await db.appointments.find({ _id: { $in: visitIds } }, { projection: { ref: 1 } }).toArray()
     ).map((a) => [a._id.toHexString(), a.ref ?? null]),
   );
+  // Visit numbers count a patient's visits for the same service, oldest first.
+  const visits = await db.appointments
+    .find(
+      { clientId: { $in: docs.map((d) => d.clientId) }, status: { $in: ["completed", "booked"] } },
+      { projection: { clientId: 1, needId: 1, start: 1 } },
+    )
+    .sort({ start: 1 })
+    .toArray();
+  const seq = (d: ClinicalDocDoc) =>
+    visits.filter((a) => a.clientId.equals(d.clientId) && (!a.needId || a.needId === d.needId));
+  const now = Date.now();
   return docs
     .filter((d) => viewOf(u, d) !== "none")
     .map((d) => {
       const c = clients.find((x) => x._id.equals(d.clientId));
+      const kind = noteKindOf(d.noteType);
+      const all = kind === "session" ? seq(d) : [];
+      const at = all.findIndex((a) => a.start.getTime() >= d.encounterAt.getTime() - 3_600_000);
+      const due = dueAtOf(d.encounterAt);
+      const open = !["Signed", "Addendum"].includes(d.status);
       return {
         id: d._id.toHexString(),
         ref: d.ref,
@@ -173,6 +195,14 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
         appointmentRef: d.appointmentId
           ? (visitRefs.get(d.appointmentId.toHexString()) ?? null)
           : null,
+        program: programOf(c?.funding, c?.dateOfBirth),
+        kind,
+        sessionNo: at >= 0 ? at + 1 : null,
+        sessionOf: at >= 0 ? all.length : null,
+        dueAt: due.toISOString(),
+        lateDays: open && now > due.getTime() ? Math.ceil((now - due.getTime()) / 86_400_000) : 0,
+        wordsToCheck: d.transcript.filter((x) => x.uncertain && !x.corrected).length,
+        signedAt: d.signed?.at.toISOString() ?? null,
       };
     });
 }

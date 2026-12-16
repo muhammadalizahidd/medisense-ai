@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { publicHoliday } from "./holidays";
+import type { Program } from "./program";
+import { addDays, atBrisbane, brisbaneDay, isoWeekday } from "./time";
 
 /* Module 15: AI Clinical Documentation. Shared by the server, the API and the screens. */
 
@@ -22,6 +25,9 @@ export const noteTypes = [
   "Telehealth consultation",
   "Incident-related note",
   "Discharge summary draft",
+  "Review note",
+  "Phone call note",
+  "Case conference note",
 ] as const;
 export type NoteType = (typeof noteTypes)[number];
 
@@ -109,6 +115,22 @@ export const templates: Record<NoteType, { key: string; title: string; required:
     { key: "goals", title: "Goals and outcomes", required: true },
     { key: "referrals", title: "Referrals", required: false },
     { key: "followup", title: "Follow-up", required: true },
+  ],
+  "Review note": [
+    { key: "goals", title: "Goal results across the plan", required: true },
+    { key: "attendance", title: "Attendance and home program", required: true },
+    { key: "decision", title: "Decision", required: true },
+    { key: "next", title: "Next step", required: true },
+  ],
+  "Phone call note": [
+    { key: "who", title: "Who and why", required: true },
+    { key: "outcome", title: "Outcome and topics", required: true },
+    { key: "actions", title: "Actions taken", required: false },
+  ],
+  "Case conference note": [
+    { key: "purpose", title: "Purpose and attendees", required: true },
+    { key: "decisions", title: "Decisions", required: true },
+    { key: "actions", title: "Actions (what, who, by when)", required: true },
   ],
 };
 
@@ -219,7 +241,55 @@ export type DocRow = {
   /** The visit this note is about; null for a note written without one. */
   appointmentId: string | null;
   appointmentRef: string | null;
+  program: Program;
+  kind: NoteKind;
+  /** Which visit of the plan this was (1-based) and how many the plan has, when known. */
+  sessionNo: number | null;
+  sessionOf: number | null;
+  /** Two business days after the visit, as an instant. */
+  dueAt: string;
+  /** Whole days past the due time; 0 when not late. */
+  lateDays: number;
+  /** Unconfirmed words in the transcript. */
+  wordsToCheck: number;
+  signedAt: string | null;
 };
+
+/** The five kinds the Notes screen groups by; the stored note type decides it. */
+export type NoteKind = "session" | "assessment" | "review" | "discharge" | "contact" | "conference";
+
+export const noteKindOf = (type: NoteType): NoteKind =>
+  type === "Initial assessment summary" || type === "FCA observation summary"
+    ? "assessment"
+    : type === "Review note"
+      ? "review"
+      : type === "Discharge summary draft"
+        ? "discharge"
+        : type === "Phone call note"
+          ? "contact"
+          : type === "Case conference note"
+            ? "conference"
+            : "session";
+
+export const kindLabel: Record<NoteKind, string> = {
+  session: "Session note",
+  assessment: "Assessment note",
+  review: "Review note",
+  discharge: "Discharge note",
+  contact: "Contact note",
+  conference: "Case conference",
+};
+
+/** Notes are due at the end of the second business day after the visit (Mon to Fri, QLD holidays out). */
+export function dueAtOf(encounterAt: Date | string): Date {
+  let day = brisbaneDay(new Date(encounterAt));
+  let left = 2;
+  while (left > 0) {
+    day = addDays(day, 1);
+    if (isoWeekday(day) <= 5 && !publicHoliday(day.toISOString().slice(0, 10))) left -= 1;
+  }
+  return atBrisbane(day, 24 * 60 - 1);
+}
 
 export type DocOption = {
   clientId: string;

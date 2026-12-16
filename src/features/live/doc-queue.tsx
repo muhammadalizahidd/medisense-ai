@@ -419,18 +419,29 @@ export function NewNote({
   options,
   onClose,
   onCreated,
+  initialType,
 }: {
   options: DocOption[];
   onClose: () => void;
   onCreated: (id: string) => void;
+  /** A note that is not about one visit (contact note, case conference) starts unlinked. */
+  initialType?: (typeof noteTypes)[number];
 }) {
   const [episode, setEpisode] = useState(
     options[0] ? `${options[0].clientId}:${options[0].needId}` : "",
   );
   const opt = options.find((o) => `${o.clientId}:${o.needId}` === episode);
-  const [appointmentId, setAppointmentId] = useState(opt?.appointments[0]?.id ?? "");
-  const [unlinkedReason, setUnlinkedReason] = useState("");
-  const [noteType, setNoteType] = useState<string>("SOAP");
+  const [appointmentId, setAppointmentId] = useState(
+    initialType ? "" : (opt?.appointments[0]?.id ?? ""),
+  );
+  const [unlinkedReason, setUnlinkedReason] = useState(
+    initialType === "Phone call note"
+      ? "Contact note, not tied to a visit"
+      : initialType === "Case conference note"
+        ? "Case conference, not tied to a visit"
+        : "",
+  );
+  const [noteType, setNoteType] = useState<string>(initialType ?? "Therapy session note");
   const [capture, setCapture] = useState<string>("Typed");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -34,6 +34,9 @@ import { useResource } from "@/lib/live/client";
 import {
   amendReasons,
   consentStates,
+  dueAtOf,
+  kindLabel,
+  noteKindOf,
   shareRecipients,
   speakers,
   statusTone,
@@ -134,6 +137,7 @@ export function DocWorkspace({
       {view === "sign" && (
         <>
           {p.canSupervise && <SupervisorReview post={post} />}
+          {p.signed && <SignedBanner p={p} base={base} go={setTab} />}
           <Sign key={k} p={p} post={post} />
         </>
       )}
@@ -212,6 +216,7 @@ function NoteHeader({
         </h1>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-small text-ink-500">
           <Tag tone="healthy">{p.discipline}</Tag>
+          <Tag tone="outline">{kindLabel[noteKindOf(p.noteType)]}</Tag>
           {p.appointment && <Tag tone="outline">{p.appointment.ref}</Tag>}
           <Tag tone="outline">{p.mode === "Home" ? "Home visit" : p.mode}</Tag>
           <span>
@@ -1078,6 +1083,70 @@ function DraftChecks({ p, go }: { p: DocFull; go: (t: T) => void }) {
 }
 
 /* ------------------------------------------------------------------ review and sign */
+
+/** A signed note is locked: who signed, whether it was on time, and the ways to change or print it. */
+function SignedBanner({
+  p,
+  base,
+  go,
+}: {
+  p: DocFull;
+  base: "/therapist/documentation" | "/care/documentation";
+  go: (t: T) => void;
+}) {
+  if (!p.signed) return null;
+  const onTime = new Date(p.signed.at).getTime() <= dueAtOf(p.encounterAt).getTime();
+  return (
+    <div className="grid gap-4 xl:grid-cols-12">
+      <section
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-healthy bg-healthy-bg px-5 py-4 xl:col-span-12"
+      >
+        <div className="flex items-center gap-3">
+          <Lock className="size-6 text-healthy" aria-hidden="true" />
+          <div>
+            <p className="text-section font-bold text-healthy">Note signed and locked</p>
+            <p className="text-small text-ink-700">
+              Saved to {p.participant.split(" ")[0]}&rsquo;s record · changes add a dated addendum,
+              the original stays as signed
+            </p>
+          </div>
+        </div>
+        <Link
+          href={base}
+          className="inline-flex h-9 items-center gap-1.5 rounded-control bg-accent-fill px-4 text-small font-bold text-on-accent hover:bg-accent-fill-hover hover:no-underline"
+        >
+          Next note <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </section>
+      <FCard
+        icon={Lock}
+        title="Signed and locked"
+        sub={`${p.signed.by} · ${when(p.signed.at)}`}
+        className="xl:col-span-12"
+        action={<Tag tone={onTime ? "healthy" : "over"}>{onTime ? "On time" : "Late"}</Tag>}
+        footer={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => go("share")}>
+              Add addendum
+            </Button>
+            <Button size="sm" onClick={() => window.print()}>
+              PDF
+            </Button>
+            <Button size="sm" onClick={() => go("history")}>
+              History
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-small text-ink-700">
+          Due {when(dueAtOf(p.encounterAt).toISOString())}. The signature line and AHPRA number
+          print with the note. Patients never see clinical notes.
+        </p>
+      </FCard>
+    </div>
+  );
+}
 
 function Sign({ p, post }: { p: DocFull; post: Post }) {
   const [res, setRes] = useState<Record<string, string>>({});
