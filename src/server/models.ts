@@ -664,6 +664,16 @@ export interface DirectChatDoc {
   startedBy: ObjectId;
   lastMessage: { body: string; senderId: ObjectId; at: Date } | null;
   createdAt: Date;
+  /** The patient a therapist's chat is about, so it opens beside that record. */
+  clientId?: ObjectId | null;
+  /** A family member or coordinator with no account: the only member is the therapist. */
+  contact?: {
+    name: string;
+    kind: "family" | "coordinator";
+    /** "Mum", "Support coordinator". */
+    relation: string;
+    phone: string | null;
+  } | null;
 }
 
 export interface MessageDoc {

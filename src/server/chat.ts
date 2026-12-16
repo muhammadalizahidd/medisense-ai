@@ -38,7 +38,8 @@ async function familyChatRecords(user: UserDoc): Promise<Map<string, string>> {
   return new Map(records.map((r) => [r._id.toHexString(), r.name]));
 }
 
-async function myConversation(user: UserDoc, id: ObjectId): Promise<Thread> {
+/** The one gate for reading or writing a chat: throws unless this person belongs to it. */
+export async function myConversation(user: UserDoc, id: ObjectId): Promise<Thread> {
   const { conversations, directChats } = await collections();
   const care = await conversations.findOne({ _id: id });
   if (care && isMember(care.memberIds, user._id)) {
@@ -179,8 +180,8 @@ export async function listConversations(user: UserDoc): Promise<ConversationDto[
       kind: "direct",
       clientId: "",
       group: described.get(otherId)?.group ?? "Office staff",
-      title: otherById.get(otherId)?.name ?? "Conversation",
-      subtitle: described.get(otherId)?.role ?? "",
+      title: d.contact?.name ?? otherById.get(otherId)?.name ?? "Conversation",
+      subtitle: d.contact?.relation ?? described.get(otherId)?.role ?? "",
       lastMessage: d.lastMessage?.body ?? null,
       lastAt: d.lastMessage?.at.toISOString() ?? null,
       unread: unreadBy.get(d._id.toHexString()) ?? 0,
@@ -282,7 +283,12 @@ export async function listMessages(user: UserDoc, id: ObjectId, before?: Date) {
   return rows.reverse().map((m) => toDto(m, names, others));
 }
 
-export async function sendMessage(user: UserDoc, id: ObjectId, body: string) {
+export async function sendMessage(
+  user: UserDoc,
+  id: ObjectId,
+  body: string,
+  attachment: MessageDoc["attachment"] = null,
+) {
   const { messages, conversations, directChats } = await collections();
   const conversation = await myConversation(user, id);
   const doc: MessageDoc = {
@@ -292,12 +298,14 @@ export async function sendMessage(user: UserDoc, id: ObjectId, body: string) {
     body,
     createdAt: new Date(),
     readBy: [user._id],
+    ...(attachment ? { attachment } : {}),
   };
   await messages.insertOne(doc);
   // The message reaches the other person first; the conversation preview updates alongside.
   const others = conversation.memberIds.filter((m) => !m.equals(user._id));
   const message = toDto(doc, new Map([[user._id.toHexString(), user.name]]), others);
-  const lastMessage = { body: body.slice(0, 140), senderId: user._id, at: doc.createdAt };
+  const preview = body || attachment?.name || "";
+  const lastMessage = { body: preview.slice(0, 140), senderId: user._id, at: doc.createdAt };
   await Promise.all([
     publish(conversation.memberIds, "message", { message }),
     conversation.direct
