@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, MongoNetworkError, MongoServerSelectionError, type Db } from "mongodb";
 import type {
   AppointmentDoc,
   AssessmentDoc,
@@ -50,11 +50,26 @@ import { seedIfEmpty } from "./seed";
 
 const DATABASE = process.env.MONGODB_DB ?? "Medisense";
 
-type Cache = { client: MongoClient; ready: Promise<Db> };
+type Cache = { ready: Promise<Db> };
 const globalCache = globalThis as unknown as { __medisenseMongo?: Cache };
 
 /** Thrown when the database can't be used, so routes can answer with a clear 503. */
-export class DatabaseUnavailable extends Error {}
+export class DatabaseUnavailable extends Error {
+  readonly dbUnavailable = true;
+  override name = "DatabaseUnavailable";
+
+  /**
+   * In dev, Next can load this module more than once, so the class thrown in one bundle isn't the
+   * class another checks against and `instanceof` fails, turning a 503 into a 500. A marker on the
+   * error makes the check work across copies.
+   */
+  static override [Symbol.hasInstance](value: unknown) {
+    return (
+      Function.prototype[Symbol.hasInstance].call(this, value) ||
+      (value instanceof Error && "dbUnavailable" in value && value.dbUnavailable === true)
+    );
+  }
+}
 
 function connectionString() {
   const value = process.env.CONNECTION_STRING ?? process.env.MONGODB_URI;
@@ -167,21 +182,46 @@ async function prepareSchema(db: Db) {
   ]);
 }
 
-export async function getDb(): Promise<Db> {
-  if (!globalCache.__medisenseMongo) {
+const ATTEMPTS = 3;
+
+/**
+ * A stalled TLS handshake (a busy dev server compiling, a flaky link) otherwise holds a request for
+ * the driver's full 30 s and then fails for good. Failing fast and trying again on a fresh client
+ * rides those out; only network-level errors retry, so a real setup error still surfaces at once.
+ */
+async function connectWithRetry(): Promise<Db> {
+  let last: unknown;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const client = new MongoClient(connectionString(), {
       appName: "medisense",
-      serverSelectionTimeoutMS: 10_000,
+      connectTimeoutMS: 10_000,
+      serverSelectionTimeoutMS: 12_000,
       // Compressed on the wire: the server and the database can be far apart, and lists of
       // visits and tasks shrink several times over.
       compressors: ["zlib"],
     });
-    const ready = prepare(client).catch((error: unknown) => {
+    try {
+      return await prepare(client);
+    } catch (error) {
+      last = error;
+      await client.close().catch(() => undefined);
+      const retryable =
+        error instanceof MongoNetworkError || error instanceof MongoServerSelectionError;
+      if (!retryable || attempt === ATTEMPTS) break;
+      await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+    }
+  }
+  throw last;
+}
+
+export async function getDb(): Promise<Db> {
+  if (!globalCache.__medisenseMongo) {
+    const ready = connectWithRetry().catch((error: unknown) => {
       globalCache.__medisenseMongo = undefined;
       const reason = error instanceof Error ? error.message : "unknown error";
       throw new DatabaseUnavailable(`Database connection failed: ${reason}`);
     });
-    globalCache.__medisenseMongo = { client, ready };
+    globalCache.__medisenseMongo = { ready };
   }
   return globalCache.__medisenseMongo.ready;
 }
