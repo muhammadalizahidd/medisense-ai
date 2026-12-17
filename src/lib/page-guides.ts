@@ -350,6 +350,21 @@ export const guides: Record<string, PageGuide> = {
     ["Review permissions by role.", "Check AI guardrails.", "Review staff access."],
     "Confidence that access and AI use are controlled.",
   ),
+  "/therapist/schedule/telehealth": g(
+    "Telehealth",
+    "Every video visit you run: who is waiting, what is coming, notes still to write and consented clips.",
+    [
+      "Let a waiting patient in",
+      "Open a visit's checks, timeline and clips",
+      "Watch consented clips under Recordings",
+    ],
+    [
+      "Let in whoever is waiting.",
+      "Write the notes that are still open.",
+      "Prepare the next video visit.",
+    ],
+    "Video visits run, recorded in notes and never recorded in full.",
+  ),
   "/telehealth": g(
     "Telehealth (sample)",
     "The sample telehealth hub for video visits.",
@@ -746,7 +761,7 @@ export const guides: Record<string, PageGuide> = {
     "Your day done with nothing outstanding.",
   ),
   "/therapist/tasks": g(
-    "My follow-ups",
+    "My tasks",
     "Tasks routed to you by rules and colleagues: documentation, follow-ups, reviews and care coordination.",
     [
       "See your open, due-today and overdue tasks",
@@ -1116,8 +1131,8 @@ export const guides: Record<string, PageGuide> = {
     "A governed report, ready to release.",
   ),
   "/therapist/coordination": g(
-    "Follow-ups",
-    "Every follow-up, handover, referral, supervision request and booking request you own, with a due date and an owner.",
+    "Tasks",
+    "Every task, handover, referral, supervision request and booking request you own, with a due date and an owner.",
     [
       "See your tasks, team tasks, overdue and waiting work",
       "Accept or reject AI-suggested tasks",

@@ -44,6 +44,7 @@ vi.mock("./live", () => ({
   },
 }));
 vi.mock("./reports", () => ({ loadFacts }));
+vi.mock("./docs", () => ({ docList: async () => [] }));
 vi.mock("./log", () => ({ serverLog: () => undefined }));
 vi.mock("./auth", () => {
   class AuthError extends Error {

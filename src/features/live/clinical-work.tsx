@@ -28,7 +28,7 @@ import { DAY, FilterPill, PersonBadge, dayStart, fmt, keyOf } from "./schedule-c
 const tabs = [
   { id: "assessments", label: "Assessments" },
   { id: "sessions", label: "Sessions" },
-  { id: "follow-ups", label: "Follow-ups" },
+  { id: "follow-ups", label: "Tasks" },
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
 
@@ -1241,7 +1241,7 @@ const closed = (r: TaskRow) => r.status === "Completed" || r.status === "Cancell
 
 /** The short tag under a task: "Call", "Referral", "Booking". */
 const TASK_TAG: Record<string, string> = {
-  "Clinical Follow-up": "Follow-up",
+  "Clinical Follow-up": "Task",
   "Patient Communication": "Call",
   "Appointment Request": "Booking",
   "Care Coordination": "Share info",
@@ -1549,7 +1549,7 @@ function FollowUpsList({
           onClose={onAdded}
           onCreated={() => {
             onAdded();
-            toast("Follow-up added", { tone: "success" });
+            toast("Task added", { tone: "success" });
             reload();
           }}
         />
@@ -1611,7 +1611,7 @@ function MarkDone({ r, onClose, onDone }: { r: TaskRow; onClose: () => void; onD
                 await api(`/api/care/coordination/${r.id}`, {
                   body: { type: "status", to: "Completed", reason: "", outcome: outcome.trim() },
                 });
-                toast("Follow-up done", { tone: "success" });
+                toast("Task done", { tone: "success" });
                 onDone();
               } catch (e) {
                 setFail(e instanceof Error ? e.message : "That didn't work.");

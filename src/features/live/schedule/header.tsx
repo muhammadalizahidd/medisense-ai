@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Hand, House, Plus, Stethoscope } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight, Hand, House, Plus, Stethoscope, Video } from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { programLook, visitKinds } from "@/components/ui/care-tags";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
@@ -50,6 +50,9 @@ function step(s: ScheduleState, dir: 1 | -1) {
   if (s.range === "week") return addDays(f, 7 * dir);
   return addDays(f, 30 * dir);
 }
+
+/** The portal spec allows four settings; there is no physical clinic. */
+const PORTAL_SETTINGS: ScheduleSetting[] = ["Home", "School", "Community", "Telehealth"];
 
 export function ScheduleHeader({ s, onBlock }: { s: ScheduleState; onBlock: () => void }) {
   const label =
@@ -100,6 +103,10 @@ export function ScheduleHeader({ s, onBlock }: { s: ScheduleState; onBlock: () =
           <Button variant="secondary" onClick={() => s.go(null)}>
             Today
           </Button>
+          <ButtonLink variant="secondary" href="/therapist/schedule/telehealth">
+            <Video className="size-4" aria-hidden="true" />
+            Telehealth
+          </ButtonLink>
           <Button variant="primary" onClick={onBlock}>
             <Plus className="size-4" aria-hidden="true" />
             Block time
@@ -154,7 +161,9 @@ export function ScheduleHeader({ s, onBlock }: { s: ScheduleState; onBlock: () =
           <MultiFilter<ScheduleSetting>
             label="Setting"
             icon={House}
-            options={scheduleSettings.map((id) => ({ id, label: id }))}
+            options={scheduleSettings
+              .filter((id) => PORTAL_SETTINGS.includes(id))
+              .map((id) => ({ id, label: id }))}
             value={s.filters.settings}
             onChange={(settings) => s.setFilters({ ...s.filters, settings })}
           />

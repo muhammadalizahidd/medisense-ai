@@ -4,17 +4,17 @@ import { rowOf, sortRows, type MyPatientsDto, type PatientFacts } from "@/lib/li
 import { programOf } from "@/lib/live/program";
 import { ageLabel } from "@/lib/live/time";
 import { GAS_UNIT } from "@/lib/live/tplan";
+import { dayKey, weekOf } from "@/features/live/today/dates";
 import { exts as assessExts } from "./assess";
+import { docList } from "./docs";
 import { collections } from "./db";
 import { seriesLookup } from "./dto";
 import { UserFacingError } from "./http";
 import type { AppointmentDoc, AssessmentDoc, ClientDoc, PlanDoc, UserDoc } from "./models";
 import { sessionExts } from "./sessions";
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const DAY = 86_400_000;
 /** Notes are due within 48 hours of the visit; after that they count as late. */
-const NOTE_DUE_HOURS = 48;
 const GONE = ["cancelled", "late-cancelled", "rescheduled"] as const;
 const CURRENT_PLAN = ["Active", "Under Review", "Revised", "Completed"] as const;
 /** Only what the rows use: never finance details, never note or session text. */
@@ -53,8 +53,7 @@ function settingOf(a: AppointmentDoc, client: ClientDoc): string {
   return loc === "Day Program" || loc === "Daycare" ? "School" : loc;
 }
 
-const noteDone = (a: AppointmentDoc) =>
-  a.note?.status === "Final" || a.note?.status === "Amended" || Boolean(a.note && !a.note.status);
+const NOT_TO_FINISH = ["Signed", "Addendum", "Awaiting Co-sign"];
 
 /**
  * Everyone the therapist is assigned to treat (rule 1), each described by that therapist's own
@@ -137,6 +136,8 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
       .toArray(),
   ]);
   const series = seriesLookup(visits);
+  const notes = (await docList(user)).sort((a, b) => b.encounterAt.localeCompare(a.encounterAt));
+  const week = weekOf(dayKey(now.getTime()));
   const sExtBy = new Map(sExts.map((e) => [e._id.toHexString(), e]));
   const aExtBy = new Map(aExts.map((e) => [e._id.toHexString(), e]));
 
@@ -172,11 +173,9 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
       }
     }
 
-    const late = theirs.filter(
-      (v) =>
-        v.status === "completed" &&
-        !noteDone(v) &&
-        now.getTime() - v.end.getTime() > NOTE_DUE_HOURS * HOUR,
+    // The same rows the Notes page lists as late, oldest last.
+    const late = notes.filter(
+      (r) => r.clientId === id && r.lateDays > 0 && !NOT_TO_FINISH.includes(r.status),
     );
     const consent = (key: string) => c.consents?.find((x) => x.key === key)?.state;
     const nextSetting = next ? settingOf(next, c) : null;
@@ -192,6 +191,12 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
       program: programOf(c.funding, c.dateOfBirth),
       therapy: need?.support ?? "",
       precaution: c.precautions?.trim() || null,
+      seenThisWeek: theirs.some(
+        (v) =>
+          (v.status === "booked" || v.status === "completed") &&
+          dayKey(v.start.getTime()) >= week.from &&
+          dayKey(v.start.getTime()) <= week.to,
+      ),
       fallsRisk: c.alerts?.includes("falls-risk") ?? false,
       assessment: assessment
         ? {
@@ -246,7 +251,7 @@ export async function myPatients(user: UserDoc): Promise<MyPatientsDto> {
             }
           : null,
       location: need?.location ?? "Home",
-      notesLate: { count: late.length, visitId: late.at(-1)?._id.toHexString() ?? null },
+      notesLate: { count: late.length, visitId: late.at(-1)?.id ?? null },
       followUps: tasks.filter((x) => x.clientId?.equals(c._id)).length,
       conversationId: null,
     };

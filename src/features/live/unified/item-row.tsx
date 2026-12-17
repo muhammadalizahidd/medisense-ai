@@ -127,6 +127,11 @@ export function ItemFields({ id, name }: { id: string; name: string }) {
               />
             </div>
           </div>
+          {Number(r.value) > Number(/\bof (\d+)\b/.exec(r.unit)?.[1] ?? Infinity) && (
+            <p role="alert" className="mt-1.5 text-small text-over">
+              The number can&apos;t be more than {/\bof (\d+)\b/.exec(r.unit)?.[1]}.
+            </p>
+          )}
           <datalist id="fi-units">
             {unitSuggestions.map((u) => (
               <option key={u} value={u} />

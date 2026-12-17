@@ -409,7 +409,7 @@ function InCall({
         <p className="text-label font-semibold tracking-wide text-surface/70 uppercase">
           DEMO ONLY · simulated video
         </p>
-        <RecordingBadge status={c.recording.status} />
+        <RecordingBadge status={c.clipRecording ? "Recording" : c.recording.status} />
       </div>
       <div
         className={cn(

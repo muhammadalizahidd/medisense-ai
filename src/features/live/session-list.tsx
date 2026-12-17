@@ -199,7 +199,7 @@ export function SessionList({
           {
             label: "Did not attend",
             value: all.filter((r) => r.attendance === "No Show").length,
-            sub: "finance reviews, no note",
+            sub: "no note needed",
             icon: UserX,
             tone: all.some((r) => r.attendance === "No Show") ? "over" : undefined,
             onClick: () => {

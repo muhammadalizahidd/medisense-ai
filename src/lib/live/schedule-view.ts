@@ -467,3 +467,24 @@ export function financeKeys(value: unknown, path = ""): string[] {
   }
   return [];
 }
+
+const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+/** Working days grouped where neighbouring days share hours: "Mon", "Tue", "Wed–Fri". */
+export function hourGroups(hours: readonly { weekday: number; start: number; end: number }[]) {
+  const groups: { from: number; to: number; start: number; end: number }[] = [];
+  for (const d of [...hours].sort((a, b) => a.weekday - b.weekday)) {
+    const last = groups.at(-1);
+    if (last && last.to === d.weekday - 1 && last.start === d.start && last.end === d.end)
+      last.to = d.weekday;
+    else groups.push({ from: d.weekday, to: d.weekday, start: d.start, end: d.end });
+  }
+  return groups.map((g) => ({
+    days:
+      g.from === g.to
+        ? (WEEKDAY_NAMES[g.from - 1] ?? "")
+        : `${WEEKDAY_NAMES[g.from - 1]}–${WEEKDAY_NAMES[g.to - 1]}`,
+    start: g.start,
+    end: g.end,
+  }));
+}

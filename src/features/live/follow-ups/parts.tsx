@@ -2,12 +2,14 @@
 
 import {
   CalendarDays,
+  Check,
+  CircleDashed,
   FileText,
   House,
   MoreHorizontal,
   NotebookPen,
   Phone,
-  Receipt,
+  PhoneOutgoing,
   Share2,
   type LucideIcon,
 } from "lucide-react";
@@ -21,12 +23,13 @@ import type { FollowUp, Kind } from "@/lib/live/follow-ups";
 
 export const kindLook: Record<Kind, { icon: LucideIcon; tone: string }> = {
   Call: { icon: Phone, tone: "bg-healthy-bg text-healthy" },
-  Equipment: { icon: House, tone: "bg-watch-bg text-watch" },
-  "Home program": { icon: NotebookPen, tone: "bg-program-ndis-bg text-program-ndis" },
+  "Check-in call": { icon: PhoneOutgoing, tone: "bg-healthy-bg text-healthy" },
+  "Equipment request": { icon: House, tone: "bg-watch-bg text-watch" },
   Booking: { icon: CalendarDays, tone: "bg-available-bg text-available" },
+  "Home program": { icon: NotebookPen, tone: "bg-program-ndis-bg text-program-ndis" },
   Referral: { icon: Share2, tone: "bg-program-early-bg text-program-early" },
-  Quote: { icon: Receipt, tone: "bg-program-workers-bg text-program-workers" },
-  Report: { icon: FileText, tone: "bg-sunken text-ink-700" },
+  "Letter or report": { icon: FileText, tone: "bg-program-workers-bg text-program-workers" },
+  Other: { icon: CircleDashed, tone: "bg-sunken text-ink-700" },
 };
 
 export const dayText = (ms: number) =>
@@ -39,7 +42,7 @@ export const dayText = (ms: number) =>
     .format(ms)
     .replace(",", "");
 
-const initials = (name: string) =>
+export const initials = (name: string) =>
   name
     .split(" ")
     .map((p) => p[0])
@@ -53,6 +56,33 @@ export type RowActions = {
   due: (items: FollowUp[]) => void;
   reopen: (item: FollowUp) => void;
 };
+
+export function Tick({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <span className="relative inline-flex size-5">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        aria-label={label}
+        className="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-border-strong bg-surface checked:border-accent-fill checked:bg-accent-fill"
+      />
+      <Check
+        aria-hidden="true"
+        strokeWidth={3.5}
+        className="pointer-events-none absolute inset-0 m-auto hidden size-3 text-on-accent peer-checked:block"
+      />
+    </span>
+  );
+}
 
 function RowMenu({ item, actions }: { item: FollowUp; actions: RowActions }) {
   const [open, setOpen] = useState(false);
@@ -133,7 +163,7 @@ function RowMenu({ item, actions }: { item: FollowUp; actions: RowActions }) {
             </Link>
           )}
           <Link role="menuitem" className={entry} href={`/therapist/coordination/${item.id}`}>
-            Open follow-up
+            Full record
           </Link>
         </div>
       )}
@@ -145,7 +175,7 @@ function Action({ item, actions }: { item: FollowUp; actions: RowActions }) {
   if (item.state === "done")
     return (
       <Tag tone={item.task.status === "Completed" ? "healthy" : "outline"}>
-        {item.task.status === "Completed" ? "Done" : "Cancelled"}
+        {item.task.followUp?.result ?? (item.task.status === "Completed" ? "Done" : "Cancelled")}
       </Tag>
     );
   if (item.owner !== "me")
@@ -154,7 +184,7 @@ function Action({ item, actions }: { item: FollowUp; actions: RowActions }) {
     ) : (
       <Tag tone="available">{item.state === "progress" ? "In progress" : "Accepted"}</Tag>
     );
-  // Supervision and safety reviews are closed by the reviewer, on the follow-up itself.
+  // Supervision and safety reviews are closed by the reviewer, on the full record.
   if (["Supervision", "Safety Review"].includes(item.task.category) || item.task.status === "Draft")
     return (
       <ButtonLink size="sm" variant="secondary" href={`/therapist/coordination/${item.id}`}>
@@ -178,11 +208,13 @@ export function FollowUpRow({
   item,
   picked,
   onPick,
+  onOpen,
   actions,
 }: {
   item: FollowUp;
   picked: boolean;
   onPick: () => void;
+  onOpen: () => void;
   actions: RowActions;
 }) {
   const look = kindLook[item.kind];
@@ -190,29 +222,26 @@ export function FollowUpRow({
   const pickable = item.canEdit && item.state !== "done";
   return (
     <tr
+      onClick={(e) => {
+        // The row opens the task; its own controls keep their jobs.
+        if (!(e.target as HTMLElement).closest("a, button, input, [role=menu]")) onOpen();
+      }}
       className={cn(
-        "border-t border-border align-middle",
+        "cursor-pointer border-t border-border align-middle",
         picked ? "bg-accent-tint" : "hover:bg-sunken/50",
       )}
     >
       <td className="w-12 py-3.5 pl-5">
-        {pickable && (
-          <input
-            type="checkbox"
-            checked={picked}
-            onChange={onPick}
-            aria-label={`Select ${item.title}`}
-            className="size-4.5 cursor-pointer rounded-full accent-(--color-accent-fill)"
-          />
-        )}
+        {pickable && <Tick checked={picked} onChange={onPick} label={`Select ${item.title}`} />}
       </td>
       <td className="px-3 py-3.5">
-        <Link
-          href={`/therapist/coordination/${item.id}`}
-          className="text-body font-semibold text-ink-900"
+        <button
+          type="button"
+          onClick={onOpen}
+          className="cursor-pointer text-left text-body font-semibold text-ink-900 hover:text-accent"
         >
           {item.title}
-        </Link>
+        </button>
         <p className="mt-1">
           <span
             className={cn(

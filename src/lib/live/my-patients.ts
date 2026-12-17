@@ -68,6 +68,8 @@ export type PatientFacts = {
   /** Where this therapy is usually delivered, for the Setting filter when nothing is booked. */
   location: string;
   notesLate: { count: number; visitId: string | null };
+  /** A visit booked or attended in the working week Today shows. */
+  seenThisWeek?: boolean;
   followUps: number;
   conversationId: string | null;
 };
@@ -241,7 +243,7 @@ export function needsOf(f: PatientFacts, stage: MyPatientRow["stage"]): MyPatien
   if (f.followUps)
     out.push({
       kind: "follow-ups",
-      label: `${f.followUps} follow-up${f.followUps === 1 ? "" : "s"}`,
+      label: `${f.followUps} task${f.followUps === 1 ? "" : "s"}`,
       tone: "watch",
     });
   if (!out.length) out.push({ kind: "ready", label: "Ready", tone: "healthy" });
@@ -287,7 +289,9 @@ export function actionOf(
     return {
       kind: "Write notes",
       primary: false,
-      href: `/therapist/documentation/${f.notesLate.visitId}`,
+      href: f.notesLate.visitId.startsWith("visit-")
+        ? `/therapist/sessions/${f.notesLate.visitId.slice(6)}`
+        : `/therapist/documentation/${f.notesLate.visitId}`,
     };
   return { kind: "Open", primary: false, href: profile };
 }
@@ -296,7 +300,7 @@ export function rowOf(f: PatientFacts, now: number): MyPatientRow {
   const today = new Date(now + 10 * 3_600_000).toISOString().slice(0, 10);
   const stage = stageOf(f, today);
   const needs = needsOf(f, stage);
-  const inWeek = f.next !== null && Date.parse(f.next.at) < weekEnd(now);
+  const inWeek = f.seenThisWeek ?? (f.next !== null && Date.parse(f.next.at) < weekEnd(now));
   const noVisitBooked = f.plan !== null && !f.next && stage.kind !== "Discharge";
   return {
     id: f.id,

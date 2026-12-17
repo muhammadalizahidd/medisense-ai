@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Building2,
   House,
   MapPin,
   School,
@@ -28,7 +27,6 @@ const groupTitle: Record<MyPatientRow["group"], string> = {
 const settingIcon: Record<string, LucideIcon> = {
   Home: House,
   Telehealth: Video,
-  Clinic: Building2,
   School,
   Community: MapPin,
 };

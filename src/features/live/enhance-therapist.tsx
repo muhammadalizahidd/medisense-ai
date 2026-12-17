@@ -1450,7 +1450,7 @@ function TeamPanel({ d, reload }: { d: TherapistEnhanceDto; reload: () => void }
                   onClick={async () => {
                     await act(
                       { type: "suggestion-task", coordId: k.id, suggestionId: s.id },
-                      "Follow-up task created",
+                      "Task created",
                     );
                     reload();
                   }}

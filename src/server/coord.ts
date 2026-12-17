@@ -1,6 +1,6 @@
 import "server-only";
 import { can } from "./permissions";
-import { ObjectId } from "mongodb";
+import { Binary, ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import {
@@ -10,12 +10,14 @@ import {
   waiting,
   type CareTeamRow,
   type Category,
+  type NewTaskInput,
   type Status,
   type TaskAction,
   type TaskFull,
   type TaskRow,
 } from "@/lib/live/coord";
 import type { FollowUpNotes } from "@/lib/live/follow-ups";
+import { DOCUMENT_MAX_BYTES, DOCUMENT_TYPES } from "@/lib/live/catalogue";
 import { restrictedDisciplines } from "@/lib/live/records";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
@@ -324,6 +326,15 @@ export async function taskDetail(u: UserDoc, id: ObjectId): Promise<TaskFull> {
   );
   return {
     ...row,
+    followUp: row.followUp && {
+      ...row.followUp,
+      contact: full
+        ? (t.followUp?.contact ??
+          (client
+            ? { name: client.name, phone: client.phone ?? undefined, email: client.email }
+            : undefined))
+        : undefined,
+    },
     view: v,
     instructions: full
       ? t.instructions
@@ -360,25 +371,7 @@ export async function taskDetail(u: UserDoc, id: ObjectId): Promise<TaskFull> {
 
 /* ------------------------------------------------------------------ create */
 
-export async function createTask(
-  u: UserDoc,
-  input: {
-    title: string;
-    category: Category;
-    clientId: string;
-    needId: string;
-    assigneeId: string;
-    priority: string;
-    dueAt: string;
-    noDue: boolean;
-    reminder: string;
-    visibility: string;
-    instructions: string;
-    checklist: string[];
-    open: boolean;
-    urgentDetail: string;
-  },
-) {
+export async function createTask(u: UserDoc, input: NewTaskInput) {
   const db = await collections();
   let client: ClientDoc | null = null;
   let discipline = "";
@@ -456,8 +449,25 @@ export async function createTask(
     conflict: null,
     opsTaskId: null,
     createdAt: now,
+    followUp: input.followUp && { ...input.followUp, from: "Added by hand" },
   };
-  await col.insertOne(doc);
+  if (input.suggestionId && ObjectId.isValid(input.suggestionId)) {
+    // The suggestion becomes the task, so it isn't listed twice.
+    const old = await col.findOne({ _id: new ObjectId(input.suggestionId), suggestion: "pending" });
+    if (!old || !involved(u, old))
+      throw new UserFacingError("This suggestion was already decided.", 409);
+    doc._id = old._id;
+    doc.ref = old.ref;
+    doc.source = old.source;
+    doc.suggestion = "accepted";
+    doc.createdAt = old.createdAt;
+    doc.followUp = doc.followUp && { ...doc.followUp, from: old.followUp?.from ?? "Session" };
+    doc.history = [
+      ...old.history,
+      { at: now, by: u.name, action: "AI suggestion accepted and edited", reason: "" },
+    ];
+    await col.replaceOne({ _id: old._id }, doc);
+  } else await col.insertOne(doc);
   await notifyAssignee(doc, `New task: ${doc.title}`);
   if (client) await audit(u, `Created ${doc.ref}`, client._id);
   await changed();
@@ -766,6 +776,42 @@ export async function taskAction(u: UserDoc, id: ObjectId, a: TaskAction) {
       note = `Sync conflict resolved: kept the ${a.keep === "mobile" ? "phone" : "web"} version`;
       break;
     }
+    case "finish": {
+      if (["Draft", "Completed", "Cancelled"].includes(t.status))
+        throw new UserFacingError("This task can't be marked done.", 409);
+      if (needsClinicalApproval.includes(t.category) && !reviewer)
+        throw new UserFacingError("Only a clinical reviewer can complete this task.", 409);
+      const due = new Date(a.dueAt);
+      if (a.result === "Couldn't reach" && Number.isNaN(due.getTime()))
+        throw new UserFacingError("Choose a new due date.");
+      // Created first: if the owner can't be given it, nothing changes.
+      if (a.next) await nextStep(u, t, client, a.next);
+      if (t.followUp) set.followUp = { ...t.followUp, result: a.result, dueNote: "" };
+      reason = a.note;
+      if (a.result === "Couldn't reach") {
+        set.dueAt = due;
+        set.fields = {
+          ...t.fields,
+          attempts: [
+            ...t.fields.attempts,
+            { at: now, mode: "Phone", outcome: a.note, next: a.dueAt, by: u.name },
+          ],
+        };
+        note = "Couldn't reach: still open with a new due date";
+      } else if (a.result === "Not needed") {
+        set.status = "Cancelled";
+        set.cancelReason = "Not required";
+        set.outcome = `${a.result}: ${a.note}`;
+        note = "Closed as not needed";
+      } else {
+        set.status = "Completed";
+        set.completed = { by: u.name, at: now };
+        set.outcome = `${a.result}: ${a.note}`;
+        const update = a.result === "Done" ? t.followUp?.update : undefined;
+        note = `Marked ${a.result.toLowerCase()}${update ? ` · ${update.label}: ${update.after}` : ""}`;
+      }
+      break;
+    }
     case "draft-summary": {
       if (!client || !t.needId)
         throw new UserFacingError("A handover summary needs a participant course of care.", 409);
@@ -780,6 +826,73 @@ export async function taskAction(u: UserDoc, id: ObjectId, a: TaskAction) {
     { $set: set, $push: { history: { at: now, by: u.name, action: note, reason } } },
   );
   if (client) await audit(u, `${t.ref}: ${note}`, client._id);
+  await changed();
+  return { ok: true };
+}
+
+async function nextStep(
+  u: UserDoc,
+  t: CareTaskDoc,
+  client: ClientDoc | null,
+  next: { title: string; assigneeId: string; dueAt: string },
+) {
+  const { users } = await collections();
+  const owner = await users.findOne(
+    { _id: new ObjectId(next.assigneeId) },
+    { projection: { role: 1 } },
+  );
+  await createTask(u, {
+    title: next.title,
+    category: owner?.role === "admin" ? "Administrative Handoff" : "Care Coordination",
+    clientId: client?._id.toHexString() ?? "",
+    needId: t.needId ?? client?.needs[0]?.id ?? "",
+    assigneeId: next.assigneeId,
+    priority: "Normal",
+    dueAt: next.dueAt,
+    noDue: false,
+    reminder: "24h Before",
+    visibility: "Care Team",
+    instructions: `Next step after ${t.ref}: ${next.title}`,
+    checklist: [],
+    open: true,
+    urgentDetail: "",
+  });
+}
+
+/** A file attached to a task, kept with the patient's documents. */
+export async function attachToTask(u: UserDoc, id: ObjectId, file: File) {
+  const { db, t, client, team } = await load(id);
+  const v = viewOf(u, t, team);
+  if (v !== "edit" && v !== "review")
+    throw new UserFacingError("You can view this task but not change it.", 409);
+  if (!client) throw new UserFacingError("A general task has no patient documents.");
+  if (!(DOCUMENT_TYPES as readonly string[]).includes(file.type))
+    throw new UserFacingError("Attach a PDF, Word document, JPG or PNG.");
+  if (file.size > DOCUMENT_MAX_BYTES) throw new UserFacingError("Files can be up to 5 MB.");
+  const now = new Date();
+  await db.documents.insertOne({
+    _id: new ObjectId(),
+    referralId: null,
+    clientId: client._id,
+    kind: t.category === "Referral" ? "Referral letter" : "Other",
+    name: file.name.slice(0, 160),
+    mime: file.type,
+    size: file.size,
+    data: new Binary(Buffer.from(await file.arrayBuffer())),
+    uploadedBy: u.name,
+    at: now,
+  });
+  await (
+    await taskCol()
+  ).updateOne(
+    { _id: t._id },
+    {
+      $push: {
+        history: { at: now, by: u.name, action: `Attached ${file.name} to Documents`, reason: "" },
+      },
+    },
+  );
+  await audit(u, `${t.ref}: attached a document`, client._id);
   await changed();
   return { ok: true };
 }

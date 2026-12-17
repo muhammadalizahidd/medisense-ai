@@ -13,16 +13,18 @@ import {
   Users,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { api, useResource } from "@/lib/live/client";
+import { shortDate, timeOfDay } from "@/lib/live/time";
 import {
   addDays,
   awayLabel,
   closedDays,
   hm,
+  hourGroups,
   hoursFor,
   mondayOf,
   takesTime,
@@ -31,9 +33,8 @@ import {
   type ScheduleRequestDto,
   type ScheduleVisit,
 } from "@/lib/live/schedule-view";
-import type { TimeOffDto, WeeklyHoursDto } from "@/lib/live/types";
+import type { TherapistHomeDto, TimeOffDto, WeeklyHoursDto } from "@/lib/live/types";
 import { AvailabilityEditor } from "../availability-editor";
-import { TherapistBilling } from "../therapist-billing";
 import {
   clock12,
   dayMonth,
@@ -392,8 +393,12 @@ export function AvailabilityCard({ s }: { s: ScheduleState }) {
   const d = s.data;
   if (!d) return null;
   const monday = s.week.from;
-  const open1 = hoursFor(monday, d.hours);
-  const span = open1 ? `${clock12Min(open1.start)} – ${clock12Min(open1.end)}` : "Not working";
+  const groups = hourGroups(
+    Array.from({ length: 5 }, (_, i) => addDays(monday, i)).flatMap((day, i) => {
+      const open = hoursFor(day, d.hours);
+      return open ? [{ weekday: i + 1, ...open }] : [];
+    }),
+  );
   const leave = Array.from({ length: 5 }, (_, i) => addDays(monday, i)).flatMap((day) => {
     const l = awayLabel(day, d.away);
     return l
@@ -416,7 +421,10 @@ export function AvailabilityCard({ s }: { s: ScheduleState }) {
       }
     >
       <dl className="flex flex-col divide-y divide-dashed divide-border-strong text-small">
-        <Row k="Mon–Fri" v={span} />
+        {groups.map((g) => (
+          <Row key={g.days} k={g.days} v={`${clock12Min(g.start)} – ${clock12Min(g.end)}`} />
+        ))}
+        {groups.length === 0 && <Row k="Mon–Fri" v="Not working" />}
         <Row k="Leave" v={leave[0] ?? "None this week"} />
         {w && <Row k="This week" v={`${hm(w.bookedMin)} of ${hm(w.capacityMin)} booked`} />}
       </dl>
@@ -454,40 +462,42 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-/** Past visits whose delivery and travel still need closing off; the form opens in a side sheet. */
-export function PastVisitsCard() {
-  const [open, setOpen] = useState(false);
-  const billing = useResource<{ lines: { confirmed: boolean; needsTravel: boolean }[] }>(
-    "/api/me/billing",
-    (e) => e.type === "care",
-  );
-  const lines = billing.data?.lines ?? [];
-  const off = lines.filter((l) => !l.confirmed).length;
-  const travel = lines.filter((l) => l.needsTravel).length;
+/** Past visits with no attendance recorded: the same list and count as the Today card. */
+export function ToCloseOffCard({ onOpen }: { onOpen: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const home = useResource<TherapistHomeDto>("/api/care/therapist", (e) => e.type === "care");
+  const waiting = home.data?.toRecord ?? [];
+  if (waiting.length === 0) return null;
   return (
-    <RailCard title="Past visits">
-      <div className="flex items-start gap-3">
-        <CalendarClock className="mt-0.5 size-4.5 flex-none text-watch" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="text-small font-semibold text-ink-900">
-            {off ? `${off} to close off` : "All closed off"}
-          </p>
-          {travel > 0 && <p className="text-caption text-ink-500">+ {travel} to confirm travel</p>}
-        </div>
-        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          Close off
+    <RailCard title={`To close off · ${waiting.length}`}>
+      <ul className="flex flex-col gap-2">
+        {waiting.slice(0, all ? undefined : 5).map((v) => (
+          <li key={v.id} className="flex items-center justify-between gap-3">
+            <span className="min-w-0 text-small">
+              <b className="block truncate text-ink-900">{v.clientName}</b>
+              <span className="text-caption text-ink-500">
+                {shortDate(v.start)} · {timeOfDay(v.start)}
+              </span>
+            </span>
+            <Button size="sm" variant="secondary" onClick={() => onOpen(v.id)}>
+              Close off
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {waiting.length > 5 && (
+        <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${waiting.length}`}
         </Button>
-      </div>
-      {open && (
-        <Sheet
-          title="Close off past visits"
-          description="Confirm the time you delivered and any travel. Finance does the rest."
-          onClose={() => setOpen(false)}
-          size="lg"
-        >
-          <TherapistBilling />
-        </Sheet>
       )}
+      <ButtonLink
+        size="sm"
+        variant="secondary"
+        className="mt-2"
+        href="/therapist/schedule/close-off"
+      >
+        Close off several at once
+      </ButtonLink>
     </RailCard>
   );
 }

@@ -501,7 +501,7 @@ function CheckIn({
           : missed && !online
             ? "Waiting for a connection to finish."
             : missed === "Did not attend"
-              ? "Finance reviews the charge and scheduling contacts the patient. No note needed."
+              ? "Scheduling contacts the patient. No note needed."
               : "If Cancelled or Did not attend → add a reason and finish. No note needed."
       }
       actions={

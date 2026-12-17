@@ -7,6 +7,7 @@ import { ErrorNote, Skeleton } from "../bits";
 import { VisitDrawer } from "../visit-drawer";
 import { BlockTimeSheet } from "./block-time-sheet";
 import { ScheduleHeader } from "./header";
+import { TravelCards } from "./travel";
 import { DayView, NextVisitCard, WeekStrip } from "./day-view";
 import { ListView } from "./list-view";
 import { MonthRail, MonthView } from "./month-view";
@@ -15,9 +16,9 @@ import {
   BeforeVisitsCard,
   ColoursCard,
   MiniMonth,
-  PastVisitsCard,
   RequestsCard,
   ThisWeekCard,
+  ToCloseOffCard,
 } from "./rail";
 import { useScheduleState } from "./state";
 import { WeekView } from "./week-view";
@@ -57,16 +58,17 @@ export function SchedulePage() {
           {s.view === "month" && <MonthView s={s} />}
         </div>
         <aside aria-label="Schedule summary" className="flex flex-col gap-4">
+          <ToCloseOffCard onOpen={s.setVisit} />
           {s.view === "list" ? (
             <>
               <RequestsCard s={s} onReview={s.setVisit} />
               <BeforeVisitsCard events={inWeek} />
               <AvailabilityCard s={s} />
-              <PastVisitsCard />
             </>
           ) : s.view === "day" ? (
             <>
               <NextVisitCard s={s} />
+              <TravelCards s={s} />
               <RequestsCard s={s} onReview={s.setVisit} />
               <ThisWeekCard s={s} />
             </>

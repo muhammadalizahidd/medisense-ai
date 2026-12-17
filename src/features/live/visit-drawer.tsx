@@ -29,8 +29,8 @@ import { shortDate, timeOfDay } from "@/lib/live/time";
 import type { ConversationDto } from "@/lib/live/types";
 import { visitStages, type VisitDrawerDto } from "@/lib/live/visit-drawer";
 import { ErrorNote, Skeleton } from "./bits";
-import { CancelVisitPanel } from "./cancel-visit";
 import { NoteSheet } from "./care-sheets";
+import { CloseOffSheet } from "./close-off-sheet";
 import { ChangeRequestSheet } from "./change-request";
 import { RequestSection } from "./schedule/request-section";
 import type { ScheduleRequestDto } from "@/lib/live/schedule-view";
@@ -74,7 +74,7 @@ export function VisitDrawer({
   const brief = useResource<{ briefing: Briefing }>(`/api/visits/${visitId}/briefing`);
   const role = useSession().user?.role;
   const now = useNow() ?? 0;
-  const [open, setOpen] = useState<"change" | "cancel" | "modality" | "record" | "note" | null>(
+  const [open, setOpen] = useState<"change" | "closeoff" | "modality" | "record" | "note" | null>(
     null,
   );
   const [busy, setBusy] = useState(false);
@@ -198,18 +198,8 @@ export function VisitDrawer({
           {tele ? "Make in person" : "Make telehealth"}
         </Button>
       )}
-      {v.status === "booked" && !past && !v.checkIn && (
-        <Button onClick={() => setOpen("cancel")}>Cancel</Button>
-      )}
-      {v.status === "booked" && past && !v.checkIn && (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            send(`/api/visits/${v.id}/outcome`, { outcome: "no-show" }, "Recorded: did not attend")
-          }
-        >
-          Did not attend
-        </Button>
+      {v.status === "booked" && !v.checkOut && (
+        <Button onClick={() => setOpen("closeoff")}>Close off visit</Button>
       )}
       <ButtonLink href={patient}>Open patient</ButtonLink>
     </>
@@ -418,15 +408,8 @@ export function VisitDrawer({
           </p>
         </Sheet>
       )}
-      {open === "cancel" && (
-        <Sheet
-          title="Cancel or change a visit"
-          description="The patient, therapist and care team are told straight away."
-          above
-          onClose={() => setOpen(null)}
-        >
-          <CancelVisitPanel visit={v} staff onClose={() => setOpen(null)} onChanged={reload} />
-        </Sheet>
+      {open === "closeoff" && (
+        <CloseOffSheet visitId={v.id} onClose={() => setOpen(null)} onSaved={reload} />
       )}
       {open === "record" && (
         <VisitSheet

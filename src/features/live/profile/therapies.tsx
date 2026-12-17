@@ -132,7 +132,14 @@ export function Therapies({
   canBook,
   onBook,
   onAddService,
+  initial = null,
+  onBookReview,
+  onDischarge,
 }: {
+  /** The therapy to open first, when the page was asked for one. */
+  initial?: string | null;
+  onBookReview: () => void;
+  onDischarge: () => void;
   p: ClientDetailDto;
   base: Base;
   list: Treatment[];
@@ -146,7 +153,7 @@ export function Therapies({
   const therapies = therapiesOf(p.needs, list);
   const mine = (t: Therapy) =>
     (t.current?.a?.clinician ?? t.current?.plan?.clinician ?? t.need?.therapistName) === me;
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initial);
   const t =
     therapies.find((x) => x.key === picked) ??
     therapies.find((x) => x.current && mine(x)) ??
@@ -163,7 +170,8 @@ export function Therapies({
             (!me || n.therapistName === me) &&
             !assessments.some((x) => x.needId === n.id || x.support === n.support),
         );
-  const add = !p.discharged && (
+  // Admin adds therapies; a therapist only sees them.
+  const add = office && !p.discharged && (
     <Button size="sm" variant="secondary" className="ml-auto" onClick={onAddService}>
       <Plus className="size-4" aria-hidden="true" /> Add therapy
     </Button>
@@ -171,7 +179,9 @@ export function Therapies({
   if (!t)
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-dashed border-border-strong bg-surface px-6 py-10">
-        <p className="text-small text-ink-700">No therapies yet.</p>
+        <p className="text-small text-ink-700">
+          No therapies yet.{office ? "" : " Admin adds them."}
+        </p>
         {add}
       </div>
     );
@@ -197,7 +207,16 @@ export function Therapies({
             >
               <span aria-hidden="true" className={cn("size-2 flex-none rounded-full", s.dot)} />
               <b className="text-ink-900">{x.name}</b>
-              <span className="text-caption text-ink-500">· {s.text}</span>
+              <span className="text-caption text-ink-500">
+                · {s.text}
+                {office
+                  ? ""
+                  : x.need && x.need.status !== "assigned"
+                    ? ""
+                    : mine(x)
+                      ? " · yours"
+                      : " · view only"}
+              </span>
             </button>
           );
         })}
@@ -213,6 +232,8 @@ export function Therapies({
         canBook={canBook}
         onBook={onBook}
         onPick={setPicked}
+        onBookReview={onBookReview}
+        onDischarge={onDischarge}
       />
     </div>
   );
@@ -227,7 +248,11 @@ function TherapyView({
   canBook,
   onBook,
   onPick,
+  onBookReview,
+  onDischarge,
 }: {
+  onBookReview: () => void;
+  onDischarge: () => void;
   t: Therapy;
   p: ClientDetailDto;
   base: Base;
@@ -387,7 +412,12 @@ function TherapyView({
   else
     body = (
       <div className="grid items-stretch gap-3.5 lg:grid-cols-[515fr_645fr]">
-        <AssessmentPanel row={currentRow} others={rowsFor} base={base} />
+        <AssessmentPanel
+          row={currentRow}
+          others={rowsFor}
+          base={base}
+          readOnly={!office && !canAct}
+        />
         {assessOnly ? (
           <section className="flex flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface px-6 py-10 text-center">
             <CircleDot className="size-8 text-ink-700" aria-hidden="true" />
@@ -448,14 +478,31 @@ function TherapyView({
             </p>
           </div>
           {overdue && <Chip tone="over">Plan review overdue · {shortDay(plan?.reviewDate)}</Chip>}
+          {!office &&
+            (canAct ? <Chip tone="healthy">Yours · you can edit</Chip> : <Chip>View only</Chip>)}
+          {canAct && plan && !p.discharged && (
+            <Button size="sm" variant="secondary" onClick={onBookReview}>
+              Book review
+            </Button>
+          )}
+          {canAct && href && overdue && (
+            <ButtonLink href={`${href}?tab=progress`} size="sm" variant="primary">
+              Start review
+            </ButtonLink>
+          )}
           {canBook && !p.discharged && (
             <Button size="sm" variant="secondary" onClick={onBook}>
               Book visit
             </Button>
           )}
-          {href && (
-            <ButtonLink href={href} size="sm" variant="primary">
-              Open{assessOnly ? "" : t.discipline === "Occupational Therapy" ? " OT care" : " care"}
+          {href && !(canAct && overdue) && (
+            <ButtonLink href={href} size="sm" variant={office || canAct ? "primary" : "secondary"}>
+              Open
+              {assessOnly || (!office && !canAct)
+                ? ""
+                : t.discipline === "Occupational Therapy"
+                  ? " OT care"
+                  : " care"}
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </ButtonLink>
           )}
@@ -519,6 +566,20 @@ function TherapyView({
         </div>
       </section>
       {body}
+      {canAct && view === "current" && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {t.discipline === "Occupational Therapy" && (
+            <ButtonLink href={`/therapist/patients/${p.id}/review`} size="sm" variant="ghost">
+              Progress review
+            </ButtonLink>
+          )}
+          {!p.discharged && (
+            <Button size="sm" variant="danger" onClick={onDischarge}>
+              Discharge
+            </Button>
+          )}
+        </div>
+      )}
       {view === "current" &&
         t.earlier.map((list) => {
           const x = list[0];

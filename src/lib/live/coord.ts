@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FollowUpMeta } from "./follow-ups";
+import { finishResults, kinds, type FollowUpMeta } from "./follow-ups";
 
 /* Module 17: Therapist Tasks & Care Coordination. Shared by the server, the API and the screens. */
 
@@ -217,7 +217,12 @@ export const createTaskSchema = z.object({
   checklist: z.array(t(160)).max(12),
   open: z.boolean(),
   urgentDetail: t(400),
+  /** What the Tasks screen knows about it. */
+  followUp: z.object({ kind: z.enum(kinds), ref: t(160), refNote: t(160) }).optional(),
+  /** An AI suggestion this task replaces. */
+  suggestionId: t(40).optional(),
 });
+export type NewTaskInput = z.infer<typeof createTaskSchema>;
 
 export const taskActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status"), to: z.enum(statuses), reason: t(400), outcome: t(1500) }),
@@ -279,6 +284,16 @@ export const taskActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("resolve-conflict"), keep: z.enum(["mobile", "web"]) }),
   z.object({ type: z.literal("draft-summary") }),
+  z.object({
+    type: z.literal("finish"),
+    result: z.enum(finishResults),
+    note: t(300).min(3, "Say what happened"),
+    /** The new due date, when they couldn't be reached. */
+    dueAt: t(40),
+    next: z
+      .object({ title: t(160).min(3), assigneeId: t(40).min(1), dueAt: t(40).min(1) })
+      .nullable(),
+  }),
 ]);
 export type TaskAction = z.infer<typeof taskActionSchema>;
 

@@ -18,7 +18,7 @@ import {
 } from "@/lib/live/clinical-list";
 import { mainPrograms, type Program } from "@/lib/live/program";
 
-const SETTINGS = ["Home", "Telehealth", "School", "Daycare", "Day Program", "Community"];
+const SETTINGS = ["Home", "School", "Community", "Telehealth"];
 
 type Counter = {
   types: (id: WorkType) => number;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Check, X } from "lucide-react";
+import { Bookmark, X } from "lucide-react";
 import { useState } from "react";
 import { AiIcon, RuleMark } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export type ViewRow = {
 export function FollowUpRail({
   tips,
   suggested,
+  onAdd,
   onDecided,
   views,
   onSaveView,
@@ -30,6 +31,8 @@ export function FollowUpRail({
   tips: Tip[];
   /** Tasks AI proposed that nobody has decided on. */
   suggested: TaskRow[];
+  /** Opens the New task panel filled from the suggestion. */
+  onAdd: (r: TaskRow) => void;
   onDecided: () => void;
   views: ViewRow[];
   onSaveView: (label: string) => void;
@@ -37,12 +40,12 @@ export function FollowUpRail({
   setNaming: (v: string | null) => void;
 }) {
   const [busy, setBusy] = useState("");
-  async function decide(r: TaskRow, decision: "accept" | "reject") {
+  async function dismiss(r: TaskRow) {
     setBusy(r.id);
     const ok = await ops(
       `/api/care/coordination/${r.id}`,
-      { type: "suggestion", decision, title: decision === "accept" ? r.title : "" },
-      decision === "accept" ? "Now an open follow-up" : "Dismissed",
+      { type: "suggestion", decision: "reject", title: "" },
+      "Dismissed",
     );
     setBusy("");
     if (ok) onDecided();
@@ -81,19 +84,14 @@ export function FollowUpRail({
                 <p className="mt-1 text-small font-semibold text-ink-900">{r.title}</p>
                 <p className="text-caption text-ink-500">{r.participant}</p>
                 <div className="mt-2 flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={busy === r.id}
-                    onClick={() => decide(r, "accept")}
-                  >
-                    <Check className="size-4" aria-hidden="true" /> Accept
+                  <Button size="sm" variant="primary" onClick={() => onAdd(r)}>
+                    Add
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     disabled={busy === r.id}
-                    onClick={() => decide(r, "reject")}
+                    onClick={() => dismiss(r)}
                   >
                     Dismiss
                   </Button>
@@ -166,11 +164,11 @@ export function FollowUpRail({
       <section className={card}>
         <h2 className="text-section font-semibold text-ink-900">Rules</h2>
         <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-4 text-small text-ink-700">
-          <li>Every follow-up has an owner and a due date</li>
-          <li>Overdue follow-ups also show on Today</li>
+          <li>Every task has an owner and a due date</li>
+          <li>Overdue ones also show on Today</li>
           <li>Reassigning notifies the new owner</li>
-          <li>Done keeps the history</li>
-          <li>No finance information</li>
+          <li>Marking done needs an outcome and keeps the history</li>
+          <li>Seeing the patient is a visit, not a task</li>
         </ul>
       </section>
     </aside>

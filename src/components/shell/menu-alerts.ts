@@ -3,8 +3,8 @@
 import { useUnreadMessages } from "@/features/live/conversations";
 import { useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
-import type { WorkspaceDto } from "@/lib/live/workspace";
-import { myFollowUps, notesToFinish } from "@/lib/live/workspace-counts";
+import type { DocRow } from "@/lib/live/docs";
+import { myOverdueTasks, docsToFinish } from "@/lib/live/workspace-counts";
 
 /**
  * What is waiting behind each menu page, by href. The sidebar and the top navigation both read
@@ -17,9 +17,9 @@ export function useMenuAlerts(): Record<string, number> {
   const unreadMessages = useUnreadMessages(
     account?.role === "therapist" || account?.role === "admin",
   );
-  const workspace = useResource<WorkspaceDto>(
-    therapist ? "/api/care/workspace" : null,
-    (e) => e.type === "care" || e.type === "notification",
+  const docs = useResource<{ rows: DocRow[] }>(
+    therapist ? "/api/care/documentation" : null,
+    (e) => e.type === "care",
   ).data;
   const followUps = useResource<{ rows: TaskRow[] }>(
     therapist ? "/api/care/coordination" : null,
@@ -28,9 +28,7 @@ export function useMenuAlerts(): Record<string, number> {
   return {
     "/messages": unreadMessages,
     "/care/messages": unreadMessages,
-    "/therapist/documentation": workspace ? notesToFinish(workspace).length : 0,
-    "/therapist/coordination": followUps
-      ? myFollowUps(followUps.rows).filter((r) => r.overdue).length
-      : 0,
+    "/therapist/documentation": docs ? docsToFinish(docs.rows).length : 0,
+    "/therapist/coordination": followUps ? myOverdueTasks(followUps.rows).length : 0,
   };
 }

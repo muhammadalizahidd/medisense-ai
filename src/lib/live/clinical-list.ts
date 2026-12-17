@@ -296,10 +296,18 @@ function fromSession(r: SessionRow, l: Lookup): WorkItem | null {
     return make(
       {
         steps: ["todo", "todo", "todo", "todo"],
-        stage: sameDay ? `Today ${clock(r.start)}` : "Booked",
-        stageNote: r.attendance === "Confirmed" ? "patient confirmed" : "consent to confirm",
+        stage: late ? "To close off" : sameDay ? `Today ${clock(r.start)}` : "Booked",
+        stageNote: late
+          ? "attendance not recorded"
+          : r.attendance === "Confirmed"
+            ? "patient confirmed"
+            : "consent to confirm",
         statuses: late ? ["booked", "late"] : ["booked"],
-        action: { label: sameDay ? "Start visit" : "Prepare", href: open, quiet: !sameDay },
+        action: {
+          label: late ? "Close off" : sameDay ? "Start visit" : "Prepare",
+          href: open,
+          quiet: !sameDay,
+        },
       },
       d,
       startMs,

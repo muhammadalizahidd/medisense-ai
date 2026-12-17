@@ -280,6 +280,8 @@ export type ReportsHubDto = {
 export type TherapistHubDto = {
   hub: ReportsHubDto;
   subject: { id: string; name: string; discipline: string; region: string };
+  /** Late notes counted as the Notes page counts them; only on the therapist's own report. */
+  lateNotes?: number;
   /** True when a therapist is looking at their own reports. */
   self: boolean;
 };

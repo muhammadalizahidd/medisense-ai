@@ -93,16 +93,21 @@ export type SeriesLookup = Map<string, { index: number; total: number }>;
 export function seriesLookup(visits: AppointmentDoc[]): SeriesLookup {
   const groups = new Map<string, AppointmentDoc[]>();
   for (const v of visits) {
-    if (!v.seriesId || ["cancelled", "late-cancelled", "rescheduled"].includes(v.status)) continue;
+    // A rebooked visit is counted through its replacement.
+    if (!v.seriesId || v.status === "rescheduled") continue;
     const key = v.seriesId.toHexString();
     groups.set(key, [...(groups.get(key) ?? []), v]);
   }
   const lookup: SeriesLookup = new Map();
   for (const group of groups.values()) {
     const ordered = [...group].sort((a, b) => a.start.getTime() - b.start.getTime());
-    ordered.forEach((v, i) =>
-      lookup.set(v._id.toHexString(), { index: i + 1, total: ordered.length }),
-    );
+    // A missed or cancelled visit is still owed, so it stays in the total but never counts.
+    let held = 0;
+    ordered.forEach((v) => {
+      const missed = ["no-show", "cancelled", "late-cancelled"].includes(v.status);
+      lookup.set(v._id.toHexString(), { index: held + 1, total: ordered.length });
+      if (!missed) held += 1;
+    });
   }
   return lookup;
 }

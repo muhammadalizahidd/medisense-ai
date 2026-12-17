@@ -29,7 +29,13 @@ import { greetingAt, timeOfDay } from "@/lib/live/time";
 import type { AppointmentDto, ConversationDto, TherapistHomeDto } from "@/lib/live/types";
 import { readinessOf } from "@/lib/live/visit-readiness";
 import type { WorkspaceDto, WsVisit } from "@/lib/live/workspace";
-import { myFollowUps, notesToFinish } from "@/lib/live/workspace-counts";
+import type { DocRow } from "@/lib/live/docs";
+import {
+  docsToFinish,
+  myFollowUps,
+  myOverdueTasks,
+  notesToFinish,
+} from "@/lib/live/workspace-counts";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { NoteSheet } from "./care-sheets";
 import {
@@ -92,6 +98,7 @@ export function TodayPage() {
   const live = (e: { type: string }) => e.type === "care" || e.type === "notification";
   const { data, error, loading, reload } = useResource<WorkspaceDto>("/api/care/workspace", live);
   const home = useResource<TherapistHomeDto>("/api/care/therapist", live);
+  const docs = useResource<{ rows: DocRow[] }>("/api/care/documentation", live);
   const followUps = useResource<{ rows: TaskRow[] }>("/api/care/coordination", live);
   const chats = useResource<{ conversations: ConversationDto[] }>(
     "/api/conversations",
@@ -144,7 +151,7 @@ export function TodayPage() {
   const tele = visits.filter((v) => v.mode === "Telehealth");
   const nextLine = (list: WsVisit[], none: string, series = false, link = false) => {
     const pick = list.find((v) => ahead.includes(v));
-    if (!pick) return none;
+    if (!pick) return list.length ? "None still to come this week" : none;
     const count = series && pick.series ? ` · ${pick.series.index} of ${pick.series.total}` : "";
     const sent =
       link && data.telehealth.find((t) => t.visitId === pick.id)?.link === "Sent"
@@ -157,22 +164,28 @@ export function TodayPage() {
   );
   const todayCount = data.visits.filter((v) => stillOn(v) && dayKey(v.start) === data.today).length;
 
-  const notes = notesToFinish(data).filter((n) => matches(data, filters, n));
-  const late = notes.filter((n) => n.ageHours > 48);
-  const oldest = Math.floor(Math.max(0, ...notes.map((n) => n.ageHours)) / 24);
+  const allNotes = docsToFinish(docs.data?.rows ?? []);
+  const notes = allNotes
+    .filter((n) => matches(data, filters, n))
+    .sort((a, b) => a.encounterAt.localeCompare(b.encounterAt));
+  const late = notes.filter((n) => n.lateDays > 0);
+  const oldest = notes[0]?.lateDays ?? 0;
   const toRecord = (home.data?.toRecord ?? []).filter((v) => matches(data, filters, v));
-  const due = myFollowUps(followUps.data?.rows ?? []).filter((r) =>
-    matches(data, filters, { clientId: r.clientId }),
-  );
+  const tasks = myFollowUps(followUps.data?.rows ?? [])
+    .filter((r) => matches(data, filters, { clientId: r.clientId }))
+    .sort((a, b) => (a.dueAt ?? "9").localeCompare(b.dueAt ?? "9"));
+  const overdueIds = new Set(myOverdueTasks(followUps.data?.rows ?? []).map((f) => f.id));
+  const overdueCount = tasks.filter((r) => overdueIds.has(r.id)).length;
   const unreadChats = (chats.data?.conversations ?? []).filter(
     (c) => c.unread > 0 && matches(data, filters, { clientId: c.clientId }),
   );
-  const unread = unreadChats.reduce((n, c) => n + c.unread, 0);
+  const unread = unreadChats.length;
   const split = new Map<Program, number>();
   for (const v of visits) split.set(v.program, (split.get(v.program) ?? 0) + 1);
 
   const requests = home.data?.requests.length ?? 0;
-  const todos = todosFrom(data, requests, now);
+  const todos = todosFrom(data, requests, now, allNotes);
+  const caseload = new Set(data.clients.map((c) => c.id));
   const patients = data.clients.filter((c) => matches(data, filters, { clientId: c.id }));
   const mine = new Map<Program, number>();
   for (const c of patients) {
@@ -207,7 +220,7 @@ export function TodayPage() {
         kind: "report" as const,
         href: r.href,
       })),
-    ...due
+    ...tasks
       .filter((r) => r.dueAt !== null)
       .map((r) => {
         const meeting = /meeting|conference/i.test(`${r.title} ${r.category}`);
@@ -216,8 +229,12 @@ export function TodayPage() {
           title: r.participant ? `${r.title} · ${r.participant}` : r.title,
           meta: `Due ${shortDay(r.dueAt ?? data.now)}`,
           due: r.dueAt ?? "",
-          tag: meeting ? "Meeting" : r.overdue ? "Overdue" : "Follow-up",
-          tone: meeting ? ("neutral" as const) : r.overdue ? ("over" as const) : ("watch" as const),
+          tag: meeting ? "Meeting" : overdueIds.has(r.id) ? "Overdue" : "Task",
+          tone: meeting
+            ? ("neutral" as const)
+            : overdueIds.has(r.id)
+              ? ("over" as const)
+              : ("watch" as const),
           kind: meeting ? ("meeting" as const) : ("task" as const),
           href: `/therapist/coordination/${r.id}`,
         };
@@ -241,7 +258,9 @@ export function TodayPage() {
 
   // Only drafts AI can really make: a late note with session text to work from, and a brief.
   const suggestions: Suggestion[] = [
-    ...late
+    // The draft works from the visit's own record, so it starts from the visit list.
+    ...notesToFinish(data)
+      .filter((n) => n.ageHours > 48 && matches(data, filters, n))
       .flatMap((n) => {
         const visit = n.visit;
         const rough = visit ? sessionText(visit) : "";
@@ -303,8 +322,7 @@ export function TodayPage() {
             <CalendarDays className="size-4" aria-hidden="true" /> My schedule
           </ButtonLink>
           <ButtonLink variant="primary" href="/therapist/documentation">
-            <NotebookPen className="size-4" aria-hidden="true" /> Finish notes (
-            {notesToFinish(data).length})
+            <NotebookPen className="size-4" aria-hidden="true" /> Finish notes ({allNotes.length})
           </ButtonLink>
         </div>
       </header>
@@ -377,15 +395,15 @@ export function TodayPage() {
           value={tele.length}
           caption="this week"
           next={nextLine(tele, "No video visits booked", false, true)}
-          action="Join next call"
-          href={tele[0] ? `/therapist/sessions/${tele[0].id}` : "/therapist/schedule"}
+          action="Open telehealth"
+          href="/therapist/schedule/telehealth"
         />
         <TintCard
           tone="message"
           icon={MessageSquare}
           title="Messages"
           value={unread}
-          caption="unread"
+          caption={unread === 1 ? "unread conversation" : "unread conversations"}
           next={
             unreadChats[0]
               ? `${unreadChats[0].title.split(" ")[0]}: “${(unreadChats[0].lastMessage ?? "").slice(0, 38)}…”`
@@ -406,7 +424,7 @@ export function TodayPage() {
           }
           next={
             notes.length
-              ? `Oldest: ${notes[0]?.clientName ?? ""} · ${oldest} days`
+              ? `Oldest: ${notes[0]?.participant ?? ""}${oldest ? ` · ${oldest} day${oldest === 1 ? "" : "s"} late` : ""}`
               : "Nothing waiting"
           }
           action="Finish notes"
@@ -415,15 +433,15 @@ export function TodayPage() {
         <TintCard
           tone="followup"
           icon={ListChecks}
-          title="Follow-ups"
-          value={due.length}
-          caption={`due · ${due.filter((r) => r.overdue).length} overdue`}
+          title="Tasks"
+          value={tasks.length}
+          caption={`open · ${overdueCount} overdue`}
           next={
-            due[0]
-              ? `${due[0].title}${due[0].dueAt ? ` · due ${dayOfMonth(due[0].dueAt)}` : ""}`
-              : "Nothing due"
+            tasks[0]
+              ? `${tasks[0].title}${tasks[0].dueAt ? ` · due ${dayOfMonth(tasks[0].dueAt)}` : ""}`
+              : "Nothing open"
           }
-          action="Open follow-ups"
+          action="Open tasks"
           href="/therapist/coordination"
         />
       </KpiRow>
@@ -539,7 +557,7 @@ export function TodayPage() {
               )}
             />
             <Figure
-              value={new Set(visits.map((v) => v.clientId)).size}
+              value={new Set(visits.map((v) => v.clientId).filter((id) => caseload.has(id))).size}
               label={week.nextWeek ? "Seeing next week" : "Seeing this week"}
             />
             <Figure

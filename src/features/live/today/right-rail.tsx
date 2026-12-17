@@ -15,7 +15,7 @@ import { AiIcon } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
-import type { WsNote } from "@/lib/live/workspace";
+import type { DocRow } from "@/lib/live/docs";
 
 const card = "rounded-card border border-border bg-surface p-5";
 const heading = "text-card font-bold text-ink-900";
@@ -27,7 +27,7 @@ const noteGroups = [
     icon: ClipboardList,
     tile: "bg-program-ndis-bg text-program-ndis",
     count: "text-program-ndis",
-    holds: (n: WsNote) => /assessment/i.test(n.purpose),
+    holds: (n: DocRow) => n.kind === "assessment",
   },
   {
     id: "session",
@@ -35,7 +35,7 @@ const noteGroups = [
     icon: CalendarCheck,
     tile: "bg-healthy-bg text-healthy",
     count: "text-healthy",
-    holds: (n: WsNote) => !/assessment/i.test(n.purpose) && n.purpose !== "Telehealth Consultation",
+    holds: (n: DocRow) => n.kind !== "assessment" && n.kind !== "contact",
   },
   {
     id: "contact",
@@ -43,24 +43,24 @@ const noteGroups = [
     icon: Phone,
     tile: "bg-available-bg text-available",
     count: "text-available",
-    holds: (n: WsNote) => n.purpose === "Telehealth Consultation",
+    holds: (n: DocRow) => n.kind === "contact",
   },
 ];
 
-/** "Noah Bennett 4 · oldest 110 days", or the first two names. */
-function who(notes: WsNote[]) {
+/** "Noah Bennett 4 · oldest 3 days late", or the first two names. */
+function who(notes: DocRow[]) {
   const byName = new Map<string, number>();
-  for (const n of notes) byName.set(n.clientName, (byName.get(n.clientName) ?? 0) + 1);
-  const oldest = Math.floor(Math.max(...notes.map((n) => n.ageHours)) / 24);
+  for (const n of notes) byName.set(n.participant, (byName.get(n.participant) ?? 0) + 1);
+  const oldest = Math.max(...notes.map((n) => n.lateDays));
   const names = [...byName].sort((a, b) => b[1] - a[1]);
   const lead = names
     .slice(0, 2)
     .map(([name, count]) => (count > 1 ? `${name} ${count}` : name))
     .join(" · ");
-  return oldest > 2 ? `${lead} · oldest ${oldest} days` : lead;
+  return oldest > 0 ? `${lead} · oldest ${oldest} day${oldest === 1 ? "" : "s"} late` : lead;
 }
 
-export function NotesByType({ notes }: { notes: WsNote[] }) {
+export function NotesByType({ notes }: { notes: DocRow[] }) {
   const rows = noteGroups
     .map((g) => ({ ...g, notes: notes.filter(g.holds) }))
     .filter((g) => g.notes.length > 0);

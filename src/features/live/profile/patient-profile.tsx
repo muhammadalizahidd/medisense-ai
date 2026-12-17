@@ -2,11 +2,12 @@
 
 import {
   CalendarPlus,
-  FileText,
   HeartPulse,
+  Info,
+  ListPlus,
+  Lock,
   MessageCircle,
   Phone,
-  Info,
   Plus,
   ShieldAlert,
   TriangleAlert,
@@ -48,13 +49,20 @@ import { CareLine, visitHref, type Base } from "./care-parts";
 import { ProfileHeader, ProfileTabs } from "./profile-header";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
 import { Therapies } from "./therapies";
-import { TherapistOverview } from "./therapist-overview";
+import { TherapistDocuments } from "./therapist/documents";
+import { TherapistOverview } from "./therapist/overview";
+import { TherapistDetails, TherapistHistory } from "./therapist/records";
 import {
-  TherapistDetails,
-  TherapistDocuments,
-  TherapistHistory,
-  TherapistVisits,
-} from "./therapist-tabs";
+  AskAdminSheet,
+  ClinicalSheet,
+  RequestSheet,
+  TaskSheet,
+  UploadSheet,
+  firstName,
+  isMine,
+  mainContact,
+} from "./therapist/shared";
+import { TherapistVisits } from "./therapist/visits";
 import { treatmentsOf } from "./treatments";
 
 type TabId = "overview" | "therapies" | "visits" | "documents" | "details" | "history";
@@ -114,6 +122,15 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const [addingService, setAddingService] = useState(false);
   const [intaking, setIntaking] = useState(false);
   const [visitFilter, setVisitFilter] = useState<"all" | "upcoming" | "closeoff" | "past">("all");
+  const [sheet, setSheet] = useState<
+    | { kind: "task" }
+    | { kind: "admin"; about: "details" | "review" }
+    | { kind: "clinical"; review: boolean }
+    | { kind: "upload" }
+    | { kind: "request"; id: string; start: string }
+    | null
+  >(null);
+  const [therapyKey, setTherapyKey] = useState<string | null>(null);
   const intakeRules = useResource<IntakeSettingsDto>(intaking ? "/api/care/intake/settings" : null);
 
   const p = data?.client;
@@ -126,7 +143,7 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
     (x) => x.state === "Unverified" || x.state === "Expired",
   ).length;
   const waiting = p?.needs.filter((n) => n.status === "needs-therapist").length;
-  const [tab, setTab] = useState<TabId>("therapies");
+  const [tab, setTab] = useState<TabId>("overview");
   const [section, setSection] = useState<Section>("basic");
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab") ?? "";
@@ -168,6 +185,23 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
   const closeOff = visits.filter((v) => v.status === "booked" && new Date(v.start).getTime() < now);
   const lastSeen = past.find((v) => v.status === "completed") ?? null;
   const next = upcoming[0] ?? null;
+
+  const info = summary.data?.summary;
+  const contact = mainContact(info);
+  const myNeed = p.needs.find((n) => isMine(n.therapistName, me));
+  const myNext = upcoming.find((v) => v.therapistName === me) ?? next;
+  const phone = contact?.phone || p.phone;
+  const refresh = () => {
+    reload();
+    summary.reload();
+    work.reload();
+  };
+  const askReview = () => setSheet({ kind: "admin", about: "review" });
+  const reviewRequest = (id: string, start: string) => setSheet({ kind: "request", id, start });
+  const openTherapy = (needId: string) => {
+    setTherapyKey(needId);
+    openTab("therapies");
+  };
 
   const tabs = [
     { id: "overview" as const, label: "Overview" },
@@ -221,122 +255,180 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
     </p>
   );
   const intake = office && p.intakePending.length > 0;
-  // Short safety words from the precaution line, and the first short line of the patient's notes.
-  const precautionChips = (p.precautions ?? "")
-    .split(/[.\n;]+/)
-    .map((x) => x.trim())
-    .filter((x) => x.length > 2 && x.length <= 28)
-    .slice(0, 3);
   const visitNote = p.notes.split(/\n/)[0]?.trim() ?? "";
   const visitNoteShort = visitNote.length > 2 && visitNote.length <= 48 ? visitNote : "";
 
+  const therapistHeader = (
+    <ProfileHeader
+      name={p.name}
+      photo={p.photoUrl}
+      back="/therapist/patients"
+      meta={[
+        age,
+        `${p.suburb} QLD`,
+        p.mrn ? `MRN-…${p.mrn.slice(-4)}` : "",
+        contact
+          ? `main contact ${firstName(contact.name)} (${(contact.relationship || contact.role).toLowerCase()})`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      tags={
+        <>
+          <Chip tone="available">{p.funding}</Chip>
+          <Chip tone={p.discharged ? "neutral" : "healthy"}>
+            {p.discharged
+              ? "Discharged"
+              : `${p.participantStatus} · ${therapies} ${therapies === 1 ? "therapy" : "therapies"}`}
+          </Chip>
+          {work.ready && info && !p.discharged && (flagged || !info.clinical.risksReviewed) && (
+            <Chip tone={flagged ? "over" : "watch"}>
+              <TriangleAlert className="size-3" aria-hidden="true" />
+              {flagged ? "Risk flagged" : "Risks not reviewed"}
+            </Chip>
+          )}
+          {p.interpreter && p.interpreter !== "not needed" && (
+            <Chip>Interpreter: {p.interpreter}</Chip>
+          )}
+          {visitNoteShort && (
+            <Chip tone="available">
+              <Info className="size-3" aria-hidden="true" />
+              {visitNoteShort}
+            </Chip>
+          )}
+        </>
+      }
+      more={
+        <>
+          <ButtonLink href={`${base}/patients/${p.id}/home-program`} variant="ghost">
+            <ListPlus className="size-4" aria-hidden="true" /> Home program
+          </ButtonLink>
+          <ButtonLink href={`${base}/patients/${p.id}/incident`} variant="ghost">
+            <ShieldAlert className="size-4" aria-hidden="true" /> Report an incident
+          </ButtonLink>
+        </>
+      }
+      actions={
+        <>
+          {phone && (
+            <ButtonLink href={`tel:${phone.replace(/\s+/g, "")}`} variant="secondary">
+              <Phone className="size-4" aria-hidden="true" />
+              Call {firstName(contact?.phone ? contact.name : p.name)}
+            </ButtonLink>
+          )}
+          <ButtonLink
+            href={conversationId ? `/messages?c=${conversationId}` : "/messages"}
+            variant="secondary"
+          >
+            <MessageCircle className="size-4" aria-hidden="true" /> Message
+          </ButtonLink>
+          {myNeed && (
+            <Button variant="secondary" onClick={() => setSheet({ kind: "task" })}>
+              <ListPlus className="size-4" aria-hidden="true" /> Task
+            </Button>
+          )}
+          {myNext && (
+            <ButtonLink href={visitHref(base, myNext.id)} variant="primary">
+              Open next visit
+            </ButtonLink>
+          )}
+        </>
+      }
+    />
+  );
+
   return (
     <div data-face="work">
-      <ProfileHeader
-        name={p.name}
-        photo={p.photoUrl}
-        back={office ? "/care" : "/therapist/patients"}
-        meta={[
-          age,
-          `${p.suburb}, ${p.region}`,
-          p.funding,
-          // Stored as "Plan Managed"; the header writes it as a sentence.
-          p.management.replace("Managed", "managed"),
-          p.mrn,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        tags={
-          <>
-            <Chip tone={p.discharged ? "neutral" : "healthy"}>
-              {p.discharged
-                ? "Discharged"
-                : `${p.participantStatus} · ${therapies} ${therapies === 1 ? "therapy" : "therapies"}`}
-            </Chip>
-            {work.ready && !p.discharged && (flagged || unreviewed) && (
-              <Chip tone={flagged ? "over" : "watch"}>
-                {flagged ? "Risk flagged" : "Risks not reviewed"}
+      {!office && therapistHeader}
+      {office && (
+        <ProfileHeader
+          name={p.name}
+          photo={p.photoUrl}
+          back="/care"
+          meta={[
+            age,
+            `${p.suburb}, ${p.region}`,
+            p.funding,
+            // Stored as "Plan Managed"; the header writes it as a sentence.
+            p.management.replace("Managed", "managed"),
+            p.mrn,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          tags={
+            <>
+              <Chip tone={p.discharged ? "neutral" : "healthy"}>
+                {p.discharged
+                  ? "Discharged"
+                  : `${p.participantStatus} · ${therapies} ${therapies === 1 ? "therapy" : "therapies"}`}
               </Chip>
-            )}
-            {!office &&
-              precautionChips.map((t, i) => (
-                <Chip key={t} tone="over">
-                  {i === 0 && <TriangleAlert className="size-3" aria-hidden="true" />}
-                  {t}
+              {work.ready && !p.discharged && (flagged || unreviewed) && (
+                <Chip tone={flagged ? "over" : "watch"}>
+                  {flagged ? "Risk flagged" : "Risks not reviewed"}
                 </Chip>
-              ))}
-            {p.interpreter && <Chip>Interpreter: {p.interpreter}</Chip>}
-            {!office && visitNoteShort && (
-              <Chip tone="available">
-                <Info className="size-3" aria-hidden="true" />
-                {visitNoteShort}
-              </Chip>
-            )}
-            {intake && (
-              <button type="button" className="cursor-pointer" onClick={() => setIntaking(true)}>
-                <Chip tone="watch">Intake: {p.intakePending.length} to complete</Chip>
-              </button>
-            )}
-          </>
-        }
-        call={
-          p.phone ? (
-            <ButtonLink href={`tel:${p.phone.replace(/\s+/g, "")}`} variant="secondary">
-              <Phone className="size-4" aria-hidden="true" />
-              {p.phone}
-            </ButtonLink>
-          ) : null
-        }
-        more={
-          <>
-            {!office && p.needs.some((n) => n.discipline === "Occupational Therapy") && (
-              <ButtonLink href={`/therapist/patients/${p.id}/review`} variant="ghost">
-                <FileText className="size-4" aria-hidden="true" /> Progress review
+              )}
+              {p.interpreter && <Chip>Interpreter: {p.interpreter}</Chip>}
+              {intake && (
+                <button type="button" className="cursor-pointer" onClick={() => setIntaking(true)}>
+                  <Chip tone="watch">Intake: {p.intakePending.length} to complete</Chip>
+                </button>
+              )}
+            </>
+          }
+          call={
+            p.phone ? (
+              <ButtonLink href={`tel:${p.phone.replace(/\s+/g, "")}`} variant="secondary">
+                <Phone className="size-4" aria-hidden="true" />
+                {p.phone}
               </ButtonLink>
-            )}
-            {conversationId && (
-              <ButtonLink href={`/messages?c=${conversationId}`} variant="ghost">
-                <MessageCircle className="size-4" aria-hidden="true" /> Message
+            ) : null
+          }
+          more={
+            <>
+              {conversationId && (
+                <ButtonLink href={`/messages?c=${conversationId}`} variant="ghost">
+                  <MessageCircle className="size-4" aria-hidden="true" /> Message
+                </ButtonLink>
+              )}
+              <ButtonLink href={`${base}/records/${p.id}`} variant="ghost">
+                <HeartPulse className="size-4" aria-hidden="true" /> Clinical record
               </ButtonLink>
-            )}
-            <ButtonLink href={`${base}/records/${p.id}`} variant="ghost">
-              <HeartPulse className="size-4" aria-hidden="true" /> Clinical record
-            </ButtonLink>
-            {office && profile && (
-              <StatusControl profile={profile} busy={participant.busy} act={participant.act} />
-            )}
-            {!p.discharged && (
-              <Button variant="ghost" onClick={() => setDischarging(true)} className="text-over">
-                Discharge
-              </Button>
-            )}
-          </>
-        }
-        actions={
-          <>
-            {next && (
-              <ButtonLink href={visitHref(base, next.id)} variant="secondary">
-                Open next visit
-              </ButtonLink>
-            )}
-            {(office ? canBook : true) && !p.discharged && (
-              <Button
-                variant="primary"
-                onClick={() =>
-                  p.needs.length === 0 && !office ? setAddingService(true) : setBooking(true)
-                }
-              >
-                {p.needs.length === 0 && !office ? (
-                  <Plus className="size-4" aria-hidden="true" />
-                ) : (
-                  <CalendarPlus className="size-4" aria-hidden="true" />
-                )}
-                {p.needs.length === 0 && !office ? "Add therapy" : "Book visit"}
-              </Button>
-            )}
-          </>
-        }
-      />
+              {office && profile && (
+                <StatusControl profile={profile} busy={participant.busy} act={participant.act} />
+              )}
+              {!p.discharged && (
+                <Button variant="ghost" onClick={() => setDischarging(true)} className="text-over">
+                  Discharge
+                </Button>
+              )}
+            </>
+          }
+          actions={
+            <>
+              {next && (
+                <ButtonLink href={visitHref(base, next.id)} variant="secondary">
+                  Open next visit
+                </ButtonLink>
+              )}
+              {(office ? canBook : true) && !p.discharged && (
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    p.needs.length === 0 && !office ? setAddingService(true) : setBooking(true)
+                  }
+                >
+                  {p.needs.length === 0 && !office ? (
+                    <Plus className="size-4" aria-hidden="true" />
+                  ) : (
+                    <CalendarPlus className="size-4" aria-hidden="true" />
+                  )}
+                  {p.needs.length === 0 && !office ? "Add therapy" : "Book visit"}
+                </Button>
+              )}
+            </>
+          }
+        />
+      )}
 
       {p.discharged && (
         <p
@@ -354,26 +446,43 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
         </p>
       )}
 
-      <ProfileTabs tabs={tabs} value={tab} onChange={openTab} />
+      <ProfileTabs
+        tabs={tabs}
+        value={tab}
+        onChange={openTab}
+        aside={
+          office ? undefined : (
+            <>
+              <Lock className="size-3.5" aria-hidden="true" />
+              Funding details are not shown to therapists
+            </>
+          )
+        }
+      />
 
       <TabPanel id="overview" value={tab}>
         {!office && (
           <>
             {notices}
-            <TherapistOverview
-              p={p}
-              profile={summary.data?.summary}
-              plans={plans}
-              assessments={assessments}
-              visits={visits}
-              next={next}
-              now={now}
-              conversationId={conversationId}
-              unread={chats.data?.conversations.find((c) => c.clientId === clientId)?.unread ?? 0}
-              openTab={(t) => openTab(t)}
-              addTherapy={() => setAddingService(true)}
-              bookVisit={() => setBooking(true)}
-            />
+            {work.error && <ErrorNote message={work.error} onRetry={work.reload} />}
+            {!work.ready && !work.error && <Skeleton className="h-96" />}
+            {work.ready && (
+              <TherapistOverview
+                p={p}
+                summary={info}
+                me={me}
+                plans={plans}
+                assessments={assessments}
+                visits={visits}
+                now={now}
+                conversationId={conversationId}
+                unread={chats.data?.conversations.find((c) => c.clientId === clientId)?.unread ?? 0}
+                openTab={openTab}
+                openTherapy={openTherapy}
+                onBookReview={askReview}
+                onReviewRequest={reviewRequest}
+              />
+            )}
           </>
         )}
         {office && notices}
@@ -424,6 +533,10 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
           </div>
         ) : (
           <Therapies
+            key={therapyKey ?? "mine"}
+            initial={therapyKey}
+            onBookReview={askReview}
+            onDischarge={() => setDischarging(true)}
             p={p}
             base={base}
             list={list}
@@ -437,7 +550,17 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="visits" value={tab}>
-        {!office && <TherapistVisits visits={visits} now={now} onChanged={reload} />}
+        {!office && (
+          <TherapistVisits
+            p={p}
+            summary={info}
+            me={me}
+            visits={visits}
+            now={now}
+            onChanged={refresh}
+            onReviewRequest={reviewRequest}
+          />
+        )}
         {office && (
           <Panel title="Visits">
             {!office && (
@@ -492,7 +615,15 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="details" value={tab}>
-        {!office && <TherapistDetails p={p} summary={summary.data?.summary} />}
+        {!office && (
+          <TherapistDetails
+            p={p}
+            summary={info}
+            now={now}
+            onAskAdmin={() => setSheet({ kind: "admin", about: "details" })}
+            onClinical={(review) => setSheet({ kind: "clinical", review })}
+          />
+        )}
         {office && (
           <>
             <div className="mb-5 w-fit max-w-full">
@@ -668,7 +799,16 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="documents" value={tab}>
-        {!office && <TherapistDocuments p={p} assessments={assessments} base={base} />}
+        {!office && (
+          <TherapistDocuments
+            p={p}
+            summary={info}
+            me={me}
+            assessments={assessments}
+            plans={plans}
+            onUpload={() => setSheet({ kind: "upload" })}
+          />
+        )}
         {office && (
           <div className="grid items-start gap-3.5 lg:grid-cols-2">
             <Panel title="Documents">
@@ -742,9 +882,52 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
       </TabPanel>
 
       <TabPanel id="history" value={tab}>
-        {office ? <PatientHistory client={p} profile={profile} /> : <TherapistHistory p={p} />}
+        {office ? (
+          <PatientHistory client={p} profile={profile} />
+        ) : (
+          <TherapistHistory p={p} me={me} plans={plans} assessments={assessments} />
+        )}
       </TabPanel>
 
+      {sheet?.kind === "task" && myNeed && user && (
+        <TaskSheet
+          clientId={p.id}
+          name={p.name}
+          needId={myNeed.id}
+          assigneeId={user.id}
+          onClose={() => setSheet(null)}
+          onDone={refresh}
+        />
+      )}
+      {sheet?.kind === "admin" && (
+        <AskAdminSheet
+          clientId={p.id}
+          kind={sheet.about}
+          start={sheet.about === "review" ? `Please book a plan review visit for ${p.name}.` : ""}
+          onClose={() => setSheet(null)}
+          onDone={refresh}
+        />
+      )}
+      {sheet?.kind === "clinical" && info && (
+        <ClinicalSheet
+          p={p}
+          summary={info}
+          review={sheet.review}
+          onClose={() => setSheet(null)}
+          onDone={refresh}
+        />
+      )}
+      {sheet?.kind === "upload" && (
+        <UploadSheet clientId={p.id} onClose={() => setSheet(null)} onDone={refresh} />
+      )}
+      {sheet?.kind === "request" && (
+        <RequestSheet
+          appointmentId={sheet.id}
+          start={sheet.start}
+          onClose={() => setSheet(null)}
+          onDone={refresh}
+        />
+      )}
       {discharging && (
         <DischargeSheet
           clientId={p.id}

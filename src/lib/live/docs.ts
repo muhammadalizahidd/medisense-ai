@@ -179,6 +179,7 @@ export type DocFull = {
   view: "edit" | "supervisor" | "status";
   participant: string;
   participantId: string;
+  clientId: string;
   discipline: string;
   clinician: string;
   noteType: NoteType;
@@ -221,10 +222,13 @@ export type DocFull = {
 };
 
 export type DocRow = {
+  /** Set on a visit whose note lives on the visit itself: it opens there. */
+  href?: string;
   id: string;
   ref: string;
   participant: string;
   participantId: string;
+  clientId: string;
   discipline: string;
   clinician: string;
   noteType: NoteType;

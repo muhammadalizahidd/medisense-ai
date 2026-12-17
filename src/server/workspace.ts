@@ -5,6 +5,7 @@ import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { assessmentGaps, templateFor } from "@/lib/live/clinical";
 import type { Discipline, ServiceLocation, Support } from "@/lib/live/catalogue";
+import { dueAtOf } from "@/lib/live/docs";
 import { programOf } from "@/lib/live/program";
 import {
   addDays,
@@ -849,13 +850,15 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
         href: `/therapist/workspace?tab=schedule`,
       });
   }
-  const overdueNotes = notes.filter((n) => n.status !== "Signed" && n.ageHours > 48);
+  const overdueNotes = notes.filter(
+    (n) => n.status !== "Signed" && now.getTime() > dueAtOf(n.visitAt).getTime(),
+  );
   if (overdueNotes.length)
     push({
       key: `notes:${isoDay(today)}`,
       kind: "Overdue notes",
       severity: "Medium",
-      title: `${overdueNotes.length} note${overdueNotes.length === 1 ? "" : "s"} past the 48-hour rule`,
+      title: `${overdueNotes.length} note${overdueNotes.length === 1 ? "" : "s"} more than 2 business days late`,
       detail: "Notes are never signed for you. Open the documentation queue.",
       href: `/therapist/workspace?tab=documentation`,
     });

@@ -88,10 +88,13 @@ export function ProfileTabs<T extends string>({
   tabs,
   value,
   onChange,
+  aside,
 }: {
   tabs: readonly TabDef<T>[];
   value: T;
   onChange: (id: T) => void;
+  /** A quiet note at the far end of the bar. */
+  aside?: ReactNode;
 }) {
   function onKey(event: KeyboardEvent<HTMLButtonElement>, i: number) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -139,6 +142,11 @@ export function ProfileTabs<T extends string>({
           </button>
         );
       })}
+      {aside && (
+        <span className="ml-auto hidden flex-none items-center gap-1.5 self-center pr-3 text-caption font-semibold text-ink-500 lg:flex">
+          {aside}
+        </span>
+      )}
     </div>
   );
 }

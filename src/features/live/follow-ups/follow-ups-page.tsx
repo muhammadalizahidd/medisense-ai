@@ -1,34 +1,29 @@
 "use client";
 
 import {
-  AlertTriangle,
   Calendar,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
-  ListChecks,
   ListPlus,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { TintCard } from "@/components/ui/kpi-card";
 import { Sheet } from "@/components/ui/sheet";
 import { TablePager, usePaged } from "@/components/ui/table-pager";
 import { cn } from "@/lib/cn";
-import { useNow, useResource } from "@/lib/live/client";
+import { useNow, useResource, useSession } from "@/lib/live/client";
 import type { TaskRow } from "@/lib/live/coord";
 import {
   activeCount,
   blankFilters,
   brisbaneDay,
-  cardKinds,
   dateIds,
   dateLabel,
+  followUpOf,
   followUps,
+  kinds,
   listFor,
   matches,
   ownerLabel,
@@ -39,21 +34,23 @@ import {
   withTab,
   type Filters,
   type FollowUp,
-  type Kind,
   type Tab,
 } from "@/lib/live/follow-ups";
 import { mainPrograms, type Program } from "@/lib/live/program";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "../bits";
 import { Chip, MultiPill } from "../clinical/parts";
-import { NewTask, type Options } from "../coord-hub";
 import { BookVisitPanel } from "../quick-book";
-import { DoneSheet, DueSheet, ReassignSheet, act, asksOutcome, completeAction } from "./dialogs";
+import { TaskCards } from "./cards";
+import { DoneSheet, DueSheet, ReassignSheet, act, finishAction } from "./dialogs";
 import { FollowUpFilters } from "./filters-sheet";
-import { FollowUpRow, dayText, kindLook, type RowActions } from "./parts";
+import { NewTaskSheet } from "./new-task-sheet";
+import type { TaskOptions } from "./options";
+import { FollowUpRow, Tick, type RowActions } from "./parts";
 import { FollowUpRail, type Tip, type ViewRow } from "./rail";
+import { TaskSheet } from "./task-sheet";
 
 const WEEK_FIRST = 5;
-const VIEWS_KEY = "medisense.followups.views";
+const VIEWS_KEY = "medisense.tasks.views";
 const tabLabel: Record<Tab, string> = {
   mine: "Mine",
   overdue: "Overdue",
@@ -65,24 +62,29 @@ const listKeys = ["types", "from", "visits", "programs", "settings", "therapies"
 
 type View = { id: string; label: string; tab: Tab; filters: Filters };
 const builtin: View[] = [
-  { id: "late", label: "My overdue", tab: "overdue", filters: withTab(blankFilters, "overdue") },
   {
     id: "calls",
-    label: "Calls to make",
+    label: "Calls to make today",
     tab: "mine",
-    filters: { ...withTab(blankFilters, "mine"), types: ["Call"] },
+    filters: { ...withTab(blankFilters, "mine"), types: ["Call", "Check-in call"], date: "today" },
   },
   {
-    id: "quotes",
-    label: "Equipment and quotes",
-    tab: "all",
-    filters: { ...blankFilters, types: ["Equipment", "Quote"], statuses: ["open"] },
+    id: "ndis",
+    label: "Overdue NDIS",
+    tab: "overdue",
+    filters: { ...withTab(blankFilters, "overdue"), programs: ["NDIS"] },
   },
   {
-    id: "week",
-    label: "Due in 7 days",
+    id: "equipment",
+    label: "Equipment · Workers Comp",
     tab: "all",
-    filters: { ...blankFilters, owner: "me", statuses: ["open"], date: "week" },
+    filters: { ...blankFilters, types: ["Equipment request"], programs: ["Workers Comp"] },
+  },
+  {
+    id: "telehealth",
+    label: "Telehealth patients",
+    tab: "all",
+    filters: { ...blankFilters, settings: ["Telehealth"] },
   },
 ];
 
@@ -95,15 +97,12 @@ function loadViews(): View[] {
   }
 }
 
-const first = (name: string) => name.split(" ")[0] ?? name;
-const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
-
 type Dialog = { type: "done" | "reassign" | "due" | "book"; items: FollowUp[] };
 
-/** Follow-ups: the therapist's tasks between visits, each with an owner and a due date. */
+/** Tasks: the therapist's to-dos between visits, each with an owner and a due date. */
 export function FollowUpsPage() {
-  const router = useRouter();
-  const { data, error, loading, reload } = useResource<{ rows: TaskRow[]; options: Options }>(
+  const { user } = useSession();
+  const { data, error, loading, reload } = useResource<{ rows: TaskRow[]; options: TaskOptions }>(
     "/api/care/coordination",
     (e) => e.type === "care",
   );
@@ -115,7 +114,8 @@ export function FollowUpsPage() {
   const [weekAll, setWeekAll] = useState(false);
   const [open, setOpen] = useState({ later: false, others: false });
   const [panel, setPanel] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<{ from?: FollowUp } | null>(null);
+  const [viewing, setViewing] = useState<{ id: string; start: "view" | "finish" } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [custom, setCustom] = useState<View[]>([]);
   const [naming, setNaming] = useState<string | null>(null);
@@ -133,7 +133,10 @@ export function FollowUpsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved views and the tab once
     setCustom(loadViews());
-    const asked = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    const query = new URLSearchParams(window.location.search);
+    const linked = query.get("task");
+    if (linked) setViewing({ id: linked, start: "view" });
+    const asked = query.get("tab") as Tab | null;
     if (asked && tabIds.includes(asked)) {
       setTab(asked);
       setFilters(withTab(blankFilters, asked));
@@ -141,11 +144,11 @@ export function FollowUpsPage() {
   }, []);
 
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  if (loading || !data || now === null) {
+  if (loading || !data || now === null || !user) {
     return (
       <div className="flex flex-col gap-5" aria-busy="true">
         <Skeleton className="h-16" />
-        <Skeleton className="h-56" />
+        <Skeleton className="h-28" />
         <Skeleton className="h-[520px]" />
       </div>
     );
@@ -181,10 +184,6 @@ export function FollowUpsPage() {
     "asc",
   );
   const groups = urgency(mine, now);
-  const nextDue = sortByDue(
-    mine.filter((i) => i.daysLate === 0 && i.dueAt !== null),
-    "asc",
-  )[0];
   const others = all.filter((i) => i.owner !== "me" && i.state !== "done");
   const doneWeek = all.filter(
     (i) =>
@@ -193,15 +192,11 @@ export function FollowUpsPage() {
       i.task.completedAt !== null &&
       brisbaneDay(now) - brisbaneDay(Date.parse(i.task.completedAt)) < 7,
   );
-  const weekTotal = doneWeek.length + groups.overdue.length + groups.week.length;
-  const oldest = overdue[0];
-  const ownersText = [
-    others.some((i) => i.owner === "admin") && "admin",
-    others.some((i) => i.owner === "therapists") && "other therapists",
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const names = [...new Set(others.map((i) => first(i.task.assignee)))];
+  const byType = kinds
+    .map((kind) => ({ kind, count: mine.filter((i) => i.kind === kind).length }))
+    .filter((t) => t.count > 0 || f.types.includes(t.kind))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
 
   const countFor = (t: Tab) => {
     const x = listFor(all, withTab(f, t), t, now);
@@ -217,12 +212,6 @@ export function FollowUpsPage() {
   const optionCount = (next: Partial<Filters>) =>
     all.filter((i) => matches(i, { ...f, ...next }, now)).length;
 
-  // What this tab would list if the card were pressed.
-  const typeCount = (k: Kind) => {
-    const x = listFor(all, { ...f, types: [k] }, tab, now);
-    return x.main.length + x.others.length;
-  };
-
   const saved = () => {
     setDialog(null);
     setPicked([]);
@@ -230,38 +219,41 @@ export function FollowUpsPage() {
   };
   const actions: RowActions = {
     done: (items) => {
-      if (asksOutcome(items)) setDialog({ type: "done", items });
-      else void act(items, () => completeAction(""), "Marked done").then(saved);
+      const one = items.length === 1 ? items[0] : undefined;
+      if (one) setViewing({ id: one.id, start: "finish" });
+      else setDialog({ type: "done", items });
     },
     book: (item) => setDialog({ type: "book", items: [item] }),
     reassign: (items) => setDialog({ type: "reassign", items }),
     due: (items) => setDialog({ type: "due", items }),
     reopen: (item) =>
-      void act(
-        [item],
-        () => ({ type: "reopen", reason: "Reopened from Follow-ups" }),
-        "Reopened",
-      ).then(reload),
+      void act([item], () => ({ type: "reopen", reason: "Reopened from Tasks" }), "Reopened").then(
+        reload,
+      ),
   };
 
   const tips: Tip[] = [];
-  const calls = mine.filter((i) => i.kind === "Call");
+  const calls = mine.filter((i) => i.kind === "Call" || i.kind === "Check-in call");
   if (calls.length > 1)
     tips.push({
-      title: `Make ${calls.length} calls in one go`,
-      note: calls
-        .slice(0, 3)
-        .map((i) => i.task.participant ?? i.title)
-        .join(", "),
-      label: "Show",
-      run: () => change("mine", { ...withTab(blankFilters, "mine"), types: ["Call"] }),
+      title: `Group your ${calls.length} calls`,
+      note: [...new Set(calls.map((i) => i.task.participant ?? i.title))].slice(0, 3).join(", "),
+      label: "Plan",
+      run: () =>
+        change("mine", { ...withTab(blankFilters, "mine"), types: ["Call", "Check-in call"] }),
     });
-  if (oldest)
+  const seenThisWeek = new Set(
+    data.options.participants
+      .filter((p) => p.nextVisit && brisbaneDay(Date.parse(p.nextVisit)) - brisbaneDay(now) < 7)
+      .map((p) => p.clientId),
+  );
+  const atVisit = overdue.filter((i) => i.task.clientId && seenThisWeek.has(i.task.clientId));
+  if (atVisit.length)
     tips.push({
-      title: `Start with: ${oldest.title}`,
-      note: `${oldest.task.participant ?? "No patient"} · ${days(oldest.daysLate)} late`,
-      label: "Open",
-      run: () => router.push(`/therapist/coordination/${oldest.id}`),
+      title: `${atVisit.length} overdue ${atVisit.length === 1 ? "item matches a visit" : "items match visits"} this week`,
+      note: "Do them at the visit and change the due date",
+      label: "Review",
+      run: () => actions.due(atVisit),
     });
 
   const storeViews = (next: View[]) => {
@@ -295,6 +287,7 @@ export function FollowUpsPage() {
         onPick={() =>
           setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))
         }
+        onOpen={() => setViewing({ id: i.id, start: "view" })}
       />
     ));
 
@@ -302,127 +295,43 @@ export function FollowUpsPage() {
   const sorted = urgency(sortByDue(list.main, dir), now);
   const waitingRows = sortByDue(list.others, dir);
   const booking = dialog?.type === "book" ? dialog.items[0] : undefined;
+  const opened = viewing
+    ? (all.find((i) => i.id === viewing.id) ??
+      data.rows.filter((r) => r.id === viewing.id).map((r) => followUpOf(r, now))[0])
+    : undefined;
+  const selectable = [...list.main, ...list.others].filter((i) => i.canEdit && i.state !== "done");
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="type-display text-h1 text-ink-900">Follow-ups</h1>
+          <h1 className="text-title font-bold text-ink-900">Tasks</h1>
           <p className="mt-1 text-small text-ink-500">
-            Tasks between visits · each has an owner and a due date
+            Things to do between visits · each has an owner and a due date
           </p>
         </div>
         <div className="flex items-center gap-3">
           <LiveBadge />
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <ListPlus className="size-4" aria-hidden="true" /> New follow-up
+          <Button variant="primary" onClick={() => setCreating({})}>
+            <ListPlus className="size-4" aria-hidden="true" /> New task
           </Button>
         </div>
       </header>
 
-      <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <TintCard
-          tone="followup"
-          icon={ListChecks}
-          title="Open · mine"
-          value={mine.length}
-          caption={`${groups.overdue.length} overdue · ${groups.week.length} this week · ${groups.later.length} later`}
-          next={
-            <>
-              <span className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-                {(
-                  [
-                    [groups.overdue.length, "bg-over-dot"],
-                    [groups.week.length, "bg-watch-dot"],
-                    [groups.later.length, "bg-border-strong"],
-                  ] as const
-                ).map(
-                  ([n, tone]) =>
-                    n > 0 && <span key={tone} className={tone} style={{ flexGrow: n }} />,
-                )}
-              </span>
-              <span className="mt-2 block">
-                {nextDue?.dueAt
-                  ? `Next: ${nextDue.title} · ${dayText(nextDue.dueAt)}`
-                  : "Nothing else coming up"}
-              </span>
-            </>
-          }
-          action="Open mine"
-          onClick={() => goTab("mine")}
-        />
-        <TintCard
-          tone="note"
-          icon={AlertTriangle}
-          title="Overdue"
-          value={overdue.length}
-          caption={overdue.length ? "need you now" : "nothing late"}
-          next={oldest ? `${oldest.title} · ${days(oldest.daysLate)}` : "All on time"}
-          action="Start with the oldest"
-          onClick={() => goTab("overdue")}
-        />
-        <TintCard
-          tone="telehealth"
-          icon={Clock}
-          title="Waiting on others"
-          value={others.length}
-          caption={ownersText || "no one"}
-          next={
-            names.length
-              ? `With ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`
-              : "Nothing is waiting"
-          }
-          action="See progress"
-          onClick={() => goTab("waiting")}
-        />
-        <TintCard
-          tone="session"
-          icon={CheckCircle2}
-          title="Done this week"
-          value={doneWeek.length}
-          caption={`${weekTotal ? Math.round((doneWeek.length / weekTotal) * 100) : 0}% of this week's follow-ups`}
-          next={doneWeek[0] ? `Latest: ${doneWeek[0].title}` : "Nothing closed yet"}
-          action="See history"
-          onClick={() => goTab("done")}
-        />
-      </section>
-
-      <section
-        aria-label="Task types"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-      >
-        {cardKinds.map((k) => {
-          const look = kindLook[k];
-          const on = f.types.includes(k);
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              onClick={() => set({ types: on ? [] : [k] })}
-              className={cn(
-                "flex cursor-pointer items-center gap-3 rounded-card border bg-surface px-4 py-3 text-left hover:shadow-lift",
-                on ? "border-accent-fill ring-1 ring-accent-fill" : "border-border",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex size-10 flex-none items-center justify-center rounded-card",
-                  look.tone,
-                )}
-              >
-                <look.icon className="size-5" aria-hidden="true" />
-              </span>
-              <span>
-                <span className="block text-h2 leading-none font-bold text-ink-900 tabular-nums">
-                  {typeCount(k)}
-                </span>
-                <span className="block text-small font-semibold text-ink-700">{k}</span>
-              </span>
-            </button>
-          );
-        })}
-      </section>
+      <TaskCards
+        open={mine.length}
+        overdue={overdue}
+        week={groups.week.length}
+        later={groups.later.length}
+        others={others}
+        done={doneWeek.length}
+        weekTotal={doneWeek.length + groups.overdue.length + groups.week.length}
+        types={byType}
+        typeTotal={mine.length}
+        chosenTypes={f.types}
+        onTab={goTab}
+        onType={(k) => set({ types: f.types.includes(k) ? [] : [k] })}
+      />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -555,7 +464,10 @@ export function FollowUpsPage() {
                 </button>
               </p>
             </div>
-            <div role="tablist" aria-label="Follow-ups" className="mt-3 flex flex-wrap gap-2">
+          </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div role="tablist" aria-label="Tasks" className="flex flex-wrap gap-2">
               {tabIds.map((t) => (
                 <button
                   key={t}
@@ -570,38 +482,56 @@ export function FollowUpsPage() {
                       : "border-border-strong bg-surface text-ink-900 hover:bg-sunken",
                   )}
                 >
-                  {tabLabel[t]}
-                  <span className="tabular-nums">{countFor(t)}</span>
+                  {t === "mine" ? "Mine · open" : tabLabel[t]}
+                  {t !== "done" && t !== "all" && (
+                    <span className="tabular-nums">{countFor(t)}</span>
+                  )}
                 </button>
               ))}
             </div>
-          </section>
+            <button
+              type="button"
+              onClick={() => setDir((d) => (d === "asc" ? "desc" : "asc"))}
+              className="cursor-pointer text-small font-semibold text-ink-700 hover:text-accent"
+            >
+              Sort: Due date {dir === "asc" ? "↑" : "↓"}
+            </button>
+          </div>
 
           {chosen.length > 0 && (
             <div
               role="status"
-              className="sticky top-(--topbar-h) z-20 flex flex-wrap items-center gap-2 rounded-card border border-accent-fill bg-accent-tint px-4 py-3"
+              className="sticky top-(--topbar-h) z-20 flex flex-wrap items-center gap-2 rounded-card bg-select px-4 py-3 text-on-select"
             >
-              <p className="mr-auto text-small font-semibold text-ink-900">
-                {chosen.length} selected
-              </p>
-              <Button size="sm" variant="primary" onClick={() => actions.done(chosen)}>
-                Mark done
-              </Button>
-              <Button size="sm" onClick={() => actions.reassign(chosen)}>
-                Reassign
-              </Button>
-              <Button size="sm" onClick={() => actions.due(chosen)}>
-                Change due date
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setPicked([])}>
+              <p className="mr-2 text-small font-bold">{chosen.length} selected</p>
+              {(
+                [
+                  ["Mark done", actions.done],
+                  ["Reassign", actions.reassign],
+                  ["Change due date", actions.due],
+                ] as const
+              ).map(([label, run]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => run(chosen)}
+                  className="h-9 cursor-pointer rounded-control border border-current/30 px-3.5 text-small font-semibold hover:bg-current/10"
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPicked([])}
+                className="ml-auto cursor-pointer text-small font-semibold hover:underline"
+              >
                 Clear
-              </Button>
+              </button>
             </div>
           )}
 
           {shownCount === 0 ? (
-            <EmptyNote title="No follow-ups match these filters.">
+            <EmptyNote title="No tasks match these filters.">
               <Button className="mt-2" onClick={clear}>
                 Clear all
               </Button>
@@ -613,9 +543,19 @@ export function FollowUpsPage() {
                   <thead className="bg-sunken label-caps text-ink-500">
                     <tr>
                       <th className="pl-5">
-                        <span className="sr-only">Select</span>
+                        <Tick
+                          label="Select all"
+                          checked={selectable.length > 0 && chosen.length === selectable.length}
+                          onChange={() =>
+                            setPicked(
+                              chosen.length === selectable.length
+                                ? []
+                                : selectable.map((i) => i.id),
+                            )
+                          }
+                        />
                       </th>
-                      <th className="px-3 py-3">Follow-up</th>
+                      <th className="px-3 py-3">Task</th>
                       <th className="px-3">Patient</th>
                       <th className="px-3">Came from</th>
                       <th className="px-3">Owner</th>
@@ -636,7 +576,12 @@ export function FollowUpsPage() {
                   {grouped ? (
                     <>
                       {sorted.overdue.length > 0 && (
-                        <Group title="Overdue" tone="text-over" count={sorted.overdue.length}>
+                        <Group
+                          title="Overdue"
+                          tone="text-over"
+                          note="always shown in full"
+                          count={sorted.overdue.length}
+                        >
                           {rowsOf(sorted.overdue)}
                         </Group>
                       )}
@@ -651,8 +596,11 @@ export function FollowUpsPage() {
                                   onClick={() => setWeekAll(true)}
                                   className="cursor-pointer text-small font-semibold text-accent hover:underline"
                                 >
-                                  Show {sorted.week.length - WEEK_FIRST} more
+                                  Show {sorted.week.length - WEEK_FIRST} more due this week
                                 </button>
+                                <span className="float-right text-small text-ink-500">
+                                  showing {WEEK_FIRST} of {sorted.week.length}
+                                </span>
                               </td>
                             </tr>
                           )}
@@ -661,6 +609,7 @@ export function FollowUpsPage() {
                       {sorted.later.length > 0 && (
                         <Group
                           title="Later"
+                          note="after this week"
                           count={sorted.later.length}
                           open={open.later}
                           onToggle={() => setOpen((o) => ({ ...o, later: !o.later }))}
@@ -672,9 +621,13 @@ export function FollowUpsPage() {
                         <Group
                           title="Waiting on others"
                           tone="text-available"
-                          note={[...new Set(waitingRows.map((i) => first(i.task.assignee)))]
-                            .slice(0, 4)
-                            .join(", ")}
+                          note={[...new Set(waitingRows.map((i) => i.task.assignee))]
+                            .slice(0, 3)
+                            .map(
+                              (n) =>
+                                `${n.split(" ")[0]} ${waitingRows.filter((i) => i.task.assignee === n).length}`,
+                            )
+                            .join(" · ")}
                           count={waitingRows.length}
                           open={open.others || tab === "waiting"}
                           {...(tab === "waiting"
@@ -692,9 +645,9 @@ export function FollowUpsPage() {
               </div>
               <div className="border-t border-border px-4 py-3 text-small text-ink-500">
                 {grouped ? (
-                  "Tick a box to select · Done closes · ⋯ = reassign, change date, open patient"
+                  "Tick the circle or press Done · click a row to open the task · ⋯ = reassign, change date"
                 ) : (
-                  <TablePager {...paged.pager} noun="follow-ups" />
+                  <TablePager {...paged.pager} noun="tasks" />
                 )}
               </div>
             </section>
@@ -703,6 +656,7 @@ export function FollowUpsPage() {
 
         <FollowUpRail
           tips={tips}
+          onAdd={(r) => setCreating({ from: followUpOf(r, now) })}
           suggested={data.rows.filter(
             (r) => r.suggestion === "pending" && !/reassess/i.test(r.title),
           )}
@@ -730,6 +684,19 @@ export function FollowUpsPage() {
           onClose={() => setPanel(false)}
         />
       )}
+      {opened && viewing && (
+        <TaskSheet
+          key={opened.id + viewing.start}
+          item={opened}
+          start={viewing.start}
+          me={user}
+          options={data.options}
+          onClose={() => setViewing(null)}
+          onChanged={reload}
+          onReassign={() => actions.reassign([opened])}
+          onDue={() => actions.due([opened])}
+        />
+      )}
       {dialog?.type === "done" && (
         <DoneSheet items={dialog.items} onClose={() => setDialog(null)} onSaved={saved} />
       )}
@@ -753,7 +720,7 @@ export function FollowUpsPage() {
               mrn: booking.task.participantId || null,
             }}
             onDone={() => {
-              void act([booking], () => completeAction("Visit booked."), "Follow-up closed").then(
+              void act([booking], () => finishAction("Done", "Visit booked."), "Task closed").then(
                 saved,
               );
             }}
@@ -761,11 +728,13 @@ export function FollowUpsPage() {
         </Sheet>
       )}
       {creating && (
-        <NewTask
+        <NewTaskSheet
           options={data.options}
-          onClose={() => setCreating(false)}
+          me={user}
+          from={creating.from}
+          onClose={() => setCreating(null)}
           onCreated={() => {
-            setCreating(false);
+            setCreating(null);
             reload();
           }}
         />
@@ -794,10 +763,11 @@ function Group({
 }) {
   const Arrow = open ? ChevronDown : ChevronRight;
   const text = (
-    <span className={cn("flex items-center gap-2 text-small font-bold", tone)}>
+    <span className={cn("flex w-full items-center gap-2 text-small font-bold", tone)}>
       {onToggle && <Arrow className="size-4" aria-hidden="true" />}
       {title} · {count}
       {note && <span className="font-normal text-ink-500">{note}</span>}
+      {onToggle && !open && <span className="ml-auto text-accent">Show {count}</span>}
     </span>
   );
   return (
@@ -809,7 +779,7 @@ function Group({
               type="button"
               aria-expanded={open}
               onClick={onToggle}
-              className="cursor-pointer"
+              className="w-full cursor-pointer"
             >
               {text}
             </button>

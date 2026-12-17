@@ -14,12 +14,15 @@ import {
   Bookmark,
   Plus,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import type { AssessRow } from "@/lib/live/assess";
+import type { DocRow } from "@/lib/live/docs";
+import { docsToFinish } from "@/lib/live/workspace-counts";
 import {
   activeCount,
   buildClinical,
@@ -56,7 +59,7 @@ import { NewAssessment } from "./new-assessment";
 import { Chip, ItemRow, MultiPill, workLook } from "./parts";
 
 const FIRST = 10;
-const SETTINGS = ["Home", "Telehealth", "School", "Daycare", "Day Program", "Community"];
+const SETTINGS = ["Home", "School", "Community", "Telehealth"];
 const VIEWS_KEY = "medisense.clinical.views";
 
 type Custom = { id: string; label: string; filters: Filters };
@@ -79,6 +82,8 @@ export function ClinicalPage() {
   const progress = useResource<{ reports: ReportRow[] }>("/api/care/progress");
   const patients = useResource<MyPatientsDto>("/api/care/therapist/patients");
   const team = useResource<ClinicalTeamDto>("/api/care/therapist/clinical-team");
+  const docs = useResource<{ rows: DocRow[] }>("/api/care/documentation", (e) => e.type === "care");
+  const lateDocs = docsToFinish(docs.data?.rows ?? []).filter((r) => r.lateDays > 0);
 
   const [state, setState] = useState<Filters | null>(null);
   const [limit, setLimit] = useState(FIRST);
@@ -200,7 +205,7 @@ export function ClinicalPage() {
   };
 
   const hidden = shown.slice(limit);
-  const suggestions = buildSuggestions(list.mine, set);
+  const suggestions = buildSuggestions(list.mine, set, lateDocs);
   const blocked = list.mine.filter((i) => i.blocker);
   const active = activeCount(f, own);
 
@@ -215,7 +220,7 @@ export function ClinicalPage() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="type-display text-h1 text-ink-900">Clinical</h1>
+          <h1 className="text-title font-bold text-ink-900">Clinical</h1>
           <p className="mt-1 text-small text-ink-500">
             Assessments, sessions, plans, reviews, discharges and reports · your therapy only can be
             edited
@@ -711,8 +716,19 @@ export function ClinicalPage() {
               <Bookmark className="size-4" aria-hidden="true" /> Saved views
             </h2>
             <ul className="mt-3">
+              <li>
+                <Link
+                  href="/therapist/documentation?show=late"
+                  className="flex min-h-9 w-full items-center justify-between gap-3 text-small text-ink-900 hover:text-accent hover:no-underline"
+                >
+                  <span>Late notes</span>
+                  <span className="text-ink-500 tabular-nums">{lateDocs.length}</span>
+                </Link>
+              </li>
               {[
-                ...builtinViews.map((v) => ({ id: v.id, label: v.label, x: viewFilters(v.apply) })),
+                ...builtinViews
+                  .filter((v) => v.id !== "late-notes")
+                  .map((v) => ({ id: v.id, label: v.label, x: viewFilters(v.apply) })),
                 ...custom.map((v) => ({ id: v.id, label: v.label, x: v.filters })),
               ].map((v) => (
                 <li key={v.id}>
@@ -895,21 +911,22 @@ type Suggestion = {
 };
 
 /** Up to three next steps, worked out from due dates and checks, never from clinical content. */
-function buildSuggestions(mine: WorkItem[], set: (n: Partial<Filters>) => void): Suggestion[] {
+function buildSuggestions(
+  mine: WorkItem[],
+  set: (n: Partial<Filters>) => void,
+  lateNotes: DocRow[],
+): Suggestion[] {
   const out: Suggestion[] = [];
-  const lateNotes = mine.filter(
-    (i) => i.type === "session" && i.statuses.includes("late") && !i.statuses.includes("booked"),
-  );
   if (lateNotes.length)
     out.push({
       title: `Finish the ${lateNotes.length} late ${lateNotes.length === 1 ? "note" : "notes"}`,
       note: lateNotes
         .slice(0, 3)
-        .map((i) => i.patient.split(" ")[0])
+        .map((i) => i.participant.split(" ")[0])
         .join(", "),
       label: "Show",
       primary: true,
-      run: () => set({ types: ["session"], date: "overdue", tab: "all" }),
+      href: "/therapist/documentation?show=late",
     });
   const ready = mine.find(
     (i) =>

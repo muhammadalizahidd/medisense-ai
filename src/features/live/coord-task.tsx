@@ -72,7 +72,7 @@ export function CoordTask({
             <ArrowLeft className="size-3.5" aria-hidden="true" /> Tasks
           </ButtonLink>
         }
-        title={t.restricted && t.view === "status" ? "Restricted follow-up" : t.title}
+        title={t.restricted && t.view === "status" ? "Restricted task" : t.title}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono">{t.ref}</span>

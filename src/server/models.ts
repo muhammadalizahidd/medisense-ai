@@ -1,3 +1,4 @@
+import type { CheckKey } from "@/lib/live/telehealth-hub";
 import type { Binary, ObjectId } from "mongodb";
 import type {
   Discipline,
@@ -419,6 +420,14 @@ export interface ClientDoc {
   emergencyContact?: { name: string; relationship: string; phone: string } | null;
   /** From clinical triage: what every therapist must know before a visit. */
   precautions?: string | null;
+  /** Kept by the treating therapist on the patient's profile. */
+  clinicalContext?: {
+    medicines: string;
+    allergies: string;
+    risksReviewed: { byName: string; at: Date } | null;
+    byName: string;
+    at: Date;
+  };
   /** Safety alerts ticked at intake; also written into the precautions line. */
   alerts?: SafetyAlert[];
   /** Payer details from the referral, for invoicing. Finance sees these, not clinical notes. */
@@ -593,6 +602,21 @@ export interface AppointmentDoc {
   overrideReason?: string | null;
   /** Recorded with a no-show: attempts to reach the participant and any safety concern. */
   noShow?: { attempts: string; concern: boolean; byName: string; at: Date } | null;
+  /** Calls and SMS made to the patient about this visit. */
+  contactLog?: { id: string; kind: "call" | "sms"; at: Date; result: string; text: string }[];
+  /** What was recorded when a visit didn't go ahead: a non-clinical note and the facts behind it. */
+  closeOff?: {
+    note: string;
+    arrived?: string;
+    waitedMinutes?: number;
+    left?: string;
+    how?: string | null;
+    toldOn?: Date;
+    toldBy?: string;
+    prefers?: string;
+    byName: string;
+    at: Date;
+  } | null;
   /** A secure link the participant opens without an account to confirm or ask for a change. */
   publicLink?: { hash: string; expiresAt: Date } | null;
   changeRequests?: {
@@ -1003,6 +1027,46 @@ export interface TelehealthDoc {
   transcript: { at: Date; speaker: string; text: string }[];
   accessLog: { byName: string; purpose: string; action: string; at: Date }[];
   events: { at: Date; text: string }[];
+  /** The therapist's telehealth screens: checks, results, notes and short clips. */
+  hub?: CallHub;
+}
+
+export interface CallClip {
+  id: string;
+  title: string;
+  goalId: string;
+  goalCode: string;
+  goalShort: string;
+  goalTitle: string;
+  baseline: string;
+  result: string;
+  target: string;
+  durationSec: number;
+  recordedAt: Date;
+  byName: string;
+  markers: { at: number; label: string }[];
+  comment: string;
+  views: { byName: string; role: string; at: Date }[];
+  inNote: boolean;
+  deleted: { byName: string; at: Date } | null;
+}
+
+export interface CallHub {
+  checks: Partial<Record<CheckKey, { at: Date; value: string }>>;
+  goals: { id: string; value: string }[];
+  activities: string[];
+  activityOptions: string[];
+  quickNotes: { id: string; text: string; seconds: number; at: Date }[];
+  followUps: { title: string; at: Date; done: boolean }[];
+  shared: string[];
+  chat: { by: string; text: string; at: Date }[];
+  drops: { at: Date; rejoinedSec: number }[];
+  clips: CallClip[];
+  clipStartedAt: Date | null;
+  consentHow: string;
+  companion: string;
+  visitLabel: string;
+  visitSub: string;
 }
 
 /* ------------------------------------------------------------------ Module 06 */

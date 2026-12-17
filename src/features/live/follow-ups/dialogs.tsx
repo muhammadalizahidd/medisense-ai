@@ -7,11 +7,11 @@ import { Select } from "@/components/ui/select";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, useResource } from "@/lib/live/client";
-import { needsOutcome, type TaskAction, type TaskFull } from "@/lib/live/coord";
-import type { FollowUp } from "@/lib/live/follow-ups";
+import type { TaskAction, TaskFull } from "@/lib/live/coord";
+import { finishResults, type FinishResult, type FollowUp } from "@/lib/live/follow-ups";
 import { nowInput } from "@/lib/live/time";
 
-const count = (n: number) => `${n} follow-up${n === 1 ? "" : "s"}`;
+const count = (n: number) => `${n} task${n === 1 ? "" : "s"}`;
 
 /** Runs one action on each follow-up and reports the result once. */
 export async function act(items: FollowUp[], action: (i: FollowUp) => TaskAction, ok: string) {
@@ -30,34 +30,35 @@ export async function act(items: FollowUp[], action: (i: FollowUp) => TaskAction
   return worked;
 }
 
-export const completeAction = (outcome: string): TaskAction => ({
-  type: "status",
-  to: "Completed",
-  reason: "",
-  outcome,
+export const finishAction = (result: FinishResult, note: string): TaskAction => ({
+  type: "finish",
+  result,
+  note,
+  dueAt: "",
+  next: null,
 });
-
-export const asksOutcome = (items: FollowUp[]) =>
-  items.some((i) => needsOutcome.includes(i.task.category) || i.task.category === "Documentation");
 
 type Props = { items: FollowUp[]; onClose: () => void; onSaved: () => void };
 
+/** One outcome for several tasks. "Couldn't reach" needs its own date, so it is one at a time. */
 export function DoneSheet({ items, onClose, onSaved }: Props) {
-  const [outcome, setOutcome] = useState("Completed as planned.");
+  const [result, setResult] = useState<FinishResult>("Done");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <Sheet
-      title={items.length === 1 ? "Mark done" : `Mark ${items.length} done`}
-      description={items.length === 1 ? items[0]?.title : "The same outcome is recorded on each."}
+      title={`Mark ${items.length} done`}
+      description="The same outcome is recorded on each."
       onClose={onClose}
+      above
       footer={
         <Button
           variant="primary"
           loading={busy}
-          disabled={outcome.trim().length < 5}
+          disabled={note.trim().length < 3}
           onClick={async () => {
             setBusy(true);
-            await act(items, () => completeAction(outcome.trim()), "Marked done");
+            await act(items, () => finishAction(result, note.trim()), "Marked done");
             onSaved();
           }}
         >
@@ -65,15 +66,22 @@ export function DoneSheet({ items, onClose, onSaved }: Props) {
         </Button>
       }
     >
-      <Field label="What happened?">
-        <textarea
-          rows={3}
-          value={outcome}
-          onChange={(e) => setOutcome(e.target.value)}
-          className={`${inputClass} h-auto py-2`}
-        />
+      <Field label="Outcome">
+        <Select value={result} onChange={(e) => setResult(e.target.value as FinishResult)}>
+          {finishResults
+            .filter((r) => r !== "Couldn't reach")
+            .map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+        </Select>
       </Field>
-      <p className="mt-2 text-caption text-ink-500">Kept in the follow-up&rsquo;s history.</p>
+      <div className="mt-3">
+        <Field label="What happened?">
+          <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+        </Field>
+      </div>
     </Sheet>
   );
 }
@@ -91,6 +99,7 @@ export function ReassignSheet({ items, onClose, onSaved }: Props) {
       title={`Reassign ${count(items.length)}`}
       description="The new owner is notified."
       onClose={onClose}
+      above
       footer={
         <Button
           variant="primary"
@@ -126,8 +135,9 @@ export function DueSheet({ items, onClose, onSaved }: Props) {
   return (
     <Sheet
       title={`Change due date · ${count(items.length)}`}
-      description="Every follow-up keeps a due date."
+      description="Every task keeps a due date."
       onClose={onClose}
+      above
       footer={
         <Button
           variant="primary"

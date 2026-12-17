@@ -40,7 +40,10 @@ export function AssessmentPanel({
   row,
   others,
   base,
+  readOnly = false,
 }: {
+  /** Another therapist's therapy: nothing here is carried on from this screen. */
+  readOnly?: boolean;
   row: AssessRow | null;
   /** Other assessments for this service; one still open is offered to continue. */
   others: AssessRow[];
@@ -144,7 +147,7 @@ export function AssessmentPanel({
               : ""}
           </span>
           <Link href={`${base}/assessments/${o.id}`} className="font-semibold text-accent">
-            {base === "/therapist" ? "Continue" : "Open"}{" "}
+            {base === "/therapist" && !readOnly ? "Continue" : "Open"}{" "}
             <ArrowRight className="inline size-3.5" aria-hidden="true" />
           </Link>
         </p>

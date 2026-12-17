@@ -104,7 +104,7 @@ export function Notifications() {
             </h2>
             {unread > 0 && (
               <span className="rounded-full bg-over px-2 py-0.5 text-caption font-bold text-on-accent">
-                {unread} new
+                Needs you: {unread}
               </span>
             )}
           </div>

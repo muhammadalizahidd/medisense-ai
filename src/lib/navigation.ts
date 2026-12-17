@@ -161,7 +161,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/therapist/ai", label: "AI assistants", icon: BotMessageSquare, roles: [C] },
       {
         href: "/therapist/coordination",
-        label: "Follow-ups",
+        label: "Tasks",
         icon: Workflow,
         roles: [C],
       },
@@ -203,7 +203,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/therapist/home", label: "Today", icon: Sun, roles: [C] },
       { href: "/therapist/patients", label: "Patients", icon: Contact, roles: [C] },
       { href: "/therapist/workspace", label: "My workspace", icon: Briefcase, roles: [C] },
-      { href: "/therapist/tasks", label: "My follow-ups", icon: ListChecks, roles: [C] },
+      { href: "/therapist/tasks", label: "Operations tasks", icon: ListChecks, roles: [C] },
       { href: "/therapist/reports", label: "My reports", icon: ChartColumn, roles: [C] },
       { href: "/therapist/schedule", label: "My schedule", icon: CalendarRange, roles: [C] },
       { href: "/therapist", label: "My new patients", icon: BellRing, roles: [C] },
@@ -302,16 +302,21 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         "/therapist/patients",
         { href: "/therapist/documentation", label: "Notes", icon: FileText },
         { href: "/therapist/records", label: "Clinical", icon: Stethoscope },
-        { href: "/therapist/coordination", label: "Follow-ups", icon: ListChecks },
+        { href: "/therapist/coordination", label: "Tasks", icon: ListChecks },
         "/messages",
-        { href: "/therapist/progress", label: "Reports", icon: ChartColumn },
       ],
     },
     {
       group: "More",
       live: true,
       more: true,
-      hrefs: ["/therapist/ai", "/telehealth/recordings", "/mobile/therapist", "/mobile/patient"],
+      hrefs: [
+        { href: "/therapist/progress", label: "Reports", icon: ChartColumn },
+        "/therapist/ai",
+        "/telehealth/recordings",
+        "/mobile/therapist",
+        "/mobile/patient",
+      ],
     },
     { group: "My work", hrefs: ["/my-day", "/sessions/oliver-grant"] },
     { group: "AI workspace", hrefs: ["/case-notes/mia-robinson", "/reports"] },
@@ -619,11 +624,11 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/coordination/",
-    meta: { section: "Follow-ups", page: "Follow-up", role: "Clinician" },
+    meta: { section: "Tasks", page: "Task", role: "Clinician" },
   },
   {
     prefix: "/therapist/coordination",
-    meta: { section: "My work", page: "Follow-ups", role: "Clinician" },
+    meta: { section: "My work", page: "Tasks", role: "Clinician" },
   },
   {
     prefix: "/care/progress/reports/",
@@ -747,7 +752,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/therapist/tasks",
-    meta: { section: "Live care", page: "My follow-ups", role: "Clinician" },
+    meta: { section: "Live care", page: "My tasks", role: "Clinician" },
   },
   {
     prefix: "/therapist/assessments/",
@@ -764,6 +769,10 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   {
     prefix: "/therapist/patients",
     meta: { section: "My work", page: "Patients", role: "Clinician" },
+  },
+  {
+    prefix: "/therapist/schedule/telehealth",
+    meta: { section: "Schedule", page: "Telehealth", role: "Clinician" },
   },
   {
     prefix: "/therapist/schedule",

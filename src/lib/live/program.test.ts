@@ -19,15 +19,16 @@ describe("programOf", () => {
     expect(programOf("DVA", null, today)).toBe("DVA");
     expect(programOf(undefined, null, today)).toBe("Other");
   });
-  it("offers DVA and Other only when present", () => {
+  it("always offers DVA, and Other only when present", () => {
     expect(programChoices([])).toEqual([
       "Early Childhood",
       "NDIS",
       "Workers Comp",
       "Aged Care",
       "Private",
+      "DVA",
     ]);
-    expect(programChoices(["DVA"])).toContain("DVA");
+    expect(programChoices(["Other"])).toContain("Other");
     expect(programChoices(["DVA"])).not.toContain("Other");
   });
 });

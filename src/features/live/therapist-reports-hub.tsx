@@ -12,7 +12,6 @@ import type { TherapistHubDto } from "@/lib/live/report-dto";
 import { filterSummary } from "@/lib/live/reports";
 import { populations, type Population } from "@/lib/live/therapist-reports";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
-import { MyEarnings } from "./my-earnings";
 import { ProgressHub } from "./progress-hub";
 import { readParam, useNavParam } from "./report-nav";
 import { AreaPage, areaById, type AreaId } from "./reports-areas";
@@ -25,19 +24,22 @@ import {
   TherapistProvider,
 } from "./therapist-areas";
 import { PatientPanel } from "./patient-view";
+import { ReportsQueue } from "./reports-queue";
 
 const tabs = [
-  { id: "overview", label: "Overview" },
+  // The reports a therapist writes and signs come first; the figures follow.
+  { id: "reports", label: "Reports" },
+  { id: "courses", label: "Courses of care" },
+  { id: "overview", label: "Activity" },
   ...THERAPIST_AREAS.map((a) => ({ id: a.id, label: a.label })),
   // Only for the therapist themself: an admin viewing someone's reports never sees this tab.
-  { id: "earnings", label: "Earnings" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
 
 /** Older links and tiles, and where that content lives now. */
 const legacy: Record<string, { tab: Tab; view: string }> = {
   capacity: { tab: "visits", view: "time" },
-  documents: { tab: "clinical", view: "documents" },
+  documents: { tab: "courses", view: "" },
 };
 
 type Open = { kind: "filters" } | null;
@@ -56,16 +58,19 @@ export function TherapistReportsHub({
   /** Inside a dialog on the reports page: no page header, and tabs don't touch the address. */
   embedded?: boolean;
 }) {
+  const [urlTab, setUrlTab] = useTab(tabs);
+  const [localTab, setLocalTab] = useState<Tab>("overview");
+  const [tab, setTab] = embedded ? [localTab, setLocalTab] : [urlTab, setUrlTab];
+  // The therapist's own Reports page has its own data, so it doesn't wait for the activity figures.
+  const queue = !therapistId && !embedded && tab === "reports";
   const url = therapistId
     ? `/api/care/reports/therapist/${therapistId}`
     : "/api/care/reports/therapist";
   const { data, error, loading, reload } = useResource<TherapistHubDto>(
-    url,
+    queue ? null : url,
     (e) => e.type === "care",
   );
-  const [urlTab, setUrlTab] = useTab(tabs);
-  const [localTab, setLocalTab] = useState<Tab>("overview");
-  const [tab, setTab] = embedded ? [localTab, setLocalTab] : [urlTab, setUrlTab];
+  if (queue) return <ReportsQueue onNew={() => setTab("courses")} />;
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data) return <Skeleton className="h-[720px]" />;
   return <Hub dto={data} tab={tab} setTab={setTab} reload={reload} embedded={embedded} />;
@@ -86,7 +91,17 @@ function Hub({
 }) {
   const { hub, subject, self } = dto;
   const [f, setF] = useReportFilters(hub.today, `ms-therapist-filters-${subject.id}`);
-  const c = useReportCtx(hub, f, setF, reload, !self);
+  const ctx = useReportCtx(hub, f, setF, reload, !self);
+  const { lateNotes } = dto;
+  // One figure for late notes everywhere, whatever the report filters say.
+  const c: typeof ctx =
+    lateNotes === undefined
+      ? ctx
+      : {
+          ...ctx,
+          run: (id) =>
+            id === "overdue-notes" ? { ...ctx.run(id), value: lateNotes } : ctx.run(id),
+        };
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useNavParam("view", "", !embedded);
   const [patient, setPatient] = useNavParam("patient", "", !embedded);
@@ -120,10 +135,8 @@ function Hub({
     .sort((a, b) => a.name.localeCompare(b.name));
   const patientName = patients.find((p) => p.id === f.patient)?.name;
   const [period, ...rest] = filterSummary(f, patientName);
-  const shownTabs = self ? tabs : tabs.filter((t) => t.id !== "earnings");
-  const current: Tab = shownTabs.some((t) => t.id === tab) ? tab : "overview";
-  // Earnings has its own date and service filters; the report filters don't apply there.
-  const showFilters = current !== "earnings";
+  const shownTabs = self ? tabs : tabs.filter((t) => t.id !== "reports" && t.id !== "courses");
+  const current: Tab = shownTabs.some((t) => t.id === tab) ? tab : self ? "reports" : "overview";
   const capacity = areaById("capacity");
   const time = new Intl.DateTimeFormat("en-AU", {
     timeZone: "Australia/Brisbane",
@@ -132,6 +145,9 @@ function Hub({
     day: "numeric",
     month: "short",
   }).format(new Date(hub.freshness));
+
+  if (self && !embedded && current === "reports")
+    return <ReportsQueue onNew={() => go("courses")} />;
 
   return (
     <TherapistProvider
@@ -171,7 +187,7 @@ function Hub({
       ) : (
         <PageHeader
           eyebrow={self ? "Live care" : "Therapist reports"}
-          title={self ? "Progress and reports" : subject.name}
+          title={self ? "Reports" : subject.name}
           description={
             self
               ? undefined
@@ -188,17 +204,15 @@ function Hub({
                   All therapists
                 </Link>
               )}
-              {showFilters && (
-                <Button onClick={() => setOpen({ kind: "filters" })}>
-                  <Filter className="size-4" aria-hidden="true" />
-                  {period}
-                  {rest.length > 0 && (
-                    <span className="rounded-full bg-accent-tint px-1.5 text-caption font-semibold text-accent">
-                      +{rest.length}
-                    </span>
-                  )}
-                </Button>
-              )}
+              <Button onClick={() => setOpen({ kind: "filters" })}>
+                <Filter className="size-4" aria-hidden="true" />
+                {period}
+                {rest.length > 0 && (
+                  <span className="rounded-full bg-accent-tint px-1.5 text-caption font-semibold text-accent">
+                    +{rest.length}
+                  </span>
+                )}
+              </Button>
               <Button size="sm" variant="ghost" aria-label="Refresh" onClick={reload}>
                 <RefreshCw className="size-4" aria-hidden="true" />
               </Button>
@@ -225,14 +239,14 @@ function Hub({
         <span>Brisbane time · data as of {time}</span>
       </p>
       <div className="mt-5">
+        {self && (
+          <TabPanel id="courses" value={current}>
+            <ProgressHub base="/therapist/progress" embedded />
+          </TabPanel>
+        )}
         <TabPanel id="overview" value={current}>
           <TherapistOverview c={c} openArea={(id: AreaId) => go(id)} />
         </TabPanel>
-        {self && (
-          <TabPanel id="earnings" value={current}>
-            <MyEarnings />
-          </TabPanel>
-        )}
         {THERAPIST_AREAS.map((a) => (
           <TabPanel key={a.id} id={a.id} value={current}>
             {a.id === "patients" && patient ? (
@@ -267,15 +281,7 @@ function Hub({
                           ),
                         },
                       ]
-                    : a.id === "clinical" && self
-                      ? [
-                          {
-                            id: "documents",
-                            label: "Clinical reports",
-                            node: <ProgressHub base="/therapist/progress" embedded />,
-                          },
-                        ]
-                      : []
+                    : []
                 }
               />
             )}

@@ -76,8 +76,10 @@ describe("follow-ups", () => {
   });
 
   it("reads the task type from the title", () => {
-    expect(kindOf("Get a quote for bathroom changes", "Administrative Handoff")).toBe("Quote");
-    expect(kindOf("Trial a shower stool", "Clinical Follow-up")).toBe("Equipment");
+    expect(kindOf("Get a quote for bathroom changes", "Administrative Handoff")).toBe(
+      "Equipment request",
+    );
+    expect(kindOf("Trial a shower stool", "Clinical Follow-up")).toBe("Equipment request");
     expect(kindOf("Request the next visit", "Appointment Request")).toBe("Booking");
   });
 });

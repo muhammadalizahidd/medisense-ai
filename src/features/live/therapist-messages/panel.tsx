@@ -161,7 +161,7 @@ export function ContextPanel({
             )}
           </Box>
 
-          <Box title="Open follow-ups" aside={followUps.length || undefined}>
+          <Box title="Open tasks" aside={followUps.length || undefined}>
             {followUps.length ? (
               <ul className="flex flex-col gap-1.5 text-small">
                 {followUps.map((f) => (
@@ -207,7 +207,7 @@ export function ContextPanel({
             </Button>
             <Button size="sm" onClick={() => setSheet("follow")}>
               <ListPlus className="size-4" aria-hidden="true" />
-              Follow-up
+              Task
             </Button>
             <ButtonLink size="sm" href={`/therapist/patients/${patient.id}`}>
               <FolderOpen className="size-4" aria-hidden="true" />
@@ -283,6 +283,7 @@ function FollowUp({
   async function save() {
     if (!user) return;
     if (title.trim().length < 3) return setError("Write what needs doing.");
+    if (!due) return setError("Choose a due date.");
     setBusy(true);
     try {
       await api("/api/care/coordination", {
@@ -293,8 +294,8 @@ function FollowUp({
           needId: "",
           assigneeId: user.id,
           priority: "Normal",
-          dueAt: due ? `${due}T17:00:00+10:00` : "",
-          noDue: !due,
+          dueAt: `${due}T17:00:00+10:00`,
+          noDue: false,
           reminder: "None",
           visibility: "Care Team",
           instructions: `From messages: ${title.trim()}`,
@@ -303,16 +304,16 @@ function FollowUp({
           urgentDetail: "",
         },
       });
-      toast("Follow-up added");
+      toast("Task added");
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't add the follow-up.");
+      setError(e instanceof Error ? e.message : "Couldn't add the task.");
       setBusy(false);
     }
   }
 
   return (
-    <Sheet title={`Follow-up for ${patient.name}`} onClose={onClose} above>
+    <Sheet title={`Task for ${patient.name}`} onClose={onClose} above>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -335,7 +336,7 @@ function FollowUp({
         </label>
         {error && <p className="text-caption text-over">{error}</p>}
         <Button type="submit" variant="primary" disabled={busy}>
-          {busy ? "Adding…" : "Add follow-up"}
+          {busy ? "Adding…" : "Add task"}
         </Button>
       </form>
     </Sheet>

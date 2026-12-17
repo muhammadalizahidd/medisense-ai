@@ -349,7 +349,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "1. Therapist confirms delivery",
         detail:
-          "Check-out and a signed note create the billable line. On My schedule → Billing confirmations the therapist confirms minutes and travel distance. They never see rates, payers or claims.",
+          "Check-out and a signed note create the billable line. Therapists record attendance on My schedule → To close off. They never see rates, payers or claims.",
         href: "/therapist/schedule",
       },
       {

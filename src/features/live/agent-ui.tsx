@@ -54,7 +54,7 @@ export const toolLabel: Record<string, string> = {
   CancelVisit: "Cancel a visit",
   AcknowledgePlan: "Plan acknowledgement",
   MessageCareTeam: "Question to your clinician",
-  CareTask: "Follow-up task",
+  CareTask: "Task",
   CorrectionRequest: "Record correction request",
 };
 

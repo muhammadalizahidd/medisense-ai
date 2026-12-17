@@ -1,3 +1,4 @@
+import { assertChecksDone } from "./telehealth-note";
 import "server-only";
 import { can } from "./permissions";
 import { randomUUID } from "node:crypto";
@@ -567,12 +568,8 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
     throw new UserFacingError("Read the precaution before starting this visit.", 409);
   const at = input.at ? new Date(input.at) : new Date();
   // The therapist may start a session whenever they choose, even before its booked day (decided
-  // 11 Dec 2026). An early start moves the visit to now, keeping its length, so the record and the
-  // schedule show when it really happened.
+  // 11 Dec 2026). The booking keeps its date; the check-in records when it really started.
   const early = visit.start.getTime() - at.getTime() > 12 * 3_600_000;
-  const moved = early
-    ? { start: at, end: new Date(at.getTime() + (visit.end.getTime() - visit.start.getTime())) }
-    : {};
   if (!input.safe)
     throw new UserFacingError(
       "If it isn't safe to continue, end the visit as incomplete and record why.",
@@ -582,7 +579,6 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
     { _id: id },
     {
       $set: {
-        ...moved,
         checkIn: {
           at,
           attendees: input.attendees,
@@ -596,7 +592,7 @@ export async function checkIn(user: UserDoc, id: ObjectId, input: z.infer<typeof
   await audit(
     user,
     early
-      ? `Started early: the visit booked for ${slotLabel(visit.start)} moved to ${slotLabel(at)}`
+      ? `Started early at ${slotLabel(at)}; the visit stays booked for ${slotLabel(visit.start)}`
       : `Checked in for the visit on ${slotLabel(visit.start)}`,
     client._id,
   );
@@ -784,6 +780,7 @@ export async function writeSoapNote(
   }
   if (input.sign && actsFor !== "therapist")
     throw new UserFacingError("Only the treating clinician can sign.", 409);
+  if (input.sign && visit.modality === "Telehealth") await assertChecksDone(id);
   const text = input.single
     ? input.subjective
     : [

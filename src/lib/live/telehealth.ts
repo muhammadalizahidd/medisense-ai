@@ -50,6 +50,8 @@ export type TelehealthDto = {
   admittedAt: string | null;
   participants: { name: string; role: string; joinedAt: string }[];
   screenShare: boolean;
+  /** A short clip is being recorded now: everyone in the call is told. */
+  clipRecording: boolean;
   recordingAllowed: boolean;
   recording: { status: RecordingStatus; durationSec: number; retentionUntil: string | null };
   transcript: { at: string; speaker: string; text: string }[];

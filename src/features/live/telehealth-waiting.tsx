@@ -7,7 +7,6 @@ import {
   Clock,
   FolderOpen,
   Mic,
-  Settings,
   Users,
   Video,
   Volume2,
@@ -18,7 +17,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { ProgramTag } from "@/components/ui/care-tags";
 import { Avatar } from "@/components/ui/premium";
 import { Tag } from "@/components/ui/tag";
-import { api, useNow, useResource } from "@/lib/live/client";
+import { useNow, useResource } from "@/lib/live/client";
 import type { TelehealthDto } from "@/lib/live/telehealth";
 import { timeOfDay } from "@/lib/live/time";
 import type { VisitDrawerDto } from "@/lib/live/visit-drawer";
@@ -84,13 +83,13 @@ export function WaitingRoom({
   visitId,
   busy,
   act,
-  onSettings,
+  setup,
 }: {
   c: TelehealthDto;
   visitId: string;
   busy: boolean;
   act: (body: Record<string, unknown>) => Promise<unknown>;
-  onSettings: () => void;
+  setup: ReactNode;
 }) {
   const now = useNow() ?? 0;
   const drawer = useResource<VisitDrawerDto>(`/api/visits/${visitId}/drawer`);
@@ -98,7 +97,6 @@ export function WaitingRoom({
   const device = useDeviceTest();
   const [speaker, setSpeaker] = useState<boolean | null>(null);
   const [net, setNet] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const d = drawer.data;
   const b = brief.data?.briefing;
@@ -126,22 +124,11 @@ export function WaitingRoom({
     setNet(down ? `${down} Mbps` : `${Math.round(performance.now() - t0)} ms`);
   }
 
-  // The visit's own check-in, so starting here records the start time like starting in person.
+  // Admitting checks the visit in and starts its timer.
   async function start() {
     setStarting(true);
-    setError(null);
     try {
-      const r = await act({ action: "admit" });
-      if (!r) return;
-      await api(`/api/visits/${visitId}/checkin`, {
-        body: { attendees: c.patient, safe: true, notes: "Checked in from the telehealth room" },
-      }).catch((e: unknown) => {
-        setError(
-          e instanceof Error
-            ? `${e.message} The patient is in the call; check in from the session when ready.`
-            : "Check in from the session when ready.",
-        );
-      });
+      await act({ action: "admit" });
     } finally {
       setStarting(false);
     }
@@ -190,10 +177,9 @@ export function WaitingRoom({
             <FolderOpen className="size-4" aria-hidden="true" />
             Patient
           </ButtonLink>
-          <Button variant="secondary" onClick={onSettings}>
-            <Settings className="size-4" aria-hidden="true" />
-            Room settings
-          </Button>
+          <ButtonLink variant="secondary" href="/therapist/schedule/telehealth">
+            All telehealth
+          </ButtonLink>
         </div>
       </header>
 
@@ -265,7 +251,7 @@ export function WaitingRoom({
               <p className="text-small text-ink-500">
                 {c.linkSent
                   ? "Nobody has joined yet."
-                  : "No join link has been sent. Open Room settings to send one."}
+                  : "No join link has been sent yet. Create one under Join link."}
               </p>
             )}
             <p className="mt-3 text-small text-ink-500">
@@ -319,12 +305,13 @@ export function WaitingRoom({
           <section className="rounded-card border border-border bg-surface p-5">
             <h2 className="mb-2 text-section font-semibold text-ink-900">Recording</h2>
             <p className="text-small text-ink-700">
+              The call is never recorded.{" "}
               {rec?.given
-                ? "Patient agreed in advance. It stays off until you start it in the call."
-                : "Off · asked in the call."}{" "}
-              Nothing records from the waiting room.
+                ? "They agreed to short clips, which you start yourself."
+                : "Ask about short clips in the call."}
             </p>
           </section>
+          {setup}
           <section className="rounded-card border border-border bg-surface p-5">
             <VisitBrief
               visitId={visitId}
@@ -333,11 +320,6 @@ export function WaitingRoom({
               onDrafted={brief.reload}
             />
           </section>
-          {error && (
-            <p role="alert" className="rounded-control bg-over-bg px-3 py-2 text-small text-over">
-              {error}
-            </p>
-          )}
           <Button
             variant="primary"
             className="w-full"

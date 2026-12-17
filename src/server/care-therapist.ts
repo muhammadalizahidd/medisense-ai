@@ -174,14 +174,16 @@ export async function therapistHome(user: UserDoc): Promise<TherapistHomeDto> {
       .limit(20)
       .toArray(),
     db.conversations.find({ therapistId: therapist._id }).toArray(),
+    // To close off: every past visit with no attendance recorded, however old, each counted once.
     db.appointments
-      .find({
-        therapistId: therapist._id,
-        status: "booked",
-        start: { $lt: new Date(), $gte: new Date(Date.now() - 14 * 86_400_000) },
-      })
+      .find({ therapistId: therapist._id, status: "booked", end: { $lt: new Date() } })
       .sort({ start: 1 })
-      .toArray(),
+      .toArray()
+      .then((rows) => [
+        ...new Map(
+          rows.map((v) => [`${v.clientId.toHexString()}:${v.start.getTime()}`, v]),
+        ).values(),
+      ]),
     db.appointments
       .find({
         therapistId: therapist._id,

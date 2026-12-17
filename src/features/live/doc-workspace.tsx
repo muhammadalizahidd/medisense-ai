@@ -48,6 +48,7 @@ import { cn } from "@/lib/cn";
 import { timeOfDay } from "@/lib/live/time";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
 import { GoalResults, TimeAndBilling, VisitFollowUps, WhatWasDone, useVisit } from "./doc-visit";
+import { StructuredNote, hasOwnScreen } from "./doc-structured";
 import { FCard } from "./funding-bits";
 import { ops, textArea, when } from "./ops-bits";
 
@@ -104,6 +105,7 @@ export function DocWorkspace({
   // A role that only sees progress has the timeline and nothing else.
   const view: View = p.view === "status" ? "history" : asked;
   const k = p.timeline.length;
+  const own = hasOwnScreen(p) && ["capture", "draft", "sign"].includes(view);
   return (
     <div className="flex flex-col gap-4">
       <NoteHeader p={p} base={base} view={view} go={setTab} />
@@ -112,10 +114,20 @@ export function DocWorkspace({
           <Lock className="size-4 text-ink-500" aria-hidden="true" /> Status view: completion and
           timeline only. Note content, transcripts and recordings aren&apos;t shown to your role.
         </p>
-      ) : (
+      ) : own ? null : (
         <Steps p={p} view={view} go={setTab} />
       )}
-      {view === "capture" && (
+      {own && (
+        <StructuredNote
+          p={p}
+          reload={reload}
+          post={post}
+          quiet={async (body) => {
+            await ops(url, body, "");
+          }}
+        />
+      )}
+      {!own && view === "capture" && (
         <div className="flex flex-col gap-4">
           <Capture key={k} p={p} post={post} />
           <Transcript key={`t${k}`} p={p} post={post} />
@@ -126,7 +138,7 @@ export function DocWorkspace({
           </div>
         </div>
       )}
-      {view === "draft" && (
+      {!own && view === "draft" && (
         <Draft
           p={p}
           post={post}
@@ -134,7 +146,7 @@ export function DocWorkspace({
           base={base.startsWith("/care") ? "/care" : "/therapist"}
         />
       )}
-      {view === "sign" && (
+      {!own && view === "sign" && (
         <>
           {p.canSupervise && <SupervisorReview post={post} />}
           {p.signed && <SignedBanner p={p} base={base} go={setTab} />}

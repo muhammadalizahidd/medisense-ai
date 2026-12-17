@@ -164,7 +164,7 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
   const seq = (d: ClinicalDocDoc) =>
     visits.filter((a) => a.clientId.equals(d.clientId) && (!a.needId || a.needId === d.needId));
   const now = Date.now();
-  return docs
+  const rows: DocRow[] = docs
     .filter((d) => viewOf(u, d) !== "none")
     .map((d) => {
       const c = clients.find((x) => x._id.equals(d.clientId));
@@ -178,6 +178,7 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
         ref: d.ref,
         participant: c?.name ?? "Participant",
         participantId: c?.mrn ?? "",
+        clientId: d.clientId.toHexString(),
         discipline: d.discipline,
         clinician: ther.find((t) => t._id.equals(d.therapistId))?.name ?? "",
         noteType: d.noteType,
@@ -205,6 +206,98 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
         signedAt: d.signed?.at.toISOString() ?? null,
       };
     });
+  return u.role === "therapist" && u.therapistId
+    ? withVisitNotes(u.therapistId, u.name, rows)
+    : rows;
+}
+
+/**
+ * The therapist's notes to finish have one definition: notes not yet signed for visits closed off
+ * as Attended, plus contact and case conference notes already started. A note written on the visit
+ * itself has no document, so it is added here; each visit counts once.
+ */
+export async function withVisitNotes(therapistId: ObjectId, clinician: string, rows: DocRow[]) {
+  const db = await collections();
+  const linked = rows.flatMap((r) => (r.appointmentId ? [new ObjectId(r.appointmentId)] : []));
+  const visits = await db.appointments
+    .find({ therapistId, $or: [{ status: "completed" }, { _id: { $in: linked } }] })
+    .sort({ start: -1 })
+    .limit(1000)
+    .toArray();
+  const statusOf = new Map(visits.map((v) => [v._id.toHexString(), v.status]));
+  const taken = new Set<string>();
+  const documents = rows.filter((r) => {
+    if (!r.appointmentId) return true;
+    const open = !["Signed", "Addendum"].includes(r.status);
+    if (open && (statusOf.get(r.appointmentId) !== "completed" || taken.has(r.appointmentId)))
+      return false;
+    taken.add(r.appointmentId);
+    return true;
+  });
+  const unsigned = visits.filter(
+    (v) =>
+      v.status === "completed" &&
+      !taken.has(v._id.toHexString()) &&
+      (!v.note || v.note.status === "Draft" || v.note.status === "Pending Signature"),
+  );
+  if (!unsigned.length) return documents;
+  const clients = await db.clients
+    .find(
+      { _id: { $in: unsigned.map((v) => v.clientId) } },
+      { projection: { name: 1, mrn: 1, funding: 1, dateOfBirth: 1 } },
+    )
+    .toArray();
+  const seen = new Set<string>();
+  const now = Date.now();
+  const added = unsigned.flatMap((v): DocRow[] => {
+    const key = `${v.clientId.toHexString()}:${v.start.getTime()}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const c = clients.find((x) => x._id.equals(v.clientId));
+    const due = dueAtOf(v.start);
+    const late = now > due.getTime();
+    const assessment = /assessment/i.test(v.purpose ?? "");
+    const id = v._id.toHexString();
+    return [
+      {
+        id: `visit-${id}`,
+        href: `/therapist/sessions/${id}`,
+        ref: v.ref ?? "Visit",
+        participant: c?.name ?? "Participant",
+        participantId: c?.mrn ?? "",
+        clientId: v.clientId.toHexString(),
+        discipline: v.discipline,
+        clinician,
+        noteType: assessment ? "Initial assessment summary" : "Therapy session note",
+        capture: "Typed",
+        mode: v.modality === "Telehealth" ? "Telehealth" : "Home",
+        status:
+          v.note?.status === "Pending Signature"
+            ? "Needs Review"
+            : v.note
+              ? "Editing"
+              : "Capturing",
+        encounterAt: v.start.toISOString(),
+        overdue: late,
+        priority: late ? "Overdue" : "Routine",
+        restricted: restrictedDisciplines.includes(v.discipline),
+        warnings: 0,
+        aiUsed: Boolean(v.note?.aiDrafted),
+        supervised: false,
+        appointmentId: id,
+        appointmentRef: v.ref ?? null,
+        program: programOf(c?.funding, c?.dateOfBirth),
+        kind: assessment ? "assessment" : "session",
+        sessionNo: null,
+        sessionOf: null,
+        dueAt: due.toISOString(),
+        lateDays: late ? Math.ceil((now - due.getTime()) / 86_400_000) : 0,
+        wordsToCheck: 0,
+        signedAt: null,
+      },
+    ];
+  });
+  return [...documents, ...added];
 }
 
 export async function docOptions(u: UserDoc): Promise<DocOption[]> {
@@ -566,6 +659,7 @@ export async function docDetail(u: UserDoc, id: ObjectId): Promise<DocFull> {
     view: v,
     participant: client.name,
     participantId: client.mrn ?? "",
+    clientId: d.clientId.toHexString(),
     discipline: d.discipline,
     clinician,
     noteType: d.noteType,

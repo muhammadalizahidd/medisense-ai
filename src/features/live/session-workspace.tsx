@@ -1116,7 +1116,7 @@ function CheckIn({ p, post }: { p: SessionFull; post: Post }) {
                     post(
                       { type: "no-show", reason },
                       "Recorded as did not attend",
-                      "Finance reviews the charge; scheduling follows up",
+                      "Scheduling follows up",
                     )
                   }
                 >
@@ -1534,7 +1534,7 @@ function Notes({ p, post }: { p: SessionFull; post: Post }) {
                     post(
                       { type: "note", ...v, sign: true },
                       "Note signed",
-                      "Finance gets a verification task",
+                      "Saved to the patient record",
                     )
                   }
                 >

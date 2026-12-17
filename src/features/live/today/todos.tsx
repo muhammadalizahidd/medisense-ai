@@ -9,7 +9,8 @@ import { Tag, type TagTone } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import type { AppointmentDto } from "@/lib/live/types";
 import type { WorkspaceDto } from "@/lib/live/workspace";
-import { notesToFinish } from "@/lib/live/workspace-counts";
+import { kindLabel, type DocRow } from "@/lib/live/docs";
+import { daysSince } from "@/lib/live/workspace-counts";
 import { dueIn } from "../ops-bits";
 import { dayKey } from "./dates";
 
@@ -40,7 +41,12 @@ const kindIcon: Record<Kind, typeof FileText> = {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Everything waiting for the therapist, most urgent first, each with the one button that does it. */
-export function todosFrom(data: WorkspaceDto, requests: number, now: number): Todo[] {
+export function todosFrom(
+  data: WorkspaceDto,
+  requests: number,
+  now: number,
+  notes: DocRow[],
+): Todo[] {
   const tasks = data.tasks
     .filter((t) => !t.delegated && t.status !== "Completed" && t.status !== "Cancelled")
     .filter((t) => t.overdue || dayKey(t.dueAt) <= data.today);
@@ -78,18 +84,21 @@ export function todosFrom(data: WorkspaceDto, requests: number, now: number): To
           },
         ]
       : []),
-    ...notesToFinish(data).map((n) => ({
-      key: `n-${n.visitId}`,
-      kind: "note" as const,
-      rank: n.ageHours > 48 ? 2 : 4,
-      title: `Note for ${n.clientName}`,
-      meta: `Visit ${n.ageHours > 48 ? `${Math.round(n.ageHours / 24)} days` : `${n.ageHours} h`} ago · ${n.status}`,
-      tag: n.ageHours > 48 ? "Late" : "Note",
-      tone: (n.ageHours > 48 ? "over" : "watch") as TagTone,
-      action: n.status === "Ready for Signature" ? "Sign" : "Finish note",
-      visit: n.visit ?? undefined,
-      href: n.visit ? undefined : "/therapist/documentation",
-    })),
+    ...notes.map((n) => {
+      const late = n.lateDays > 0;
+      const days = daysSince(n.encounterAt, now);
+      return {
+        key: `n-${n.id}`,
+        kind: "note" as const,
+        rank: late ? 2 : 4,
+        title: `Note for ${n.participant}`,
+        meta: `${kindLabel[n.kind]} · visit ${days} day${days === 1 ? "" : "s"} ago`,
+        tag: late ? "Late" : "Note",
+        tone: (late ? "over" : "watch") as TagTone,
+        action: "Finish note",
+        href: `/therapist/documentation/${n.id}`,
+      };
+    }),
     ...tasks.map((t) => ({
       key: `t-${t.id}`,
       kind: "task" as const,

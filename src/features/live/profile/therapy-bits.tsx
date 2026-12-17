@@ -88,6 +88,33 @@ export function KeyResults({ rows }: { rows: KeyResult[] }) {
 }
 
 /** A goal as read, not edited: where it started, where it is and where it is heading. */
+/** Goals met and falling behind on a plan, by the same rule each goal row shows. */
+export function goalCounts(goals: GoalDto[], sessions: PlanSessionRow[], planned: number) {
+  const live = goals.filter((g) => g.state !== "Revised");
+  const met = live.filter((g) => g.state === "Achieved").length;
+  const slow = live.filter((g) => {
+    if (g.state === "Achieved" || g.state === "Discontinued" || !isMeasuredGoal(g)) return false;
+    const figure =
+      (g.points.length > 0 ? g.current : "") ||
+      [...sessions]
+        .reverse()
+        .map((s) => s.results[g.id])
+        .find(Boolean) ||
+      g.current;
+    if (figure === "" || !Number.isFinite(Number(figure))) return false;
+    return (
+      goalStanding({
+        baseline: Number(g.baseline),
+        target: Number(g.target),
+        latest: Number(figure),
+        attended: sessions.filter(came).length,
+        planned,
+      }) === "Slow"
+    );
+  }).length;
+  return { total: live.length, met, slow };
+}
+
 export function GoalRow({
   g,
   n,

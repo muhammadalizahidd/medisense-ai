@@ -7,6 +7,7 @@ import { UserFacingError } from "./http";
 import { audit } from "./live";
 import type { UserDoc } from "./models";
 import { can } from "./permissions";
+import { docList } from "./docs";
 import { loadFacts } from "./reports";
 import { listTherapists } from "./therapists";
 
@@ -67,6 +68,11 @@ export async function therapistHub(
       region: t.region,
     },
     self,
+    lateNotes: self
+      ? (await docList(viewer)).filter(
+          (r) => r.lateDays > 0 && !["Signed", "Addendum", "Awaiting Co-sign"].includes(r.status),
+        ).length
+      : undefined,
   };
 }
 

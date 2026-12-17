@@ -1,3 +1,4 @@
+import { hourGroups } from "@/lib/live/schedule-view";
 import "server-only";
 import {
   supportInfo,
@@ -315,22 +316,18 @@ function clock(minutes: number) {
 /** The therapist's working pattern in words, and any time off in the next four weeks. */
 export function availabilitySummary(t: TherapistDoc): AvailabilitySummary {
   const days = [...t.weekly].sort((a, b) => a.weekday - b.weekday);
+  // One line of days when the hours match; otherwise each run of days with its own hours.
   const sameHours = days.every((d) => d.start === days[0]?.start && d.end === days[0]?.end);
-  const pattern = days
-    .map(
-      (d) => `${DAY_NAMES[d.weekday - 1]}${sameHours ? "" : ` ${clock(d.start)}–${clock(d.end)}`}`,
-    )
-    .join(", ");
-  const first = days[0];
+  const pattern =
+    sameHours && days[0]
+      ? `${days.map((d) => DAY_NAMES[d.weekday - 1]).join(", ")} · ${clock(days[0].start)}–${clock(days[0].end)}`
+      : hourGroups(days)
+          .map((g) => `${g.days} ${clock(g.start)}–${clock(g.end)}`)
+          .join(" · ");
   const today = brisbaneDay(new Date()).toISOString().slice(0, 10);
   const horizon = addDays(brisbaneDay(new Date()), 28).toISOString().slice(0, 10);
   return {
-    pattern:
-      days.length === 0
-        ? "No working days set"
-        : sameHours && first
-          ? `${pattern} · ${clock(first.start)}–${clock(first.end)}`
-          : pattern,
+    pattern: pattern || "No working days set",
     away: (t.timeOff ?? [])
       .filter((off) => off.to >= today && off.from <= horizon)
       .sort((a, b) => a.from.localeCompare(b.from))

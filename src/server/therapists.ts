@@ -153,6 +153,20 @@ async function ratingsByTherapist(): Promise<Ratings> {
   return new Map(rows.map((r) => [r._id.toHexString(), { sum: r.sum, count: r.count }]));
 }
 
+/** Caseload has one definition: patients not discharged with a service assigned to the therapist. */
+async function caseloadCounts() {
+  const { clients } = await collections();
+  const rows = await clients
+    .aggregate<{ _id: ObjectId; patients: ObjectId[] }>([
+      { $match: { discharged: null } },
+      { $unwind: "$needs" },
+      { $match: { "needs.status": "assigned", "needs.therapistId": { $ne: null } } },
+      { $group: { _id: "$needs.therapistId", patients: { $addToSet: "$_id" } } },
+    ])
+    .toArray();
+  return new Map(rows.map((r) => [r._id.toHexString(), r.patients.length]));
+}
+
 type SessionCounts = Map<string, { completed: number; upcoming: number; patients: number }>;
 
 async function sessionCounts(): Promise<SessionCounts> {
@@ -223,15 +237,19 @@ function soonestExpiry(t: TherapistDoc) {
 
 export async function listTherapists(): Promise<TherapistCardDto[]> {
   const { therapists, db } = await collections();
-  const [found, ratings, counts] = await Promise.all([
+  const [found, ratings, counts, caseloads] = await Promise.all([
     therapists.find().sort({ name: 1 }).toArray(),
     ratingsByTherapist(),
     sessionCounts(),
+    caseloadCounts(),
   ]);
   // Staff from before Module 04 get their record (and STF number) once, in name order.
   const rows = [];
   for (const t of found) rows.push(await ensureStaff(db, t));
-  return rows.map((t) => card(t, ratings, counts));
+  return rows.map((t) => ({
+    ...card(t, ratings, counts),
+    activeClients: caseloads.get(t._id.toHexString()) ?? 0,
+  }));
 }
 
 export async function therapistDetail(id: ObjectId): Promise<TherapistDetailDto> {
@@ -290,6 +308,7 @@ export async function therapistDetail(id: ObjectId): Promise<TherapistDetailDto>
   ]);
   return {
     ...card(t, ratings, counts),
+    activeClients: (await caseloadCounts()).get(t._id.toHexString()) ?? 0,
     email: account?.email ?? "",
     phone: account?.phone ?? null,
     profile: t.profile ?? { bio: "", qualifications: "", languages: ["English"] },
@@ -355,7 +374,6 @@ export async function therapistDetail(id: ObjectId): Promise<TherapistDetailDto>
     }),
     feedback: visits
       .filter((v) => v.feedback)
-      .slice(0, 20)
       .map((v) => ({
         rating: v.feedback?.rating ?? 0,
         comment: v.feedback?.comment ?? "",

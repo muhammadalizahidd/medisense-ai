@@ -5,23 +5,25 @@ import { programOf, type Program } from "./program";
 
 export const kinds = [
   "Call",
-  "Equipment",
-  "Home program",
+  "Check-in call",
+  "Equipment request",
   "Booking",
+  "Home program",
   "Referral",
-  "Quote",
-  "Report",
+  "Letter or report",
+  "Other",
 ] as const;
 export type Kind = (typeof kinds)[number];
-/** The six type cards; Report is offered in the filters only. */
-export const cardKinds: Kind[] = [
-  "Call",
-  "Equipment",
-  "Booking",
-  "Home program",
-  "Referral",
-  "Quote",
-];
+
+/** Types stored before the 16 Dec spec. */
+const oldKinds: Record<string, Kind> = {
+  Equipment: "Equipment request",
+  Quote: "Equipment request",
+  Report: "Letter or report",
+};
+
+export const finishResults = ["Done", "Partly done", "Couldn't reach", "Not needed"] as const;
+export type FinishResult = (typeof finishResults)[number];
 
 export const origins = [
   "Session",
@@ -73,6 +75,14 @@ export type FollowUpNotes = {
   refNote?: string;
   visitType?: VisitType;
   dueNote?: string;
+  contact?: { name?: string; phone?: string; email?: string };
+  /** What can't happen until this is done. */
+  blocks?: string;
+  /** What else changes when it is marked done. */
+  update?: { label: string; after: string; missing?: string };
+  /** The next step offered when it is marked done. */
+  next?: { title: string; owner: "me" | "admin"; dueIn: number };
+  result?: FinishResult;
 };
 
 export type FollowUpMeta = FollowUpNotes & {
@@ -105,13 +115,16 @@ export const brisbaneDay = (ms: number) => Math.floor((ms + 10 * 3_600_000) / DA
 
 export function kindOf(title: string, category: string): Kind {
   const t = title.toLowerCase();
-  if (/quote/.test(t)) return "Quote";
-  if (/equipment|shower|rail|walker|transfer board|wheelchair|stool/.test(t)) return "Equipment";
+  if (/check.?in/.test(t)) return "Check-in call";
+  if (/quote|equipment|shower|rail|walker|transfer board|wheelchair|stool/.test(t))
+    return "Equipment request";
   if (/home (exercise|program)|handout|exercise/.test(t)) return "Home program";
   if (category === "Referral" || /\brefer/.test(t)) return "Referral";
   if (category === "Appointment Request" || /\bbook\b|next visit/.test(t)) return "Booking";
-  if (["Documentation", "Supervision"].includes(category) || /report|note/.test(t)) return "Report";
-  return "Call";
+  if (["Documentation", "Supervision"].includes(category) || /report|letter|summary|note/.test(t))
+    return "Letter or report";
+  if (/call|phone|contact|follow up/.test(t)) return "Call";
+  return "Other";
 }
 
 const originBySource: Record<string, Origin> = {
@@ -146,7 +159,7 @@ export function followUpOf(task: TaskRow, now: number): FollowUp {
     task,
     id: task.id,
     title: task.title,
-    kind: m?.kind ?? kindOf(task.title, task.category),
+    kind: m?.kind ? (oldKinds[m.kind] ?? m.kind) : kindOf(task.title, task.category),
     from,
     ref: m?.ref ?? from,
     refNote: m?.refNote ?? task.sourceLink?.label ?? task.category,

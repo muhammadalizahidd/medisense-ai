@@ -42,7 +42,13 @@ function Pills({ item, alerts }: { item: NavItem; alerts: Record<string, number>
       {alert > 0 && (
         <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-over-bg px-1.5 text-label font-semibold text-over">
           {alert}
-          <span className="sr-only">{item.href.endsWith("messages") ? " unread" : " waiting"}</span>
+          {item.href === "/therapist/coordination" ? (
+            <span className="ml-1">overdue</span>
+          ) : (
+            <span className="sr-only">
+              {item.href.endsWith("messages") ? " unread" : " waiting"}
+            </span>
+          )}
         </span>
       )}
       {count > 0 && (
@@ -55,7 +61,7 @@ function Pills({ item, alerts }: { item: NavItem; alerts: Record<string, number>
 }
 
 const itemBase =
-  "relative flex h-full flex-none items-center gap-2 px-3 text-small whitespace-nowrap transition-colors duration-(--duration-fast) hover:no-underline";
+  "relative flex h-full flex-none items-center gap-1.5 px-2 text-small whitespace-nowrap transition-colors duration-(--duration-fast) hover:no-underline 2xl:gap-2 2xl:px-3";
 
 /** The next visit still to come today, with the way to start it: a therapist's shortcut. */
 function NextVisit() {
@@ -82,9 +88,12 @@ function NextVisit() {
   const href =
     next.mode === "Telehealth" ? `/telehealth/room/${next.id}` : `/therapist/sessions/${next.id}`;
   return (
-    <div className="flex h-10 flex-none items-center gap-2 rounded-full bg-accent-tint pr-1 pl-3.5 text-small">
-      <span className="font-semibold text-ink-900 tabular-nums">{timeOfDay(next.start)}</span>
-      <span className="hidden max-w-28 truncate text-ink-700 xl:inline">{first}</span>
+    // Kept small, and left out of narrower windows, so it never pushes a menu item into More.
+    <div className="hidden h-10 flex-none items-center gap-2 rounded-full bg-accent-tint pr-1 pl-3.5 text-small xl:flex">
+      <span className="hidden font-semibold text-ink-900 tabular-nums 2xl:inline">
+        {timeOfDay(next.start)}
+      </span>
+      <span className="hidden max-w-28 truncate text-ink-700 2xl:inline">{first}</span>
       <Link
         href={href}
         aria-label={`Start the visit with ${next.clientName}`}

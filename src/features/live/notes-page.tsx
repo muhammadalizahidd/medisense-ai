@@ -11,9 +11,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { PageHeader } from "@/components/ui/page";
 import { TintCard, type TintTone } from "@/components/ui/kpi-card";
 import { ProgramTag, SettingTag } from "@/components/ui/care-tags";
 import { Avatar } from "@/components/ui/premium";
@@ -29,7 +28,7 @@ import {
   type NoteKind,
   type noteTypes,
 } from "@/lib/live/docs";
-import { programs } from "@/lib/live/program";
+import { programChoices } from "@/lib/live/program";
 import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 import { NewNote } from "./doc-queue";
 import { KindIcon, kindLook } from "./notes-kind";
@@ -48,6 +47,9 @@ const isOpen = (r: DocRow) => !isSigned(r);
 const isTodo = (r: DocRow) => isOpen(r) && r.status !== "Awaiting Co-sign";
 /** Reports and reviews end in a report to sign rather than a draft to check. */
 const reportKind = (k: NoteKind) => k === "assessment" || k === "review" || k === "discharge";
+
+const isAiDraft = (r: DocRow) =>
+  r.status === "AI Draft" || (r.status === "Needs Review" && r.aiUsed && reportKind(r.kind));
 
 type Look = { label: string; tone: string; action: string; ai?: boolean };
 const pill = "inline-flex h-6 items-center gap-1 rounded-tag px-2.5 text-caption font-semibold";
@@ -90,9 +92,15 @@ export function NotesPage() {
     (e) => e.type === "care",
   );
   const now = useNow();
-  const [show, setShow] = useState<Show>("todo");
+  const params = useSearchParams();
+  // Clinical's "Late notes" links here with that view chosen.
+  const [show, setShow] = useState<Show>(params.get("show") === "late" ? "late" : "todo");
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<"" | NoteKind>("");
+  // Today's "Notes to write" rows link here with the type chosen.
+  const asked = params.get("type");
+  const [kind, setKind] = useState<"" | NoteKind>(
+    asked && asked in kindLabel ? (asked as NoteKind) : "",
+  );
   const [program, setProgram] = useState("");
   const [creating, setCreating] = useState<NewType | null>(null);
 
@@ -102,10 +110,11 @@ export function NotesPage() {
     const oldest = [...todo].sort(
       (a, b) => Date.parse(a.encounterAt) - Date.parse(b.encounterAt),
     )[0];
-    const signedWeek = rows.filter(
-      (r) => isSigned(r) && now !== null && now - Date.parse(r.signedAt ?? r.encounterAt) < 7 * DAY,
+    const signedMonth = rows.filter(
+      (r) =>
+        isSigned(r) && now !== null && now - Date.parse(r.signedAt ?? r.encounterAt) < 30 * DAY,
     );
-    const lastSigned = [...signedWeek].sort(
+    const lastSigned = [...signedMonth].sort(
       (a, b) => Date.parse(b.signedAt ?? b.encounterAt) - Date.parse(a.signedAt ?? a.encounterAt),
     )[0];
     const byKind = Object.fromEntries(
@@ -118,10 +127,10 @@ export function NotesPage() {
       todo,
       oldest,
       late: todo.filter((r) => r.lateDays > 0),
-      ai: rows.filter((r) => r.status === "AI Draft"),
+      ai: rows.filter(isAiDraft),
       reports: todo.filter((r) => reportKind(r.kind) && r.kind !== "review"),
       supervisor: rows.filter((r) => r.status === "Awaiting Co-sign"),
-      signedWeek,
+      signedMonth,
       lastSigned,
       signed: rows.filter(isSigned),
       draftable: todo.filter((r) => r.status === "Capturing" || r.status === "Editing"),
@@ -148,7 +157,7 @@ export function NotesPage() {
         : show === "late"
           ? isTodo(r) && r.lateDays > 0
           : show === "ai"
-            ? r.status === "AI Draft"
+            ? isAiDraft(r)
             : show === "supervisor"
               ? r.status === "Awaiting Co-sign"
               : show === "signed"
@@ -175,19 +184,22 @@ export function NotesPage() {
     ["signed", "Signed", shown.filter(isSigned)],
   ];
 
-  const open = (r: DocRow) => router.push(`${BASE}/${r.id}`);
+  const open = (r: DocRow) => router.push(r.href ?? `${BASE}/${r.id}`);
   const n = (list: unknown[]) => list.length;
   const { oldest, lastSigned } = stats;
 
   return (
     <>
-      <PageHeader
-        eyebrow="My work"
-        title="Notes"
-        description="Write, check and sign your notes · due within 2 business days of the visit"
-        actions={<NewNoteMenu onPick={setCreating} />}
-      />
       <div className="flex flex-col gap-6">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-title font-bold text-ink-900">Notes</h1>
+            <p className="mt-1 text-small text-ink-500">
+              Write, check and sign your notes · due within 2 business days of the visit
+            </p>
+          </div>
+          <NewNoteMenu onPick={setCreating} />
+        </header>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <NoteCard
             tone="note"
@@ -246,13 +258,13 @@ export function NotesPage() {
           <NoteCard
             tone="telehealth"
             icon={ShieldCheck}
-            title="Signed this week"
-            value={n(stats.signedWeek)}
+            title="Signed this month"
+            value={n(stats.signedMonth)}
             caption="read only"
             next={
               lastSigned
                 ? `Last: ${lastSigned.participant} · ${bne(lastSigned.signedAt ?? lastSigned.encounterAt, { weekday: "short", day: "numeric", month: "short" })}`
-                : "None yet this week"
+                : "None yet this month"
             }
             action="Open signed"
             onClick={() => setShow("signed")}
@@ -297,6 +309,7 @@ export function NotesPage() {
                   )}
                 </label>
                 <Select
+                  chip
                   aria-label="Note type"
                   value={kind}
                   onChange={(e) => setKind(e.target.value as "" | NoteKind)}
@@ -309,12 +322,13 @@ export function NotesPage() {
                   ))}
                 </Select>
                 <Select
+                  chip
                   aria-label="Program"
                   value={program}
                   onChange={(e) => setProgram(e.target.value)}
                 >
                   <option value="">Program</option>
-                  {programs.map((p) => (
+                  {programChoices([]).map((p) => (
                     <option key={p}>{p}</option>
                   ))}
                 </Select>

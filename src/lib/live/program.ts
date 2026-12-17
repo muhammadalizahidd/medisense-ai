@@ -16,13 +16,14 @@ export const programs = [
 ] as const;
 export type Program = (typeof programs)[number];
 
-/** The chips every program filter offers; DVA and Other join them only when there are some. */
+/** The chips every program filter offers; Other joins them only when there are some. */
 export const mainPrograms: readonly Program[] = [
   "Early Childhood",
   "NDIS",
   "Workers Comp",
   "Aged Care",
   "Private",
+  "DVA",
 ];
 
 const EARLY_CHILDHOOD_UNDER = 9;

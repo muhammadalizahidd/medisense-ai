@@ -12,6 +12,7 @@ import { slotLabel } from "@/lib/live/time";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
+import { draftNoteFromCall } from "./telehealth-note";
 import type { AppointmentDoc, TelehealthDoc, UserDoc } from "./models";
 import { partiesOf, visitFor } from "./visits";
 
@@ -146,6 +147,7 @@ function toDto(
     admittedAt: doc.admittedAt?.toISOString() ?? null,
     participants: doc.participants.map((p) => ({ ...p, joinedAt: p.joinedAt.toISOString() })),
     screenShare: doc.screenShare,
+    clipRecording: Boolean(doc.hub?.clipStartedAt),
     recordingAllowed: doc.recordingAllowed,
     recording: {
       status: recordingStatus(doc),
@@ -161,7 +163,7 @@ function toDto(
   };
 }
 
-async function push(doc: TelehealthDoc, extra: ObjectId[] = []) {
+export async function push(doc: TelehealthDoc, extra: ObjectId[] = []) {
   const { therapists } = await collections();
   const t = await therapists.findOne({ _id: doc.therapistId }, { projection: { userId: 1 } });
   await publish([...(t ? [t.userId] : []), ...extra], "care", {
@@ -174,7 +176,7 @@ const event = (text: string) => ({ at: new Date(), text });
 
 /* ----------------------------------------------------------- clinician */
 
-async function clinicianVisit(user: UserDoc, visitId: ObjectId) {
+export async function clinicianVisit(user: UserDoc, visitId: ObjectId) {
   const { visit, actsFor } = await visitFor(user, visitId);
   if (actsFor !== "therapist")
     throw new UserFacingError("Only the visit's clinician hosts the call.", 404);
@@ -211,7 +213,10 @@ export const hostSchema = z.discriminatedUnion("action", [
     text: z.string().trim().min(1).max(1000),
     speaker: z.enum(["Clinician", "Participant"]),
   }),
-  z.object({ action: z.literal("connection"), kind: z.enum(["retry", "phone", "rebook"]) }),
+  z.object({
+    action: z.literal("connection"),
+    kind: z.enum(["retry", "audio", "phone", "rebook"]),
+  }),
   z.object({ action: z.literal("safety"), text: z.string().trim().min(3).max(1000) }),
   z.object({ action: z.literal("end") }),
 ]);
@@ -396,9 +401,11 @@ export async function host(user: UserDoc, visitId: ObjectId, input: z.infer<type
       const text =
         input.kind === "retry"
           ? "Connection dropped; reconnecting"
-          : input.kind === "phone"
-            ? "Switched to a phone call (clinically suitable)"
-            : "Connection failed; visit to be rebooked";
+          : input.kind === "audio"
+            ? "Video turned off to keep talking (weak connection)"
+            : input.kind === "phone"
+              ? "Switched to a phone call (clinically suitable)"
+              : "Connection failed; visit to be rebooked";
       await set({}, text);
       if (input.kind === "rebook") {
         await db.appointments.updateOne(
@@ -476,6 +483,7 @@ export async function host(user: UserDoc, visitId: ObjectId, input: z.infer<type
         { $set: { status: "completed", checkOut: { at: now, minutes, byName: user.name } } },
       );
       await audit(user, `Ended the telehealth visit: ${minutes} minutes`, client._id);
+      await draftNoteFromCall(user, visit._id);
       result = { minutes };
       break;
     }
