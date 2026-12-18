@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, ExternalLink, FileText } from "lucide-react";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ArrowRight, Check, FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ratedCopm } from "@/lib/live/ot-flow";
 import type { PlanFullDto } from "@/lib/live/tplan";
@@ -139,14 +139,6 @@ export function PlanFacts({ p }: { p: PlanFullDto }) {
           },
         ]}
       />
-      <ButtonLink
-        variant="ghost"
-        size="sm"
-        className="mt-2 -ml-3"
-        href={`/therapist/plans/${p.id}`}
-      >
-        Full plan record <ExternalLink className="size-3" aria-hidden="true" />
-      </ButtonLink>
     </RailCard>
   );
 }

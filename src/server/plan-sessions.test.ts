@@ -52,10 +52,19 @@ vi.mock("./db", () => ({
 vi.mock("./apt-ref", () => ({ nextAptRef: async () => "APT-1" }));
 vi.mock("./live", () => ({ publish: async () => undefined }));
 vi.mock("./sessions", () => ({}));
+const heldAt = (wanted: Date, held: { start: Date }[]) =>
+  held.some((h) => h.start.getTime() === wanted.getTime());
 vi.mock("./visits", () => ({
   // Free unless something is already held at that moment.
   nextFreeNear: (_: unknown, wanted: Date, held: { start: Date }[]) =>
-    held.some((h) => h.start.getTime() === wanted.getTime()) ? null : wanted,
+    heldAt(wanted, held) ? null : wanted,
+  nearestFreeOnDay: () => null,
+}));
+vi.mock("./matching", () => ({
+  busyReason: (_: unknown, wanted: Date, held: { start: Date }[]) =>
+    heldAt(wanted, held) ? "Clashes with a booked visit" : null,
+  worksOn: () => true,
+  workWeekdays: () => [1, 2, 3, 4, 5],
 }));
 
 const { bookPlanSessions } = await import("./plan-sessions");
@@ -113,7 +122,7 @@ describe("booking an edited plan", () => {
     visit(v1, "2026-12-15");
     visit(v1, "2026-12-22");
     const v2 = plan(2, "2026-12-12", v1._id);
-    expect(await book(v2, 4)).toEqual({ booked: [], skipped: [] });
+    expect(await book(v2, 4)).toMatchObject({ booked: [], skipped: [], moved: 0 });
     expect(visits).toHaveLength(4);
   });
 
@@ -139,7 +148,8 @@ describe("booking an edited plan", () => {
     const v2 = plan(2, "2026-12-12", v1._id);
     // The other service holds the usual time that day, so that date is reported, not dropped.
     const r = await book(v2, 2, { start: "2026-12-15" });
-    expect(days([...r.booked, ...r.skipped])).toEqual(["2026-12-15"]);
+    expect(days([...r.booked, ...r.skipped.map((x) => x.at)])).toEqual(["2026-12-15"]);
+    expect(r.skipped[0]?.reason).toBe("Clashes with a booked visit");
   });
 });
 
@@ -150,8 +160,20 @@ describe("booking a new plan", () => {
     expect(days(r.booked)).toEqual(["2026-12-15", "2026-12-22", "2026-12-29"]);
   });
 
-  it("still refuses a first date that has passed", async () => {
+  it("carries a first date that has passed on from today, in the same rhythm", async () => {
     const v1 = plan(1, "2026-12-12", null);
-    await expect(book(v1, 3)).rejects.toThrow("future");
+    const r = await book(v1, 3, { ownDates: false });
+    expect(days(r.booked)).toEqual(["2026-12-15", "2026-12-22", "2026-12-29"]);
+  });
+
+  it("says why a date couldn't be placed instead of dropping it", async () => {
+    const other = { ...plan(1, "2026-11-01", null), needId: "n2" } as PlanDoc;
+    visit(other, "2026-12-22");
+    const v1 = plan(1, "2026-12-12", null);
+    const r = await book(v1, 3, { start: "2026-12-15", ownDates: false });
+    expect(days(r.booked)).toEqual(["2026-12-15", "2026-12-29"]);
+    expect(r.skipped.map((x) => [todayInput(x.at), x.reason])).toEqual([
+      ["2026-12-22", "Clashes with a booked visit"],
+    ]);
   });
 });

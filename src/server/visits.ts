@@ -10,19 +10,19 @@ import {
   seriesPlan,
   type Frequency,
 } from "@/lib/live/catalogue";
-import { addDays, atBrisbane, brisbaneDay, isoWeekday, slotLabel } from "@/lib/live/time";
+import { addDays, atBrisbane, brisbaneDay, slotLabel } from "@/lib/live/time";
 import type { AppointmentDto } from "@/lib/live/types";
 import { collections } from "./db";
 import { appointmentDto, nameMap, seriesLookup } from "./dto";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
-import { isSlotFree, openSlots } from "./matching";
+import { isSlotFree, openSlots, worksOn } from "./matching";
 import type { AppointmentDoc, TherapistDoc, UserDoc } from "./models";
 
 const SAME_DAY_STEP = 30;
 
 /** The first free start on a day, nearest to the usual time, so a series keeps its rhythm. */
-function nearestFreeOnDay(t: TherapistDoc, wanted: Date, held: AppointmentDoc[]) {
+export function nearestFreeOnDay(t: TherapistDoc, wanted: Date, held: AppointmentDoc[]) {
   if (isSlotFree(t, wanted, held)) return wanted;
   const day = brisbaneDay(wanted);
   const candidates: Date[] = [];
@@ -46,8 +46,8 @@ const SLIDE_DAYS = 2;
 export function nextFreeNear(t: TherapistDoc, wanted: Date, held: AppointmentDoc[]) {
   for (let slide = 0, moved = 0; moved <= SLIDE_DAYS && slide < 7; slide += 1) {
     const candidate = addDays(wanted, slide);
-    const weekday = isoWeekday(brisbaneDay(candidate));
-    if (weekday > 5) continue;
+    // Days the therapist doesn't work are passed over, not counted as a move.
+    if (!worksOn(t, brisbaneDay(candidate))) continue;
     const found = nearestFreeOnDay(t, candidate, held);
     if (found) return found;
     moved += 1;

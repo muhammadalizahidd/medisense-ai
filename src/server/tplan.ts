@@ -6,6 +6,7 @@ import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
 import { intervalText } from "@/lib/live/ot-flow";
+import { slotLabel } from "@/lib/live/time";
 import { restrictedDisciplines } from "@/lib/live/records";
 import {
   goalCategories,
@@ -14,6 +15,7 @@ import {
   type GoalDto,
   type GoalState,
   type InterventionDto,
+  type BookingPreview,
   type PlanAction,
   type PlanFullDto,
   type PlanRow,
@@ -22,7 +24,8 @@ import {
   type PlanOtDto,
   blankGas,
 } from "@/lib/live/tplan";
-import { bookPlanSessions, planVisits } from "./plan-sessions";
+import { otWorkspaces, workspaceKey } from "./plan-home";
+import { bookOneSession, bookPlanSessions, planVisits, previewPlanSessions } from "./plan-sessions";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
@@ -636,6 +639,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
     .toArray();
   const byId = new Map(clients.map((c) => [c._id.toHexString(), c]));
   const today = new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
+  const homes = await otWorkspaces(plans);
   const rows: PlanRow[] = [];
   for (const p of plans) {
     const c = byId.get(p.clientId.toHexString()) ?? (await db.clients.findOne({ _id: p.clientId }));
@@ -666,6 +670,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
       restricted: restrictedDisciplines.includes(discipline),
       updatedAt: p.updatedAt.toISOString(),
       planned: e.ot?.sessions ?? 0,
+      assessmentId: homes.get(workspaceKey(p)) ?? null,
     });
   }
   // Episodes accepted for treatment with no plan yet (section 3: Not Started).
@@ -697,6 +702,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
         restricted: restrictedDisciplines.includes(n.discipline),
         updatedAt: c.createdAt.toISOString(),
         planned: 0,
+        assessmentId: null,
       });
     }
   }
@@ -1114,26 +1120,56 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         const o = { ...blankPlanOt(), ...e.ot };
         if (!o.sessions || !o.interval)
           throw new UserFacingError("Set the number of sessions and how often first.", 409);
+        // Once a session is booked the series keeps the plan's first date, so a second booking
+        // only fills the gaps in the same rhythm.
+        const keep = Boolean(e.startDate) && (await planBookedCount(p)) > 0;
+        const start = keep ? e.startDate : action.start;
         const res = await bookPlanSessions(u, p, {
-          start: action.start,
+          start,
           time: action.time,
           sessions: o.sessions,
-          everyDays: o.interval === "Fortnightly" ? 14 : o.interval === "Monthly" ? 28 : 7,
+          everyDays: everyDaysOf(o.interval),
           days: o.interval === "Weekly" ? (o.days ?? []) : [],
           minutes: o.minutes,
           telehealth: e.setting === "Telehealth",
+          ownDates: keep,
         });
-        note = `Booked ${res.booked.length} session${res.booked.length === 1 ? "" : "s"}${res.skipped.length ? `; ${res.skipped.length} need a time` : ""}`;
+        note = bookingNote(res);
+        // The first booking settles when the series starts, so the plan shows the dates booked.
         await col.updateOne(
           { _id: p._id },
-          { $push: { timeline: { at: now, by: u.name, action: note, reason: "" } } },
+          {
+            ...(res.before === 0 && res.booked.length
+              ? { $set: { startDate: start, ot: { ...o, time: action.time } } }
+              : {}),
+            $push: { timeline: { at: now, by: u.name, action: note, reason: "" } },
+          },
         );
         await audit(u, `Plan ${e.ref}: ${note}`, client._id);
         return {
           ok: true,
           booked: res.booked.map((d) => d.toISOString()),
-          skipped: res.skipped.map((d) => d.toISOString()),
+          moved: res.moved,
+          skipped: res.skipped.map((x) => ({ at: x.at.toISOString(), reason: x.reason })),
         };
+      }
+      case "book-one": {
+        if (!["Active", "Under Review"].includes(e.state))
+          throw new UserFacingError("Sign the plan before booking its sessions.", 409);
+        const o = { ...blankPlanOt(), ...e.ot };
+        if (!o.sessions) throw new UserFacingError("Set the number of sessions first.", 409);
+        const at = await bookOneSession(u, p, new Date(action.start), {
+          sessions: o.sessions,
+          minutes: o.minutes,
+          telehealth: e.setting === "Telehealth",
+        });
+        note = `Booked one session for ${slotLabel(at)}, chosen from the free times offered`;
+        await col.updateOne(
+          { _id: p._id },
+          { $push: { timeline: { at: now, by: u.name, action: note, reason: "" } } },
+        );
+        await audit(u, `Plan ${e.ref}: ${note}`, client._id);
+        return { ok: true, booked: [at.toISOString()] };
       }
       case "move": {
         if (action.to === "Pending Review") {
@@ -1523,6 +1559,64 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
   return { ok: true };
 }
 
+const everyDaysOf = (interval: string) =>
+  interval === "Fortnightly" ? 14 : interval === "Monthly" ? 28 : 7;
+
+/** "Booked 6 sessions (1 moved); 2 need a time", or why nothing was booked. */
+function bookingNote(res: { booked: Date[]; moved: number; skipped: unknown[] }) {
+  const n = res.booked.length;
+  if (!n && !res.skipped.length) return "Nothing to book: every planned session is booked";
+  return [
+    `Booked ${n} session${n === 1 ? "" : "s"}${res.moved ? ` (${res.moved} at a nearby time)` : ""}`,
+    res.skipped.length ? `${res.skipped.length} need a time` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+}
+
+async function planBookedCount(p: PlanDoc) {
+  const db = await collections();
+  return db.appointments.countDocuments({
+    ...(await planVisits(p)),
+    status: { $nin: ["cancelled", "late-cancelled", "rescheduled"] },
+  });
+}
+
+/**
+ * What booking the plan's sessions would do, for the plan's schedule and the Book card: the
+ * start dates the chosen weekday offers and each session still to book. Read only.
+ */
+export async function planBookingPreview(
+  u: UserDoc,
+  id: ObjectId,
+  q: { day: number | null; time: string; start: string },
+): Promise<BookingPreview | null> {
+  const { p, discipline } = await load(id);
+  const v = viewOf(u, p, discipline);
+  if (v === "none" || v === "status") throw new UserFacingError("Plan not found.", 404);
+  const e = await extFor(p);
+  const o = { ...blankPlanOt(), ...e.ot };
+  if (!o.sessions || !o.interval) return null;
+  const weekly = o.interval === "Weekly" ? (o.days ?? []) : [];
+  const own = /^\d{4}-\d{2}-\d{2}$/.test(e.startDate)
+    ? new Date(`${e.startDate}T00:00:00Z`).getUTCDay()
+    : null;
+  const day = q.day ?? o.days?.[0] ?? own ?? 1;
+  const booked = (await planBookedCount(p)) > 0;
+  return previewPlanSessions(p, {
+    day,
+    time: q.time || o.time || "10:00",
+    // A day other than the plan's own starts afresh on that day.
+    start: booked ? e.startDate : q.start || (q.day === null || q.day === own ? e.startDate : ""),
+    sessions: o.sessions,
+    everyDays: everyDaysOf(o.interval),
+    days: q.day !== null && o.interval === "Weekly" ? [q.day] : weekly,
+    minutes: o.minutes,
+    telehealth: e.setting === "Telehealth",
+    booked,
+  });
+}
+
 /**
  * Books a just-signed plan's sessions from the schedule agreed in the draft: the first date, the
  * weekday for weekly sessions, the time and the length. A booking problem never undoes the
@@ -1537,13 +1631,13 @@ async function bookSigned(u: UserDoc, p: PlanDoc, e: PlanExtDoc) {
       start: e.startDate,
       time: o.time,
       sessions: o.sessions,
-      everyDays: o.interval === "Fortnightly" ? 14 : o.interval === "Monthly" ? 28 : 7,
+      everyDays: everyDaysOf(o.interval),
       days: o.interval === "Weekly" ? (o.days ?? []) : [],
       minutes: o.minutes,
       telehealth: e.setting === "Telehealth",
       ownDates: true,
     });
-    const note = `Booked ${res.booked.length} session${res.booked.length === 1 ? "" : "s"} on signing${res.skipped.length ? `; ${res.skipped.length} need a time` : ""}`;
+    const note = `${bookingNote(res)} on signing`;
     const col = await exts();
     await col.updateOne(
       { _id: p._id },
@@ -1551,7 +1645,8 @@ async function bookSigned(u: UserDoc, p: PlanDoc, e: PlanExtDoc) {
     );
     return {
       booked: res.booked.map((d) => d.toISOString()),
-      skipped: res.skipped.map((d) => d.toISOString()),
+      moved: res.moved,
+      skipped: res.skipped.map((x) => ({ at: x.at.toISOString(), reason: x.reason })),
       bookingNote: "",
     };
   } catch (err) {

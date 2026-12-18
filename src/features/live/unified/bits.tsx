@@ -181,11 +181,11 @@ export function Required() {
 }
 
 // A pill looks 32px high; on a phone or tablet its hit area reaches 44px.
-const pill =
+export const pill =
   "relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1 text-body font-semibold transition-colors duration-(--duration-fast) active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-1.5";
-const pillOn = "border-select bg-select text-on-select";
+export const pillOn = "border-select bg-select text-on-select";
 const pillAccent = "border-accent-fill bg-accent-fill text-on-accent";
-const pillOff = "border-border-strong bg-surface text-ink-900 hover:bg-sunken";
+export const pillOff = "border-border-strong bg-surface text-ink-900 hover:bg-sunken";
 
 /** Choice pills: one answer (radio) or several (checkbox). Nothing is chosen until tapped. */
 export function Pills({

@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Info, Lock, Mail, Paperclip, PenLine, Upload } from "lucide-react";
+import { Download, FileText, Info, Lock, Mail, Paperclip, PenLine, Upload } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import type { AssessRow } from "@/lib/live/assess";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
-import type { PlanRow } from "@/lib/live/tplan";
+import { planHref, type PlanRow } from "@/lib/live/tplan";
 import type { ClientDetailDto } from "@/lib/live/types";
 import { Chip } from "../../unified/bits";
 import { weekDay } from "../therapy-bits";
@@ -25,6 +25,8 @@ type Doc = {
   tone: Tone;
   /** Empty for something that does not exist yet. */
   href: string;
+  /** The signed PDF, offered beside the row when the row itself opens the workspace. */
+  pdf?: string;
   /** Empty when it belongs to the patient rather than one therapy. */
   discipline: string;
 };
@@ -79,18 +81,29 @@ function Folder({ title, icon, docs }: { title: string; icon: ReactNode; docs: D
               </>
             );
             return (
-              <li key={d.id}>
+              <li key={d.id} className="flex items-center gap-1">
                 {d.href ? (
                   <a
                     href={d.href}
                     target={d.href.startsWith("/api/") ? "_blank" : undefined}
                     rel="noopener"
-                    className={cn(row, "hover:bg-sunken")}
+                    className={cn(row, "min-w-0 flex-1 hover:bg-sunken")}
                   >
                     {body}
                   </a>
                 ) : (
-                  <div className={row}>{body}</div>
+                  <div className={cn(row, "min-w-0 flex-1")}>{body}</div>
+                )}
+                {d.pdf && (
+                  <a
+                    href={d.pdf}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`Download ${d.title} as PDF`}
+                    className="flex size-9 flex-none items-center justify-center rounded-control text-ink-500 hover:bg-sunken hover:text-ink-900"
+                  >
+                    <Download className="size-4" aria-hidden="true" />
+                  </a>
                 )}
               </li>
             );
@@ -134,7 +147,7 @@ export function TherapistDocuments({
               meta: `${shortTherapy(x.discipline)} · ${x.clinician}${viewOnly(x.clinician)}`,
               state: x.state,
               tone: (x.state === "Active" ? "healthy" : "neutral") as Tone,
-              href: `/therapist/plans/${x.id}`,
+              href: planHref(x),
               discipline: x.discipline,
             },
           ]
@@ -149,7 +162,9 @@ export function TherapistDocuments({
         meta: `${shortTherapy(a.discipline)} · ${a.clinician} · ${weekDay(a.signedAt ?? a.updatedAt)}${viewOnly(a.clinician)}`,
         state: a.signedAt ? "Signed" : "To sign",
         tone: (a.signedAt ? "healthy" : "watch") as Tone,
-        href: a.signedAt ? `/api/care/assessments/${a.id}/pdf` : `/therapist/assessments/${a.id}`,
+        // The report is read in the OT workspace; the signed PDF is a download beside it.
+        href: `/therapist/assessments/${a.id}?tab=report`,
+        pdf: a.signedAt ? `/api/care/assessments/${a.id}/pdf` : undefined,
         discipline: a.discipline,
       })),
     ...(myPlanDue && p.funding === "NDIS"

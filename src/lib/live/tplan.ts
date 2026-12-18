@@ -400,6 +400,44 @@ export type PlanRow = {
   updatedAt: string;
   /** Sessions the plan sets out, 0 when not set yet. */
   planned: number;
+  /** The OT assessment whose workspace holds this plan, null when there is none. */
+  assessmentId: string | null;
+};
+
+/** Where a plan opens: its OT workspace's plan tab, or the standalone plan page for the rest. */
+export const planHref = (x: Pick<PlanRow, "id" | "assessmentId">) =>
+  x.assessmentId
+    ? `/therapist/assessments/${x.assessmentId}?tab=plan`
+    : `/therapist/plans/${x.id ?? ""}`;
+
+/**
+ * One date still to book, as the therapist's diary takes it: at the usual time, moved to the
+ * nearest free time, or not placed, with the reason and free times to choose from instead.
+ */
+export type BookingSlot = {
+  wanted: string;
+  start: string | null;
+  state: "usual" | "moved" | "conflict";
+  reason: string;
+  alternatives: string[];
+};
+
+/** A date the series could start on, with why it can't when it can't. */
+export type StartOption = { date: string; ok: boolean; reason: string };
+
+/** What booking a plan's sessions would do, worked out before anything is booked. */
+export type BookingPreview = {
+  day: number;
+  time: string;
+  /** The weekdays the plan's therapist works, as Date.getUTCDay (0 Sunday). */
+  workDays: number[];
+  starts: StartOption[];
+  /** The first date the dates below are worked out from. */
+  start: string;
+  /** True once a session is booked: the series then keeps its first date. */
+  fixedStart: boolean;
+  left: number;
+  slots: BookingSlot[];
 };
 
 /* ------------------------------------------------------------------ actions */
@@ -570,6 +608,13 @@ export const planActionSchema = z.discriminatedUnion("type", [
     homeProgram: z.array(t(200)).max(20).optional(),
     notes: t(3000).optional(),
     order: z.array(t(60)).max(30).optional(),
+  }),
+  z.object({
+    type: z.literal("book-one"),
+    start: z
+      .string()
+      .max(40)
+      .refine((v) => !Number.isNaN(Date.parse(v)), "Choose a time"),
   }),
   z.object({
     type: z.literal("book-sessions"),

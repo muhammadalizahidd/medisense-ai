@@ -23,7 +23,7 @@ import { cn } from "@/lib/cn";
 import type { AssessRow } from "@/lib/live/assess";
 import type { PatientSummaryDto } from "@/lib/live/patient-summary";
 import { ageLabel, birthDate, shortDate, timeOfDay } from "@/lib/live/time";
-import type { PlanRow } from "@/lib/live/tplan";
+import { planHref, type PlanRow } from "@/lib/live/tplan";
 import type { ClientDetailDto } from "@/lib/live/types";
 import { Chip } from "../../unified/bits";
 import { weekDay } from "../therapy-bits";
@@ -264,7 +264,7 @@ export function TherapistHistory({
               title: `Treatment plan · ${x.ref} v${x.version}`,
               sub: `${x.achieved} of ${x.goals} goals met · ${x.clinician}`,
               state: x.state as string,
-              href: `/therapist/plans/${x.id}`,
+              href: planHref(x),
             },
           ]
         : [],

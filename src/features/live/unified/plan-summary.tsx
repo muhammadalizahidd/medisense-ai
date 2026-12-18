@@ -3,14 +3,15 @@
 import { CalendarPlus, Check, FileText, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-picker";
 import { inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
-import { gasLevels, intervalText } from "@/lib/live/ot-flow";
-import { todayInput } from "@/lib/live/time";
+import { toast } from "@/components/ui/toast";
+import { gasLevels, intervalText, weekdays } from "@/lib/live/ot-flow";
+import { weekdayOf } from "@/lib/live/plan-dates";
+import { slotLabel } from "@/lib/live/time";
 import type { GoalDto, PlanFullDto } from "@/lib/live/tplan";
-import { dayOnly } from "../ops-bits";
-import { Chip, FigureRow, Lab, UCard, alertNote } from "./bits";
+import { Chip, FigureRow, Lab, UCard } from "./bits";
+import { StartChoice, SlotIssues, useBookingPreview } from "./booking-bits";
 import { useUnified } from "./context";
 import { ActionsFields } from "./plan-actions";
 import {
@@ -226,15 +227,56 @@ function SignedGoal({ p, g, n }: { p: PlanFullDto; g: GoalDto; n: number }) {
   );
 }
 
-/** Booking what is still to book, over the planned dates. */
+/** "6 booked (1 at a nearby time) · 2 still need a time", from what the server booked. */
+function bookedToast(r: Record<string, unknown>) {
+  const booked = Array.isArray(r.booked) ? r.booked.length : 0;
+  const moved = typeof r.moved === "number" ? r.moved : 0;
+  const skipped = Array.isArray(r.skipped) ? r.skipped.length : 0;
+  if (!booked && !skipped)
+    return toast("Nothing to book", { tone: "info", detail: "Every planned session is booked." });
+  toast(
+    booked ? `${booked} session${booked === 1 ? "" : "s"} booked` : "No sessions could be booked",
+    {
+      tone: skipped ? "warning" : "success",
+      detail:
+        [
+          moved ? `${moved} moved to the nearest free time.` : "",
+          skipped
+            ? `${skipped} still need${skipped === 1 ? "s" : ""} a time: see the reasons and free times under Book the sessions.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined,
+    },
+  );
+}
+
+/**
+ * Booking what is still to book. The dates come from the plan's day and how often; the therapist
+ * picks the starting date and time, sees where each session would land first, and chooses a free
+ * time for any that can't be booked.
+ */
 function BookCard({ p, dates, review }: { p: PlanFullDto; dates: string[]; review: string }) {
   const { planAct, go, sessions } = useUnified();
   const left = Math.max(0, (p.ot.sessions ?? 0) - p.booked);
-  const [start, setStart] = useState(() => dates.find((d) => d >= todayInput()) ?? todayInput());
+  const day = p.ot.days?.[0] ?? (p.startDate ? weekdayOf(p.startDate) : null);
   const [time, setTime] = useState(p.ot.time || "10:00");
+  const [start, setStart] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [skipped, setSkipped] = useState<string[]>([]);
   const bookable = ["Active", "Under Review"].includes(p.state);
+  const { preview, reload } = useBookingPreview(left > 0 && bookable ? p.id : null, {
+    day,
+    time,
+    start,
+  });
+  const placeable = preview?.slots.filter((x) => x.start).length ?? 0;
+  const bookOne = async (iso: string) => {
+    setBusy(true);
+    const r = await planAct({ type: "book-one", start: iso }, "");
+    setBusy(false);
+    if (r) toast("Session booked", { tone: "success", detail: slotLabel(iso) });
+    reload();
+  };
   return (
     <UCard
       id="pl-book"
@@ -248,17 +290,25 @@ function BookCard({ p, dates, review }: { p: PlanFullDto; dates: string[]; revie
     >
       {left > 0 && bookable && (
         <div className="mb-4">
-          <div className="grid gap-3 md:grid-cols-[1fr_160px_auto] md:items-end">
-            <div>
-              <Lab>First session</Lab>
-              <DateInput
-                aria-label="First session date"
-                value={start}
-                min={todayInput()}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </div>
-            <div>
+          <p className="text-small text-ink-700">
+            {p.ot.interval === "Weekly" && p.ot.days?.length
+              ? intervalText(p.ot.interval, p.ot.days)
+              : `${p.ot.interval || "Weekly"}${day === null ? "" : ` on ${weekdays.find(([n]) => n === day)?.[1] ?? ""}`}`}{" "}
+            at the same time. Where you&apos;re busy, the nearest free time; clashes are never
+            double-booked.
+          </p>
+          {preview ? (
+            <>
+              <Lab>Starting</Lab>
+              <StartChoice preview={preview} disabled={busy} onPick={setStart} />
+            </>
+          ) : (
+            <p className="mt-3 text-small text-ink-500" role="status">
+              Checking your diary…
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div className="w-40">
               <Lab>Time</Lab>
               <input
                 type="time"
@@ -271,32 +321,29 @@ function BookCard({ p, dates, review }: { p: PlanFullDto; dates: string[]; revie
             </div>
             <Button
               variant="primary"
-              disabled={busy || !start || !time}
+              disabled={busy || !preview || !preview.start || !time || placeable === 0}
               onClick={async () => {
+                if (!preview) return;
                 setBusy(true);
-                const r = await planAct({ type: "book-sessions", start, time }, "Sessions booked");
+                const r = await planAct({ type: "book-sessions", start: preview.start, time }, "");
                 setBusy(false);
-                if (r) setSkipped(Array.isArray(r.skipped) ? r.skipped.map(String) : []);
+                if (r) bookedToast(r);
+                setStart(null);
+                reload();
               }}
             >
-              <CalendarPlus className="size-4" aria-hidden="true" /> Book {left} session
-              {left === 1 ? "" : "s"}
+              <CalendarPlus className="size-4" aria-hidden="true" /> Book {placeable || left}{" "}
+              session{(placeable || left) === 1 ? "" : "s"}
             </Button>
           </div>
-          <p className="mt-2 text-caption text-ink-500">
-            {p.ot.interval === "Weekly" && p.ot.days?.length
-              ? `${intervalText(p.ot.interval, p.ot.days)} at the same time`
-              : `Same day and time ${p.ot.interval.toLowerCase() || "each week"}`}
-            ; where you&apos;re busy, the nearest free time. Clashes are never double-booked.
-          </p>
+          {preview && placeable === 0 && preview.slots.length > 0 && (
+            <p className="mt-2 text-small text-ink-500">
+              None of these dates can be booked at {time}. Choose a free time below, another time or
+              another start.
+            </p>
+          )}
+          {preview && <SlotIssues preview={preview} onBookOne={bookOne} busy={busy} />}
         </div>
-      )}
-      {skipped.length > 0 && (
-        <p className={cn(alertNote, "mb-4")}>
-          {skipped.length} session{skipped.length === 1 ? "" : "s"} couldn&apos;t be placed near{" "}
-          {skipped.map((d) => dayOnly(d)).join(", ")}. Book {skipped.length === 1 ? "it" : "them"}{" "}
-          from the Schedule.
-        </p>
       )}
       {dates.length > 0 ? (
         <SessionLine dates={dates} booked={p.booked} review={review} />

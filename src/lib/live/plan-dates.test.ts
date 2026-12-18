@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysToBook, sameOccurrence } from "./plan-dates";
+import { daysToBook, plannedDates, sameOccurrence, weekdayDates } from "./plan-dates";
 
 const weekly = { everyDays: 7, days: [2], near: sameOccurrence(7, [2]) };
 
@@ -59,5 +59,24 @@ describe("the days still to book for a plan", () => {
         taken: ["2026-12-15"],
       }),
     ).toEqual(["2026-12-17", "2026-12-22"]);
+  });
+});
+
+describe("the dates a chosen weekday offers", () => {
+  it("starts on the first such day on or after today", () => {
+    expect(weekdayDates(5, "2026-12-22", 3)).toEqual(["2026-12-25", "2027-01-01", "2027-01-08"]);
+    expect(weekdayDates(5, "2026-12-18", 1)).toEqual(["2026-12-18"]);
+  });
+
+  it("steps over public holidays and still reaches the count", () => {
+    expect(plannedDates("2026-12-18", 3, 7, [5])).toEqual([
+      "2026-12-18",
+      "2027-01-08",
+      "2027-01-15",
+    ]);
+  });
+
+  it("keeps a chosen Saturday for fortnightly sessions instead of moving it to Monday", () => {
+    expect(plannedDates("2026-12-19", 2, 14)).toEqual(["2026-12-19", "2027-01-02"]);
   });
 });

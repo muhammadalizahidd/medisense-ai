@@ -93,20 +93,41 @@ function windowOn(t: TherapistDoc, day: Date): Interval {
     : { start: OPEN_MINUTES, end: CLOSE_MINUTES };
 }
 
-/** True when the therapist works then, isn't away, is inside opening hours and has no visit too close. */
-export function isSlotFree(t: TherapistDoc, start: Date, appointments: AppointmentDoc[]) {
+/**
+ * Why a start time can't be booked, in plain words, or null when it can. The same checks as
+ * isSlotFree, in the order a person would look for them.
+ */
+export function busyReason(t: TherapistDoc, start: Date, appointments: AppointmentDoc[]) {
   const day = brisbaneDay(start);
-  if (isAway(t, day)) return false;
+  if (isAway(t, day)) return "On leave";
   const minutes = brisbaneMinutes(start);
   const slot = { start: minutes, end: minutes + t.sessionMinutes };
   const hours = hoursOn(t, day);
-  if (!hours || slot.start < hours.start || slot.end > hours.end) return false;
-  if (start.getTime() < Date.now() + 60 * 60_000) return false;
-  if (setAsideOn(t, day).some((s) => slot.start < s.end && s.start < slot.end)) return false;
-  return ![...caseloadVisits(t, day), ...bookedOn(day, appointments)].some((busy) =>
-    overlaps(busy, slot),
-  );
+  if (!hours) return "Not a working day";
+  if (slot.start < hours.start || slot.end > hours.end)
+    return `Outside working hours (${clock(hours.start)} to ${clock(hours.end)})`;
+  if (start.getTime() < Date.now() + 60 * 60_000) return "Less than an hour from now";
+  if (setAsideOn(t, day).some((s) => slot.start < s.end && s.start < slot.end))
+    return "Blocked time or part-day leave";
+  if (bookedOn(day, appointments).some((busy) => overlaps(busy, slot)))
+    return "Clashes with a booked visit";
+  if (caseloadVisits(t, day).some((busy) => overlaps(busy, slot)))
+    return "Clashes with a caseload visit";
+  return null;
 }
+
+/** True when the therapist works then, isn't away, is inside opening hours and has no visit too close. */
+export function isSlotFree(t: TherapistDoc, start: Date, appointments: AppointmentDoc[]) {
+  return busyReason(t, start, appointments) === null;
+}
+
+/** True when the therapist has hours on that day, whatever is booked. */
+export const worksOn = (t: TherapistDoc, day: Date) => Boolean(hoursOn(t, day));
+
+/** The weekdays the therapist usually works, numbered as Date.getUTCDay (0 Sunday). */
+export const workWeekdays = (t: TherapistDoc) => [
+  ...new Set(t.weekly.map((w) => (w.weekday === 7 ? 0 : w.weekday))),
+];
 
 /**
  * Free times on one day from a given moment, on the half-hour grid: what a click on the Calendar

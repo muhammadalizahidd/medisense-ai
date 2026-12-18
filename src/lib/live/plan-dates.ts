@@ -15,12 +15,30 @@ export function workingDay(ymd: string, chosen: number[] = []) {
   return publicHoliday(day) ? null : day;
 }
 
+/** The weekday of a YYYY-MM-DD date, numbered as Date.getUTCDay (0 Sunday). */
+export const weekdayOf = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
+
+/** The day the pattern keeps: the weekly days chosen, else the first session's own weekday. */
+const keptDays = (start: string, days: number[]) =>
+  days.length ? days : /^\d{4}-\d{2}-\d{2}$/.test(start) ? [weekdayOf(start)] : [];
+
+/** The next `count` dates falling on `weekday`, from `from` (YYYY-MM-DD) on. */
+export function weekdayDates(weekday: number, from: string, count: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return [];
+  const gap = (weekday - weekdayOf(from) + 7) % 7;
+  const first = Date.parse(`${from}T00:00:00Z`) + gap * DAY;
+  return Array.from({ length: count }, (_, i) =>
+    new Date(first + i * 7 * DAY).toISOString().slice(0, 10),
+  );
+}
+
 /** The planned visit days: the pattern's dates on working days, until the count is reached. */
 export function plannedDates(start: string, count: number, everyDays: number, days: number[] = []) {
   const out: string[] = [];
+  const kept = keptDays(start, days);
   for (const raw of sessionDates(start, 60, everyDays, days)) {
     if (out.length >= count) break;
-    const day = workingDay(raw, days);
+    const day = workingDay(raw, kept);
     if (day && !out.includes(day)) out.push(day);
   }
   return out;
@@ -54,6 +72,7 @@ export function daysToBook(o: {
 }) {
   const open = new Set(o.taken.map((d) => Date.parse(d)));
   const out: string[] = [];
+  const kept = keptDays(o.start, o.days);
   for (const day of sessionDates(o.start, 60, o.everyDays, o.days)) {
     if (out.length >= o.left) break;
     const at = Date.parse(day);
@@ -63,7 +82,7 @@ export function daysToBook(o: {
       .sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
     if (match !== undefined) open.delete(match);
     else if (day >= o.from) {
-      const free = workingDay(day, o.days);
+      const free = workingDay(day, kept);
       if (free && !out.includes(free)) out.push(free);
     }
   }
