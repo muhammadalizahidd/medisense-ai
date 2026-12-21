@@ -54,6 +54,9 @@ import {
   BotMessageSquare,
   Sun,
   ChartColumnBig,
+  Inbox,
+  ShieldCheck,
+  Wallet,
 } from "lucide-react";
 
 export type Role = "Leadership" | "Admin" | "Supervisor" | "Clinician";
@@ -136,6 +139,14 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       },
       { href: "/care/policies", label: "Policy library", icon: BookMarked, roles: [L, A] },
       { href: "/care/records", label: "Clinical records", icon: FileText, roles: [L, A] },
+      { href: "/care/referrals", label: "Referrals", icon: Inbox, roles: [L, A] },
+      { href: "/care/oversight", label: "Clinical oversight", icon: ShieldCheck, roles: [L, A] },
+      {
+        href: "/care/therapists/leave",
+        label: "Leave requests",
+        icon: CalendarOff,
+        roles: [L, A],
+      },
       { href: "/care/assessments", label: "Assessments", icon: ClipboardList, roles: [L, A] },
       { href: "/care/plans", label: "Treatment plans", icon: Target, roles: [L, A] },
       {
@@ -328,20 +339,31 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     // Four headings, so the menu reads as a short list of jobs. The organisation dashboard comes
     // first: only a Super Admin opens it (see pageAccess).
     {
+      // The everyday work, in the order of the approved admin designs; the top bar shows these.
       group: "Home",
       live: true,
-      hrefs: ["/admin/home", "/care/messages", "/care/operations"],
+      hrefs: [
+        "/admin/home",
+        "/care/messages",
+        { href: "/care/operations", label: "Work & approvals" },
+        "/care/referrals",
+        "/care",
+        "/care/oversight",
+        "/care/records",
+        "/care/therapists",
+        { href: "/care/schedule", label: "Calendar", icon: CalendarDays },
+        { href: "/care/funding", label: "Funding & billing", icon: Wallet },
+        { href: "/care/reports", label: "Reports" },
+      ],
     },
     {
       group: "Care",
       live: true,
       hrefs: [
-        "/care",
-        { href: "/care/records", label: "Clinical work" },
+        "/care/therapists/leave",
         "/care/assessments",
         "/care/plans",
         "/care/progress",
-        "/care/therapists",
         "/care/coordination",
       ],
     },
@@ -360,7 +382,6 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       group: "Scheduling",
       live: true,
       hrefs: [
-        { href: "/care/schedule", label: "Calendar", icon: CalendarDays },
         "/care/schedule/resources",
         "/care/schedule/reminders",
         "/care/schedule/exceptions",
@@ -370,20 +391,13 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     {
       group: "Finance and HR",
       live: true,
-      hrefs: [
-        "/care/funding",
-        "/care/billing",
-        "/care/hr",
-        "/care/hr/leave",
-        "/care/hr/timesheets",
-      ],
+      hrefs: ["/care/billing", "/care/hr", "/care/hr/leave", "/care/hr/timesheets"],
     },
     {
       // Analytics first, then one page per group of system reports.
       group: "Reports",
       live: true,
       hrefs: [
-        { href: "/care/reports", label: "Analytics dashboard" },
         "/care/reports/system/types",
         "/care/reports/system/therapy",
         "/care/reports/system/patients",
@@ -720,7 +734,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/records",
-    meta: { section: "Live care", page: "Clinical work", role: "Admin" },
+    meta: { section: "Live care", page: "Clinical records", role: "Admin" },
   },
   {
     prefix: "/therapist/records/",

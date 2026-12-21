@@ -206,6 +206,10 @@ const topics = [
     /worr|concern|red flag|\bproblems?\b|\bissues?\b|anything (i|we) should|fikr|masla|ndis audit|before the audit|\brisks\b/,
   ],
   ["supervision", /supervis|agenda|brief/],
+  [
+    "adminwork",
+    /needs? (me|you|us) today|work (and|&) approvals|referrals? inbox|change requests?|close.?offs?|leave requests?|failed texts?|app requests?|did not attend|cancell|missed visits?|incidents?|clinical oversight/,
+  ],
   ["audit", /audit trail|\blog\b|history|who (approved|did)|what happened|activity|recent actions/],
   ["automations", /automation|\brules?\b|workflow/],
   [
@@ -248,6 +252,27 @@ function topicCall(
   switch (topic) {
     case "supervision":
       return { name: "get_supervision", input: {} };
+    case "adminwork":
+      return {
+        name: "get_admin_work",
+        input: {
+          area: has(q, /referral/)
+            ? "referrals"
+            : has(q, /change request/)
+              ? "changes"
+              : has(q, /did not attend|cancell|missed/)
+                ? "missed"
+                : has(q, /close.?off/)
+                  ? "closeoff"
+                  : has(q, /leave/)
+                    ? "leave"
+                    : has(q, /incident|oversight/)
+                      ? "oversight"
+                      : has(q, /app request|failed text/)
+                        ? "requests"
+                        : "today",
+        },
+      };
     case "audit":
       return { name: "get_audit_trail", input: {} };
     case "automations":

@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  House,
-  MapPin,
-  School,
-  TriangleAlert,
-  Video,
-  type LucideIcon,
-} from "lucide-react";
+import { House, MapPin, School, TriangleAlert, Video, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";

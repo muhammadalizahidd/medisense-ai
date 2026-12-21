@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
 import { RecordPage } from "@/features/live/record-page";
+import { FlowRecord } from "@/features/admin-flow/flow-record";
 import { requirePageUser } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "Clinical record · Medisense" };
@@ -12,7 +13,12 @@ async function PageContent({ params }: { params: Promise<{ id: string }> }) {
   if (!(await requirePageUser(`/care/records/${id}`, "admin"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <RecordPage clientId={id} base="/care/records" />
+      {/* Workflow patients have readable ids; database records keep the live record page. */}
+      {/^[0-9a-f]{24}$/.test(id) ? (
+        <RecordPage clientId={id} base="/care/records" />
+      ) : (
+        <FlowRecord id={id} />
+      )}
     </PageContainer>
   );
 }

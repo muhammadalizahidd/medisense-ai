@@ -1,4 +1,5 @@
 import { timeByCategory, automationTotal } from "@/data/admin";
+import { ADMIN_AREAS, adminWork } from "./admin-work";
 import { expiryItems, staffCompliance, stateFor } from "@/data/admin-operations";
 import { weeklyMeasures } from "@/data/analytics";
 import { attentionClients } from "@/data/attention";
@@ -955,6 +956,13 @@ export const toolDefs: ToolDef[] = [
       "Supervision: Sarah Thompson's next session with Grace Liu, the AI brief agenda, flagged cases, previous actions, and the team's upcoming sessions.",
     properties: {},
     run: getSupervision,
+  },
+  {
+    name: "get_admin_work",
+    description:
+      "The admin team's queues: what needs doing today, the referrals inbox, change requests, cancelled and did-not-attend visits, visits to close off, leave requests, clinical oversight (incidents, overdue reports), patient app requests and failed texts.",
+    properties: { area: s("Which queue; leave out for today's list", [...ADMIN_AREAS]) },
+    run: (state, input) => adminWork(state.flow, str(input, "area")),
   },
   {
     name: "search_records",

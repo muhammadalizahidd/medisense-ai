@@ -10,15 +10,15 @@ So this is a design change, not a rebuild. No new endpoints, no data changes.
 
 ## What changes (the design gap)
 
-| # | Area | Now | Frame |
-| - | ---- | --- | ----- |
-| 1 | Figure cards | White card, coloured top rule, small icon tile, one grey line | Fully tinted card (lilac, green, blue, teal, red, amber) with a solid icon tile, a coloured title beside it, a very large figure, a caption, a "Next: ..." line and a coloured action link |
-| 2 | Figure set and order | Visits this week, Telehealth, Notes, Close off, Follow-ups, Messages | Assessments, Sessions, Telehealth, Messages, Notes, Follow-ups |
-| 3 | Radius and rhythm | 14px cards | Larger, softer corners on the six cards, same tokens elsewhere |
-| 4 | Up next | Left bar, chips | Eyebrow "UP NEXT · MON 14 DEC · 12:00 PM", name in display weight, program, session, setting and discipline chips, dashed AI BRIEF box, four readiness chips (Consent, Confirmed, Access notes, Falls risk) |
-| 5 | This week rows | `VisitRow` | A coloured left edge by visit kind, time and length, kind icon and label, name with program and status chips, setting pill, one green action (Prepare, Review, Book) |
-| 6 | Visit-type chips | Present | Dark selected chip with counts, kind icons (already close) |
-| 7 | Right rail | Present | Same three cards, larger titles, circled count on the right of each note type |
+| #   | Area                 | Now                                                                  | Frame                                                                                                                                                                                                       |
+| --- | -------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Figure cards         | White card, coloured top rule, small icon tile, one grey line        | Fully tinted card (lilac, green, blue, teal, red, amber) with a solid icon tile, a coloured title beside it, a very large figure, a caption, a "Next: ..." line and a coloured action link                  |
+| 2   | Figure set and order | Visits this week, Telehealth, Notes, Close off, Follow-ups, Messages | Assessments, Sessions, Telehealth, Messages, Notes, Follow-ups                                                                                                                                              |
+| 3   | Radius and rhythm    | 14px cards                                                           | Larger, softer corners on the six cards, same tokens elsewhere                                                                                                                                              |
+| 4   | Up next              | Left bar, chips                                                      | Eyebrow "UP NEXT · MON 14 DEC · 12:00 PM", name in display weight, program, session, setting and discipline chips, dashed AI BRIEF box, four readiness chips (Consent, Confirmed, Access notes, Falls risk) |
+| 5   | This week rows       | `VisitRow`                                                           | A coloured left edge by visit kind, time and length, kind icon and label, name with program and status chips, setting pill, one green action (Prepare, Review, Book)                                        |
+| 6   | Visit-type chips     | Present                                                              | Dark selected chip with counts, kind icons (already close)                                                                                                                                                  |
+| 7   | Right rail           | Present                                                              | Same three cards, larger titles, circled count on the right of each note type                                                                                                                               |
 
 ## Plan, in order (typecheck after each, one visual comparison at the end)
 

@@ -1,0 +1,109 @@
+"use client";
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { toast } from "@/components/ui/toast";
+import type { Actor, FlowAction } from "@/lib/admin-flow/actions";
+import type { FlowState } from "@/lib/admin-flow/types";
+import { api } from "@/lib/live/client";
+
+type View = { state: FlowState; actor: Actor & { patientId?: string } };
+type Store = { view: View | null; error: string | null };
+
+let store: Store = { view: null, error: null };
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+let inflight: Promise<void> | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+
+async function refresh() {
+  if (inflight) return inflight;
+  const rev = store.view ? (store.view.state.rev ?? 0) : undefined;
+  inflight = api<View | { unchanged: true }>(
+    rev === undefined ? "/api/care/flow" : `/api/care/flow?since=${rev}`,
+  )
+    .then((answer) => {
+      if ("unchanged" in answer) return;
+      store = { view: answer, error: null };
+    })
+    .catch((error: unknown) => {
+      store = { ...store, error: error instanceof Error ? error.message : "Couldn't load this." };
+    })
+    .finally(() => {
+      inflight = null;
+      emit();
+    });
+  return inflight;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) {
+    if (!store.view) void refresh();
+    // Other roles change the same workflow: the therapist accepts, the family picks a time.
+    timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 15_000);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+}
+
+const idle = () => () => {};
+const snapshot = () => store;
+// React needs the same object on every server read, or it re-renders forever.
+const EMPTY: Store = { view: null, error: null };
+const serverSnapshot = () => EMPTY;
+
+/** Sends one action; the answer replaces the shared state and the message shows as a toast. */
+export async function act(action: FlowAction, options: { quiet?: boolean } = {}) {
+  try {
+    const result = await api<View & { message: string }>("/api/care/flow", {
+      method: "POST",
+      body: action,
+    });
+    store = { view: { state: result.state, actor: result.actor }, error: null };
+    emit();
+    if (!options.quiet && result.message) toast(result.message);
+    return true;
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "That didn't work", { tone: "error" });
+    return false;
+  }
+}
+
+/** The workflow state, shared by every screen on the page. */
+export function useFlow(enabled = true) {
+  const current = useSyncExternalStore(enabled ? subscribe : idle, snapshot, serverSnapshot);
+  const reload = useCallback(() => void refresh(), []);
+  return {
+    state: current.view?.state ?? null,
+    actor: current.view?.actor ?? null,
+    error: current.error,
+    reload,
+  };
+}
+
+/** A value from the URL's query string, read after hydration. */
+export function useQueryParam(name: string) {
+  const [value, setValue] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => setValue(new URLSearchParams(window.location.search).get(name));
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, [name]);
+  return value;
+}
+
+/** Puts a value in the URL without a navigation, so a selection survives a refresh. */
+export function setQueryParam(name: string, value: string | null) {
+  const url = new URL(window.location.href);
+  if (value === null) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
+  window.history.replaceState(null, "", url);
+}

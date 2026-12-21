@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, ExternalLink, Plus, UserPlus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -8,12 +8,11 @@ import type { PendingIntakeDto } from "@/lib/live/intake";
 import { PageHeader } from "@/components/ui/page";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { useResource, useSession } from "@/lib/live/client";
-import type { ReferralSummaryDto } from "@/lib/live/types";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { LiveBadge } from "./bits";
 import { CareBoard } from "./care-board";
 import { PatientRequests } from "./patient-requests";
-import { ReferralQueue } from "./referral-queue";
+import { NeedTherapistStrip } from "@/features/admin-flow/need-therapist";
 import { PendingIntake } from "./intake/pending-intake";
 import type { ReferralInput } from "@/lib/live/referral";
 import { AiChip } from "@/components/ai/provenance";
@@ -23,7 +22,6 @@ import { useIntakeQuery, type AddKind } from "./intake/use-intake-query";
 
 const allTabs = [
   { id: "patients", label: "All Patients" },
-  { id: "referrals", label: "Referrals" },
   { id: "intake", label: "Pending intake" },
   { id: "requests", label: "Patient requests" },
 ] as const;
@@ -87,44 +85,26 @@ export function PatientsHub() {
   );
   const pendingIntake = intake.data?.patients.length ?? 0;
 
-  const referrals = useResource<{ referrals: ReferralSummaryDto[] }>(
-    canReferrals ? "/api/care/referrals" : null,
-    (e) => e.type === "care",
-  );
   const requests = useResource<{ requests: { status: string }[] }>(
     canRequests ? "/api/care/patient-requests" : null,
     (e) => e.type === "care",
   );
-  const newReferrals = (referrals.data?.referrals ?? []).filter(
-    (r) => r.status === "Submitted" || r.status === "Under Admin Review",
-  ).length;
   const waitingRequests = (requests.data?.requests ?? []).filter(
     (r) => r.status === "Pending",
   ).length;
 
   const tabs = allTabs
-    .filter((t) =>
-      t.id === "referrals"
-        ? canReferrals
-        : t.id === "requests"
-          ? canRequests
-          : t.id === "intake"
-            ? canIntake
-            : true,
-    )
+    .filter((t) => (t.id === "requests" ? canRequests : t.id === "intake" ? canIntake : true))
     .map((t) =>
-      t.id === "referrals"
-        ? { ...t, count: newReferrals, alert: newReferrals > 0 }
-        : t.id === "intake"
-          ? { ...t, count: pendingIntake }
-          : t.id === "requests"
-            ? { ...t, count: waitingRequests, alert: waitingRequests > 0 }
-            : t,
+      t.id === "intake"
+        ? { ...t, count: pendingIntake }
+        : t.id === "requests"
+          ? { ...t, count: waitingRequests, alert: waitingRequests > 0 }
+          : t,
     );
   const [chosen, setTab] = useTab<TabId>(allTabs);
   // A tab named in the address but closed to this person falls back to Patients.
   const tab: TabId = tabs.some((t) => t.id === chosen) ? chosen : "patients";
-  const [copied, setCopied] = useState(false);
 
   return (
     <>
@@ -135,30 +115,11 @@ export function PatientsHub() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <LiveBadge />
-            {tab === "referrals" && canReferrals && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(`${window.location.origin}/refer`);
-                    setCopied(true);
-                  }}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-small font-semibold text-ink-900 hover:bg-canvas"
-                >
-                  <Copy className="size-3.5" aria-hidden="true" />
-                  {copied ? "Link copied" : "Copy public form link"}
-                </button>
-                <ButtonLink href="/refer" target="_blank">
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                  Public form
-                </ButtonLink>
-              </>
-            )}
-            {canReferrals && canBook && (
-              <Button variant="secondary" onClick={() => setAdding("referral")}>
+            {canReferrals && (
+              <ButtonLink variant="secondary" href="/care/referrals/new">
                 <Plus className="size-4" aria-hidden="true" />
                 Add referral
-              </Button>
+              </ButtonLink>
             )}
             {canBook && (
               <Button variant="primary" onClick={() => setAdding("patient")}>
@@ -169,15 +130,11 @@ export function PatientsHub() {
           </div>
         }
       />
+      {canReferrals && <NeedTherapistStrip />}
       {tabs.length > 1 && <Tabs label="Patients" tabs={tabs} value={tab} onChange={setTab} />}
       <TabPanel id="patients" value={tab}>
         <CareBoard embedded />
       </TabPanel>
-      {canReferrals && (
-        <TabPanel id="referrals" value={tab}>
-          <ReferralQueue embedded />
-        </TabPanel>
-      )}
       {canRequests && (
         <TabPanel id="requests" value={tab}>
           <PatientRequests embedded />

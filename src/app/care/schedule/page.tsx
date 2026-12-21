@@ -2,19 +2,16 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
-import { ScheduleBoard } from "@/features/live/schedule-board";
+import { FlowCalendar } from "@/features/admin-flow/calendar";
 import { requirePageUser } from "@/server/page-auth";
-import { warmBoard } from "@/server/scheduling";
 
-export const metadata: Metadata = { title: "Scheduling · Medisense" };
+export const metadata: Metadata = { title: "Calendar · Medisense" };
 
 async function ScheduleContent() {
   if (!(await requirePageUser("/care/schedule", "admin"))) return <OfflinePage />;
-  // Start this month's board now, so it is ready (or nearly) when the calendar asks for it.
-  warmBoard();
   return (
     <PageContainer>
-      <ScheduleBoard />
+      <FlowCalendar />
     </PageContainer>
   );
 }

@@ -213,7 +213,7 @@ export function ThemeMenu({
                 label="Navigation"
                 value={navMode === "side" ? "side" : "top"}
                 onChange={(nav) => {
-                  const next = { ...loadAppearance(), nav };
+                  const next = { ...loadAppearance(), nav, navChosen: true };
                   saveAppearance(next);
                   persistAppearance(next);
                 }}

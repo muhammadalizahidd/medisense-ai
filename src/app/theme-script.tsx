@@ -67,8 +67,10 @@ export type Appearance = {
   type: (typeof TYPES)[number];
   density: "comfortable" | "compact";
   text: "default" | "large" | "larger";
-  /** Where the menu sits: along the top (the default) or down the side. Older saves have none. */
+  /** Where the menu sits: along the top or down the side. Older saves have none. */
   nav?: "top" | "side";
+  /** True once the person picked a side themselves; until then their role decides (see roleNav). */
+  navChosen?: boolean;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -90,6 +92,20 @@ const LEGACY_PALETTE: Record<string, ThemeId> = {
   mint: "mint",
 };
 
+/** Where the menu sits for a role until the person picks: admins on the left, therapists on top. */
+export const ROLE_NAV_KEY = "ms-role-nav";
+export const roleNav = (role: string): "top" | "side" => (role === "admin" ? "side" : "top");
+
+/** A save of "side" was always a deliberate pick (the old default was top), so it is kept too. */
+export function effectiveNav(a: Appearance): "top" | "side" {
+  if (a.navChosen || a.nav === "side") return a.nav === "side" ? "side" : "top";
+  try {
+    return localStorage.getItem(ROLE_NAV_KEY) === "side" ? "side" : "top";
+  } catch {
+    return "top";
+  }
+}
+
 const script = `(function(){try{if(window.self!==window.top)document.documentElement.setAttribute("data-embedded","")}catch(e){}})();(function(){try{
 try{if(localStorage.getItem("ms-ai")==="off")document.documentElement.setAttribute("data-ai","off")}catch(e){}
 var D=${JSON.stringify(DEFAULT_APPEARANCE)},DK=${JSON.stringify(Object.fromEntries(Object.entries(THEMES).map(([k, v]) => [k, v.dark])))},LP=${JSON.stringify(LEGACY_PALETTE)};
@@ -110,7 +126,8 @@ function apply(){
   h.setAttribute("data-type",s.type);
   h.setAttribute("data-density",s.density);
   h.setAttribute("data-text",s.text);
-  h.setAttribute("data-nav",s.nav==="side"?"side":"top");
+  var nv=s.nav==="side"?"side":"top";if(!s.navChosen&&nv!=="side"){try{if(localStorage.getItem("${ROLE_NAV_KEY}")==="side")nv="side"}catch(e){}}
+  h.setAttribute("data-nav",nv);
   if(s.accent==="custom"&&s.custom){for(var k in s.custom)h.style.setProperty(k,s.custom[k]);}
 }
 apply();
@@ -163,7 +180,7 @@ export function saveAppearance(next: Appearance) {
   h.dataset.type = next.type;
   h.dataset.density = next.density;
   h.dataset.text = next.text;
-  h.dataset.nav = next.nav === "side" ? "side" : "top";
+  h.dataset.nav = effectiveNav(next);
   [
     "--color-accent",
     "--color-accent-hover",

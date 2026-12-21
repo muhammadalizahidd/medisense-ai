@@ -1,3 +1,4 @@
+import type { FlowState } from "@/lib/admin-flow/types";
 import type { VisitMix } from "@/lib/live/visit-mix";
 import type { ReferralStatus } from "@/data/referrals";
 import type { ReportStatus } from "@/data/reports-library";
@@ -24,6 +25,8 @@ export type LiveState = {
   reportApproved: boolean;
   automations: Record<string, boolean>;
   audit: AuditEntry[];
+  /** The admin workflow, added by the server for staff who may see it. */
+  flow?: FlowState;
 };
 
 export type AnswerItem = { label: string; detail: string; href?: string };

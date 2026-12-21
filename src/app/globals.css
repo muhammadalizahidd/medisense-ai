@@ -3000,3 +3000,13 @@ html[data-embedded] *::-webkit-scrollbar {
     var(--color-border-strong) 8px
   );
 }
+
+/* A first visit offered to a therapist but not yet accepted: hatched in the assessment colour. */
+.hatch-offer {
+  background-color: var(--color-surface);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 8px,
+    color-mix(in oklab, var(--color-visit-assessment) 14%, transparent) 8px 16px
+  );
+}

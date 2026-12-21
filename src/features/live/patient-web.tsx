@@ -79,6 +79,7 @@ import {
 import type { PortalAppointment, PortalDto, PortalPlan } from "@/lib/live/portal";
 import { relativeTime, shortDate, slotLabel, timeOfDay, birthDate } from "@/lib/live/time";
 import type { ClientHomeDto } from "@/lib/live/types";
+import { FamilyFlowPanel } from "@/features/admin-flow/family-flow";
 import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 import { ChatThread } from "./chat-thread";
 import { useConversations } from "./conversations";
@@ -375,11 +376,17 @@ export function PatientWebPortal() {
             reload={portal.reload}
           />
         ) : view === "appointments" ? (
-          <AppointmentsView d={portal.data} reload={portal.reload} />
+          <>
+            <FamilyFlowPanel show="visits" />
+            <AppointmentsView d={portal.data} reload={portal.reload} />
+          </>
         ) : view === "telehealth" ? (
           <TelehealthView d={portal.data} />
         ) : view === "care" ? (
-          <CareView d={portal.data} reload={portal.reload} />
+          <>
+            <FamilyFlowPanel show="updates" />
+            <CareView d={portal.data} reload={portal.reload} />
+          </>
         ) : view === "documents" ? (
           <DocumentsView d={portal.data} reload={portal.reload} />
         ) : view === "messages" ? (

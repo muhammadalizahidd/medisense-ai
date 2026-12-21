@@ -4,6 +4,7 @@ import { aiLog } from "@/lib/ai/log";
 import { runTool, TURNED_OFF } from "@/lib/ai/types";
 import { plan } from "@/lib/knowledge/local";
 import type { Answer, LiveState, ReportContext } from "@/lib/knowledge/state";
+import { loadFlow, viewFor } from "@/server/admin-flow";
 import { aiTools } from "@/lib/knowledge/tools";
 import { dt } from "@/lib/clock";
 import { liveWords } from "@/lib/knowledge/product";
@@ -141,6 +142,10 @@ export async function POST(request: Request) {
     return respond({ ok: false, error: "Request body must be JSON" }, 400);
   }
   if (!question) return respond({ ok: false, error: "Ask a question first" }, 400);
+  // The admin queues come from the server, filtered to what this person may see.
+  const flowUser = await currentUser();
+  if (flowUser && flowUser.role !== "client")
+    state.flow = viewFor(flowUser, await loadFlow()).state;
 
   // Built-in reports are resolved by code (report, dates, clinician, totals), never by the model,
   // so the chat card, the report page and the PDF always show the same figures.

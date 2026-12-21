@@ -21,6 +21,8 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care": ["patient-requests.process", "referrals.process", "referrals.triage"],
   "/care/patient-requests": ["patient-requests.process"],
   "/care/records": CARE_OFFICE,
+  "/care/oversight": CARE_OFFICE,
+  "/care/therapists/leave": ["therapists.view"],
   "/care/assessments": CARE_OFFICE,
   "/care/plans": CARE_OFFICE,
   "/care/progress": CARE_OFFICE,

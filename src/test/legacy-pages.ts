@@ -25,6 +25,9 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/plans": CARE,
   "/care/progress": CARE,
   "/care/therapists": [LEAD, OPS, TCO],
+  // Added with the admin workflow (Dec 2026): same people as the pages they sit beside.
+  "/care/therapists/leave": [LEAD, OPS, TCO],
+  "/care/oversight": CARE,
   "/care/sessions": CARE,
   "/care/documentation": CARE,
   "/care/coordination": [INTAKE, LEAD, OPS],

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
-import { OperationsHub } from "@/features/live/ops-hub";
+import { WorkHome } from "@/features/admin-flow/work-home";
 import { requirePageUser } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "Work and approvals · Medisense" };
@@ -11,7 +11,7 @@ async function PageContent() {
   if (!(await requirePageUser("/care/operations", "admin"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <OperationsHub />
+      <WorkHome />
     </PageContainer>
   );
 }

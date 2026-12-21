@@ -25,7 +25,13 @@ export function useMenuAlerts(): Record<string, number> {
     therapist ? "/api/care/coordination" : null,
     (e) => e.type === "care",
   ).data;
+  // Only the three badge numbers: the full workflow loads on the screens that use it.
+  const flow = useResource<{ counts: Record<string, number> }>(
+    account?.role === "admin" ? "/api/care/flow?counts=1" : null,
+    (e) => e.type === "care",
+  ).data;
   return {
+    ...(flow?.counts ?? {}),
     "/messages": unreadMessages,
     "/care/messages": unreadMessages,
     "/therapist/documentation": docs ? docsToFinish(docs.rows).length : 0,

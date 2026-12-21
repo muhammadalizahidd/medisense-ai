@@ -17,6 +17,7 @@ const schema = z.object({
   density: z.enum(["comfortable", "compact"]),
   text: z.enum(["default", "large", "larger"]),
   nav: z.enum(["top", "side"]).optional(),
+  navChosen: z.boolean().optional(),
 });
 
 /** Saves the signed-in person's appearance, so it follows them to other devices. */

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
+import { FlowReferralDetail } from "@/features/admin-flow/referral-detail";
 import { OfflinePage } from "@/features/live/offline-page";
 import { ReferralDetail } from "@/features/live/referral-detail";
 import { requirePageUser } from "@/server/page-auth";
@@ -12,7 +13,7 @@ async function ReferralPageContent({ params }: { params: Promise<{ id: string }>
   if (!(await requirePageUser(`/care/referrals/${id}`, "admin"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <ReferralDetail id={id} />
+      {/^REF-/.test(id) ? <FlowReferralDetail id={id} /> : <ReferralDetail id={id} />}
     </PageContainer>
   );
 }

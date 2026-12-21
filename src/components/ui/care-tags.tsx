@@ -76,13 +76,7 @@ export function ProgramTag({ program, className }: { program: Program; className
 }
 
 export type SettingKind =
-  | "Home"
-  | "Telehealth"
-  | "Clinic"
-  | "School"
-  | "Daycare"
-  | "Day Program"
-  | "Community";
+  "Home" | "Telehealth" | "Clinic" | "School" | "Daycare" | "Day Program" | "Community";
 
 const settingIcons: Record<SettingKind, LucideIcon> = {
   Home: House,

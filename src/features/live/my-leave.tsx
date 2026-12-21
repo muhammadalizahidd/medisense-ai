@@ -17,6 +17,8 @@ import {
   type MyLeaveDto,
 } from "@/lib/live/leave";
 import { relativeTime } from "@/lib/live/time";
+import { dayFromIso } from "@/lib/admin-flow/time";
+import { act } from "@/features/admin-flow/use-flow";
 import { EmptyNote, ErrorNote, Panel, Skeleton } from "./bits";
 import { LEAVE_STATUS_TONE, leaveRange } from "./leave-board";
 import { DateInput } from "@/components/ui/date-picker";
@@ -123,6 +125,11 @@ export function MyLeave() {
         },
       });
       toast(`Leave requested (${r.ref}). You'll be notified when it's decided.`);
+      // Admin plans the booked visits in this time on the Leave requests screen before approving.
+      void act(
+        { type: "leave.create", leaveType: type, fromD: dayFromIso(start), toD: dayFromIso(end) },
+        { quiet: true },
+      );
       setFrom("");
       setTo("");
       setNote("");
