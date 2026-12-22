@@ -115,8 +115,8 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/funding", label: "Funding and agreements", icon: Landmark, roles: [L, A] },
       { href: "/care/billing", label: "Billing and finance", icon: Receipt, roles: [L, A] },
       { href: "/care/hr", label: "People and HR", icon: IdCard, roles: [L, A] },
-      { href: "/care/hr/leave", label: "Leave and absence", icon: CalendarOff, roles: [L, A] },
       { href: "/care/hr/timesheets", label: "Timesheets", icon: Timer, roles: [L, A] },
+      { href: "/care/hr/pay", label: "Pay rates", icon: Wallet, roles: [L, A] },
       { href: "/care/operations", label: "Work and approvals", icon: Workflow, roles: [L, A] },
       { href: "/care/audits", label: "Live check", icon: ClipboardCheck, roles: [L, A] },
       {
@@ -141,12 +141,6 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/records", label: "Clinical records", icon: FileText, roles: [L, A] },
       { href: "/care/referrals", label: "Referrals", icon: Inbox, roles: [L, A] },
       { href: "/care/oversight", label: "Clinical oversight", icon: ShieldCheck, roles: [L, A] },
-      {
-        href: "/care/therapists/leave",
-        label: "Leave requests",
-        icon: CalendarOff,
-        roles: [L, A],
-      },
       { href: "/care/assessments", label: "Assessments", icon: ClipboardList, roles: [L, A] },
       { href: "/care/plans", label: "Treatment plans", icon: Target, roles: [L, A] },
       {
@@ -351,6 +345,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
         "/care/oversight",
         "/care/records",
         "/care/therapists",
+        "/care/hr",
         { href: "/care/schedule", label: "Calendar", icon: CalendarDays },
         { href: "/care/funding", label: "Funding & billing", icon: Wallet },
         { href: "/care/reports", label: "Reports" },
@@ -359,13 +354,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     {
       group: "Care",
       live: true,
-      hrefs: [
-        "/care/therapists/leave",
-        "/care/assessments",
-        "/care/plans",
-        "/care/progress",
-        "/care/coordination",
-      ],
+      hrefs: ["/care/assessments", "/care/plans", "/care/progress", "/care/coordination"],
     },
     {
       // Each part of sessions and notes is its own page.
@@ -391,7 +380,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     {
       group: "Finance and HR",
       live: true,
-      hrefs: ["/care/billing", "/care/hr", "/care/hr/leave", "/care/hr/timesheets"],
+      hrefs: ["/care/billing", "/care/hr/timesheets", "/care/hr/pay"],
     },
     {
       // Analytics first, then one page per group of system reports.
@@ -507,8 +496,6 @@ export const mergedInto: Record<string, string> = {
   "/care/progress": "/care/records",
   "/care/coordination": "/care/operations",
   "/care/hr/leave": "/care/hr",
-  "/care/hr/timesheets": "/care/hr",
-  "/care/hr/pay": "/care/hr",
   "/therapist/assessments": "/therapist/records",
   "/therapist/plans": "/therapist/records",
 };
@@ -573,8 +560,8 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
     meta: { section: "People and HR", page: "Timesheets", role: "Admin" },
   },
   {
-    prefix: "/care/hr/leave",
-    meta: { section: "People and HR", page: "Leave and absence", role: "Admin" },
+    prefix: "/care/hr/pay",
+    meta: { section: "People and HR", page: "Pay rates", role: "Admin" },
   },
   {
     prefix: "/care/hr",

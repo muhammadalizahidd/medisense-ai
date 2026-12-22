@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 // These rules are written against the day the example data was written for, Thursday 17 December 2026.
 vi.hoisted(() => {
-  process.env.NEXT_PUBLIC_DEMO_DATE = "2026-12-17";
+  vi.useFakeTimers({ now: new Date("2026-12-17T12:20:00+10:00"), toFake: ["Date"] });
 });
 
 import { adminWork } from "@/lib/knowledge/admin-work";
 import { applyAction, FlowError, type Actor } from "./actions";
 import { closeOffRows, daysLate, referralCounts } from "./derive";
+import { leaveNotReady } from "./people";
 import { seedFlow } from "./seed";
 import { addBusinessDays, businessDaysBetween, isShortNotice, isWorkday } from "./time";
 
@@ -47,7 +48,9 @@ describe("close-off rules", () => {
 describe("workflow actions", () => {
   it("won't approve leave until every booked visit has a plan", () => {
     const s = seedFlow();
-    const leave = s.leave.find((l) => l.status === "pending" && l.clashes.some((c) => !c.plan));
+    const leave = s.leave.find(
+      (l) => l.status === "pending" && l.toD > 0 && leaveNotReady(s, l).length > 0,
+    );
     expect(leave).toBeDefined();
     expect(() => applyAction(s, { type: "leave.approve", id: leave?.id }, admin)).toThrow(
       FlowError,

@@ -170,7 +170,7 @@ export async function requestRenewal(me: UserDoc, input: z.infer<typeof renewalS
   const id = new ObjectId(input.staffId);
   const t = await therapists.findOne({ _id: id });
   const c = t?.staff?.credentials.find((x) => x.id === input.credentialId);
-  if (!t || !c) throw new UserFacingError("Credential not found.", 404);
+  if (!t || !c) throw new UserFacingError("Document not found.", 404);
   const requestedAt = new Date();
   await therapists.updateOne(
     { _id: id, "staff.credentials.id": c.id },
@@ -189,7 +189,7 @@ export async function requestRenewal(me: UserDoc, input: z.infer<typeof renewalS
   await notify([t.userId], {
     title: `Please renew your ${c.name}`,
     body: `Your ${c.name} ${when}. Upload the renewed document in My profile so it can be verified.`,
-    href: "/profile?tab=credentials",
+    href: "/profile?tab=checks",
   });
   await audit(me, `Requested renewal of ${c.name} from ${t.name}`, null);
   await publish(await adminIds(), "care", {});

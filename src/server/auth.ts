@@ -76,6 +76,8 @@ export async function currentUser(): Promise<UserDoc | null> {
       .toArray();
     let user = row?.user[0] ?? null;
     if (!user || user.disabled) return null;
+    const today = new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
+    if (user.lastDay && today > user.lastDay) return null;
     // A family account looking at a linked patient: only while the link is still approved, so a
     // revoked link closes every page and API at once.
     const active = row?.activeClientId;

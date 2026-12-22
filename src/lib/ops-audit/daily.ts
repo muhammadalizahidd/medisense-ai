@@ -54,7 +54,7 @@ export const AREAS: AreaDef[] = [
   {
     id: "capacity",
     name: "Therapist workload",
-    what: "Busy caseloads, availability gaps and credentials about to expire.",
+    what: "Busy caseloads, availability gaps, and registration and checks about to expire.",
     team: "Scheduling team",
     checks: ["caseload", "availability", "credentials"],
   },

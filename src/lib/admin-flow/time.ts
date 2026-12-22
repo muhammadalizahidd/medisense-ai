@@ -1,11 +1,10 @@
-import { TODAY } from "@/lib/clock";
+import { brisbaneMinute, brisbaneToday } from "@/lib/clock";
 import { publicHoliday } from "@/lib/live/holidays";
 
-/**
- * The admin workflow's dates are stored as days from day 0, the workflow's today: today in
- * Brisbane, or the next workday when today is a weekend or public holiday. Every portal then agrees
- * on what "today" is. The example data itself is written for Thursday 17 December 2026 and moved
- * here by business days (see authored.ts).
+/*
+ * The admin workflow's dates are stored as days from day 0, which is today in Brisbane, so every
+ * portal agrees on what "today" is. When the day changes the saved state is moved along (roll.ts)
+ * and every record keeps its calendar date.
  */
 const DAY = 86_400_000;
 const isoOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -22,12 +21,30 @@ function firstWorkday(ms: number) {
   return x;
 }
 
-export const FLOW_ANCHOR = firstWorkday(TODAY);
-/** Day 0 as YYYY-MM-DD; the saved state is reseeded when this changes. */
-export const FLOW_DAY = isoOf(FLOW_ANCHOR);
+type Moment = { day: number; min: number };
+let held: Moment | null = null;
 
-/** The time "now" is in the workflow: 12:20 pm, as minutes after midnight. */
-export const NOW_MIN = 12 * 60 + 20;
+/** Day 0 as UTC midnight: today in Brisbane. */
+export const dayZero = () => held?.day ?? brisbaneToday();
+/** Day 0 as YYYY-MM-DD. */
+export const flowDay = () => isoOf(dayZero());
+/** The time now in Brisbane, as minutes after midnight. */
+export const nowMin = () => held?.min ?? brisbaneMinute();
+
+/**
+ * The moment the starting data is written around: 12:20 pm on today's workday, or the next one.
+ * Only building that data uses it; seedFlow then moves the result to the real day.
+ */
+export const SEED_MOMENT: Moment = { day: firstWorkday(brisbaneToday()), min: 12 * 60 + 20 };
+
+/** Holds the clock at one moment while data is built; call what it returns to let go. */
+export function holdClock(moment: Moment) {
+  const before = held;
+  held = moment;
+  return () => {
+    held = before;
+  };
+}
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = [
@@ -51,10 +68,10 @@ export function must<T>(value: T | undefined | null, what = "value"): T {
   return value;
 }
 
-const at = (d: number) => new Date(FLOW_ANCHOR + d * DAY);
+const at = (d: number) => new Date(dayZero() + d * DAY);
 
 /** The Queensland public holiday on day `d`, or null. */
-export const holidayName = (d: number) => publicHoliday(isoOf(FLOW_ANCHOR + d * DAY));
+export const holidayName = (d: number) => publicHoliday(isoOf(dayZero() + d * DAY));
 
 /** Public holidays on weekdays from day `from` to day `to`, inclusive (the ones that block bookings). */
 export function holidaysBetween(from: number, to: number) {
@@ -69,8 +86,11 @@ export function holidaysBetween(from: number, to: number) {
 /** The workflow day for a real calendar date ("2027-01-11"), the inverse of the shown date. */
 export function dayFromIso(iso: string) {
   const [y, m, dd] = iso.split("-").map(Number);
-  return Math.round((Date.UTC(y ?? 1970, (m ?? 1) - 1, dd ?? 1) - FLOW_ANCHOR) / DAY);
+  return Math.round((Date.UTC(y ?? 1970, (m ?? 1) - 1, dd ?? 1) - dayZero()) / DAY);
 }
+
+/** The workflow day as a calendar date, for date fields and live records. */
+export const isoOfDay = (d: number) => isoOf(dayZero() + d * DAY);
 
 export const weekday = (d: number) => at(d).getUTCDay();
 export const isWeekend = (d: number) => [0, 6].includes(weekday(d));

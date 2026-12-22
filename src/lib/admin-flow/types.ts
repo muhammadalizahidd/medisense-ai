@@ -15,7 +15,16 @@ export const PROGRAMS: Program[] = [
   "Private",
 ];
 
-export type Discipline = "OT" | "Speech" | "Physio" | "Psychology" | "Exercise Phys" | "Nursing";
+export type Discipline =
+  | "OT"
+  | "Speech"
+  | "Physio"
+  | "Psychology"
+  | "Exercise Phys"
+  | "Nursing"
+  | "Podiatry"
+  | "Dietetics"
+  | "Trauma Therapy";
 export const DISCIPLINES: Discipline[] = [
   "OT",
   "Speech",
@@ -23,6 +32,9 @@ export const DISCIPLINES: Discipline[] = [
   "Psychology",
   "Exercise Phys",
   "Nursing",
+  "Podiatry",
+  "Dietetics",
+  "Trauma Therapy",
 ];
 export const SERVICE_NAME: Record<Discipline, string> = {
   OT: "Occupational Therapy",
@@ -31,10 +43,25 @@ export const SERVICE_NAME: Record<Discipline, string> = {
   Psychology: "Psychology",
   "Exercise Phys": "Exercise Physiology",
   Nursing: "Nursing",
+  Podiatry: "Podiatry",
+  Dietetics: "Dietetics",
+  "Trauma Therapy": "Trauma Therapy",
+};
+export const PRACTITIONER: Record<Discipline, string> = {
+  OT: "Occupational Therapist",
+  Speech: "Speech Pathologist",
+  Physio: "Physiotherapist",
+  Psychology: "Psychologist",
+  "Exercise Phys": "Exercise Physiologist",
+  Nursing: "Nurse",
+  Podiatry: "Podiatrist",
+  Dietetics: "Dietitian",
+  "Trauma Therapy": "Trauma Therapist",
 };
 
-export type Area = "North" | "South" | "East" | "West";
-export const AREAS: Area[] = ["North", "South", "East", "West"];
+/** Medisense works in two regions: Brisbane North and Brisbane South. */
+export type Area = "North" | "South";
+export const AREAS: Area[] = ["North", "South"];
 
 export type VisitType = "Assessment" | "Session" | "Review" | "Discharge" | "Case conference";
 export const VISIT_TYPES: VisitType[] = [
@@ -63,6 +90,46 @@ export const ADMINS = ["Jo Marsh", "Sam Rivera", "Morgan Blake"] as const;
 export const ME = "Jo Marsh";
 export const CLINICAL_LEAD = "Neil Hensley";
 
+/** Working hours on one weekday (1 Monday to 5 Friday), as minutes after midnight. */
+export interface DayHours {
+  wd: number;
+  start: number;
+  end: number;
+}
+
+export type CheckKind =
+  "ahpra" | "insurance" | "blue-card" | "ndis" | "car" | "first-aid" | "manual";
+
+export interface CheckFile {
+  name: string;
+  size: string;
+  /** The uploaded copy, when it's small enough to keep with the record. */
+  data?: string;
+}
+
+/** One registration or check. Whether it has expired is worked out from the date, never stored. */
+export interface StaffCheck {
+  kind: CheckKind;
+  /** "Occupational therapy · OCC0001873" */
+  detail: string;
+  expiryD: number | null;
+  state: "verified" | "review" | "missing" | "rejected";
+  file?: CheckFile;
+  sentD?: number;
+  checkedBy?: string;
+  checkedD?: number;
+  remindedD?: number;
+  askedD?: number;
+  rejectReason?: string;
+  /** What the clinical lead confirms by ticking the row. */
+  tick?: string;
+  /** A newer copy waiting for review; the current one counts until its own expiry. */
+  renewal?: { detail: string; expiryD: number; file: CheckFile; sentD: number };
+}
+
+/** Active, or why someone isn't: "invited" and "pending" can't be booked at all. */
+export type StaffStatus = "active" | "pending" | "invited" | "paused" | "inactive";
+
 export interface Therapist {
   id: string;
   name: string;
@@ -71,19 +138,51 @@ export interface Therapist {
   base: string;
   area: Area;
   children: boolean;
-  blueCard: boolean;
   programs: Program[];
   /** Suburbs covered, beyond the base. */
   covers: string[];
   strengths: string[];
-  /** Room for new clients. */
+  staffId: string;
+  email: string;
+  phone: string;
+  level: "Graduate" | "Clinician" | "Senior";
+  employment: string;
+  startD: number;
+  supervisor: string;
+  status: StaffStatus;
+  week: DayHours[];
+  /** Approved hours that start later, or apply for a set period. */
+  weekChanges: { fromD: number; toD: number | null; week: DayHours[] }[];
+  maxDrive: number;
+  maxVisits: number;
+  sessionMin: number;
+  reviewMin: number;
+  settings: { place: Place; ok: boolean; rule: string }[];
+  services: { name: string; ok: boolean }[];
+  caseload: number;
+  limit: number;
+  /** Places left for new patients. */
   room: number;
-  /** Not working on the workflow's today, and why. */
-  offToday?: string;
-  /** On leave from this time today. */
-  leaveFromMin?: number;
-  /** Hours a week. */
-  hours: number;
+  mix: { program: Program; n: number }[];
+  checks: StaffCheck[];
+  leave: {
+    annual: { left: number; of: number };
+    personal: { left: number; of: number };
+    training: number;
+  };
+  history: { text: string; sub: string; d: number }[];
+  onboarding?: { label: string; done: boolean }[];
+  leaving?: LeavingPlan;
+  /** The saved reply families get while the therapist is away. */
+  away?: { fromD: number; toD: number; text: string };
+}
+
+export interface LeavingPlan {
+  lastD: number;
+  /** HR only. */
+  reason: string;
+  status: "draft" | "confirmed";
+  handover: { patient: string; therapistId: string | null }[];
 }
 
 export interface Contact {
@@ -151,6 +250,20 @@ export interface Visit {
   note?: string;
   offerUntil?: string;
   heldFor?: string;
+  /** The patient is under 18, so the visit needs a current Blue Card. */
+  child?: boolean;
+  /** The service, when it isn't the therapist's standard one. */
+  service?: string;
+  /** "every 2nd Fri" */
+  repeat?: string;
+  /** An assessment of someone already seen, not their first one. */
+  reassess?: boolean;
+  /** Part of the starting data: it starts and finishes on time by itself. */
+  example?: boolean;
+  /** When the therapist started the visit in their portal. */
+  startedMin?: number;
+  /** The kind of community place, when the Dashboard counts it on its own. */
+  venue?: "Daycare" | "Day program";
 }
 
 export type Stage = "needs-review" | "needs-info" | "ready" | "waitlisted" | "declined" | "matched";
@@ -275,6 +388,9 @@ export interface ChangeRequest {
   options: ChangeOption[];
   offered?: number[];
   outcome?: string;
+  /** Sent by the portal because of leave, hours, a closure or a check, not asked for by a family. */
+  cause?: "unwell" | "hours" | "closure" | "check" | "leave";
+  urgent?: boolean;
 }
 
 export interface MissedCase {
@@ -377,39 +493,86 @@ export interface FailedText {
   status: "open" | "fixed";
 }
 
+/** What happens to one booked visit while its therapist is away. */
 export interface LeavePlan {
-  kind: "move" | "cover" | "offer" | null;
-  label: string;
-  sub: string;
+  kind: "move" | "cover" | "telehealth" | "cancel";
+  therapistId?: string;
+  d?: number;
+  start?: number;
+  /** Set when the family must agree first (a new therapist). */
+  family?: "to-ask" | "asked" | "agreed" | "declined";
 }
 
-export interface LeaveClash {
-  id: string;
-  d: number;
-  start: number;
-  patient: string;
-  program: Program;
-  label?: string;
-  type: VisitType;
-  place: string;
-  plan: LeavePlan | null;
-  options: LeavePlan[];
-}
+export type LeaveType =
+  "Annual leave" | "Personal or carer's leave" | "Training" | "Unpaid leave" | "Other";
+export const LEAVE_TYPES: LeaveType[] = [
+  "Annual leave",
+  "Personal or carer's leave",
+  "Training",
+  "Unpaid leave",
+  "Other",
+];
+export type LeavePart = "day" | "morning" | "afternoon" | "hours";
 
 export interface LeaveRequest {
   id: string;
   therapistId: string;
-  type: string;
+  type: LeaveType;
   fromD: number;
   toD: number;
+  part: LeavePart;
+  /** The hours off each day, when it isn't the whole day. */
   fromMin?: number;
+  toMin?: number;
   workDays: number;
+  hours: number;
   askedD: number;
   via: string;
+  status: "draft" | "pending" | "approved" | "taken" | "declined";
+  /** For HR only; never shown to colleagues. */
+  note?: string;
+  away?: string;
+  /** By visit id. A visit without one still needs a plan. */
+  plans: Record<string, LeavePlan>;
+  decidedBy?: string;
+  decidedD?: number;
+  declineReason?: string;
+  certificateNeeded?: boolean;
+}
+
+/** A therapist's request to work different days or hours. The old hours stay until HR approves. */
+export interface HoursRequest {
+  id: string;
+  therapistId: string;
+  week: DayHours[];
+  ongoing: boolean;
+  fromD: number;
+  toD: number | null;
+  /** HR only. */
+  reason: string;
+  summary: string;
+  askedD: number;
   status: "pending" | "approved" | "declined";
-  clashes: LeaveClash[];
-  team?: { name: string; value: string }[];
-  also?: { label: string; value: string }[];
+  decidedBy?: string;
+  declineReason?: string;
+}
+
+/** Days Medisense is shut, for everyone or for some of the team. */
+export interface Closure {
+  id: string;
+  name: string;
+  fromD: number;
+  toD: number;
+  /** Closed from this time; missing means the whole day. */
+  fromMin?: number;
+  scope:
+    | { kind: "everyone" }
+    | { kind: "region"; area: Area }
+    | { kind: "team"; discipline: Discipline; area?: Area }
+    | { kind: "people"; ids: string[] };
+  message: string;
+  moved: number;
+  toldD?: number;
 }
 
 export interface AuditEvent {
@@ -435,15 +598,34 @@ export interface Notice {
   d: number;
   min: number;
   read?: boolean;
+  /** The visit it is about. */
+  about?: string;
 }
 
 export interface Task {
   id: string;
   title: string;
-  owner: string;
+  /** Null until someone takes it. */
+  owner: string | null;
   dueD: number;
   done: boolean;
   source: string;
+  patient?: string;
+  program?: Program;
+  /** The therapist whose patient or work it is about. */
+  therapistId?: string;
+}
+
+/** A finished referral from the last weeks, kept for the Dashboard's counts. */
+export interface PastReferral {
+  id: string;
+  patient: string;
+  program: Program;
+  discipline: Discipline;
+  area: Area;
+  therapistId?: string;
+  receivedD: number;
+  firstVisitD?: number;
 }
 
 export interface FlowState {
@@ -452,10 +634,13 @@ export interface FlowState {
   rev?: number;
   /** The day 0 this state was seeded for (YYYY-MM-DD); a new day starts from a fresh seed. */
   seededFor?: string;
+  /** The day the starting data was written around, YYYY-MM-DD. */
+  startedOn?: string;
   therapists: Therapist[];
   patients: Patient[];
   visits: Visit[];
   referrals: Referral[];
+  pastReferrals: PastReferral[];
   changes: ChangeRequest[];
   missed: MissedCase[];
   closeOff: CloseOffItem[];
@@ -465,6 +650,12 @@ export interface FlowState {
   appRequests: AppRequest[];
   texts: FailedText[];
   leave: LeaveRequest[];
+  hoursRequests: HoursRequest[];
+  closures: Closure[];
+  /** Medisense's own hours by weekday (0 Sunday to 6 Saturday); a closed day has none. */
+  openHours: DayHours[];
+  /** An unfinished Add a therapist form. */
+  newTherapist?: Record<string, unknown>;
   audit: AuditEvent[];
   notices: Notice[];
   tasks: Task[];

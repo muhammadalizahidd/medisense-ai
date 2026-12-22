@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { requireUser } from "@/server/auth";
+import { replyWhileAway } from "@/server/away-reply";
 import { listMessages, messageSchema, sendMessage } from "@/server/chat";
 import { handle, parseId, readJson } from "@/server/http";
 
@@ -23,6 +25,9 @@ export async function POST(request: Request, { params }: Context) {
   return handle(async () => {
     const user = await requireUser("therapist", "client", "admin");
     const { body } = await readJson(request, messageSchema);
-    return { message: await sendMessage(user, parseId((await params).id), body) };
+    const id = parseId((await params).id);
+    const message = await sendMessage(user, id, body);
+    after(() => replyWhileAway(user, id, body));
+    return { message };
   });
 }

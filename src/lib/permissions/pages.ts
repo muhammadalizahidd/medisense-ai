@@ -90,9 +90,10 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/": [],
   "/admin/home": [],
   "/care/users": ["roles.manage"],
-  // Pay rate holders open People and HR for its Pay rates tab only; the other tabs need hr.manage.
-  "/care/hr": ["hr.manage", "pay.view", "pay.manage"],
-  "/care/hr/leave": ["hr.manage"],
+  // Leave and hours move visits, so scheduling works them too; private reasons are left out for
+  // anyone without hr.manage. Pay rates and Timesheets are pages of their own.
+  "/care/hr": ["hr.manage", "therapists.view", "schedule.manage"],
+  "/care/hr/leave": ["hr.manage", "therapists.view", "schedule.manage"],
   "/care/hr/timesheets": ["hr.manage"],
   "/care/hr/pay": ["pay.view", "pay.manage"],
   "/care/messages": ["messages.use"],

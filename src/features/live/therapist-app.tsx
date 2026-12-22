@@ -61,7 +61,6 @@ import { ErrorNote, Skeleton } from "./bits";
 import { ChatOverlay } from "./chat-overlay";
 import { noteParts, partIcon } from "./therapist-home";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
-import { MyEarnings } from "./my-earnings";
 import { SignInForm } from "./sign-in-form";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 import { PrecautionRead, usePrecaution } from "./precaution-read";
@@ -2232,23 +2231,9 @@ function MeTab({
         </div>
         <AppList label="Me">
           <AppRow
-            icon="wallet"
-            tone={kindTone.money}
-            title="My earnings"
-            subtitle="This week, this month, the financial year and what’s pending"
-            subtitleLines={2}
-            onClick={() =>
-              ctx.open(
-                <AppSheet size="large" title="My Earnings" onClose={ctx.close}>
-                  <MyEarnings compact />
-                </AppSheet>,
-              )
-            }
-          />
-          <AppRow
             icon="time"
             tone="teal"
-            title="Change hours"
+            title="Ask to change hours"
             onClick={() =>
               ctx.open(
                 <AppWebView

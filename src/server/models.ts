@@ -142,6 +142,8 @@ export interface UserDoc {
   phone?: string | null;
   /** True once staff have left: they can't sign in. */
   disabled?: boolean;
+  /** Last working day (YYYY-MM-DD) of someone leaving; they can't sign in after it. */
+  lastDay?: string;
   /** Set with a temporary password from User control: they choose their own at next sign-in. */
   mustChangePassword?: boolean;
   lastSignInAt?: Date | null;
@@ -284,6 +286,8 @@ export interface TherapistDoc {
   timeOff?: TimeOff[];
   /** Blocked time. Kept on the clinician so every free-time check already has it. */
   blocks?: ScheduleBlock[];
+  /** Approved hours that start later or last a set time; they replace the weekly hours then. */
+  weeklyChanges?: { id: string; from: string; to: string | null; weekly: WeeklyHours[] }[];
   /** One-off hours for a single date (Brisbane, YYYY-MM-DD) that replace the weekly hours that day. */
   extraDays?: { day: string; start: number; end: number }[];
   profile?: TherapistProfile;

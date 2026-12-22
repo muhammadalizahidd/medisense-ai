@@ -1,4 +1,5 @@
 import { fromAuthored, fromAuthoredDeep } from "./authored";
+import { dayFromIso, dayZero, flowDay, holdClock, nowMin } from "./time";
 import { closeOffRows, therapistOf } from "./derive";
 import type { FlowState, Program } from "./types";
 
@@ -105,8 +106,8 @@ const r = (
   shared,
 });
 
-// Written for the authored day 0, like the seed, and moved to the workflow's today the same way.
-const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
+// Written for the authored day 0, like the seed; `written` puts them on the seed's calendar dates.
+const WRITTEN: Record<RecordTab, RecordRow[]> = {
   assessments: [
     r(
       "ASM-00401",
@@ -157,12 +158,12 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "Private",
       "Speech and language assessment",
       "Report",
-      "aisha-karim",
+      "liam-patel",
       -10,
       "Signed",
       "healthy",
       "signed",
-      "Aisha · Wed 9 Dec\nCo-signed: Neil · Thu 10 Dec",
+      "Liam · Wed 9 Dec\nCo-signed: Neil · Thu 10 Dec",
       "Family · app",
     ),
     r(
@@ -234,12 +235,12 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "Private",
       "Treatment plan v1",
       "2 goals · 8 sessions",
-      "aisha-karim",
+      "liam-patel",
       -7,
       "Active",
       "healthy",
       "active",
-      "Aisha · Thu 10 Dec",
+      "Liam · Thu 10 Dec",
       "Family · app",
     ),
     r(
@@ -319,12 +320,12 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "Private",
       "Goal review",
       "Signed Tue 1 Dec",
-      "aisha-karim",
+      "liam-patel",
       -16,
       "Signed",
       "healthy",
       "signed",
-      "Aisha · Tue 1 Dec",
+      "Liam · Tue 1 Dec",
       "Family · app",
     ),
   ],
@@ -349,12 +350,12 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "NDIS",
       "Discharge summary",
       "Moved interstate",
-      "megan-ross",
+      "jessica-nguyen",
       -9,
       "Signed",
       "healthy",
       "signed",
-      "Megan · Tue 8 Dec",
+      "Jessica · Tue 8 Dec",
       "Family · app\nSupport coordinator",
     ),
     r(
@@ -420,12 +421,12 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "Private",
       "Letter to school",
       "Speech goals for Term 1",
-      "aisha-karim",
+      "liam-patel",
       -6,
       "Signed",
       "healthy",
       "signed",
-      "Aisha · Fri 11 Dec",
+      "Liam · Fri 11 Dec",
       "School · email",
     ),
     r(
@@ -444,11 +445,30 @@ const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
       "Family · app\nSupport coordinator",
     ),
   ],
-});
+};
+
+let written: { on: string; rows: Record<RecordTab, RecordRow[]>; chloe: number } | null = null;
+
+/** The fixed records, on the calendar dates they had when the system was first filled. */
+function fixedRecords(s: FlowState) {
+  const on = s.startedOn ?? flowDay();
+  if (written?.on !== on) {
+    const day = dayFromIso(on) * 86_400_000 + dayZero();
+    const letGo = holdClock({ day, min: nowMin() });
+    try {
+      written = { on, rows: fromAuthoredDeep(WRITTEN), chloe: fromAuthored(-9) };
+    } finally {
+      letGo();
+    }
+  }
+  const by = dayFromIso(on);
+  return { by, rows: written.rows, chloe: written.chloe + by };
+}
 
 /** The rows a tab shows: the fixed records plus what the workflow's state says today. */
 export function recordRows(s: FlowState, tab: RecordTab): RecordRow[] {
-  const rows = [...STATIC[tab]];
+  const fixed = fixedRecords(s);
+  const rows = fixed.rows[tab].map((x) => ({ ...x, d: x.d + fixed.by }));
   if (tab === "assessments") {
     const chloe = s.closeOff.find((c) => c.patient === "Chloe Tran");
     if (chloe)
@@ -463,7 +483,7 @@ export function recordRows(s: FlowState, tab: RecordTab): RecordRow[] {
           "OT initial assessment",
           "Visit not closed off",
           chloe.therapistId,
-          fromAuthored(-9),
+          fixed.chloe,
           "Awaiting close-off",
           "watch",
           "awaiting",

@@ -44,6 +44,9 @@ const SHORT: Record<Discipline, string> = {
   Psychology: "psychologist",
   "Exercise Phys": "exercise physiologist",
   Nursing: "nurse",
+  Podiatry: "podiatrist",
+  Dietetics: "dietitian",
+  "Trauma Therapy": "trauma therapist",
 };
 
 export function MatchTherapist({ id }: { id: string }) {

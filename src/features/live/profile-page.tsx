@@ -14,7 +14,6 @@ import {
   MapPin,
   Phone,
   ShieldCheck,
-  Star,
   UserRound,
   Users,
   type LucideIcon,
@@ -27,17 +26,20 @@ import { Field, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
+import { MyAvailability } from "@/features/admin-flow/people/my-availability";
+import { MyChecks } from "@/features/admin-flow/people/my-checks";
+import { MyLeave } from "@/features/admin-flow/people/my-leave";
+import { ProfileCard } from "@/features/admin-flow/people/profile-card";
+import { useMyRecord } from "@/features/admin-flow/people/staff-record";
+import { checksSummary } from "@/lib/admin-flow/people";
+import type { FlowState, Therapist as FlowTherapist } from "@/lib/admin-flow/types";
 import { AppearanceSettings } from "@/features/appearance/appearance-settings";
 import { api, useResource } from "@/lib/live/client";
-import type { StaffRecordDto } from "@/lib/live/staff";
 import type { SessionUser, TherapistDetailDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
-import { AvailabilityEditor } from "./availability-editor";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
-import { MyLeave } from "./my-leave";
 import { MyTimesheet } from "./my-timesheet";
 import { TherapistRecord } from "./therapist-record";
-import { MyCredentials, engagementTone } from "./staff-profile";
 import { PASSWORD_MIN } from "@/lib/live/password";
 
 type Profile = {
@@ -51,7 +53,8 @@ const allTabs = [
   { id: "availability", label: "Availability" },
   { id: "leave", label: "Leave" },
   { id: "timesheet", label: "Timesheet" },
-  { id: "credentials", label: "Credentials" },
+  { id: "checks", label: "Registration and checks" },
+  { id: "credentials", label: "Registration and checks" },
   { id: "security", label: "Security" },
   { id: "appearance", label: "Appearance" },
 ] as const;
@@ -62,6 +65,7 @@ type TabId =
   | "availability"
   | "leave"
   | "timesheet"
+  | "checks"
   | "credentials"
   | "security"
   | "appearance";
@@ -75,12 +79,9 @@ export function ProfilePage() {
     (e) => e.type === "care",
   );
   const isTherapist = data?.user.role === "therapist";
-  const staff = useResource<{ staff: StaffRecordDto }>(
-    isTherapist ? "/api/me/staff" : null,
-    (e) => e.type === "care",
-  );
-  const s = staff.data?.staff ?? null;
-  const pendingCreds = s?.credentials.filter((c) => c.status !== "Verified").length ?? 0;
+  const mine = useMyRecord(isTherapist);
+  const sum = mine.t ? checksSummary(mine.t) : null;
+  const attention = sum ? sum.expired + sum.missing : 0;
 
   const tabs: { id: TabId; label: string; count?: number; alert?: boolean }[] = isTherapist
     ? [
@@ -89,7 +90,12 @@ export function ProfilePage() {
         { id: "availability", label: "Availability" },
         { id: "leave", label: "Leave" },
         { id: "timesheet", label: "Timesheet" },
-        { id: "credentials", label: "Credentials", count: pendingCreds || undefined, alert: true },
+        {
+          id: "checks",
+          label: "Registration and checks",
+          count: attention || undefined,
+          alert: true,
+        },
         { id: "security", label: "Security" },
         { id: "appearance", label: "Appearance" },
       ]
@@ -105,13 +111,47 @@ export function ProfilePage() {
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data) return <Skeleton className="h-96" />;
   const { user, therapist } = data;
+  // Older links open this tab as "credentials".
+  const wanted = tab === "credentials" ? "checks" : tab;
   // An admin opening a therapist-only tab from an old link lands on details.
-  const current = tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id;
+  const current = tabs.some((t) => t.id === wanted) ? wanted : tabs[0]!.id;
 
   return (
     <>
-      <Identity profile={data} staff={s} />
-      <Tabs label="My profile" tabs={tabs} value={current} onChange={setTab} />
+      {therapist ? (
+        mine.state && mine.t ? (
+          <div className="mb-4">
+            <ProfileCard
+              state={mine.state}
+              t={mine.t}
+              mode="self"
+              photo={
+                <PhotoEdit
+                  owner="therapist"
+                  id={therapist.id}
+                  name={user.name}
+                  photoUrl={therapist.photoUrl}
+                  kind="staff"
+                  size={60}
+                />
+              }
+            />
+          </div>
+        ) : mine.loaded || mine.error ? (
+          <Identity profile={data} />
+        ) : (
+          <Skeleton className="mb-4 h-32" />
+        )
+      ) : (
+        <Identity profile={data} />
+      )}
+      <Tabs
+        label="My profile"
+        look={isTherapist ? "pill" : "line"}
+        tabs={tabs}
+        value={current}
+        onChange={setTab}
+      />
 
       {therapist && (
         <TabPanel id="overview" value={current}>
@@ -129,18 +169,13 @@ export function ProfilePage() {
 
       {therapist && (
         <TabPanel id="availability" value={current}>
-          <AvailabilityEditor
-            key={JSON.stringify([therapist.weekly, therapist.timeOff])}
-            weekly={therapist.weekly}
-            timeOff={therapist.timeOff}
-            onSaved={reload}
-          />
+          <Mine record={mine}>{(state, t) => <MyAvailability state={state} t={t} />}</Mine>
         </TabPanel>
       )}
 
       {therapist && (
         <TabPanel id="leave" value={current}>
-          <MyLeave />
+          <Mine record={mine}>{(state, t) => <MyLeave state={state} t={t} />}</Mine>
         </TabPanel>
       )}
 
@@ -151,15 +186,8 @@ export function ProfilePage() {
       )}
 
       {therapist && (
-        <TabPanel id="credentials" value={current}>
-          <CredentialSteps />
-          {s ? (
-            <MyCredentials s={s} onSaved={staff.reload} />
-          ) : staff.error ? (
-            <ErrorNote message={staff.error} onRetry={staff.reload} />
-          ) : (
-            <Skeleton className="h-64" />
-          )}
+        <TabPanel id="checks" value={current}>
+          <Mine record={mine}>{(_, t) => <MyChecks t={t} />}</Mine>
         </TabPanel>
       )}
 
@@ -176,9 +204,8 @@ export function ProfilePage() {
 
 /* ------------------------------------------------------------------ identity */
 
-function Identity({ profile, staff }: { profile: Profile; staff: StaffRecordDto | null }) {
+function Identity({ profile }: { profile: Profile }) {
   const { user, therapist: t } = profile;
-  const verified = staff?.credentials.filter((c) => c.status === "Verified").length ?? 0;
   const tiles: { label: string; value: string; sub: string; icon: LucideIcon; tone?: "over" }[] = t
     ? [
         {
@@ -198,17 +225,16 @@ function Identity({ profile, staff }: { profile: Profile; staff: StaffRecordDto 
           tone: t.activeClients > t.capacity ? "over" : undefined,
         },
         {
-          label: "Rating",
-          value: t.rating ? `${t.rating.average.toFixed(1)} / 5` : "No ratings",
-          sub: t.rating ? `From ${t.rating.count} reviews` : "Shown after visits",
-          icon: Star,
+          label: "Region",
+          value: t.region,
+          sub: "Where you see patients",
+          icon: MapPin,
         },
         {
-          label: "Credentials",
-          value: staff ? `${verified} of ${staff.credentials.length} verified` : "…",
-          sub: staff?.blocks.length ? "Action needed" : "Register up to date",
-          icon: FileCheck2,
-          tone: staff?.blocks.length ? "over" : undefined,
+          label: "Phone",
+          value: user.phone || "Not added",
+          sub: user.phone ? "For urgent contact" : "Add it in Personal details",
+          icon: Phone,
         },
       ]
     : [
@@ -244,11 +270,7 @@ function Identity({ profile, staff }: { profile: Profile; staff: StaffRecordDto 
             aria-hidden="true"
             className={cn(
               "absolute -right-0.5 -bottom-0.5 size-4 rounded-full border-[3px] border-surface",
-              !staff || staff.status === "Active"
-                ? "bg-healthy-dot"
-                : staff.status === "On Leave"
-                  ? "bg-watch-dot"
-                  : "bg-over-dot",
+              "bg-healthy-dot",
             )}
           />
         </div>
@@ -256,14 +278,8 @@ function Identity({ profile, staff }: { profile: Profile; staff: StaffRecordDto 
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="type-display text-h1 leading-tight text-ink-900">{user.name}</h1>
             <Tag tone="outline">{t ? t.discipline : roleLabel[user.role]}</Tag>
-            {staff && <Tag tone={engagementTone[staff.status]}>{staff.status}</Tag>}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-small text-ink-700">
-            {staff?.staffId && (
-              <span className="rounded-tag bg-sunken px-2 py-0.5 font-mono text-caption text-ink-700">
-                {staff.staffId}
-              </span>
-            )}
             <Meta icon={Mail}>{user.email}</Meta>
             {user.phone && <Meta icon={Phone}>{user.phone}</Meta>}
             {t && <Meta icon={MapPin}>{t.region}</Meta>}
@@ -297,6 +313,24 @@ function Identity({ profile, staff }: { profile: Profile; staff: StaffRecordDto 
         ))}
       </dl>
     </section>
+  );
+}
+
+/** The therapist's own staff record, once it has loaded. */
+function Mine({
+  record,
+  children,
+}: {
+  record: ReturnType<typeof useMyRecord>;
+  children: (state: FlowState, t: FlowTherapist) => ReactNode;
+}) {
+  if (record.state && record.t) return children(record.state, record.t);
+  if (record.error) return <ErrorNote message={record.error} onRetry={record.reload} />;
+  if (!record.loaded) return <Skeleton className="h-96" />;
+  return (
+    <p className="rounded-card border border-dashed border-border-strong px-6 py-10 text-center text-body text-ink-500">
+      Your account isn&apos;t linked to a staff record yet. Ask admin to add you to the team list.
+    </p>
   );
 }
 
@@ -576,31 +610,6 @@ function PreviewRow({
         <dd className="text-ink-900">{children}</dd>
       </div>
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ credentials */
-
-function CredentialSteps() {
-  const steps = [
-    { title: "Add credential", text: "Type, number, expiry and the evidence file" },
-    { title: "Awaiting review", text: "It goes to the Clinical Lead" },
-    { title: "Verified", text: "Required items in date: you can take new patients" },
-  ];
-  return (
-    <ol className="grid gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift md:grid-cols-3">
-      {steps.map((st, i) => (
-        <li key={st.title} className="flex items-start gap-3 bg-surface px-5 py-3.5">
-          <span className="flex size-7 flex-none items-center justify-center rounded-full bg-accent-tint text-caption font-semibold text-accent">
-            {i + 1}
-          </span>
-          <div>
-            <p className="text-small font-semibold text-ink-900">{st.title}</p>
-            <p className="text-caption text-ink-500">{st.text}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 

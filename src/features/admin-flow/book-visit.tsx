@@ -10,6 +10,7 @@ import {
   ListChecks,
   MapPin,
   School,
+  TriangleAlert,
   Video,
   type LucideIcon,
 } from "lucide-react";
@@ -25,9 +26,11 @@ import {
   dayPlan,
   firstBookable,
   firstName,
+  notOffered,
   patientOf,
   therapistOf,
 } from "@/lib/admin-flow/derive";
+import { offLabel } from "@/lib/admin-flow/people";
 import {
   addBusinessDays,
   clock,
@@ -130,6 +133,8 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
   const [repeat, setRepeat] = useState("none");
   const [tell, setTell] = useState({ family: true, reminder: true, therapist: true, gp: false });
   const [busy, setBusy] = useState(false);
+  const [allOut, setAllOut] = useState(false);
+  const [outsideFor, setOutsideFor] = useState<string | null>(null);
   const [typedNote, setNote] = useState<string | null>(null);
 
   const dva = patient?.dva;
@@ -159,10 +164,19 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
         })
       : [];
   if (dva && d > dva.endD)
-    checks.push({ label: `DVA referral ended ${dayShort(dva.endD)}`, ok: false });
+    checks.push({ id: "consent", label: `DVA referral ended ${dayShort(dva.endD)}`, ok: false });
   if (dva && (left ?? 0) <= 0)
-    checks.push({ label: "No DVA sessions left on the referral", ok: false });
-  const ok = checks.length > 0 && checks.every((c) => c.ok);
+    checks.push({ id: "consent", label: "No DVA sessions left on the referral", ok: false });
+  // Another region is allowed only when the person booking says so for this therapist and patient.
+  const pair = `${patientId}|${therapistId}`;
+  const outside = outsideFor === pair;
+  const ok = checks.length > 0 && checks.every((c) => c.ok || (c.warn && outside));
+  const leftOut =
+    patient && therapist
+      ? notOffered(state, { patientId, therapistId, d, start, length, place }).sort(
+          (a, b) => Number(a.warn) - Number(b.warn),
+        )
+      : [];
 
   const repeatOptions = useMemo(() => {
     const max = left !== undefined ? left : 12;
@@ -234,6 +248,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
           therapistId,
           changeId: params.change,
           note,
+          outsideRegion: outside,
         })
       : await act({
           type: "visit.book",
@@ -253,6 +268,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
           note,
           changeId: params.change,
           missedId: params.missed,
+          outsideRegion: outside,
         });
     setBusy(false);
     if (okay)
@@ -363,13 +379,16 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                   onChange={(e) => setTherapistId(e.target.value)}
                 >
                   <option value="">Choose a therapist</option>
-                  {therapists.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                      {t.id === patient?.therapistId ? " · usual therapist" : ""}
-                      {t.offToday ? ` · ${t.offToday}` : ""}
-                    </option>
-                  ))}
+                  {therapists.map((t) => {
+                    const off = offLabel(state, t, d);
+                    return (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                        {t.id === patient?.therapistId ? " · usual therapist" : ""}
+                        {off ? ` · ${off} ${dayShort(d)}` : ""}
+                      </option>
+                    );
+                  })}
                 </Select>
               </label>
             </div>
@@ -586,14 +605,14 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                         </b>
                         <span className="text-caption text-ink-500">
                           {item.isNew
-                            ? `New · ${item.visit.place} · ${item.visit.suburb ?? ""} · until ${clock(
+                            ? `New · ${item.visit.place}${item.visit.suburb ? ` · ${item.visit.suburb}` : ""} · until ${clock(
                                 item.visit.start + item.visit.length,
                               )
                                 .replace(" pm", "")
                                 .replace(" am", "")}`
                             : item.visit.status === "offer"
                               ? `Offer waiting for ${firstName(therapist.name)} · until ${clock(item.visit.start + item.visit.length)}`
-                              : `${item.visit.place} · ${item.visit.suburb ?? ""} · until ${clock(item.visit.start + item.visit.length)}`}
+                              : `${item.visit.place}${item.visit.suburb ? ` · ${item.visit.suburb}` : ""} · until ${clock(item.visit.start + item.visit.length)}`}
                         </span>
                       </span>
                     </li>
@@ -611,7 +630,9 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
               <ul className="mt-3 space-y-2.5">
                 {checks.map((c) => (
                   <li key={c.label} className="flex items-start gap-2.5 text-small">
-                    {c.ok ? (
+                    {c.warn ? (
+                      <TriangleAlert className="size-5 flex-none text-watch" aria-label="Warning" />
+                    ) : c.ok ? (
                       <CircleCheck
                         className="size-5 flex-none fill-healthy text-surface"
                         aria-label="Passed"
@@ -624,11 +645,26 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                     )}
                     <span>
                       <span
-                        className={cn("block font-semibold", c.ok ? "text-ink-900" : "text-over")}
+                        className={cn(
+                          "block font-semibold",
+                          c.ok ? "text-ink-900" : c.warn ? "text-watch" : "text-over",
+                        )}
                       >
                         {c.label}
                       </span>
-                      {c.sub && <span className="text-caption text-ink-500">{c.sub}</span>}
+                      {c.warn ? (
+                        <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-small text-ink-900">
+                          <input
+                            type="checkbox"
+                            checked={outside}
+                            onChange={(e) => setOutsideFor(e.target.checked ? pair : null)}
+                            className="size-4 accent-(--color-accent-fill)"
+                          />
+                          Book outside their region anyway
+                        </label>
+                      ) : (
+                        c.sub && <span className="text-caption text-ink-500">{c.sub}</span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -638,6 +674,28 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
               <p className="mt-3 text-small text-ink-700">
                 Book visit stays off until every check passes.
               </p>
+            )}
+            {leftOut.length > 0 && (
+              <div className="mt-5">
+                <h3 className="label-caps text-ink-500">Not offered for this visit</h3>
+                <ul className="mt-1.5 space-y-1 text-small text-ink-700">
+                  {(allOut ? leftOut : leftOut.slice(0, 4)).map((x) => (
+                    <li key={x.t.id}>
+                      <b className="font-semibold text-ink-900">{x.t.name}</b> · {x.reason}
+                    </li>
+                  ))}
+                </ul>
+                {leftOut.length > 4 && (
+                  <button
+                    type="button"
+                    aria-expanded={allOut}
+                    onClick={() => setAllOut((x) => !x)}
+                    className="mt-1.5 cursor-pointer text-small font-semibold text-accent"
+                  >
+                    {allOut ? "Show fewer" : `Show all ${leftOut.length}`}
+                  </button>
+                )}
+              </div>
             )}
             {dva && sessionNo && (
               <div className="mt-4 rounded-card border border-watch-dot bg-watch-bg p-4 text-small">

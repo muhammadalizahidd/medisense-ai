@@ -17,8 +17,8 @@ import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
-import { firstName, patientOf, therapistOf } from "@/lib/admin-flow/derive";
-import { clock, clockRange, dayShort, NOW_MIN } from "@/lib/admin-flow/time";
+import { firstName, patientOf, therapistOf, freeColleagues } from "@/lib/admin-flow/derive";
+import { clock, clockRange, dayShort, nowMin } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState, type Visit } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
 import { FlowProgram, Initials } from "./ui";
@@ -47,11 +47,9 @@ export function VisitPopup({
   const [mode, setMode] = useState<"therapist" | "message" | "cancel" | null>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const ended = v.d < 0 || (v.d === 0 && v.start + v.length <= NOW_MIN);
+  const ended = v.d < 0 || (v.d === 0 && v.start + v.length <= nowMin());
   const contact = p?.contact;
-  const sameDiscipline = state.therapists.filter(
-    (x) => x.discipline === t?.discipline && x.id !== v.therapistId && !x.offToday,
-  );
+  const sameDiscipline = freeColleagues(state, v);
 
   const status =
     v.status === "cancelled"

@@ -12,9 +12,9 @@ import {
   TriangleAlert,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { api, useResource } from "@/lib/live/client";
@@ -33,8 +33,7 @@ import {
   type ScheduleRequestDto,
   type ScheduleVisit,
 } from "@/lib/live/schedule-view";
-import type { TherapistHomeDto, TimeOffDto, WeeklyHoursDto } from "@/lib/live/types";
-import { AvailabilityEditor } from "../availability-editor";
+import type { TherapistHomeDto } from "@/lib/live/types";
 import {
   clock12,
   dayMonth,
@@ -384,11 +383,7 @@ export function BeforeVisitsCard({ events }: { events: ScheduleVisit[] }) {
   );
 }
 
-type Mine = { weekly: WeeklyHoursDto[]; timeOff: TimeOffDto[] };
-
 export function AvailabilityCard({ s }: { s: ScheduleState }) {
-  const [open, setOpen] = useState(false);
-  const mine = useResource<Mine>("/api/me/availability");
   const w = useWeekStats(s);
   const d = s.data;
   if (!d) return null;
@@ -411,13 +406,12 @@ export function AvailabilityCard({ s }: { s: ScheduleState }) {
     <RailCard
       title="My availability"
       action={
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="cursor-pointer text-small font-semibold text-accent hover:underline"
+        <Link
+          href="/profile?tab=availability"
+          className="text-small font-semibold text-accent hover:underline"
         >
-          Edit
-        </button>
+          Ask for a change
+        </Link>
       }
     >
       <dl className="flex flex-col divide-y divide-dashed divide-border-strong text-small">
@@ -428,22 +422,6 @@ export function AvailabilityCard({ s }: { s: ScheduleState }) {
         <Row k="Leave" v={leave[0] ?? "None this week"} />
         {w && <Row k="This week" v={`${hm(w.bookedMin)} of ${hm(w.capacityMin)} booked`} />}
       </dl>
-      {open && mine.data && (
-        <Sheet
-          title="My availability"
-          description="Your working days and hours."
-          onClose={() => setOpen(false)}
-        >
-          <AvailabilityEditor
-            weekly={mine.data.weekly}
-            timeOff={mine.data.timeOff}
-            onSaved={() => {
-              mine.reload();
-              s.reload();
-            }}
-          />
-        </Sheet>
-      )}
     </RailCard>
   );
 }

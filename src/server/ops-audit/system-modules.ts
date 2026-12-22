@@ -320,9 +320,13 @@ export async function systemModules(
           count: sheetsWaiting,
           level: sheetsWaiting ? "watch" : "calm",
         },
-        { label: "Credentials expired", count: credExpired, level: credExpired ? "alert" : "calm" },
         {
-          label: "Credentials ending in 30 days",
+          label: "Registration and checks expired",
+          count: credExpired,
+          level: credExpired ? "alert" : "calm",
+        },
+        {
+          label: "Registration and checks ending in 30 days",
           count: credSoon,
           level: credSoon ? "watch" : "calm",
         },

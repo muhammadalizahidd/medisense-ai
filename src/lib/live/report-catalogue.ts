@@ -269,7 +269,7 @@ export const reports: ReportDef[] = [
     columns: [
       { key: "clinician", label: "Clinician", kind: "text", required: true },
       { key: "discipline", label: "Discipline", kind: "text" },
-      { key: "credential", label: "Credentials", kind: "text" },
+      { key: "credential", label: "Registration and checks", kind: "text" },
       { key: "capacity", label: "Capacity hours", kind: "number" },
       { key: "booked", label: "Booked hours", kind: "number" },
       { key: "delivered", label: "Delivered hours", kind: "number" },

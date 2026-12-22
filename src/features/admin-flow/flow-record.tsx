@@ -26,7 +26,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { firstName, patientOf, therapistOf } from "@/lib/admin-flow/derive";
 import { recordRows } from "@/lib/admin-flow/records";
-import { clock, dayRelative, dayShort, dayYear } from "@/lib/admin-flow/time";
+import { clock, dayFromIso, dayRelative, dayShort, dayYear, flowDay } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState, type Patient } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
 import { FlowProgram, FlowScreen, Initials } from "./ui";
@@ -70,8 +70,19 @@ interface SessionRow {
   note: { label: string; tone: string };
 }
 
+/** Dates written with the starting data stay on the calendar day they had then. */
+function firstDates(state: FlowState) {
+  const base = dayFromIso(state.startedOn ?? flowDay());
+  return {
+    base,
+    on: (d: number) => dayShort(base + d),
+    onYear: (d: number) => dayYear(base + d),
+  };
+}
+
 /** The full story for the patient the walkthrough follows. Others are built from the workflow. */
 function harper(state: FlowState) {
+  const { base, on, onYear } = firstDates(state);
   const s6 = state.visits.find((v) => v.patientId === "harper-nguyen" && v.label === "S6");
   const s6Change = state.changes.find(
     (c) => c.visitId === s6?.id && (c.status === "new" || c.status === "waiting"),
@@ -79,31 +90,31 @@ function harper(state: FlowState) {
   const sessions: SessionRow[] = [
     {
       no: "S1",
-      d: -57,
+      d: base - 57,
       kind: "Session · 60 min",
       where: "Home",
       attendance: att("Attended"),
-      note: ok(`Signed ${dayShort(-57)}`),
+      note: ok(`Signed ${on(-57)}`),
     },
     {
       no: "S2",
-      d: -43,
+      d: base - 43,
       kind: "Session · 60 min",
       where: "Home",
       attendance: att("Attended"),
-      note: ok(`Signed ${dayShort(-42)}`),
+      note: ok(`Signed ${on(-42)}`),
     },
     {
       no: "S3",
-      d: -29,
+      d: base - 29,
       kind: "Session · 60 min",
       where: "Home",
       attendance: att("Attended"),
-      note: ok(`Signed ${dayShort(-29)}`),
+      note: ok(`Signed ${on(-29)}`),
     },
     {
       no: "—",
-      d: -22,
+      d: base - 22,
       kind: "Session",
       where: "Home",
       attendance: { label: "Cancelled by Linh · sick", tone: "bg-sunken text-ink-700" },
@@ -111,20 +122,20 @@ function harper(state: FlowState) {
     },
     {
       no: "S4",
-      d: -15,
+      d: base - 15,
       kind: "Session · 60 min",
       where: "Home",
       attendance: att("Attended"),
-      note: ok(`Signed ${dayShort(-13)}`),
+      note: ok(`Signed ${on(-13)}`),
     },
     {
       no: "S5",
-      d: -1,
+      d: base - 1,
       kind: "Session · 45 min",
       where: "Telehealth",
       attendance: att("Attended"),
       note: {
-        label: `Not signed yet · due ${dayShort(1).slice(0, 6)}`,
+        label: `Not signed yet · due ${on(1).slice(0, 6)}`,
         tone: "bg-watch-bg text-watch",
       },
     },
@@ -146,10 +157,10 @@ function harper(state: FlowState) {
     assessment: {
       id: "ASM-00412",
       title: "OT initial assessment report · ASM-00412",
-      sub: `Assessed ${dayShort(-71)} · signed by Sarah Thompson ${dayShort(-69)} · reviewed by Neil Hensley, clinical lead, ${dayShort(-66)}`,
+      sub: `Assessed ${on(-71)} · signed by Sarah Thompson ${on(-69)} · reviewed by Neil Hensley, clinical lead, ${on(-66)}`,
       status: "Signed · 1 addendum",
       addendum: {
-        title: `Addendum · ${dayShort(-44)}`,
+        title: `Addendum · ${on(-44)}`,
         sub: "Goal 2 baseline corrected from 6 s to 4 s · reason: typing error · original kept",
       },
       summary: [
@@ -157,44 +168,44 @@ function harper(state: FlowState) {
         ["Recommendation", "12 sessions, fortnightly"],
         ["Present", "Harper and Linh (mother)"],
         ["Home program", "Weekly · week 9"],
-        ["Consent", `Signed by Linh · ${dayShort(-71).slice(4)}`],
+        ["Consent", `Signed by Linh · ${on(-71).slice(4)}`],
         ["Shared with", "Linh (app) · support coordinator"],
       ] as [string, string][],
       trail: [
         {
           title: "Draft created by Sarah",
-          sub: `${dayShort(-71)} · 4:05 pm · from the visit`,
+          sub: `${on(-71)} · 4:05 pm · from the visit`,
           tone: "neutral",
         },
-        { title: "Signed by Sarah", sub: `${dayShort(-69)} · 10:12 am`, tone: "healthy" },
-        { title: "Plan TP-00198 created", sub: `${dayShort(-69)} · 10:15 am`, tone: "available" },
+        { title: "Signed by Sarah", sub: `${on(-69)} · 10:12 am`, tone: "healthy" },
+        { title: "Plan TP-00198 created", sub: `${on(-69)} · 10:15 am`, tone: "available" },
         {
           title: "Reviewed by Neil Hensley",
-          sub: `${dayShort(-66)} · 8:40 am · clinical lead`,
+          sub: `${on(-66)} · 8:40 am · clinical lead`,
           tone: "healthy",
         },
         {
           title: "Shared with Linh in the app",
-          sub: `${dayShort(-66)} · 9:02 am · opened 7:48 pm`,
+          sub: `${on(-66)} · 9:02 am · opened 7:48 pm`,
           tone: "available",
         },
         {
           title: "Emailed to support coordinator",
-          sub: `${dayShort(-66)} · 9:05 am · by Jo Marsh`,
+          sub: `${on(-66)} · 9:05 am · by Jo Marsh`,
           tone: "available",
         },
         {
           title: "Addendum by Sarah",
-          sub: `${dayShort(-44)} · 2:20 pm · reason recorded`,
+          sub: `${on(-44)} · 2:20 pm · reason recorded`,
           tone: "watch",
         },
       ] as Trail[],
     },
     plan: {
       id: "TP-00198",
-      sub: `Signed by Sarah Thompson ${dayShort(-69)} · agreed with Linh ${dayShort(-69)} · reviewed by Neil Hensley ${dayShort(-66)}`,
+      sub: `Signed by Sarah Thompson ${on(-69)} · agreed with Linh ${on(-69)} · reviewed by Neil Hensley ${on(-66)}`,
       facts: [
-        ["Plan dates", `${dayYear(-57).slice(4)} → ${dayYear(112).slice(4)}`],
+        ["Plan dates", `${onYear(-57).slice(4)} → ${onYear(112).slice(4)}`],
         ["Sessions", "12 · fortnightly · 5 used"],
         ["Review", "After session 6"],
         ["Home program", "Weekly · week 9 · 3 of 4 days last week"],
@@ -226,26 +237,26 @@ function harper(state: FlowState) {
         },
       ],
       trail: [
-        { title: "Plan signed by Sarah", sub: `${dayShort(-69)} · 10:15 am`, tone: "healthy" },
+        { title: "Plan signed by Sarah", sub: `${on(-69)} · 10:15 am`, tone: "healthy" },
         {
           title: "Agreed by Linh in the app",
-          sub: `${dayShort(-69)} · 6:02 pm`,
+          sub: `${on(-69)} · 6:02 pm`,
           tone: "available",
         },
-        { title: "Reviewed by Neil Hensley", sub: `${dayShort(-66)} · 8:42 am`, tone: "healthy" },
+        { title: "Reviewed by Neil Hensley", sub: `${on(-66)} · 8:42 am`, tone: "healthy" },
         {
           title: "Goals updated from S5",
-          sub: `${dayShort(-1)} · 4:50 pm · by Sarah`,
+          sub: `${on(-1)} · 4:50 pm · by Sarah`,
           tone: "neutral",
         },
       ] as Trail[],
     },
     sessions,
     sessionTrail: [
-      { title: "S4 note signed by Sarah", sub: `${dayShort(-13)} · 4:12 pm`, tone: "healthy" },
+      { title: "S4 note signed by Sarah", sub: `${on(-13)} · 4:12 pm`, tone: "healthy" },
       {
         title: "S5 marked attended",
-        sub: `${dayShort(-1)} · 4:47 pm · telehealth`,
+        sub: `${on(-1)} · 4:47 pm · telehealth`,
         tone: "neutral",
       },
       ...(s6Change
@@ -261,10 +272,10 @@ function harper(state: FlowState) {
     used: 5,
     total: 12,
     nextD: s6?.d,
-    planEnds: 112,
-    fundingEnds: 88,
-    unsigned: { label: `S5 note (${dayShort(-1)}) not signed · due ${dayShort(1).slice(0, 6)}` },
-    reviewAfter: s6?.d ?? 6,
+    planEnds: base + 112,
+    fundingEnds: base + 88,
+    unsigned: { label: `S5 note (${on(-1)}) not signed · due ${on(1).slice(0, 6)}` },
+    reviewAfter: s6?.d ?? base + 6,
   };
 }
 
@@ -274,6 +285,7 @@ const ok = (label: string) => ({ label, tone: "bg-healthy-bg text-healthy" });
 function Record({ state, p }: { state: FlowState; p: Patient }) {
   const t = therapistOf(state, p.therapistId);
   const tFirst = t ? firstName(t.name) : "the therapist";
+  const { on, onYear } = firstDates(state);
   const full = p.id === "harper-nguyen" ? harper(state) : null;
   const assessmentRow = recordRows(state, "assessments").find((r) => r.patientId === p.id);
   const planRow = recordRows(state, "plans").find((r) => r.patientId === p.id);
@@ -314,7 +326,7 @@ function Record({ state, p }: { state: FlowState; p: Patient }) {
   const reviewHref = `/care/schedule/book?patient=${p.id}${p.therapistId ? `&therapist=${p.therapistId}` : ""}&type=Review&from=record`;
   const steps = full
     ? [
-        { label: "Assessment", sub: `Signed ${dayShort(-69)}`, pct: 100 },
+        { label: "Assessment", sub: `Signed ${on(-69)}`, pct: 100 },
         { label: "Treatment plan", sub: "TP-00198 v1 · active", pct: 100 },
         {
           label: "Sessions",
@@ -421,7 +433,7 @@ function Record({ state, p }: { state: FlowState; p: Patient }) {
                 icon: Bell,
                 tone: "watch",
                 title: `Remind ${tFirst} about the NDIS report`,
-                sub: `Due ${dayShort(60)} · reminder set for ${dayShort(46)}`,
+                sub: `Due ${on(60)} · reminder set for ${on(46)}`,
                 action: <RemindButton p={p} label="Remind now" detail="NDIS progress report due" />,
               },
             ]
@@ -666,7 +678,7 @@ function Record({ state, p }: { state: FlowState; p: Patient }) {
                                 <span>
                                   <b className="block text-body text-ink-900">{g.goal}</b>
                                   <span className="text-ink-500">
-                                    Target by {dayYear(112).slice(4)}
+                                    Target by {onYear(112).slice(4)}
                                   </span>
                                 </span>
                               </span>
@@ -674,7 +686,7 @@ function Record({ state, p }: { state: FlowState; p: Patient }) {
                             <td className="py-3 text-ink-900">{g.baseline}</td>
                             <td className="py-3">
                               <b className="block text-ink-900">{g.latest}</b>
-                              <span className="text-ink-500">{dayShort(-1)}</span>
+                              <span className="text-ink-500">{on(-1)}</span>
                             </td>
                             <td className="py-3 text-ink-900">{g.target}</td>
                             <td className="w-44 py-3">
@@ -703,7 +715,7 @@ function Record({ state, p }: { state: FlowState; p: Patient }) {
                 <Card title="Plan versions">
                   <p className="flex items-center gap-2 border-b border-border py-2 text-small text-ink-900">
                     <CircleCheck className="size-4 text-healthy" aria-hidden="true" />
-                    <b>v1</b> Signed {dayShort(-69)} · active
+                    <b>v1</b> Signed {on(-69)} · active
                     <button
                       type="button"
                       className="ml-auto cursor-pointer font-semibold text-accent"

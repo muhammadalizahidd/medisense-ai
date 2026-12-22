@@ -74,12 +74,12 @@ export async function staffPasswordHash() {
   return bcrypt.hash(password, 11);
 }
 
-/** Jo runs intake, scheduling and finance; Neil is the Super Admin and Clinical Lead. */
+/** Jo runs intake, scheduling, finance and the therapist directory; Neil is the Super Admin and Clinical Lead. */
 export const seedAdmins = [
   {
     name: "Jo Marsh",
     email: "jo.marsh@medisense.test",
-    staffRoles: ["Intake Officer", "Scheduler", "Finance"] as StaffRole[],
+    staffRoles: ["Intake Officer", "Scheduler", "Finance", "Therapist Coordinator"] as StaffRole[],
   },
   {
     name: "Neil Hensley",

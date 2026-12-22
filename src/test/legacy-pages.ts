@@ -60,9 +60,10 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/daily-audit/history": [OPS],
   "/care/daily-audit/settings": [OPS],
   "/care/referrals/automation": [SCHED, OPS],
-  // Since pay rates (28 Nov 2026), Finance opens People and HR for its Pay rates tab.
-  "/care/hr": [LEAD, OPS, FIN, FINM],
-  "/care/hr/leave": [LEAD, OPS],
+  // Since 22 Dec 2026 leave is worked in People and HR, by the people who worked Leave requests, and
+  // Finance opens Pay rates as a page of its own.
+  "/care/hr": [LEAD, OPS, TCO, SCHED],
+  "/care/hr/leave": [LEAD, OPS, TCO, SCHED],
   "/care/hr/timesheets": [LEAD, OPS],
   "/care/hr/pay": [LEAD, OPS, FIN, FINM],
   "/care/messages": [INTAKE, FIN, FINM, OPS, LEAD, MSG],

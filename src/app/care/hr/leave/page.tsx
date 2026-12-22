@@ -1,6 +1,6 @@
 import { TabRedirect } from "@/components/ui/tab-redirect";
 
-/** Leave and absence is now a tab of People and HR. */
+/** Leave requests are a tab of People and HR. */
 export default function Page({
   searchParams,
 }: {

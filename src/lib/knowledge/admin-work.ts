@@ -8,13 +8,32 @@ import {
   openReferrals,
   openTexts,
   oversightCounts,
-  pendingLeave,
   referralCounts,
   therapistOf,
 } from "@/lib/admin-flow/derive";
+import {
+  headlineNumbers,
+  listHref,
+  NO_FILTERS,
+  roomFor,
+  taskCounts,
+  teamToday,
+  therapyCounts,
+  visitsIn,
+} from "@/lib/admin-flow/dashboard";
+import {
+  CHECK_SHORT,
+  checksQueue,
+  hrCounts,
+  leaveNotReady,
+  leaveVisits,
+  notDecidedInTime,
+  pendingHours,
+  pendingLeaveList,
+} from "@/lib/admin-flow/people";
 import { seedFlow } from "@/lib/admin-flow/seed";
 import { dayShort } from "@/lib/admin-flow/time";
-import type { FlowState } from "@/lib/admin-flow/types";
+import { SERVICE_NAME, type FlowState } from "@/lib/admin-flow/types";
 import type { AnswerItem } from "./state";
 
 type Result = { title: string; summary: string; items: AnswerItem[]; source: string };
@@ -28,6 +47,7 @@ const AREAS = [
   "leave",
   "oversight",
   "requests",
+  "practice",
 ] as const;
 export type AdminArea = (typeof AREAS)[number];
 export const ADMIN_AREAS: readonly string[] = AREAS;
@@ -41,6 +61,31 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
   const s = flow ?? seedFlow();
   const name = (id: string | null | undefined) => therapistOf(s, id)?.name ?? "—";
   switch (area as AdminArea | undefined) {
+    case "practice": {
+      const n = headlineNumbers(s, NO_FILTERS);
+      const team = teamToday(s, NO_FILTERS);
+      const tasks = taskCounts(s, NO_FILTERS);
+      const room = roomFor(s, NO_FILTERS);
+      return {
+        title: "The practice today",
+        summary: `${n.visits} visits today (${n.initial + n.review} assessments, ${n.sessions} sessions, ${n.telehealth} by telehealth). ${team.working} of ${team.total} therapists are working. ${tasks.open} open tasks, ${tasks.overdue} overdue and ${tasks.noOwner} with no owner. ${room.total} places are free for new patients.`,
+        items: [
+          ...therapyCounts(s, visitsIn(s, NO_FILTERS)).map((x) => ({
+            label: SERVICE_NAME[x.key],
+            detail: `${x.n} visits today`,
+            href: listHref({ ...NO_FILTERS, therapy: x.key }, { show: "visits" }),
+          })),
+          ...room.rows.map((r) => ({
+            label: `Room in ${SERVICE_NAME[r.discipline]}`,
+            detail: r.cells
+              .map((c) => (c.team ? `${c.area} ${c.n} places` : `${c.area} no therapist`))
+              .join(" · "),
+            href: listHref({ ...NO_FILTERS, therapy: r.discipline }, { show: "room" }),
+          })),
+        ],
+        source: "Dashboard",
+      };
+    }
     case "referrals": {
       const c = referralCounts(s);
       return {
@@ -100,16 +145,34 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
       };
     }
     case "leave": {
-      const list = pendingLeave(s);
+      const c = hrCounts(s);
+      const look = {
+        review: "waiting for review",
+        expired: "expired",
+        renew: "due for renewal",
+        missing: "missing",
+      };
       return {
-        title: "Leave requests",
-        summary: `${list.length} leave requests waiting. Leave is approved only once every booked visit in that time has a plan.`,
-        items: list.map((l) => ({
-          label: `${name(l.therapistId)} · ${l.type}`,
-          detail: `${dayShort(l.fromD)} – ${dayShort(l.toD)} · ${l.clashes.filter((c) => !c.plan).length} of ${l.clashes.length} visits still need a plan`,
-          href: `/care/therapists/leave?id=${l.id}`,
-        })),
-        source: "Leave requests",
+        title: "People and HR",
+        summary: `${c.total} waiting: ${c.leave} leave requests (${c.late} not decided in time), ${c.hours} change of hours and ${c.checks} registration and checks. Leave is approved only once every booked visit in that time has a plan; only the clinical lead verifies checks.`,
+        items: [
+          ...pendingLeaveList(s).map((l) => ({
+            label: `${name(l.therapistId)} · ${l.type}`,
+            detail: `${dayShort(l.fromD)} – ${dayShort(l.toD)} · ${notDecidedInTime(l) ? "not decided in time · " : ""}${leaveNotReady(s, l).length} of ${leaveVisits(s, l).length} visits still need a plan`,
+            href: `/care/hr?id=${l.id}`,
+          })),
+          ...pendingHours(s).map((h) => ({
+            label: `${name(h.therapistId)} · change of hours`,
+            detail: `${h.summary} from ${dayShort(h.fromD)}`,
+            href: `/care/hr?tab=hours&id=${h.id}`,
+          })),
+          ...checksQueue(s).map((x) => ({
+            label: `${x.t.name} · registration and checks`,
+            detail: `${x.check ? CHECK_SHORT[x.check.kind] : "Check"} ${look[x.group]}`,
+            href: `/care/hr?tab=checks&id=${x.t.id}`,
+          })),
+        ],
+        source: "People and HR",
       };
     }
     case "oversight": {

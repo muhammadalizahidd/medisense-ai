@@ -1,7 +1,15 @@
-import { authoredAddBusinessDays, authoredWorkday, fromAuthoredDeep } from "./authored";
-import { FLOW_DAY, NOW_MIN } from "./time";
+import {
+  authoredAddBusinessDays,
+  authoredWorkday,
+  fromAuthored,
+  fromAuthoredDeep,
+} from "./authored";
+import { shapeDashboard } from "./dashboard-seed";
+import { countLeave, dayBlocks, hoursOn, outsideHours, personBlock } from "./people";
+import { peopleSeed, reserved } from "./people-seed";
+import { rollForward } from "./roll";
+import { CLOSE_MIN, flowDay, holdClock, nowMin, SEED_MOMENT, weekday } from "./time";
 import type {
-  Area,
   AuditEvent,
   ChangeRequest,
   Discipline,
@@ -10,7 +18,6 @@ import type {
   Place,
   Program,
   Referral,
-  Therapist,
   Visit,
   VisitType,
 } from "./types";
@@ -21,103 +28,13 @@ import type {
  * typed in twice.
  */
 
-export const FLOW_VERSION = 5;
+export const FLOW_VERSION = 10;
 
-const t = (
-  id: string,
-  name: string,
-  discipline: Discipline,
-  base: string,
-  area: Area,
-  extra: Partial<Therapist> = {},
-): Therapist => ({
-  id,
-  name,
-  initials: name
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2),
-  discipline,
-  base,
-  area,
-  children: true,
-  blueCard: true,
-  programs: ["NDIS", "Early Childhood", "Aged Care", "DVA", "Workers Comp", "Private"],
-  covers: [],
-  strengths: [],
-  room: 1,
-  hours: 38,
-  ...extra,
-});
+const letGo = holdClock(SEED_MOMENT);
+const held = reserved();
 
-const THERAPISTS: Therapist[] = [
-  t("sarah-thompson", "Sarah Thompson", "OT", "Aspley", "North", {
-    covers: ["Bracken Ridge", "Chermside West", "Wooloowin", "Stafford", "Geebung", "Zillmere"],
-    strengths: ["Autism experience", "Paediatric OT"],
-    room: 2,
-    hours: 28,
-  }),
-  t("megan-ross", "Megan Ross", "OT", "Sandgate", "North", {
-    covers: ["Bracken Ridge", "Deagon", "Brighton"],
-    strengths: ["Paediatrics"],
-    room: 1,
-  }),
-  t("james-whitfield", "James Whitfield", "OT", "Chermside", "North", {
-    covers: ["Bracken Ridge", "Kedron", "Aspley"],
-    strengths: ["Paediatrics"],
-    room: 3,
-    leaveFromMin: 13 * 60,
-  }),
-  t("daniel-okafor", "Daniel Okafor", "OT", "Kedron", "North", {
-    children: false,
-    covers: ["Nundah", "Wavell Heights", "Kedron"],
-    strengths: ["Home modifications", "Aged care"],
-    room: 2,
-  }),
-  t("emma-clarke", "Emma Clarke", "OT", "Mitchelton", "West", {
-    covers: ["Everton Park", "Stafford"],
-    strengths: ["Paediatrics"],
-    room: 4,
-  }),
-  t("ben-holloway", "Ben Holloway", "OT", "Carindale", "East", {
-    children: false,
-    strengths: ["Aged care"],
-  }),
-  t("priya-raman", "Priya Raman", "OT", "Indooroopilly", "West", { strengths: ["Hand therapy"] }),
-  t("hannah-cole", "Hannah Cole", "OT", "Sunnybank", "South", { strengths: ["Paediatrics"] }),
-  t("tom-fitzgerald", "Tom Fitzgerald", "OT", "Wynnum", "East", { strengths: ["Driving"] }),
-  t("aisha-karim", "Aisha Karim", "Speech", "Stafford", "North", {
-    covers: ["Geebung", "Zillmere", "Aspley"],
-    strengths: ["Early childhood", "AAC"],
-  }),
-  t("marcus-bell", "Marcus Bell", "Speech", "Albany Creek", "West", {
-    covers: ["Geebung", "Aspley"],
-    strengths: ["Stuttering"],
-    room: 1,
-  }),
-  t("liam-patel", "Liam Patel", "Speech", "Ashgrove", "West", { room: 0 }),
-  t("grace-lin", "Grace Lin", "Speech", "Holland Park", "South", {
-    covers: ["Zillmere"],
-    room: 2,
-  }),
-  t("sophie-ward", "Sophie Ward", "Speech", "Toowong", "West", { offToday: "day off" }),
-  t("olivia-reyes", "Olivia Reyes", "Physio", "Nundah", "North", { strengths: ["Falls"] }),
-  t("ryan-cole", "Ryan Cole", "Physio", "Coorparoo", "South"),
-  t("zara-ahmed", "Zara Ahmed", "Physio", "Bulimba", "East"),
-  t("jacob-morris", "Jacob Morris", "Physio", "Kenmore", "West", { offToday: "day off" }),
-  t("nadia-hassan", "Nadia Hassan", "Psychology", "Paddington", "West"),
-  t("isaac-moore", "Isaac Moore", "Psychology", "Annerley", "South"),
-  t("ella-brown", "Ella Brown", "Psychology", "Red Hill", "West", { offToday: "leave" }),
-  t("chloe-adams", "Chloe Adams", "Exercise Phys", "Morningside", "East"),
-  t("sam-lee", "Sam Lee", "Exercise Phys", "Kelvin Grove", "West"),
-  t("rosa-diaz", "Rosa Diaz", "Nursing", "Stones Corner", "South", { children: false }),
-  t("kate-morgan", "Kate Morgan", "Nursing", "Mitchelton", "West", { children: false }),
-  t("ruth-evans", "Ruth Evans", "Nursing", "Wilston", "West", {
-    children: false,
-    offToday: "day off",
-  }),
-];
+const PEOPLE = peopleSeed();
+const THERAPISTS = PEOPLE.therapists;
 
 const contact = (
   name: string,
@@ -209,7 +126,7 @@ const PATIENTS: Patient[] = [
     5,
     "Early Childhood",
     "Speech",
-    "aisha-karim",
+    "liam-patel",
     "Stafford",
     "12 Webster Rd, Stafford 4053",
     contact("Rob Fletcher", "father", "0412 555 431", "email"),
@@ -265,7 +182,7 @@ const PATIENTS: Patient[] = [
     7,
     "NDIS",
     "OT",
-    "megan-ross",
+    "jessica-nguyen",
     "Deagon",
     "7 Cremorne Rd, Deagon 4017",
     contact("Sophie Shaw", "mother", "0412 555 733"),
@@ -278,8 +195,8 @@ const PATIENTS: Patient[] = [
     "Aged Care",
     "OT",
     "daniel-okafor",
-    "Kedron",
-    "3 Park Rd, Kedron 4031",
+    "Yeronga",
+    "3 Park Rd, Yeronga 4104",
     contact("June Harris", "daughter", "0412 555 912", "call"),
     { status: "on-hold" },
   ),
@@ -295,6 +212,16 @@ const PATIENTS: Patient[] = [
     contact("Charlotte Anderson", "self", "0412 555 841", "call"),
   ),
 ];
+
+/** The first authored day from `d` that falls on a day the therapist works. */
+function workingFrom(id: string, d: number) {
+  const who = THERAPISTS.find((t) => t.id === id);
+  let a = d;
+  while (who && (!authoredWorkday(a) || dayBlocks(PEOPLE, who, fromAuthored(a)).length)) a += 1;
+  return a;
+}
+/** Liam Patel works three days a week, so his school visit goes on the next one. */
+const LILY = workingFrom("liam-patel", 1);
 
 let ref = 1002400;
 const visits: Visit[] = [];
@@ -317,7 +244,17 @@ function v(
 ) {
   const [h, m] = at.split(":").map(Number);
   const start = (h ?? 9) * 60 + (m ?? 0);
-  const past = d < 0 || (d === 0 && start + length <= NOW_MIN);
+  // Nobody has a visit on a day they don't work, are away, or aren't cleared for.
+  const who = THERAPISTS.find((t) => t.id === therapistId);
+  const real = fromAuthored(d);
+  const place = extra.place ?? "Home";
+  if (
+    !who ||
+    dayBlocks(PEOPLE, who, real).some((b) => b.start < start + length && start < b.end) ||
+    personBlock(who, { program: extra.program, child: false, place, d: real })
+  )
+    return;
+  const past = d < 0 || (d === 0 && start + length <= nowMin());
   ref += 1;
   visits.push({
     id: `v${ref}`,
@@ -350,39 +287,39 @@ v("sarah-thompson", 0, "Noah Bennett", "14:00", 60, "C", {
   label: "School team · meeting",
   travel: { min: 12, km: 6 },
 });
-v("aisha-karim", 0, "Zoe Patel", "10:00", 45, "S", {
+v("liam-patel", 0, "Zoe Patel", "10:00", 45, "S", {
   program: "NDIS",
   suburb: "Stafford",
   closedOff: false,
 });
-v("aisha-karim", 0, "Grace Okoye", "11:30", 45, "S", {
+v("liam-patel", 0, "Grace Okoye", "11:30", 45, "S", {
   program: "Private",
   place: "Telehealth",
   travel: { min: 16, km: 9 },
 });
-v("aisha-karim", 0, "Ruby Nolan", "14:00", 45, "S", { program: "NDIS", suburb: "Geebung" });
-v("aisha-karim", 0, "Jasper Lee", "15:30", 45, "R", {
+v("liam-patel", 0, "Ruby Nolan", "14:00", 45, "S", { program: "NDIS", suburb: "Geebung" });
+v("liam-patel", 0, "Jasper Lee", "15:30", 45, "R", {
   program: "NDIS",
   suburb: "Aspley",
   travel: { min: 14, km: 8 },
 });
-v("megan-ross", 0, "Oscar Hill", "9:00", 60, "S", {
+v("jessica-nguyen", 0, "Oscar Hill", "9:00", 60, "S", {
   program: "NDIS",
   label: "Session 4 of 10",
   suburb: "Sandgate",
 });
-v("megan-ross", 0, "Evie Okoye", "10:30", 60, "S", {
+v("jessica-nguyen", 0, "Evie Okoye", "10:30", 60, "S", {
   program: "NDIS",
   label: "Session 2 of 8",
   travel: { min: 15, km: 9 },
 });
-v("megan-ross", 0, "Kai Thompson", "13:00", 60, "S", {
+v("jessica-nguyen", 0, "Kai Thompson", "13:00", 60, "S", {
   program: "NDIS",
   status: "cancelled",
   closedOff: true,
   movedTo: "Mon 21 Dec",
 });
-v("megan-ross", 0, "Matilda Shaw", "15:30", 60, "A", {
+v("jessica-nguyen", 0, "Matilda Shaw", "15:30", 60, "A", {
   patientId: "matilda-shaw",
   program: "NDIS",
   suburb: "Deagon",
@@ -391,11 +328,11 @@ v("megan-ross", 0, "Matilda Shaw", "15:30", 60, "A", {
   bookedBy: "Jo Marsh",
   bookedD: -2,
 });
-v("james-whitfield", 0, "Henry Lindsay", "10:00", 60, "S", {
+v("olivia-carter", 0, "Henry Lindsay", "10:00", 60, "S", {
   program: "NDIS",
   label: "Session 5 of 10",
 });
-v("james-whitfield", 0, "Amelia Harris", "11:30", 60, "S", {
+v("olivia-carter", 0, "Amelia Harris", "11:30", 60, "S", {
   program: "Private",
   place: "Telehealth",
 });
@@ -419,7 +356,7 @@ v("daniel-okafor", 0, "Walter Reid", "10:00", 90, "A", {
   program: "Aged Care",
   label: "Home modification assessment",
 });
-v("daniel-okafor", 0, "Ethan Walsh", "14:00", 60, "R", { program: "Aged Care" });
+v("daniel-okafor", 0, "Ethan Webb", "14:00", 60, "R", { program: "Aged Care" });
 v("daniel-okafor", 0, "Stella Brooks", "15:30", 60, "D", {
   program: "Aged Care",
   travel: { min: 14, km: 8 },
@@ -436,83 +373,83 @@ const rest: [string, string, string, number, string][] = [
   ["priya-raman", "Ivy Mason", "11:30", 90, "S"],
   ["priya-raman", "Felix Young", "14:00", 45, "S"],
   ["priya-raman", "Poppy Reed", "15:15", 90, "S"],
-  ["hannah-cole", "Max Turner", "9:30", 60, "S"],
-  ["hannah-cole", "Eva Simmons", "12:00", 60, "R"],
+  ["hannah-wright", "Max Turner", "9:30", 60, "S"],
+  ["hannah-wright", "Eva Simmons", "12:00", 60, "R"],
   ["tom-fitzgerald", "Owen Price", "9:00", 45, "S"],
   ["tom-fitzgerald", "Maya Collins", "10:30", 90, "R"],
   ["tom-fitzgerald", "Hugo Lane", "13:45", 90, "R"],
   ["tom-fitzgerald", "Clara Woods", "15:45", 60, "S"],
-  ["marcus-bell", "Finn Hughes", "9:30", 90, "R"],
-  ["marcus-bell", "Alice Ford", "12:00", 60, "S"],
-  ["liam-patel", "Ruby Walsh", "9:30", 60, "R"],
-  ["liam-patel", "Sam King", "11:00", 90, "A"],
-  ["liam-patel", "Rose Hill", "13:30", 45, "R"],
-  ["liam-patel", "Leon Shaw", "15:00", 60, "D"],
-  ["grace-lin", "Ada Price", "9:00", 45, "R"],
-  ["grace-lin", "Toby Marsh", "11:00", 45, "S"],
-  ["grace-lin", "Elsie West", "12:00", 90, "R"],
-  ["grace-lin", "Jude Carr", "14:45", 60, "S"],
+  ["marcus-bell", "Jack Moreno", "9:30", 90, "R"],
+  ["marcus-bell", "Ella Brooks", "12:00", 60, "S"],
+  ["aisha-karim", "Ruby Walsh", "9:30", 60, "R"],
+  ["aisha-karim", "Sam King", "11:00", 90, "A"],
+  ["aisha-karim", "Rose Hill", "13:30", 45, "R"],
+  ["aisha-karim", "Leon Shaw", "15:00", 60, "D"],
+  ["grace-liu", "Ada Price", "9:00", 45, "R"],
+  ["grace-liu", "Toby Marsh", "11:00", 45, "S"],
+  ["grace-liu", "Elsie West", "12:00", 90, "R"],
+  ["grace-liu", "Jude Carr", "14:45", 60, "S"],
   ["ryan-cole", "Mila Hart", "9:00", 45, "D"],
   ["ryan-cole", "Rory Bell", "10:30", 60, "R"],
   ["ryan-cole", "Ava Dunn", "11:45", 60, "A"],
-  ["zara-ahmed", "Noel Price", "9:00", 60, "D"],
-  ["zara-ahmed", "Iris Lowe", "11:00", 60, "S"],
-  ["zara-ahmed", "Zac Hall", "13:00", 60, "A"],
-  ["zara-ahmed", "Ellie Ash", "14:30", 90, "S"],
+  ["mei-tanaka", "Noel Price", "9:00", 60, "D"],
+  ["mei-tanaka", "Iris Lowe", "11:00", 60, "S"],
+  ["mei-tanaka", "Zac Hall", "13:00", 60, "A"],
+  ["mei-tanaka", "Ellie Ash", "14:30", 90, "S"],
   ["nadia-hassan", "Harry Brown", "9:00", 60, "S"],
   ["nadia-hassan", "Sofia Cruz", "10:30", 45, "D"],
-  ["isaac-moore", "Jacob Dean", "9:30", 60, "S"],
-  ["isaac-moore", "Willow Evans", "11:00", 90, "R"],
-  ["isaac-moore", "Ari Fox", "14:30", 60, "S"],
+  ["ethan-walsh", "Jacob Dean", "9:30", 60, "S"],
+  ["ethan-walsh", "Willow Evans", "11:00", 90, "R"],
+  ["ethan-walsh", "Ari Fox", "14:30", 60, "S"],
   ["chloe-adams", "Daisy Green", "9:00", 90, "A"],
   ["chloe-adams", "Levi Hunt", "11:30", 90, "A"],
   ["chloe-adams", "Quinn Irwin", "13:30", 90, "A"],
   ["chloe-adams", "Ruby James", "15:00", 60, "S"],
-  ["sam-lee", "Mason Kerr", "9:00", 45, "R"],
-  ["sam-lee", "Isla Lowe", "11:15", 45, "S"],
-  ["sam-lee", "Eden Moss", "12:00", 60, "S"],
-  ["sam-lee", "Caleb North", "14:00", 45, "S"],
-  ["rosa-diaz", "Bea Ward", "9:00", 60, "S"],
-  ["rosa-diaz", "Colin Shaw", "11:00", 60, "S"],
-  ["rosa-diaz", "Doris Lam", "14:00", 60, "R"],
-  ["kate-morgan", "Edna Price", "9:30", 60, "S"],
-  ["kate-morgan", "Frank Hall", "13:00", 60, "S"],
-  ["kate-morgan", "Gwen Ross", "15:00", 45, "R"],
+  ["sam-oconnor", "Mason Kerr", "9:00", 45, "R"],
+  ["sam-oconnor", "Isla Lowe", "11:15", 45, "S"],
+  ["sam-oconnor", "Eden Moss", "12:00", 60, "S"],
+  ["sam-oconnor", "Caleb North", "14:00", 45, "S"],
+  ["lucy-grant", "Bea Ward", "9:00", 60, "S"],
+  ["lucy-grant", "Colin Shaw", "11:00", 60, "S"],
+  ["lucy-grant", "Doris Lam", "14:00", 60, "R"],
+  ["jordan-lee", "Edna Price", "9:30", 60, "S"],
+  ["jordan-lee", "Frank Hall", "13:00", 60, "S"],
+  ["jordan-lee", "Gwen Ross", "15:00", 45, "R"],
 ];
 const programs: Program[] = ["NDIS", "Aged Care", "Private", "NDIS", "Early Childhood"];
 rest.forEach(([tid, name, at, len, type], i) =>
   v(tid, 0, name, at, len, type, { program: programs[i % programs.length] }),
 );
 
-/* Sarah's next week, as the week view and Book a visit show it. */
-v("sarah-thompson", 5, "Mason Fernando", "9:30", 60, "S", {
+/* Sarah's first days back after the Christmas leave. */
+v("sarah-thompson", 13, "Mason Fernando", "9:30", 60, "S", {
   patientId: "mason-fernando",
   program: "NDIS",
   suburb: "Aspley",
 });
-v("sarah-thompson", 6, "Ava Lindqvist", "10:00", 60, "S", {
+v("sarah-thompson", 14, "Ava Lindqvist", "10:00", 60, "S", {
   patientId: "ava-lindqvist",
   program: "Aged Care",
   place: "Telehealth",
 });
-v("sarah-thompson", 6, "Harper Nguyen", "16:00", 60, "S", {
+v("sarah-thompson", 14, "Harper Nguyen", "16:00", 60, "S", {
   patientId: "harper-nguyen",
   program: "NDIS",
   suburb: "Aspley",
   label: "S6",
 });
-v("sarah-thompson", 7, "Leah Park", "10:30", 60, "S", {
+v("sarah-thompson", 18, "Leah Park", "10:30", 60, "S", {
   patientId: "leah-park",
   program: "Aged Care",
   suburb: "Wooloowin",
   label: "Session 1 of 6",
 });
-v("sarah-thompson", 7, "Charlotte Anderson", "13:00", 60, "R", {
+v("sarah-thompson", 18, "Charlotte Anderson", "13:00", 60, "R", {
   patientId: "charlotte-anderson",
   program: "NDIS",
   travel: { min: 20, km: 13 },
 });
-v("aisha-karim", 1, "Lily Fletcher", "9:00", 45, "S", {
+v("liam-patel", LILY, "Lily Fletcher", "9:00", 45, "S", {
   patientId: "lily-fletcher",
   program: "Early Childhood",
   place: "School",
@@ -563,22 +500,34 @@ const rand = () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
   return seed / 4294967296;
 };
-const fixed = new Set([
-  "sarah-thompson:4",
-  "sarah-thompson:5",
-  "sarah-thompson:6",
-  "sarah-thompson:7",
-]);
+const fixed = new Set(["sarah-thompson:13", "sarah-thompson:14", "sarah-thompson:18"]);
 for (let d = -14; d <= 34; d += 1) {
   if (d === 0 || !authoredWorkday(d)) continue;
+  const real = fromAuthored(d);
   for (const th of THERAPISTS) {
     if (fixed.has(`${th.id}:${d}`)) continue;
+    // Marcus's visits are written by hand: every one belongs to a patient he hands over.
+    if (th.id === "marcus-bell" && d > 0) continue;
+    const hours = hoursOn(th, real);
+    if (!hours) continue;
     // Filler never overlaps a visit written by hand for the same therapist and day.
-    const taken = visits.filter((x) => x.therapistId === th.id && x.d === d);
+    const taken = [
+      ...visits
+        .filter((x) => x.therapistId === th.id && x.d === d)
+        .map((x) => ({ start: x.start, end: x.start + x.length })),
+      ...PEOPLE.visits
+        .filter((x) => x.therapistId === th.id && x.d === real)
+        .map((x) => ({ start: x.start, end: x.start + x.length })),
+      ...held.filter((x) => x.id === th.id && x.d === real),
+    ];
+    // Sarah's Friday afternoons hold only her two regular visits.
+    const last = th.id === "sarah-thompson" && weekday(real) === 5 ? 13 * 60 : CLOSE_MIN;
     const free = (start: number, length: number) =>
-      taken.every((x) => start + length <= x.start || start >= x.start + x.length);
+      start + length <= last &&
+      !outsideHours(PEOPLE, th, real, start, length) &&
+      taken.every((x) => start + length <= x.start || start >= x.end);
     const count = 2 + Math.floor(rand() * 3);
-    let at = 9 * 60 + Math.floor(rand() * 3) * 30;
+    let at = hours.start + Math.floor(rand() * 3) * 30;
     for (let i = 0; i < count && at < 16 * 60; i += 1) {
       const len = [45, 60, 60, 90][Math.floor(rand() * 4)] ?? 60;
       const kind = ["S", "S", "S", "R", "A"][Math.floor(rand() * 5)] ?? "S";
@@ -1027,20 +976,20 @@ const CHANGES: ChangeRequest[] = [
     therapistId: "sarah-thompson",
     kind: "time",
     summary: "Time change",
-    detail: "Wed 23 Dec 4:00 pm → Mon 21 or Tue 22 afternoon",
+    detail: "Thu 31 Dec 4:00 pm → Mon 4 or Tue 5 Jan afternoon",
     from: { name: "Linh Nguyen", relation: "mother", via: "Patient app" },
     words:
-      "Harper has her school concert on Wednesday 23rd. Can we do Monday or Tuesday afternoon instead?",
+      "Harper has a dentist visit on Thursday 31st. Can we do one of the next two afternoons instead?",
     receivedD: 0,
     receivedMin: hm("8:30"),
     status: "new",
-    booked: booked(6, "16:00", "Session", "Home", "Aspley"),
-    asked: "Mon 21 or Tue 22 afternoon",
+    booked: booked(14, "16:00", "Session", "Home", "Aspley"),
+    asked: "Mon 4 or Tue 5 Jan afternoon",
     options: [
-      { d: 4, start: hm("15:00"), note: "Free · 9 min from previous visit", tag: "Best" },
-      { d: 4, start: hm("16:00"), note: "Free · last visit of the day" },
+      { d: 18, start: hm("15:00"), note: "Free · 9 min from previous visit", tag: "Best" },
+      { d: 18, start: hm("16:00"), note: "Free · last visit of the day" },
       {
-        d: 5,
+        d: 19,
         start: hm("14:15"),
         note: "Only 5 min spare before Liam Carter at 3:30",
         tag: "Tight",
@@ -1075,10 +1024,10 @@ const CHANGES: ChangeRequest[] = [
     patient: "Evie Okoye",
     program: "NDIS",
     discipline: "OT",
-    therapistId: "megan-ross",
+    therapistId: "jessica-nguyen",
     kind: "therapist",
     summary: "Change therapist",
-    detail: "Megan Ross → an OT near Mitchelton from January",
+    detail: "Jessica Nguyen → an OT near Mitchelton from January",
     from: { name: "Ada Okoye", relation: "mother", via: "Email" },
     words:
       "We are moving to Mitchelton in January. Is there an OT closer to us so Evie can keep going?",
@@ -1097,18 +1046,18 @@ const CHANGES: ChangeRequest[] = [
     patient: "Lily Fletcher",
     program: "Early Childhood",
     discipline: "Speech",
-    therapistId: "aisha-karim",
+    therapistId: "liam-patel",
     kind: "location",
     summary: "Change location",
-    detail: "Fri 18 Dec 9:00 am school visit → home · pupil-free day",
+    detail: "9:00 am school visit → home · pupil-free day",
     from: { name: "Tom Fletcher", relation: "father", via: "Email" },
-    words: "School is finished for the year. Could Aisha come to our home on Friday instead?",
+    words: "School is finished for the year. Could Liam come to our home instead?",
     receivedD: -1,
     receivedMin: hm("15:20"),
     status: "new",
-    booked: booked(1, "9:00", "Session", "School", "Stafford State School"),
+    booked: booked(LILY, "9:00", "Session", "School", "Stafford State School"),
     asked: "Same time at home",
-    options: [{ d: 1, start: hm("9:00"), note: "Home is 6 min from Aisha's base", tag: "Best" }],
+    options: [{ d: LILY, start: hm("9:00"), note: "Home is 6 min from Liam's base", tag: "Best" }],
   },
   {
     id: "CR-305",
@@ -1125,7 +1074,7 @@ const CHANGES: ChangeRequest[] = [
     receivedD: 0,
     receivedMin: hm("11:40"),
     status: "new",
-    booked: booked(5, "10:00", "Session", "Home", "Kedron"),
+    booked: booked(5, "10:00", "Session", "Home", "Coorparoo"),
     asked: "Cancel, rebook after 4 Jan",
     options: [{ d: 19, start: hm("10:00"), note: "Daniel is free · same time", tag: "Best" }],
   },
@@ -1166,20 +1115,20 @@ const closeOff: [string, string, number, string, Place, boolean?][] = [
   ["sarah-thompson", "Harper Nguyen", 1, "S", "Telehealth"],
   ["sarah-thompson", "Leah Park", 1, "S", "Home"],
   ["sarah-thompson", "Charlotte Anderson", 2, "R", "Home"],
-  ["aisha-karim", "Grace Okoye", 5, "S", "Home"],
-  ["aisha-karim", "Ruby Nolan", 4, "S", "Home"],
-  ["aisha-karim", "Jasper Lee", 2, "S", "Home"],
-  ["aisha-karim", "Zoe Patel", 1, "S", "Home", true],
-  ["megan-ross", "Oscar Hill", 4, "S", "Home"],
-  ["megan-ross", "Kai Thompson", 3, "S", "Home"],
-  ["megan-ross", "Evie Okoye", 1, "S", "Home"],
+  ["liam-patel", "Grace Okoye", 5, "S", "Home"],
+  ["liam-patel", "Ruby Nolan", 4, "S", "Home"],
+  ["liam-patel", "Jasper Lee", 2, "S", "Home"],
+  ["liam-patel", "Zoe Patel", 1, "S", "Home", true],
+  ["jessica-nguyen", "Oscar Hill", 4, "S", "Home"],
+  ["jessica-nguyen", "Kai Thompson", 3, "S", "Home"],
+  ["jessica-nguyen", "Evie Okoye", 1, "S", "Home"],
   ["olivia-reyes", "William Park", 3, "S", "Home"],
   ["olivia-reyes", "Sienna Taylor", 2, "S", "Home", true],
   ["olivia-reyes", "Lucas Ferreira", 1, "R", "Home"],
-  ["daniel-okafor", "Ethan Walsh", 2, "R", "Home"],
+  ["daniel-okafor", "Ethan Webb", 2, "R", "Home"],
   ["daniel-okafor", "Walter Reid", 1, "S", "Home"],
-  ["james-whitfield", "Henry Lindsay", 2, "S", "Home"],
-  ["james-whitfield", "Amelia Harris", 1, "S", "Telehealth"],
+  ["olivia-carter", "Henry Lindsay", 2, "S", "Home"],
+  ["olivia-carter", "Amelia Harris", 1, "S", "Telehealth"],
 ];
 
 const audit = (
@@ -1208,14 +1157,62 @@ const audit = (
   unusual,
 });
 
+letGo();
+
+/** The starting data for an empty system, moved to today. It is used once; after that the saved state carries on. */
 export function seedFlow(): FlowState {
-  return { ...fromAuthoredDeep(authoredState()), version: FLOW_VERSION, seededFor: FLOW_DAY };
+  const release = holdClock(SEED_MOMENT);
+  let state: FlowState;
+  try {
+    state = buildState();
+    // Nobody works the example visits, so they start and finish on time by themselves (roll.ts).
+    for (const v of state.visits)
+      if (v.status === "booked" && (v.d > 0 || v.startedMin !== undefined || v.start > nowMin()))
+        v.example = true;
+    state.startedOn = flowDay();
+  } finally {
+    release();
+  }
+  return rollForward(state);
+}
+
+function buildState(): FlowState {
+  const base = fromAuthoredDeep(authoredState());
+  // The people data already sits on the workflow's own days, so it is added after the move.
+  const people = structuredClone(PEOPLE);
+  let next = ref;
+  const state: FlowState = {
+    ...base,
+    therapists: people.therapists,
+    leave: people.leave,
+    hoursRequests: people.hoursRequests,
+    closures: people.closures,
+    openHours: people.openHours,
+    tasks: [...base.tasks, ...people.tasks],
+    visits: [
+      ...base.visits,
+      ...people.visits.map((x) => {
+        next += 1;
+        return { status: "booked" as const, closedOff: false, ...x, ref: `APT-${next}` };
+      }),
+    ],
+    version: FLOW_VERSION,
+    seededFor: flowDay(),
+  };
+  for (const l of state.leave) {
+    const who = state.therapists.find((t) => t.id === l.therapistId);
+    if (!who) continue;
+    const n = countLeave(state, who, l);
+    l.workDays = n.days;
+    l.hours = n.hours;
+  }
+  return shapeDashboard(state);
 }
 
 function authoredState(): FlowState {
   return {
     version: FLOW_VERSION,
-    therapists: THERAPISTS.map((x) => ({ ...x })),
+    therapists: [],
     patients: PATIENTS.map((x) => ({ ...x })),
     visits: visits.map((x) => ({ ...x })),
     referrals: REFERRALS.map((x) => structuredClone(x)),
@@ -1345,14 +1342,14 @@ function authoredState(): FlowState {
         by: "admin",
       },
       {
-        therapistId: "aisha-karim",
+        therapistId: "liam-patel",
         text: "Automatic reminder",
         sub: "Grace 1 day late",
         d: -3,
         by: "auto",
       },
       {
-        therapistId: "megan-ross",
+        therapistId: "jessica-nguyen",
         text: "Automatic reminder",
         sub: "Oscar 1 day late",
         d: -2,
@@ -1386,7 +1383,7 @@ function authoredState(): FlowState {
         patient: "Ruby Nolan",
         program: "NDIS",
         discipline: "Speech",
-        therapistId: "aisha-karim",
+        therapistId: "liam-patel",
         title: "Therapist bitten by family dog · Wed 16 Dec",
         sub: "Worker safety · first aid given · home safety check needed",
         reportable: "no",
@@ -1430,7 +1427,7 @@ function authoredState(): FlowState {
         ],
       },
       {
-        therapistId: "aisha-karim",
+        therapistId: "liam-patel",
         reports: 1,
         plans: 1,
         tasks: 2,
@@ -1438,7 +1435,7 @@ function authoredState(): FlowState {
         items: [],
       },
       {
-        therapistId: "megan-ross",
+        therapistId: "jessica-nguyen",
         reports: 0,
         plans: 1,
         tasks: 1,
@@ -1453,7 +1450,7 @@ function authoredState(): FlowState {
         reminded: "Reminded Wed",
         items: [],
       },
-      { therapistId: "james-whitfield", reports: 0, plans: 1, tasks: 1, items: [] },
+      { therapistId: "olivia-carter", reports: 0, plans: 1, tasks: 1, items: [] },
       { therapistId: "daniel-okafor", reports: 0, plans: 0, tasks: 0, items: [] },
     ],
     appRequests: [
@@ -1480,7 +1477,7 @@ function authoredState(): FlowState {
           },
           {
             icon: "bell",
-            text: 'Sarah must read it before the next visit, Wed 23 Dec. It shows on her visit as "New health info"',
+            text: 'Sarah must read it before the next visit, Thu 31 Dec. It shows on her visit as "New health info"',
           },
           {
             icon: "lock",
@@ -1568,13 +1565,13 @@ function authoredState(): FlowState {
         id: "TX-3",
         patient: "Kai Thompson",
         program: "NDIS",
-        sub: "Megan",
+        sub: "Jessica",
         message: "Visit moved to Mon 21 Dec",
         sentD: 0,
         sentMin: hm("11:05"),
         to: { name: "Grace Thompson", relation: "mother", number: "0412 55501" },
         reason: "short",
-        body: "Hi, Medisense here. Kai's visit today is moved to Mon 21 Dec at 1:00 pm with Megan.",
+        body: "Hi, Medisense here. Kai's visit today is moved to Mon 21 Dec at 1:00 pm with Jessica.",
         heldUp: "The family doesn't know the visit moved.",
         status: "open",
       },
@@ -1582,13 +1579,13 @@ function authoredState(): FlowState {
         id: "TX-4",
         patient: "Oscar Hill",
         program: "NDIS",
-        sub: "Megan",
+        sub: "Jessica",
         message: "Reminder: visit tomorrow",
         sentD: -1,
         sentMin: hm("9:00"),
         to: { name: "Home phone", relation: "home", number: "07 3000 6612" },
         reason: "landline",
-        body: "Reminder: Oscar's visit with Megan is tomorrow at 9:00 am.",
+        body: "Reminder: Oscar's visit with Jessica is tomorrow at 9:00 am.",
         heldUp: "Reminders can't reach a landline. Add a mobile or call instead.",
         status: "open",
       },
@@ -1621,171 +1618,10 @@ function authoredState(): FlowState {
         status: "open",
       },
     ],
-    leave: [
-      {
-        id: "LV-1",
-        therapistId: "aisha-karim",
-        type: "Annual leave",
-        fromD: 25,
-        toD: 29,
-        workDays: 5,
-        askedD: -1,
-        via: "the therapist portal",
-        status: "pending",
-        clashes: [
-          leaveClash(
-            "c1",
-            25,
-            "9:30",
-            "Zoe Patel",
-            "NDIS",
-            "session 7 of 10",
-            "Session",
-            "Home · Stafford",
-            { kind: "move", label: "Move to Mon 18 Jan, 9:30 am", sub: "Family prefers Aisha" },
-          ),
-          leaveClash(
-            "c2",
-            25,
-            "13:30",
-            "Ruby Nolan",
-            "NDIS",
-            "session 4 of 8",
-            "Session",
-            "Home · Geebung",
-            { kind: "cover", label: "Cover: Marcus Bell", sub: "Free · 12 min away" },
-          ),
-          leaveClash(
-            "c3",
-            26,
-            "11:00",
-            "Grace Okoye",
-            "Private",
-            undefined,
-            "Session",
-            "Telehealth",
-            { kind: "cover", label: "Cover: Marcus Bell", sub: "Free · telehealth" },
-          ),
-          leaveClash(
-            "c4",
-            26,
-            "15:00",
-            "Jasper Lee",
-            "NDIS",
-            undefined,
-            "Review",
-            "Home · Aspley",
-            { kind: "move", label: "Move to Tue 19 Jan, 3:00 pm", sub: "Review stays with Aisha" },
-          ),
-          leaveClash(
-            "c5",
-            27,
-            "9:00",
-            "Lily Fletcher",
-            "Early Childhood",
-            "session 6 of 10",
-            "Session",
-            "Home (pupil-free day)",
-            { kind: "move", label: "Move to Wed 20 Jan, 9:00 am", sub: "Same therapist" },
-          ),
-          leaveClash(
-            "c6",
-            27,
-            "14:00",
-            "Eva Stone",
-            "NDIS",
-            undefined,
-            "Session",
-            "Home · Zillmere",
-            { kind: "cover", label: "Cover: Grace Lin", sub: "Free · 15 min away" },
-          ),
-          leaveClash(
-            "c7",
-            28,
-            "10:00",
-            "Toby Marsh",
-            "Private",
-            undefined,
-            "Session",
-            "Telehealth",
-            { kind: "cover", label: "Cover: Marcus Bell", sub: "Free · telehealth" },
-          ),
-          leaveClash(
-            "c8",
-            28,
-            "13:30",
-            "Ada Pearce",
-            "NDIS",
-            "first visit",
-            "Assessment",
-            "Home · Kedron",
-            null,
-            "No cover free · first visit",
-          ),
-          leaveClash(
-            "c9",
-            29,
-            "11:00",
-            "Iris Lowe",
-            "Aged Care",
-            undefined,
-            "Session",
-            "Home · Nundah",
-            null,
-            "Offer the family 2 times",
-          ),
-        ],
-        team: [
-          { name: "Marcus Bell", value: "3 covers · 1 slot left" },
-          { name: "Grace Lin", value: "1 cover · 2 slots left" },
-          { name: "Liam Patel", value: "Full" },
-          { name: "Sophie Ward", value: "Not working" },
-        ],
-        also: [
-          { label: "Other speech leave that week", value: "None" },
-          { label: "Public holidays", value: "None" },
-          { label: "Aisha's tasks due", value: "2 · move to Marcus" },
-          { label: "Reports due that week", value: "1 · Grace Okoye" },
-        ],
-      },
-      {
-        id: "LV-2",
-        therapistId: "daniel-okafor",
-        type: "Personal leave",
-        fromD: 36,
-        toD: 36,
-        workDays: 1,
-        askedD: -2,
-        via: "the therapist portal",
-        status: "pending",
-        clashes: [],
-      },
-      {
-        id: "LV-3",
-        therapistId: "james-whitfield",
-        type: "Personal leave",
-        fromD: 0,
-        toD: 0,
-        fromMin: 13 * 60,
-        workDays: 0.5,
-        askedD: -6,
-        via: "phone",
-        status: "approved",
-        clashes: [],
-      },
-      {
-        id: "LV-4",
-        therapistId: "megan-ross",
-        type: "Annual leave",
-        fromD: 11,
-        toD: 15,
-        workDays: 3,
-        askedD: -30,
-        via: "the therapist portal",
-        status: "approved",
-        clashes: [],
-      },
-    ],
+    leave: [],
+    hoursRequests: [],
+    closures: [],
+    openHours: [],
     audit: [
       audit(
         "AU-1",
@@ -1833,7 +1669,7 @@ function authoredState(): FlowState {
         "available",
         "Session S6",
         "Harper Nguyen",
-        "Wed 23 Dec → Mon 21 or Tue 22",
+        "Thu 31 Dec → Mon 4 or Tue 5 Jan",
       ),
       audit(
         "AU-5",
@@ -1894,46 +1730,13 @@ function authoredState(): FlowState {
         "healthy",
         "Assessment ASM-00489",
         "Grace Okoye",
-        "Speech assessment by Aisha",
+        "Speech assessment by Liam",
       ),
     ],
     notices: [],
     tasks: [],
+    pastReferrals: [],
     doneToday: 14,
     month: { dna: 6, cancelled: 9, shortNotice: 4, rebookedWeek: 4 },
-  };
-}
-
-function leaveClash(
-  id: string,
-  d: number,
-  start: string,
-  patient: string,
-  program: Program,
-  label: string | undefined,
-  type: VisitType,
-  place: string,
-  plan: { kind: "move" | "cover"; label: string; sub: string } | null,
-  unplanned?: string,
-) {
-  const options = [
-    plan ?? { kind: "move" as const, label: "Move to the next free time", sub: "Same therapist" },
-    { kind: "cover" as const, label: "Cover: Marcus Bell", sub: "Free · 12 min away" },
-    { kind: "cover" as const, label: "Cover: Grace Lin", sub: "Free · 15 min away" },
-    { kind: "offer" as const, label: "Offer the family 2 times", sub: "After the leave" },
-  ];
-  return {
-    id,
-    d,
-    start: hm(start),
-    patient,
-    program,
-    label,
-    type,
-    place,
-    plan: plan ?? (unplanned ? null : null),
-    options: unplanned
-      ? [{ kind: null, label: "Choose what to do", sub: unplanned }, ...options.slice(1)]
-      : options,
   };
 }

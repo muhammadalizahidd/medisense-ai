@@ -17,7 +17,7 @@ const DAYS = [
 
 async function load(day: string) {
   vi.resetModules();
-  vi.stubEnv("NEXT_PUBLIC_DEMO_DATE", day);
+  vi.useFakeTimers({ now: new Date(`${day}T12:20:00+10:00`), toFake: ["Date"] });
   const time = await import("./time");
   const seed = await import("./seed");
   const derive = await import("./derive");
@@ -25,30 +25,31 @@ async function load(day: string) {
 }
 
 afterEach(() => {
-  vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 const TYPED_DATE =
   /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g;
 
 describe.each(DAYS)("workflow seeded on %s", (day) => {
-  it("starts on a workday that is today or the next one", async () => {
+  it("starts on the real day, with its data written around a workday", async () => {
     const { time, state } = await load(day);
-    expect(state.seededFor).toBe(time.FLOW_DAY);
-    expect(time.FLOW_DAY >= day).toBe(true);
-    expect(time.isWorkday(0)).toBe(true);
+    expect(state.seededFor).toBe(day);
+    expect(time.isWorkday(time.dayFromIso(state.startedOn ?? ""))).toBe(true);
   });
 
   it("books nobody twice at the same time", async () => {
     const { state } = await load(day);
     const live = state.visits.filter((v) => v.status !== "cancelled" && v.status !== "dna");
-    for (const a of live)
-      for (const b of live)
-        if (a.id < b.id && a.therapistId === b.therapistId && a.d === b.d)
-          expect(
-            a.start + a.length <= b.start || b.start + b.length <= a.start,
-            `${a.therapistId} day ${a.d}: ${a.patient} and ${b.patient}`,
-          ).toBe(true);
+    const days = Map.groupBy(live, (v) => `${v.therapistId}/${v.d}`);
+    for (const day of days.values())
+      for (const a of day)
+        for (const b of day)
+          if (a.id < b.id)
+            expect(
+              a.start + a.length <= b.start || b.start + b.length <= a.start,
+              `${a.therapistId} day ${a.d}: ${a.patient} and ${b.patient}`,
+            ).toBe(true);
   });
 
   it("puts no visit on a weekend or public holiday", async () => {
@@ -67,12 +68,9 @@ describe.each(DAYS)("workflow seeded on %s", (day) => {
 
   it("moves typed dates by the same business days as the records they describe", async () => {
     const { time, state } = await load(day);
-    // Aisha's leave plan was written as "Move to" the first workday after her leave.
-    const leave = state.leave.find((l) => l.id === "LV-1");
-    expect(leave).toBeDefined();
-    if (!leave) return;
-    const label = JSON.stringify(leave.clashes[0]);
-    expect(label).toContain(time.dayShort(time.addBusinessDays(leave.toD, 1)));
+    // Sarah's leave plan moves a visit to the first workday after her leave.
+    const leave = state.leave.find((l) => l.id === "LV-11");
+    expect(leave?.plans["PV-2"]?.d).toBe(time.addBusinessDays(leave?.toD ?? 0, 1));
   });
 
   it("shows the same counts on every card, badge and queue", async () => {

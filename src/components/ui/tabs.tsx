@@ -44,6 +44,7 @@ export function Tabs<T extends string>({
   className,
   sticky = true,
   attached = false,
+  look = "line",
 }: {
   tabs: readonly TabDef<T>[];
   value: T;
@@ -54,7 +55,10 @@ export function Tabs<T extends string>({
   sticky?: boolean;
   /** The bottom edge of a full-width header directly above it, instead of a card of its own. */
   attached?: boolean;
+  /** "pill" fills the chosen tab, for a profile with many sections. */
+  look?: "line" | "pill";
 }) {
+  const pill = look === "pill";
   function onKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -72,7 +76,7 @@ export function Tabs<T extends string>({
           "no-scrollbar flex overflow-x-auto border-border bg-surface",
           attached
             ? "border-b px-4 md:px-6 xl:px-10"
-            : "gap-1 rounded-card border px-2 shadow-lift",
+            : cn("gap-1 rounded-card border", pill ? "p-1.5" : "px-2 shadow-lift"),
         )}
       >
         {tabs.map((t, i) => {
@@ -89,13 +93,16 @@ export function Tabs<T extends string>({
               onClick={() => onChange(t.id)}
               onKeyDown={(e) => onKey(e, i)}
               className={cn(
-                "flex flex-none cursor-pointer items-center gap-2 border-b-[3px] whitespace-nowrap transition-colors duration-(--duration-fast)",
+                "flex flex-none cursor-pointer items-center gap-2 whitespace-nowrap transition-colors duration-(--duration-fast)",
+                pill ? "rounded-control" : "border-b-[3px]",
                 attached
                   ? "h-12.5 px-4.5 pt-[3px] text-body font-semibold max-sm:px-3"
-                  : "h-11 px-3 text-small",
+                  : pill
+                    ? "h-10 px-4 text-small max-md:h-11"
+                    : "h-11 px-3 text-small",
                 active
                   ? cn(
-                      "border-accent-fill",
+                      pill ? "bg-accent-tint" : "border-accent-fill",
                       attached ? "text-ink-900" : "font-semibold text-accent",
                     )
                   : cn(

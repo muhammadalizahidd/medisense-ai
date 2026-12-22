@@ -168,7 +168,9 @@ export async function previewAutomation(u: UserDoc, config?: AutomationConfig) {
       if (!reasons.length && !best) {
         if (!matches.length) reasons.push(`No active ${n.discipline} clinician.`);
         else if (!matches.some((m) => m.eligible))
-          reasons.push("No clinician is eligible (credentials, approved services or coverage).");
+          reasons.push(
+            "No clinician is eligible (registration and checks, approved services or coverage).",
+          );
         else
           reasons.push(
             `No eligible clinician scoring ${cfg.minScore}+ has a time within ${cfg.withinDays} days.`,

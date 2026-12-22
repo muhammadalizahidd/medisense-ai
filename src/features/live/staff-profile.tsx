@@ -171,7 +171,7 @@ export function StaffIdentity({
       icon: Stethoscope,
     },
     {
-      label: "Credentials",
+      label: "Registration and checks",
       value: `${verified} of ${s.credentials.length} verified`,
       sub: s.credentials.some((c) => c.status === "Expired")
         ? "One or more expired"
@@ -407,7 +407,7 @@ export function CredentialsTab({
     <section className="rounded-card border border-border bg-surface shadow-lift">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div>
-          <h3 className="text-section font-semibold">Credential register</h3>
+          <h3 className="text-section font-semibold">Registration and checks</h3>
           <p className="text-caption text-ink-500">
             Verification is a person&apos;s decision, recorded here. Nothing is checked against a
             live register.
@@ -458,7 +458,7 @@ export function CredentialsTab({
               ) : (
                 <span
                   className="inline-flex items-center gap-1 text-caption text-ink-500"
-                  title="Only a Clinical Lead can verify credentials"
+                  title="Only a Clinical Lead can verify registration and checks"
                 >
                   <Lock className="size-3.5" aria-hidden="true" /> Clinical Lead
                 </span>
@@ -514,7 +514,7 @@ function CredentialSheet({
     setC((x) => ({ ...x, [k]: v }));
   return (
     <Sheet
-      title="Add a credential"
+      title="Add a document"
       description="It's recorded as awaiting review until a Clinical Lead verifies it."
       onClose={onClose}
       footer={
@@ -1121,7 +1121,7 @@ export function StaffDetailsTab({
                       {x.discipline} · {x.status}
                     </span>
                   </span>
-                  {x.dueSoon > 0 && <Tag tone="watch">{x.dueSoon} credential due</Tag>}
+                  {x.dueSoon > 0 && <Tag tone="watch">{x.dueSoon} check due</Tag>}
                 </Link>
               </li>
             ))}

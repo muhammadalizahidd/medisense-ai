@@ -1,6 +1,6 @@
 import "server-only";
 import { buildChecks, disciplinesOf } from "@/lib/admin-flow/intake";
-import { dayFromIso, NOW_MIN } from "@/lib/admin-flow/time";
+import { dayFromIso } from "@/lib/admin-flow/time";
 import type { Channel, Program } from "@/lib/admin-flow/types";
 import { ageOn } from "@/lib/live/intake";
 import type { ReferralDoc } from "./models";
@@ -83,7 +83,7 @@ export function flowActionFor(doc: ReferralDoc) {
     type: "referral.add",
     liveId: doc._id.toHexString(),
     receivedD: dayFromIso(isoDay(doc.createdAt)),
-    receivedMin: Math.min(minuteOf(doc.createdAt), NOW_MIN),
+    receivedMin: minuteOf(doc.createdAt),
     form: {
       first: r.participant.firstName.trim(),
       last: r.participant.lastName.trim(),

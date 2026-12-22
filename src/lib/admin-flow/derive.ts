@@ -4,13 +4,26 @@ import {
   CLOSE_MIN,
   clock,
   dayShort,
+  dayYear,
   duration,
   isHoliday,
   isWeekend,
-  NOW_MIN,
+  nowMin,
   OPEN_MIN,
 } from "./time";
 import { must } from "./time";
+import {
+  hrCounts,
+  isChildVisit,
+  isFree,
+  leaveNotReady,
+  offLabel,
+  outsideHours,
+  pendingLeaveList,
+  personBlock,
+  regionLabel,
+  regionOfSuburb,
+} from "./people";
 import {
   ME,
   SERVICE_NAME,
@@ -160,7 +173,10 @@ export function dayStats(s: FlowState, d: number, therapists?: Set<string>) {
   };
 }
 
-export const working = (s: FlowState) => s.therapists.filter((t) => !t.offToday);
+export const working = (s: FlowState) =>
+  s.therapists.filter(
+    (t) => !offLabel(s, t) && !personBlock(t, { child: false, place: "Telehealth", d: 0 }),
+  );
 
 /* Missed visits. */
 export function missedCounts(s: FlowState) {
@@ -205,7 +221,6 @@ export const openAppRequests = (s: FlowState) =>
 export const openTexts = (s: FlowState) => s.texts.filter((t) => t.status === "open");
 export const textNeedsFix = (reason: string) =>
   reason === "short" || reason === "not-in-service" || reason === "landline";
-export const pendingLeave = (s: FlowState) => s.leave.filter((l) => l.status === "pending");
 
 /** Every queue's count, in one place, so cards, badges and lists always agree. */
 export function queueCounts(s: FlowState) {
@@ -215,7 +230,7 @@ export function queueCounts(s: FlowState) {
   const co = closeOffTotals(s);
   const ov = oversightCounts(s);
   const texts = openTexts(s);
-  const leave = pendingLeave(s);
+  const hr = hrCounts(s);
   return {
     referrals: ref,
     changes: ch,
@@ -226,8 +241,8 @@ export function queueCounts(s: FlowState) {
     appRequests: openAppRequests(s).length,
     texts: texts.length,
     textsToFix: texts.filter((t) => textNeedsFix(t.reason)).length,
-    leave: leave.length,
-    leaveToMove: leave.reduce((n, l) => n + l.clashes.filter((c) => c.plan === null).length, 0),
+    hr,
+    leaveToMove: pendingLeaveList(s).reduce((n, l) => n + leaveNotReady(s, l).length, 0),
   };
 }
 
@@ -357,10 +372,11 @@ export function matchFor(s: FlowState, r: Referral, discipline: Discipline) {
   const shown: MatchResult[] = [];
   for (const t of same) {
     let reason: string | null = null;
-    if (child && !t.children) reason = "doesn't work with children";
-    else if (child && !t.blueCard) reason = "Blue Card not current";
-    else if (t.area !== "North" && !t.covers.includes(r.suburb))
-      reason = `doesn't cover ${r.suburb}`;
+    const blocked = personBlock(t, { program: r.program, child, place: "Home", d: 1 });
+    if (blocked) reason = blocked;
+    else if (t.status === "paused") reason = "not taking new patients";
+    else if (child && !t.children) reason = "doesn't work with children";
+    else if (t.area !== regionOfSuburb(r.suburb)) reason = `works in ${regionLabel(t.area)}`;
     else if (!t.programs.includes(r.program)) reason = `doesn't deliver ${r.program}`;
     else if (t.room <= 0) reason = "no room for a new client";
     if (reason) {
@@ -385,12 +401,15 @@ export function matchFor(s: FlowState, r: Referral, discipline: Discipline) {
 
 /** The first working day from tomorrow where a therapist is free at or after `from` for `length`. */
 export function firstFreeAfter(s: FlowState, therapistId: string, from: number, length: number) {
+  const t = therapistOf(s, therapistId);
+  if (!t) return null;
   for (let d = 1; d < 40; d += 1) {
     if (isWeekend(d) || isHoliday(d)) continue;
     const day = visitsOn(s, d).filter(
       (v) => v.therapistId === therapistId && v.status !== "cancelled",
     );
     for (let start = from; start + length <= CLOSE_MIN; start += 30) {
+      if (outsideHours(s, t, d, start, length)) continue;
       if (!day.some((v) => start < v.start + v.length + 15 && v.start < start + length + 15)) {
         return { d, start };
       }
@@ -408,6 +427,8 @@ export function suggestSlots(
   prefer: number,
 ) {
   const out: { d: number; start: number; note: string; tag?: "Best" | "Tight" }[] = [];
+  const who = therapistOf(s, therapistId);
+  if (!who) return out;
   for (let d = Math.max(fromD, 1); d < fromD + 15 && out.length < 3; d += 1) {
     if (isWeekend(d) || isHoliday(d)) continue;
     const day = visitsOn(s, d)
@@ -418,7 +439,7 @@ export function suggestSlots(
     );
     for (const start of tries) {
       const clash = day.some((v) => start < v.start + v.length + 5 && v.start < start + length + 5);
-      if (clash) continue;
+      if (clash || outsideHours(s, who, d, start, length)) continue;
       const next = day.find((v) => v.start >= start + length);
       const prev = [...day].reverse().find((v) => v.start + v.length <= start);
       const spareAfter = next ? next.start - (start + length) : 999;
@@ -453,7 +474,7 @@ export function firstBookable(
   for (let d = 1; d < 30; d += 1) {
     if (isWeekend(d) || isHoliday(d)) continue;
     for (const start of starts)
-      if (bookingChecks(s, { ...b, d, start }).every((c) => c.ok)) return { d, start };
+      if (bookingChecks(s, { ...b, d, start }).every((c) => c.ok || c.warn)) return { d, start };
   }
   return null;
 }
@@ -469,7 +490,15 @@ export type BookingInput = {
   ignoreVisitId?: string;
 };
 
-export type BookingCheck = { label: string; ok: boolean; sub?: string };
+export type BookingCheck = {
+  /** What was checked, so an action can say which ones it may pass over. */
+  id: "free" | "travel" | "hours" | "sameDay" | "consent" | "person" | "region" | "past";
+  label: string;
+  ok: boolean;
+  sub?: string;
+  /** Doesn't stop the booking by itself; admin confirms it. */
+  warn?: boolean;
+};
 
 export function bookingChecks(s: FlowState, b: BookingInput): BookingCheck[] {
   const t = therapistOf(s, b.therapistId);
@@ -496,40 +525,119 @@ export function bookingChecks(s: FlowState, b: BookingInput): BookingCheck[] {
       v.id !== b.ignoreVisitId &&
       v.status !== "held",
   );
+  const moving = s.visits.find((v) => v.id === b.ignoreVisitId);
+  const child = moving
+    ? isChildVisit(s, moving)
+    : isChildVisit(s, { patientId: b.patientId, program: patient?.program });
+  const away = t ? outsideHours(s, t, b.d, b.start, b.length) : null;
+  const suburb = patient?.suburb ?? moving?.suburb;
+  const area = regionOfSuburb(suburb);
+  const inPerson = b.place !== "Telehealth";
+  const setting = t?.settings.find((x) => x.place === b.place);
+  const blocked = t
+    ? (personBlock(t, {
+        program: patient?.program ?? moving?.program,
+        child,
+        place: b.place,
+        d: b.d,
+      }) ?? (setting && !setting.ok ? `doesn't do ${b.place.toLowerCase()} visits` : null))
+    : null;
+  const car = t?.checks.find((c) => c.kind === "car");
+  const needsCar = b.place === "Home" || b.place === "Community";
+  const wrongRegion = !!t && inPerson && !!suburb && t.area !== area;
+  const past = b.d < 0 || (b.d === 0 && b.start <= nowMin());
   return [
+    ...(past ? [{ id: "past" as const, label: "This time has already passed", ok: false }] : []),
     {
+      id: "free",
       label: clash
         ? `${name} has ${clash.patient} at ${clock(clash.start)}`
         : `${name} is free ${clock(b.start).replace(" pm", "").replace(" am", "")} – ${clock(end)}`,
       ok: !clash,
     },
     {
+      id: "travel",
       label: "Travel fits",
       ok: gapIn >= travelIn && gapOut >= travelOut,
       sub: `${travelIn} min in${after ? `, ${travelOut} min to the next visit` : ""}`,
     },
     {
-      label: isHoliday(b.d)
-        ? "Public holiday: no bookings"
-        : isWeekend(b.d)
-          ? "Weekend: outside working hours"
-          : "Inside working hours",
-      ok: !isHoliday(b.d) && !isWeekend(b.d) && b.start >= OPEN_MIN && end <= CLOSE_MIN,
+      id: "hours",
+      label: away ?? "Inside working hours",
+      ok: !away,
+      sub: away ? undefined : "Not on leave, a held day, a public holiday or a closure",
     },
     {
+      id: "sameDay",
       label: patientClash
         ? `${patient ? firstName(patient.name) : "The patient"} already has a visit that day`
         : `No other visit for ${patient ? firstName(patient.name) : "the patient"} that day`,
       ok: !patientClash,
     },
-    { label: "Consent on file", ok: patient?.consentSigned ?? false },
+    { id: "consent", label: "Consent on file", ok: patient?.consentSigned ?? false },
     {
-      label: `${b.place}, not Clinic`,
-      ok: true,
-      sub: "Medisense has no clinic",
+      id: "person",
+      label: blocked
+        ? `${name} can't be booked for this visit: ${blocked}`
+        : `${b.place} visit allowed for ${name}`,
+      ok: !blocked,
+      sub: blocked
+        ? undefined
+        : `${t ? regionLabel(t.area) : ""}${
+            needsCar && car?.expiryD !== null && car?.expiryD !== undefined
+              ? ` · car insurance current until ${dayYear(car.expiryD)}`
+              : " · all checks current"
+          }`,
     },
+    ...(wrongRegion && t
+      ? [
+          {
+            id: "region" as const,
+            label: `${suburb} is in ${regionLabel(area)}; ${name} works in ${regionLabel(t.area)}`,
+            ok: false,
+            warn: true,
+            sub: "Tick to book outside the region",
+          },
+        ]
+      : []),
   ];
 }
+
+/** Everyone in the same therapy who isn't offered for this visit, and why. Another region shows with a warning. */
+export function notOffered(s: FlowState, b: BookingInput) {
+  const patient = patientOf(s, b.patientId);
+  const chosen = therapistOf(s, b.therapistId);
+  const discipline = patient?.discipline ?? chosen?.discipline;
+  const child = isChildVisit(s, { patientId: b.patientId, program: patient?.program });
+  const area = regionOfSuburb(patient?.suburb);
+  return s.therapists.flatMap((t) => {
+    if (t.discipline !== discipline || t.id === b.therapistId || t.status === "inactive") return [];
+    const reason =
+      personBlock(t, { program: patient?.program, child, place: b.place, d: b.d }) ??
+      (child && !t.children ? "doesn't work with children" : null);
+    if (reason) return [{ t, reason, warn: false }];
+    if (b.place !== "Telehealth" && t.area !== area)
+      return [{ t, reason: `${regionLabel(t.area)} · shown with a warning`, warn: true }];
+    return [];
+  });
+}
+
+/** Colleagues free at the visit's own time, for a change of therapist. */
+export const freeColleagues = (s: FlowState, v: Visit) => {
+  const own = therapistOf(s, v.therapistId);
+  return s.therapists.filter(
+    (t) =>
+      t.id !== v.therapistId &&
+      t.discipline === own?.discipline &&
+      !personBlock(t, {
+        program: v.program,
+        child: isChildVisit(s, v),
+        place: v.place,
+        d: v.d,
+      }) &&
+      isFree(s, t, v.d, v.start, v.length),
+  );
+};
 
 /** A therapist's day around a new visit: visits, free gaps and travel, in order. */
 export type DayItem =
@@ -570,4 +678,4 @@ export const serviceName = (d: Discipline) => SERVICE_NAME[d];
 export const patientVisits = (s: FlowState, p: Patient) =>
   s.visits.filter((v) => v.patientId === p.id).sort((a, b) => a.d - b.d || a.start - b.start);
 
-export const nowLabel = () => clock(NOW_MIN);
+export const nowLabel = () => clock(nowMin());

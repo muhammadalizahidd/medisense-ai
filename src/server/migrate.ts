@@ -8,12 +8,14 @@ import {
   type Support,
 } from "@/lib/live/catalogue";
 import type { IntakeItemState, IntakeStatus } from "@/lib/live/intake";
+import { defaultPermissionsFor } from "@/lib/permissions/catalogue";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import type {
   AssignmentDoc,
   ClientDoc,
   ReferralDoc,
+  RoleDoc,
   TherapistCredentials,
   TherapistDoc,
   UserDoc,
@@ -63,6 +65,7 @@ export function credentialsFor(
 export async function migrate(db: Db) {
   await ensureBuiltInRoles(db);
   await schedulerSchedulingOnly(db);
+  await joCoordinatesTherapists(db);
   const users = db.collection<UserDoc>("users");
   for (const admin of seedAdmins) {
     await users.updateOne(
@@ -296,6 +299,35 @@ async function schedulerSchedulingOnly(db: Db) {
   );
   await flags.updateOne(
     { _id: "scheduler-scheduling-only" },
+    { $set: { at: new Date() } },
+    { upsert: true },
+  );
+}
+
+/**
+ * 23 Dec 2026: Jo Marsh works the Therapists screens. The Therapist Coordinator role was stored
+ * without the therapist permissions it describes, so those come back first, unless a Super Admin
+ * has edited the role. Done once, behind a flag, so a later change by the Super Admin is kept.
+ */
+async function joCoordinatesTherapists(db: Db) {
+  const flags = db.collection<{ _id: string; at: Date }>("settings");
+  if (await flags.findOne({ _id: "jo-coordinates-therapists" })) return;
+  await db.collection<RoleDoc>("roles").updateOne(
+    { slug: "therapist-coordinator", updatedBy: null },
+    {
+      $addToSet: { permissions: { $each: defaultPermissionsFor("therapist-coordinator") } },
+      $set: { updatedAt: new Date() },
+    },
+  );
+  const given = await db
+    .collection<UserDoc>("users")
+    .updateOne(
+      { email: "jo.marsh@medisense.test", role: "admin" },
+      { $addToSet: { staffRoles: "Therapist Coordinator" } },
+    );
+  if (given.modifiedCount) serverLog("Gave Jo Marsh the Therapist Coordinator role.");
+  await flags.updateOne(
+    { _id: "jo-coordinates-therapists" },
     { $set: { at: new Date() } },
     { upsert: true },
   );

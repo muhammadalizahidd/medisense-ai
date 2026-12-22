@@ -27,7 +27,7 @@ export const builtInRoles = [
   {
     slug: "clinical-lead",
     name: "Clinical Lead",
-    description: "Clinical triage, record oversight and credential approval.",
+    description: "Clinical triage, record oversight, and approving registration and checks.",
   },
   // Narrow roles, so a responsibility can be given on its own (added 2026-11-30).
   {
@@ -250,7 +250,7 @@ export const permissions: readonly PermissionDef[] = [
     "therapists.add",
     S,
     "Add a therapist",
-    "Create a therapist with credentials and a login.",
+    "Create a therapist with the checks they need and a login.",
     [OPS, CL, TC],
   ),
   action(
@@ -275,7 +275,7 @@ export const permissions: readonly PermissionDef[] = [
   action(
     "staff.verify-credentials",
     S,
-    "Verify credentials and competencies",
+    "Verify registration, checks and competencies",
     "Verify registrations and checks, and approve competencies and service eligibility.",
     [CL],
   ),
@@ -533,7 +533,7 @@ export const permissions: readonly PermissionDef[] = [
     "hr.manage",
     H,
     "Manage people and HR",
-    "See credential alerts, decide leave requests, approve timesheets and remind staff.",
+    "See registration and check alerts, decide leave requests, approve timesheets and remind staff.",
     [OPS, CL],
   ),
   action(

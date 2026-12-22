@@ -234,7 +234,7 @@ export function MatchPicker({
               <p className="mt-3 text-caption text-ink-500">
                 {m.eligible
                   ? "No open times in the next two weeks."
-                  : "Can't be assigned until the credential checks pass."}
+                  : "Can't be assigned until their registration and checks pass."}
               </p>
             )}
             {m.eligible && (

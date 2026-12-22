@@ -95,7 +95,7 @@ export const productTopics: ProductTopic[] = [
       },
     ],
     rules: [
-      "No clinician is assigned if credentials, scope, safety or location checks fail.",
+      "No clinician is assigned if registration and checks, scope, safety or location checks fail.",
       "Signed records are never edited; changes are amendments with a reason.",
       "AI output is always a draft that a person checks.",
       "Every decision, view and signature is in the audit trail with who and when.",
@@ -144,7 +144,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /match|matching|allocat|assign|available therapist|capacity|credential|registration|screening|book(ing)?|series/,
     summary:
-      "Each service request is matched separately. Hard stops come first and are never outweighed by ranking: staff status not Active, a required credential missing, unverified or expired, the service not approved for that clinician, the setting not one they work in, or the postcode outside their coverage. The rest are ranked by region, free places, caseload health (At Risk is penalised) and soonest open time, with their availability and leave. The organisation picks an assignment mode: Manual, AI Assisted (top 3 suggestions with reasons; choosing someone outside the top 3 needs a recorded reason) or Rules-Based Auto.",
+      "Each service request is matched separately. Hard stops come first and are never outweighed by ranking: staff status not Active, a required check missing, unverified or expired, the service not approved for that clinician, the setting not one they work in, or the postcode outside their coverage. The rest are ranked by region, free places, caseload health (At Risk is penalised) and soonest open time, with their availability and leave. The organisation picks an assignment mode: Manual, AI Assisted (top 3 suggestions with reasons; choosing someone outside the top 3 needs a recorded reason) or Rules-Based Auto.",
     steps: [
       {
         label: "Choose a time",
@@ -902,7 +902,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /staff|clinician record|therapist record|credential|registration|ahpra|screening|indemnity|insurance|expir|verif|approved service|competenc|service eligibility|stf-|engagement|pending verification|suspend|coverage|postcode|capacity|supervis|my credentials|upload/,
     summary:
-      "Every clinician has a staff record with an STF number, engagement status (Invited, Pending Verification, Active, On Leave, Suspended, Inactive, Archived), a credential register, approved services, working settings, coverage postcodes and travel willingness, and a capacity view for the next 7 days. A new clinician starts Pending Verification with credentials Awaiting Review and services Pending.",
+      "Every clinician has a staff record with an STF number, engagement status (Invited, Pending Verification, Active, On Leave, Suspended, Inactive, Archived), registration and checks, approved services, working settings, coverage postcodes and travel willingness, and a capacity view for the next 7 days. A new clinician starts Pending Verification with registration and checks Awaiting Review and services Pending.",
     steps: [
       {
         label: "Add clinician",
@@ -910,10 +910,10 @@ export const productTopics: ProductTopic[] = [
         href: "/care/therapists",
       },
       {
-        label: "Credentials",
+        label: "Registration and checks",
         detail:
-          "The clinician adds evidence from My profile → Credentials (type, number, issuer, expiry, evidence file name), or an admin adds it. It shows Awaiting Review until a Clinical Lead marks it Verified, Under Review or Rejected with a note. Verified items past their expiry show Expired.",
-        href: "/profile?tab=credentials",
+          "The clinician adds evidence from My profile → Registration and checks (type, number, issuer, expiry, evidence file name), or an admin adds it. It shows Awaiting Review until a Clinical Lead marks it Verified, Under Review or Rejected with a note. Verified items past their expiry show Expired.",
+        href: "/profile?tab=checks",
       },
       {
         label: "Service eligibility",
@@ -937,8 +937,8 @@ export const productTopics: ProductTopic[] = [
       },
     ],
     rules: [
-      "Only a Clinical Lead can verify credentials or approve services; clinicians can't verify their own.",
-      "Any required credential that is missing, unverified or expired blocks new patients (a hard stop).",
+      "Only a Clinical Lead can verify registration and checks or approve services; clinicians can't verify their own.",
+      "Any required check that is missing, unverified or expired blocks new patients (a hard stop).",
       "Verification is a recorded human decision; nothing is checked against a live external register.",
       "In the demo the evidence file is named, not uploaded.",
     ],
@@ -1069,7 +1069,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /role|privacy|permission|access|who can|clinical lead|intake officer|finance|super admin|audit|demo account|sign in|log ?in|morgan|sam|jo marsh|neil/,
     summary:
-      "Demo accounts (one click on the login page under Demo accounts): Neil Hensley is Super Admin and Clinical Lead (approves clinical triage, credentials and anything a manager can). Jo Marsh is Intake Officer, Scheduler and Finance Officer (verifies funding evidence, prepares and issues invoices). Morgan Blake is Finance Manager (approves credits, write-offs, refunds and rate overrides). Sam Rivera is Intake Officer and Scheduler only (records and uploads, but can't verify funding or change billing). Therapists such as Emma Clarke and Daniel Okafor see only their own patients. Patients sign in to the patient app with their MRN.",
+      "Demo accounts (one click on the login page under Demo accounts): Neil Hensley is Super Admin and Clinical Lead (approves clinical triage, registration and checks and anything a manager can). Jo Marsh is Intake Officer, Scheduler, Finance Officer and Therapist Coordinator (adds and manages therapists, verifies funding evidence, prepares and issues invoices). Morgan Blake is Finance Manager (approves credits, write-offs, refunds and rate overrides). Sam Rivera is Intake Officer and Scheduler only (records and uploads, but can't verify funding or change billing). Therapists such as Emma Clarke and Daniel Okafor see only their own patients. Patients sign in to the patient app with their MRN.",
     steps: [],
     rules: [
       "Therapists see and edit only their own patients' clinical records; a Clinical Lead reads them; other admins see statuses only.",
@@ -1085,7 +1085,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /where (is|are|do|can)|which (page|screen|tab)|how do i (find|get|open)|menu|sidebar|navigate|page for/,
     summary:
-      "Live care in the sidebar holds the working system. Referrals and intake (/care/referrals); Patient onboarding (/care, then a participant record /care/[id] with tabs for services, visits, profile, contacts, consent, clinical progress, documents and history); Therapists (/care/therapists, staff records with credentials, eligibility, capacity); Scheduling (/care/schedule: calendar, resources and leave, reminders, exceptions); Funding and agreements (/care/funding: participants, alerts, agreements, payer directory, price catalogue, policy; a participant's funding at /care/funding/[id]); Billing and finance (/care/billing: overview, billable queue, invoices, claims, payments, reconciliation, credits and adjustments, rates and rules, reports); Recordings; My profile. Therapists have My schedule (/therapist/schedule), My new patients (/therapist) and Messages. Patients use the patient app (/mobile/patient). Public links: referral form (/refer), referral tracking, appointment confirmation (/appointment/…), contact view (/contact/…), agreement signing (/agreement/…), document upload (/upload/…).",
+      "Live care in the sidebar holds the working system. Referrals and intake (/care/referrals); Patient onboarding (/care, then a participant record /care/[id] with tabs for services, visits, profile, contacts, consent, clinical progress, documents and history); Therapists (/care/therapists, staff records with registration and checks, eligibility, capacity); Scheduling (/care/schedule: calendar, resources and leave, reminders, exceptions); Funding and agreements (/care/funding: participants, alerts, agreements, payer directory, price catalogue, policy; a participant's funding at /care/funding/[id]); Billing and finance (/care/billing: overview, billable queue, invoices, claims, payments, reconciliation, credits and adjustments, rates and rules, reports); Recordings; My profile. Therapists have My schedule (/therapist/schedule), My new patients (/therapist) and Messages. Patients use the patient app (/mobile/patient). Public links: referral form (/refer), referral tracking, appointment confirmation (/appointment/…), contact view (/contact/…), agreement signing (/agreement/…), document upload (/upload/…).",
     steps: [
       {
         label: "Referrals and intake",
@@ -1095,7 +1095,7 @@ export const productTopics: ProductTopic[] = [
       { label: "Patients", detail: "All participants and their records.", href: "/care" },
       {
         label: "Therapists",
-        detail: "Staff records, credentials and capacity.",
+        detail: "Staff records, registration and checks and capacity.",
         href: "/care/therapists",
       },
       {

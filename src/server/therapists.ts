@@ -10,7 +10,7 @@ import {
   regions,
   supports,
 } from "@/lib/live/catalogue";
-import { brisbaneDay, brisbaneMinutes, isoWeekday, slotLabel } from "@/lib/live/time";
+import { brisbaneDay } from "@/lib/live/time";
 import type { TherapistCardDto, TherapistDetailDto } from "@/lib/live/types";
 import { hashPassword } from "./auth";
 import { ensureStaff, staffBlocks } from "./staff";
@@ -18,94 +18,16 @@ import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, publish } from "./live";
 import { photoUrl, putPhoto } from "./photos";
-import { availabilitySummary, isAway } from "./matching";
-import type { AppointmentDoc, TherapistDoc, UserDoc } from "./models";
+import { availabilitySummary } from "./matching";
+import type { TherapistDoc, UserDoc } from "./models";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-export const availabilitySchema = z
-  .object({
-    weekly: z
-      .array(
-        z.object({
-          weekday: z.number().int().min(1).max(5),
-          start: z.number().int().min(OPEN_MINUTES).max(CLOSE_MINUTES),
-          end: z.number().int().min(OPEN_MINUTES).max(CLOSE_MINUTES),
-        }),
-      )
-      .max(5)
-      .refine(
-        (days) => days.every((d) => d.end - d.start >= 60),
-        "Each working day needs at least an hour",
-      )
-      .refine((days) => new Set(days.map((d) => d.weekday)).size === days.length, "Each day once"),
-    timeOff: z
-      .array(
-        z.object({
-          id: z.string().max(64).optional(),
-          from: z.string().regex(DAY),
-          to: z.string().regex(DAY),
-          reason: z.string().trim().min(1, "Add a reason").max(80),
-        }),
-      )
-      .max(30)
-      .refine((list) => list.every((o) => o.from <= o.to), "Time off must end after it starts")
-      // Ignored when saving: leave is requested and approved in People and HR.
-      .optional(),
-  })
-  .strict();
 
 async function therapistFor(user: UserDoc) {
   const { therapists } = await collections();
   const t = user.therapistId ? await therapists.findOne({ _id: user.therapistId }) : null;
   if (!t) throw new UserFacingError("No therapist profile is linked to this account.", 404);
   return t;
-}
-
-/** Booked visits that the new hours or time off would leave stranded, for the therapist to move. */
-function stranded(t: TherapistDoc, visits: AppointmentDoc[]) {
-  return visits.filter((v) => {
-    const day = brisbaneDay(v.start);
-    if (isAway(t, day)) return true;
-    const hours = t.weekly.find((w) => w.weekday === isoWeekday(day));
-    const from = brisbaneMinutes(v.start);
-    return !hours || from < hours.start || brisbaneMinutes(v.end) > hours.end;
-  });
-}
-
-export async function saveAvailability(user: UserDoc, input: z.infer<typeof availabilitySchema>) {
-  const { therapists, appointments, clients } = await collections();
-  const current = await therapistFor(user);
-  const next: TherapistDoc = {
-    ...current,
-    weekly: [...input.weekly].sort((a, b) => a.weekday - b.weekday),
-    timeOff: current.timeOff ?? [],
-  };
-  await therapists.updateOne(
-    { _id: current._id },
-    { $set: { weekly: next.weekly, availabilityUpdatedAt: new Date() } },
-  );
-  await audit(user, "Updated working hours", null);
-  await publish([...(await adminIds()), user._id], "care", {});
-
-  const upcoming = await appointments
-    .find({ therapistId: current._id, status: "booked", start: { $gte: new Date() } })
-    .toArray();
-  const clash = stranded(next, upcoming);
-  const names = new Map(
-    (await clients.find({ _id: { $in: clash.map((v) => v.clientId) } }).toArray()).map((c) => [
-      c._id.toHexString(),
-      c.name,
-    ]),
-  );
-  return {
-    availability: availabilitySummary(next),
-    clashes: clash.map((v) => ({
-      id: v._id.toHexString(),
-      when: slotLabel(v.start),
-      patient: names.get(v.clientId.toHexString()) ?? "Patient",
-    })),
-  };
 }
 
 export const profileSchema = z

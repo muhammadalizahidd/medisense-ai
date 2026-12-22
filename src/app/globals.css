@@ -192,6 +192,17 @@
   --color-visit-review: #b07a0a;
   --color-visit-meeting: #8a969c;
   --color-visit-discharge: #5f6e77;
+  /* Chart colours in a fixed order, checked for colour-vision separation as neighbours. */
+  --color-cat-1: #097739;
+  --color-cat-2: #1f4e9c;
+  --color-cat-3: #9a5bd6;
+  --color-cat-4: #0a9a8c;
+  --color-cat-5: #c2185b;
+  --color-cat-6: #d08a12;
+  --color-cat-soft: #6d9fd6;
+  --color-cat-rest: #8a969c;
+  --color-late: #d92d20;
+  --color-later: #9dcfb3;
 }
 
 @theme static {
@@ -896,6 +907,16 @@
   --color-program-early-bg: #3d1c2c;
   --color-program-private: #c4d0d8;
   --color-program-private-bg: #262e34;
+  --color-cat-1: #2f9e60;
+  --color-cat-2: #3d74d6;
+  --color-cat-3: #b07fe8;
+  --color-cat-4: #2fae9f;
+  --color-cat-5: #c0306c;
+  --color-cat-6: #c98a1e;
+  --color-cat-soft: #7fa9e0;
+  --color-cat-rest: #7c8a93;
+  --color-late: #e5645a;
+  --color-later: #2c5a41;
   --color-visit-session: #3fbf77;
   --color-visit-assessment: #a78bfa;
   --color-visit-review: #e0a93a;
@@ -969,6 +990,16 @@
   --color-program-early-bg: #3d1c2c;
   --color-program-private: #c4d0d8;
   --color-program-private-bg: #262e34;
+  --color-cat-1: #2f9e60;
+  --color-cat-2: #3d74d6;
+  --color-cat-3: #b07fe8;
+  --color-cat-4: #2fae9f;
+  --color-cat-5: #c0306c;
+  --color-cat-6: #c98a1e;
+  --color-cat-soft: #7fa9e0;
+  --color-cat-rest: #7c8a93;
+  --color-late: #e5645a;
+  --color-later: #2c5a41;
   --color-visit-session: #3fbf77;
   --color-visit-assessment: #a78bfa;
   --color-visit-review: #e0a93a;
@@ -1042,6 +1073,16 @@
   --color-program-early-bg: #3d1c2c;
   --color-program-private: #c4d0d8;
   --color-program-private-bg: #262e34;
+  --color-cat-1: #2f9e60;
+  --color-cat-2: #3d74d6;
+  --color-cat-3: #b07fe8;
+  --color-cat-4: #2fae9f;
+  --color-cat-5: #c0306c;
+  --color-cat-6: #c98a1e;
+  --color-cat-soft: #7fa9e0;
+  --color-cat-rest: #7c8a93;
+  --color-late: #e5645a;
+  --color-later: #2c5a41;
   --color-visit-session: #3fbf77;
   --color-visit-assessment: #a78bfa;
   --color-visit-review: #e0a93a;
@@ -3008,5 +3049,34 @@ html[data-embedded] *::-webkit-scrollbar {
     135deg,
     transparent 0 8px,
     color-mix(in oklab, var(--color-visit-assessment) 14%, transparent) 8px 16px
+  );
+}
+
+/* Hours a therapist is asking to stop working, and held or closed time: striped in the warning tint. */
+.hatch-over {
+  background-color: var(--color-over-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--color-over-dot) 45%, transparent) 5px 7px
+  );
+}
+
+/* A public holiday or closure on the calendar: light red stripes, nobody can be booked. */
+.hatch-watch {
+  background-color: var(--color-watch-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    var(--color-watch-dot) 4px 8px
+  );
+}
+
+.hatch-shut {
+  background-color: color-mix(in srgb, var(--color-over-bg) 45%, var(--color-surface));
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 10px,
+    var(--color-over-bg) 10px 20px
   );
 }

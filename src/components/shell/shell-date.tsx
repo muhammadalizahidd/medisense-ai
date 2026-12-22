@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 import { longDate } from "@/lib/clock";
-import { useDemoStore } from "@/state/demo-store";
 
 const subscribe = () => () => {};
 
@@ -11,10 +10,9 @@ const subscribe = () => () => {};
  * snapshot is empty and the browser fills it in, which also keeps hydration matching.
  */
 export function ShellDate({ className }: { className?: string }) {
-  const dayOffset = useDemoStore((s) => s.story.dayOffset);
   const text = useSyncExternalStore(
     subscribe,
-    () => longDate(dayOffset),
+    () => longDate(0),
     () => "",
   );
   return <span className={className}>{text}</span>;

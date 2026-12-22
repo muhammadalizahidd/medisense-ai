@@ -174,6 +174,7 @@ export function Initials({ name, size = "md" }: { name: string; size?: "sm" | "m
   return (
     <span
       aria-hidden="true"
+      data-avatar
       className={cn(
         "inline-flex flex-none items-center justify-center rounded-full bg-avatar font-semibold text-on-avatar",
         size === "sm" && "size-6 text-[10px]",

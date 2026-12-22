@@ -25,7 +25,7 @@ import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { clock, dayShort, NOW_MIN } from "@/lib/admin-flow/time";
+import { clock, dayShort, isoOfDay, nowMin } from "@/lib/admin-flow/time";
 import {
   ADMINS,
   CHANNELS,
@@ -77,8 +77,8 @@ const SECTIONS = [
 type Form = Record<string, string>;
 type YesNo = "" | "yes" | "no";
 
-const blank: Form = {
-  received: `${dayShort(0)} · ${clock(NOW_MIN)}`,
+const blankForm = (): Form => ({
+  received: `${dayShort(0)} · ${clock(nowMin())}`,
   referrerType: "",
   referrerName: "",
   org: "",
@@ -136,14 +136,15 @@ const blank: Form = {
   urgency: "Routine",
   goals: "",
   comments: "",
-};
+});
 
-/** Age in whole years from dd/mm/yyyy on the demo's today. */
+/** Age in whole years from dd/mm/yyyy today. */
 function ageOf(dob: string) {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dob.trim());
   if (!m) return null;
   const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const today = { y: 2026, m: 12, d: 17 };
+  const [ty, tm, td] = isoOfDay(0).split("-").map(Number);
+  const today = { y: ty ?? 0, m: tm ?? 0, d: td ?? 0 };
   let age = today.y - y;
   if (today.m < mo || (today.m === mo && today.d < d)) age -= 1;
   return age >= 0 && age < 120 ? age : null;
@@ -153,7 +154,7 @@ function endsAfterToday(date: string) {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date.trim());
   if (!m) return false;
   const key = Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]);
-  return key > 20261217;
+  return key > Number(isoOfDay(0).replaceAll("-", ""));
 }
 
 export function AddReferral() {
@@ -201,7 +202,7 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
   const editId = useQueryParam("edit");
   const channelParam = useQueryParam("channel");
   const editing = state.referrals.find((r) => r.id === editId);
-  const [f, setF] = useState<Form>(blank);
+  const [f, setF] = useState<Form>(blankForm);
   const [channel, setChannel] = useState<Channel>("Phone call");
   const [program, setProgram] = useState<Program>("NDIS");
   const [consentToRefer, setConsentToRefer] = useState(false);

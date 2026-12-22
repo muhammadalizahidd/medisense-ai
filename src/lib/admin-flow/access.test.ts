@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
-  process.env.NEXT_PUBLIC_DEMO_DATE = "2026-12-17";
+  vi.useFakeTimers({ now: new Date("2026-12-17T12:20:00+10:00"), toFake: ["Date"] });
 });
 
 import type { PageAccess } from "@/lib/permissions/pages";
 import { applyAction, FlowError, type Actor } from "./actions";
-import { canAct } from "./permissions";
+import { canAct, readsHrReasons } from "./permissions";
 import { seedFlow } from "./seed";
 
 const apps = {
@@ -22,6 +22,22 @@ describe("who may run an admin action", () => {
     expect(canAct("leave.approve", scheduler)).toBe(true);
     expect(canAct("visit.book", scheduler)).toBe(true);
     expect(canAct("referral.decide", scheduler)).toBe(false);
+  });
+
+  it("keeps private HR reasons, and ending someone's job, from a scheduler", () => {
+    const scheduler = access("schedule.manage");
+    expect(readsHrReasons(scheduler)).toBe(false);
+    expect(readsHrReasons(access("therapists.view"))).toBe(false);
+    expect(readsHrReasons(access("hr.manage"))).toBe(true);
+    expect(canAct("therapist.leaving", scheduler)).toBe(false);
+  });
+
+  it("lets only people who may add or deactivate therapists create or end a sign-in", () => {
+    const viewer = access("therapists.view");
+    expect(canAct("therapist.edit", viewer)).toBe(true);
+    expect(canAct("therapist.invite", viewer)).toBe(false);
+    expect(canAct("therapist.leaving", viewer)).toBe(false);
+    expect(canAct("therapist.invite", access("therapists.view", "therapists.add"))).toBe(true);
   });
 
   it("keeps a finance-only person out of the care queues", () => {

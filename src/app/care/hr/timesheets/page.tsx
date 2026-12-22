@@ -1,10 +1,26 @@
-import { TabRedirect } from "@/components/ui/tab-redirect";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { PageContainer, PageLoading } from "@/components/ui/page";
+import { TimesheetBoard } from "@/features/live/timesheet-board";
+import { OfflinePage } from "@/features/live/offline-page";
+import { requirePageUser } from "@/server/page-auth";
 
-/** Timesheets is now a tab of People and HR. */
-export default function Page({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return <TabRedirect to="/care/hr" tab="timesheets" searchParams={searchParams} />;
+export const metadata: Metadata = { title: "Timesheets · Medisense" };
+
+async function PageContent() {
+  if (!(await requirePageUser("/care/hr/timesheets", "admin"))) return <OfflinePage />;
+  return (
+    <PageContainer>
+      <TimesheetBoard />
+    </PageContainer>
+  );
+}
+
+/** Each therapist's week, for approval and payroll. */
+export default function Page() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <PageContent />
+    </Suspense>
+  );
 }

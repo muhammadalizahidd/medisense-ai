@@ -1,4 +1,4 @@
-import { addBusinessDays, FLOW_ANCHOR, workdayAt } from "./time";
+import { addBusinessDays, dayZero, workdayAt } from "./time";
 
 /*
  * The example data is written for Thursday 17 December 2026 ("authored" day 0) in that week's real
@@ -25,10 +25,15 @@ export function authoredAddBusinessDays(from: number, n: number) {
   return d;
 }
 
-const cache = new Map<number, number>();
+let cache = new Map<number, number>();
+let cachedFor = 0;
 
 /** The workflow day for authored day `a`. A weekend or holiday keeps its distance from the workday before it. */
 export function fromAuthored(a: number): number {
+  if (cachedFor !== dayZero()) {
+    cache = new Map();
+    cachedFor = dayZero();
+  }
   const hit = cache.get(a);
   if (hit !== undefined) return hit;
   let w = a;
@@ -102,7 +107,7 @@ export function fx(text: string): string {
     const a = authoredDay(Number(dayS), month, yS ? Number(yS) : null, wd);
     if (a === null) return all;
     // The workflow day, counted from the workflow's today, not from the authored day.
-    const out = new Date(FLOW_ANCHOR + fromAuthored(a) * DAY);
+    const out = new Date(dayZero() + fromAuthored(a) * DAY);
     const date = out.getUTCDate();
     const parts: string[] = [];
     if (wdS) parts.push((wdS.length > 3 ? WD_LONG : WD)[out.getUTCDay()] ?? "");

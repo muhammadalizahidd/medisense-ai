@@ -440,12 +440,12 @@ function staffLine(t: TherapistDoc, viewerIsAdmin: boolean): Item {
       pending.length
         ? `not yet approved: ${pending.map((c) => `${c.support} (${c.status})`).join(", ")}`
         : "",
-      `credentials: ${creds.join("; ")}`,
+      `registration and checks: ${creds.join("; ")}`,
       s.coverage.postcodes.length ? `covers postcodes ${s.coverage.postcodes.join(", ")}` : "",
     ]
       .filter(Boolean)
       .join("; "),
-    href: viewerIsAdmin ? `/care/therapists/${t._id.toHexString()}` : "/profile?tab=credentials",
+    href: viewerIsAdmin ? `/care/therapists/${t._id.toHexString()}` : "/profile?tab=checks",
   };
 }
 
@@ -456,7 +456,7 @@ async function staffList(user: UserDoc, input: Record<string, unknown>): Promise
     if (!me) return { summary: "No staff record found for you.", items: [] };
     return {
       summary:
-        "Your own staff record. Only a Clinical Lead can verify credentials or approve services.",
+        "Your own staff record. Only a Clinical Lead can verify registration and checks or approve services.",
       items: [staffLine(me, false)],
     };
   }
@@ -946,7 +946,7 @@ export function liveTools(user: UserDoc | null): LiveTool[] {
     {
       name: "product_guide",
       description:
-        "How every part of Medisense works and where it is: the patient lifecycle, referrals and intake, triage, participant records, contacts and consent, staff and credentials, matching, scheduling and reminders, NDIS funding (plans, evidence, budgets, payers, agreements, readiness), billing and finance (billable queue, invoices, claims, payments, reconciliation, credits, rules, reports), assessments, plans, visits, SOAP notes, telehealth and recordings, discharge, the patient app, roles and demo accounts, navigation, and what AI does. Use for any how, what, why or where question",
+        "How every part of Medisense works and where it is: the patient lifecycle, referrals and intake, triage, participant records, contacts and consent, staff, registration and checks, matching, scheduling and reminders, NDIS funding (plans, evidence, budgets, payers, agreements, readiness), billing and finance (billable queue, invoices, claims, payments, reconciliation, credits, rules, reports), assessments, plans, visits, SOAP notes, telehealth and recordings, discharge, the patient app, roles and demo accounts, navigation, and what AI does. Use for any how, what, why or where question",
       properties: { question: prop("The question or topic, in words") },
       run: guide,
     },
@@ -999,7 +999,7 @@ export function liveTools(user: UserDoc | null): LiveTool[] {
       {
         name: "live_staff",
         description:
-          "Module 04 staff records: STF id, engagement status, whether they can take new patients and why not (hard stops), credentials (verified, awaiting review, expired, expiring soon), approved services, caseload and coverage. Therapists see only their own record.",
+          "Module 04 staff records: STF id, engagement status, whether they can take new patients and why not (hard stops), registration and checks (verified, awaiting review, expired, expiring soon), approved services, caseload and coverage. Therapists see only their own record.",
         properties: {
           query: prop("Optional clinician name, STF id, discipline or region"),
           focus: prop("Optional: blocked, expiring, review, all"),

@@ -1,26 +1,26 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageContainer, PageLoading } from "@/components/ui/page";
+import { TherapistList } from "@/features/admin-flow/people/therapist-list";
 import { OfflinePage } from "@/features/live/offline-page";
-import { TherapistDirectory } from "@/features/live/therapist-directory";
 import { requirePageUser } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "Therapists · Medisense" };
 
-async function TherapistsPageContent() {
+async function PageContent() {
   if (!(await requirePageUser("/care/therapists", "admin"))) return <OfflinePage />;
   return (
     <PageContainer>
-      <TherapistDirectory />
+      <TherapistList />
     </PageContainer>
   );
 }
 
-/** The session is checked inside Suspense, so the page frame shows straight away. */
-export default function TherapistsPage() {
+/** Everyone on the team, with what needs attention first. */
+export default function Page() {
   return (
     <Suspense fallback={<PageLoading />}>
-      <TherapistsPageContent />
+      <PageContent />
     </Suspense>
   );
 }

@@ -3,10 +3,16 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/toast";
 import type { Actor, FlowAction } from "@/lib/admin-flow/actions";
+import { rollForward } from "@/lib/admin-flow/roll";
 import type { FlowState } from "@/lib/admin-flow/types";
 import { api } from "@/lib/live/client";
 
 type View = { state: FlowState; actor: Actor & { patientId?: string } };
+/** What an action answers with; inviting someone also returns their temporary password once. */
+export type Answer = View & {
+  message: string;
+  invite?: { email: string; temporaryPassword: string };
+};
 type Store = { view: View | null; error: string | null };
 
 let store: Store = { view: null, error: null };
@@ -22,8 +28,10 @@ async function refresh() {
     rev === undefined ? "/api/care/flow" : `/api/care/flow?since=${rev}`,
   )
     .then((answer) => {
-      if ("unchanged" in answer) return;
-      store = { view: answer, error: null };
+      const view = "unchanged" in answer ? store.view : answer;
+      if (!view) return;
+      // Time moves on a page left open: visits start, and at midnight today becomes yesterday.
+      store = { view: { ...view, state: rollForward(view.state) }, error: null };
     })
     .catch((error: unknown) => {
       store = { ...store, error: error instanceof Error ? error.message : "Couldn't load this." };
@@ -60,16 +68,19 @@ const EMPTY: Store = { view: null, error: null };
 const serverSnapshot = () => EMPTY;
 
 /** Sends one action; the answer replaces the shared state and the message shows as a toast. */
-export async function act(action: FlowAction, options: { quiet?: boolean } = {}) {
+export async function act(
+  action: FlowAction,
+  options: { quiet?: boolean } = {},
+): Promise<Answer | false> {
   try {
-    const result = await api<View & { message: string }>("/api/care/flow", {
+    const result = await api<Answer>("/api/care/flow", {
       method: "POST",
       body: action,
     });
     store = { view: { state: result.state, actor: result.actor }, error: null };
     emit();
     if (!options.quiet && result.message) toast(result.message);
-    return true;
+    return result;
   } catch (error) {
     toast(error instanceof Error ? error.message : "That didn't work", { tone: "error" });
     return false;

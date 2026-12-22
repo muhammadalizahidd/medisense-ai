@@ -960,7 +960,7 @@ export const toolDefs: ToolDef[] = [
   {
     name: "get_admin_work",
     description:
-      "The admin team's queues: what needs doing today, the referrals inbox, change requests, cancelled and did-not-attend visits, visits to close off, leave requests, clinical oversight (incidents, overdue reports), patient app requests and failed texts.",
+      "The admin team's queues: what needs doing today, the referrals inbox, change requests, cancelled and did-not-attend visits, visits to close off, leave requests, clinical oversight (incidents, overdue reports), patient app requests and failed texts. Use area practice for visits today, therapists working, open tasks and free places for new patients.",
     properties: { area: s("Which queue; leave out for today's list", [...ADMIN_AREAS]) },
     run: (state, input) => adminWork(state.flow, str(input, "area")),
   },

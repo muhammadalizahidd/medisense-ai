@@ -3,7 +3,7 @@
 import {
   ArrowRight,
   CalendarClock,
-  CalendarOff,
+  IdCard,
   CalendarX,
   Clock,
   Flag,
@@ -34,7 +34,7 @@ import {
   working,
   type NeedsItem,
 } from "@/lib/admin-flow/derive";
-import { clock, dayLong, dayShort, NOW_MIN } from "@/lib/admin-flow/time";
+import { clock, dayLong, dayShort, nowMin } from "@/lib/admin-flow/time";
 import { ADMINS, type FlowState } from "@/lib/admin-flow/types";
 import { useSession } from "@/lib/live/client";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
@@ -68,7 +68,11 @@ export function WorkHome() {
 }
 
 function greeting() {
-  return NOW_MIN < 12 * 60 ? "Good morning" : NOW_MIN < 17 * 60 ? "Good afternoon" : "Good evening";
+  return nowMin() < 12 * 60
+    ? "Good morning"
+    : nowMin() < 17 * 60
+      ? "Good afternoon"
+      : "Good evening";
 }
 
 function Home({ state, me }: { state: FlowState; me: string }) {
@@ -86,7 +90,6 @@ function Home({ state, me }: { state: FlowState; me: string }) {
   );
   const oldest = [...openRefs].sort((a, b) => referralWait(b) - referralWait(a))[0];
   const offer = offersWaiting(state)[0];
-  const leave = state.leave.filter((l) => l.status === "pending");
   const tasks = state.tasks.filter((t) => !t.done).slice(0, 4);
 
   const queues: {
@@ -173,20 +176,20 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       tone: "text-over",
     },
     {
-      href: "/care/therapists/leave",
-      icon: CalendarOff,
-      label: "Leave requests",
-      value: q.leave,
+      href: "/care/hr",
+      icon: IdCard,
+      label: "People and HR",
+      value: q.hr.total,
       sub:
-        leave
-          .map((l) => {
-            const t = therapistOf(state, l.therapistId);
-            const open = l.clashes.filter((c) => c.plan === null).length;
-            return `${t ? firstName(t.name) : ""} · ${open ? `${l.clashes.length} visits to move` : "ready to approve"}`;
-          })
-          .join(" · ") || "None waiting",
-      edge: "border-l-ink-400",
-      tone: "text-ink-700",
+        [
+          q.hr.leave ? `${q.hr.leave} leave` : "",
+          q.hr.hours ? `${q.hr.hours} change${q.hr.hours === 1 ? "" : "s"} of hours` : "",
+          q.hr.checks ? `${q.hr.checks} registration and checks` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Nothing waiting",
+      edge: "border-l-available-dot",
+      tone: "text-available",
     },
   ];
 
@@ -197,7 +200,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       <header>
         <h1 className="text-h1-compact font-bold text-ink-900">Work &amp; approvals</h1>
         <p className="mt-1 text-body text-ink-700">
-          {greeting()}, {firstName(me)} · {dayLong(0).replace(/ \d{4}$/, "")} · {clock(NOW_MIN)} ·
+          {greeting()}, {firstName(me)} · {dayLong(0).replace(/ \d{4}$/, "")} · {clock(nowMin())} ·
           everything that needs the admin team, in one place
         </p>
       </header>
@@ -324,7 +327,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
                   <li key={t.id} className="py-2">
                     <b className="block text-ink-900">{t.title}</b>
                     <span className="text-ink-500">
-                      {t.owner} · due {dayShort(t.dueD)} · from {t.source}
+                      {t.owner ?? "No owner"} · due {dayShort(t.dueD)} · from {t.source}
                     </span>
                   </li>
                 ))}

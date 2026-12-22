@@ -13,6 +13,7 @@ import {
   type MyLeaveDto,
   type StaffBalanceDto,
 } from "@/lib/live/leave";
+import { publicHoliday } from "@/lib/live/holidays";
 import { addDays, isoWeekday, shortDate, slotLabel } from "@/lib/live/time";
 import { AuthError } from "./auth";
 import { collections } from "./db";
@@ -73,7 +74,8 @@ function workingDays(t: TherapistDoc, from: string, to: string) {
   let minutes = 0;
   for (const k of eachDay(from, to)) {
     const w = t.weekly.find((x) => x.weekday === isoWeekday(keyDate(k)));
-    if (!w) continue;
+    // A public holiday is never a day of leave.
+    if (!w || publicHoliday(k)) continue;
     days.push(k);
     minutes += w.end - w.start;
   }

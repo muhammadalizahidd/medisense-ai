@@ -270,7 +270,9 @@ function topicCall(
                       ? "oversight"
                       : has(q, /app request|failed text/)
                         ? "requests"
-                        : "today",
+                        : has(q, /visits today|therapists? working|open tasks|free places|room for/)
+                          ? "practice"
+                          : "today",
         },
       };
     case "audit":

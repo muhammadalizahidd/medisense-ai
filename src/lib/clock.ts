@@ -2,8 +2,6 @@
  * The records were written for Tuesday 20 October 2026. Every date shown is moved forward by
  * the days between that anchor and today in Brisbane, so the platform always reads as "today":
  * "overdue 4 days" and "due Fri" stay true because relative numbers are kept and labels move.
- *
- * Set NEXT_PUBLIC_DEMO_DATE=YYYY-MM-DD to pin a day (for example the original 2026-10-20).
  */
 
 const DAY = 86_400_000;
@@ -29,14 +27,14 @@ const MONTHS = [
 ];
 const short = (name: string) => name.slice(0, 3);
 
-function pinned() {
-  const value = process.env.NEXT_PUBLIC_DEMO_DATE?.trim();
-  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
-}
+/** Midnight (as a UTC timestamp) of today's date in Brisbane, read from the real clock. */
+export const brisbaneToday = () => Math.floor((Date.now() + BRISBANE) / DAY) * DAY;
 
-/** Midnight (as a UTC timestamp) of today's date in Brisbane. */
-export const TODAY = pinned() ?? Math.floor((Date.now() + BRISBANE) / DAY) * DAY;
+/** The time in Brisbane right now, as minutes after midnight. */
+export const brisbaneMinute = () => Math.floor(((Date.now() + BRISBANE) % DAY) / 60_000);
+
+/** Today when this page or server started. */
+export const TODAY = brisbaneToday();
 
 /** Days between the anchor and today; added to every authored date. */
 export const OFFSET_DAYS = Math.round((TODAY - ANCHOR) / DAY);

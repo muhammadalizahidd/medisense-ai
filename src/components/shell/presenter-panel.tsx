@@ -192,7 +192,7 @@ export function PresenterPanel({ startOpen = false }: { startOpen?: boolean }) {
         </div>
       </Group>
 
-      <Group title={`Demo date: ${longDate(dayOffset)}`}>
+      <Group title="Sample story reminders">
         <div className="flex flex-col gap-2">
           <button type="button" className={control} onClick={advanceDay}>
             Advance 1 day

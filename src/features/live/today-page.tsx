@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { UnwellButton } from "@/features/admin-flow/people/unwell-button";
 import { shortDiscipline, VisitRow } from "@/components/care/visit-row";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { programLook, settingOf, visitKindOf } from "@/components/ui/care-tags";
@@ -318,6 +319,7 @@ export function TodayPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <UnwellButton />
           <ButtonLink href="/therapist/schedule">
             <CalendarDays className="size-4" aria-hidden="true" /> My schedule
           </ButtonLink>

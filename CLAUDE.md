@@ -45,7 +45,7 @@ Live AI currently runs on Groq by the user's choice. New AI steps go through `sr
 
 ## Dates follow today
 
-All records are written for **Tuesday 20 October 2026** (the anchor) and every displayed date is moved to today in Brisbane by `src/lib/clock.ts`. Wrap any date you write in data or UI: `dt("Fri 23 Oct")` for dates (any style: "6 Oct", "20 October 2026", "2026-10-20", "Oct 2026"), `wd("Thursday")` for a weekday named on its own, `mo("Oct")` for chart month labels, `dayLabel(n)` for "n days from today". Keep relative numbers (`daysOverdue`, `dueInDays`, `daysLeft`) as they are; they stay true. `NEXT_PUBLIC_DEMO_DATE=YYYY-MM-DD` pins a day. Pages render per request (`connection()` in the root layout) so dates are never frozen at build time.
+All records are written for **Tuesday 20 October 2026** (the anchor) and every displayed date is moved to today in Brisbane by `src/lib/clock.ts`. Wrap any date you write in data or UI: `dt("Fri 23 Oct")` for dates (any style: "6 Oct", "20 October 2026", "2026-10-20", "Oct 2026"), `wd("Thursday")` for a weekday named on its own, `mo("Oct")` for chart month labels, `dayLabel(n)` for "n days from today". Keep relative numbers (`daysOverdue`, `dueInDays`, `daysLeft`) as they are; they stay true. There is no demo date: today is always the real day in Brisbane and can't be pinned (decided 23 Dec 2026). The admin workflow's state is saved once and moved forward each day (`src/lib/admin-flow/roll.ts`), never rebuilt, so what people do is kept. Pages render per request (`connection()` in the root layout) so dates are never frozen at build time.
 
 ## Demo scope (senior's 18-module list)
 

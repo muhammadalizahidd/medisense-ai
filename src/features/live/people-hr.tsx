@@ -233,7 +233,7 @@ function AlertList({ rows, onChanged }: { rows: CredentialRowDto[]; onChanged: (
             )}
           >
             <Link
-              href={`/care/therapists/${r.staffId}?tab=credentials`}
+              href={`/care/therapists/${r.staffId}?tab=checks`}
               className="flex min-w-0 items-center gap-3 hover:no-underline"
             >
               <Avatar name={r.staffName} src={r.photoUrl} size={44} kind="staff" />
@@ -287,7 +287,7 @@ function AlertList({ rows, onChanged }: { rows: CredentialRowDto[]; onChanged: (
             <div className="flex flex-col items-start gap-1.5 xl:items-end">
               {r.alert === "Awaiting review" ? (
                 <Link
-                  href={`/care/therapists/${r.staffId}?tab=credentials`}
+                  href={`/care/therapists/${r.staffId}?tab=checks`}
                   className="inline-flex h-8 items-center gap-1 rounded-control bg-accent-fill px-3 text-small font-semibold text-on-accent hover:bg-accent-fill-hover hover:no-underline"
                 >
                   Review evidence
@@ -407,7 +407,7 @@ function Register({ rows: all }: { rows: CredentialRowDto[] }) {
                 <tr key={r.key} className="transition-colors duration-140 hover:bg-sunken">
                   <td className="px-5 py-3">
                     <Link
-                      href={`/care/therapists/${r.staffId}?tab=credentials`}
+                      href={`/care/therapists/${r.staffId}?tab=checks`}
                       className="flex items-center gap-3 hover:no-underline"
                     >
                       <Avatar name={r.staffName} src={r.photoUrl} size={34} kind="staff" />

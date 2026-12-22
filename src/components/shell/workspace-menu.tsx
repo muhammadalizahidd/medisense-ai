@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   Palette,
+  Thermometer,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/live/client";
 import { homeFor } from "@/lib/live/routes";
+import { UnwellDialog } from "@/features/admin-flow/people/unwell-button";
 import { roleUsers, type Role } from "@/lib/navigation";
 import { useDemoStore } from "@/state/demo-store";
 import { photoFor } from "@/lib/avatars";
@@ -62,7 +64,11 @@ export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
           ? account.staffRoles.join(" · ")
           : accountLabel[account.role],
       }
-    : sample;
+    : live.loading
+      ? // Never a sample name while the real one is on its way.
+        { name: "", initials: "", title: "" }
+      : sample;
+  const [unwell, setUnwell] = useState(false);
   const [open, setOpen] = useState(false);
 
   // The menu follows whoever signs in, once per browser session: admins start in the admin
@@ -113,7 +119,7 @@ export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
         ref={button}
         type="button"
         aria-expanded={open}
-        aria-label={`Switch workspace. Signed in as ${user.name}`}
+        aria-label={user.name ? `Your account. Signed in as ${user.name}` : "Your account"}
         data-tour="account"
         onClick={() => setOpen(!open)}
         className="flex cursor-pointer items-center gap-2.5 rounded-control py-1 pr-1.5 pl-1 text-left hover:bg-canvas"
@@ -182,8 +188,21 @@ export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
                       <UserRound className="size-4 flex-none text-ink-500" aria-hidden="true" />
                       My profile
                     </Link>
+                    {account.role === "therapist" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          setUnwell(true);
+                        }}
+                        className={rowClass}
+                      >
+                        <Thermometer className="size-4 flex-none text-over" aria-hidden="true" />
+                        I&apos;m unwell today
+                      </button>
+                    )}
                     <Link
-                      href="/profile#appearance"
+                      href="/profile?tab=appearance"
                       onClick={() => setOpen(false)}
                       className={rowClass}
                     >
@@ -243,6 +262,7 @@ export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
           )}
         </div>
       )}
+      {unwell && <UnwellDialog onClose={() => setUnwell(false)} />}
     </div>
   );
 }

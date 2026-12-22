@@ -529,9 +529,10 @@ export const AUDIT_TEMPLATES: CheckDef[] = [
     limitLabel: "Warn this many days ahead",
     name: () => "Expiring credentials",
     hint: (n) => `A therapist's registration or check has expired or ends within ${n} days.`,
-    title: (n) => `Required credentials expired or expiring within ${n} days`,
-    standard: () => "A clinician's required credentials are current before they take new patients.",
-    what: "Required therapist credentials that have expired or expire within N days. Owner: HR team.",
+    title: (n) => `Required registration and checks expired or expiring within ${n} days`,
+    standard: () =>
+      "A clinician's required registration and checks are current before they take new patients.",
+    what: "Required therapist registration and checks that have expired or expire within N days. Owner: HR team.",
     run: async (now, n) => {
       const { therapists } = await collections();
       const list = await therapists.find({ active: { $ne: false } }).toArray();

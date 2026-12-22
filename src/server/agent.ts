@@ -903,7 +903,12 @@ const features: Feature[] = [
                 `A07:${(c._id as ObjectId).toHexString()}:${s(need.id)}`,
                 "Scheduler",
                 "Waiting for a therapist",
-                [{ label: `${best.name} credentials and scope current`, ok: best.eligible }],
+                [
+                  {
+                    label: `${best.name} registration, checks and scope current`,
+                    ok: best.eligible,
+                  },
+                ],
               ),
             ]
           : [],

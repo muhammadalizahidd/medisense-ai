@@ -417,7 +417,7 @@ export function BookingWizard({
           <p className="text-caption text-ink-500">
             {mode === "Manual"
               ? "Manual mode: eligible clinicians in name order, no ranking."
-              : "Eligible clinicians only, ranked by availability, region, caseload and credentials. The top three are suggestions."}{" "}
+              : "Eligible clinicians only, ranked by availability, region, caseload, and registration and checks. The top three are suggestions."}{" "}
             Times are {TIMEZONE_LABEL}.
           </p>
           {matches === null ? (

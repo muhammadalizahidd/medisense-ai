@@ -27,11 +27,13 @@ import {
   changeAge,
   changeCounts,
   firstName,
+  freeColleagues,
   patientOf,
   therapistOf,
 } from "@/lib/admin-flow/derive";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import type { ChangeKind, ChangeRequest, FlowState } from "@/lib/admin-flow/types";
+import { Tag } from "./people/bits";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -258,6 +260,14 @@ function Requests({ state }: { state: FlowState }) {
   );
 }
 
+const causeLabel: Record<NonNullable<ChangeRequest["cause"]>, string> = {
+  unwell: "Therapist unwell",
+  hours: "Therapist's hours change",
+  closure: "Medisense closed",
+  check: "Therapist's check not current",
+  leave: "Therapist away",
+};
+
 function Detail({ state, c }: { state: FlowState; c: ChangeRequest }) {
   const K = kindLook[c.kind];
   const t = therapistOf(state, c.therapistId);
@@ -279,9 +289,8 @@ function Detail({ state, c }: { state: FlowState; c: ChangeRequest }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const closed = c.status === "done" || c.status === "declined";
-  const colleagues = state.therapists.filter(
-    (x) => x.discipline === c.discipline && x.id !== c.therapistId && !x.offToday,
-  );
+  const booked = state.visits.find((v) => v.id === c.visitId);
+  const colleagues = booked ? freeColleagues(state, booked) : [];
 
   const run = async (action: { type: string } & Record<string, unknown>) => {
     setBusy(true);
@@ -326,6 +335,12 @@ function Detail({ state, c }: { state: FlowState; c: ChangeRequest }) {
         {c.from.relation && c.from.relation !== "therapist" ? `, ${c.from.relation}` : ""} ·{" "}
         {c.from.via.toLowerCase()}
       </p>
+      {(c.urgent || c.cause) && (
+        <p className="mt-2 flex flex-wrap gap-2">
+          {c.urgent && <Tag tone="over">Urgent</Tag>}
+          {c.cause && <Tag tone="watch">{causeLabel[c.cause]}</Tag>}
+        </p>
+      )}
       <blockquote className="mt-3 rounded-card border-l-4 border-border-strong bg-sunken px-4 py-3 text-body text-ink-900">
         &ldquo;{c.words}&rdquo;
       </blockquote>

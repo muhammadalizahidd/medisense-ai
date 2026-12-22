@@ -31,6 +31,18 @@ import {
   therapistOf,
 } from "@/lib/admin-flow/derive";
 import {
+  closureApplies,
+  closureForAll,
+  closureOn,
+  dayBlocks,
+  hoursOn,
+  offLabel,
+  spanLabel,
+  weekDaysLabel,
+  weekOn,
+} from "@/lib/admin-flow/people";
+import {
+  addBusinessDays,
   clock,
   clockBare,
   CLOSE_MIN,
@@ -42,9 +54,10 @@ import {
   holidaysBetween,
   isHoliday,
   isWeekend,
+  isWorkday,
   mondayOf,
   monthName,
-  NOW_MIN,
+  nowMin,
   OPEN_MIN,
   weekdayName,
   yearOf,
@@ -57,6 +70,8 @@ import {
   type Visit,
   type VisitType,
 } from "@/lib/admin-flow/types";
+import { Closures } from "./people/closures";
+import { RecordLeave } from "./people/people-hr";
 import { visitDot, visitEdge } from "./book-visit";
 import { act, setQueryParam } from "./use-flow";
 import { FlowScreen, Initials, StageCard } from "./ui";
@@ -67,6 +82,7 @@ const START = 8 * 60;
 const END = 18 * 60;
 const SPAN = END - START;
 const pct = (m: number) => `${((Math.min(Math.max(m, START), END) - START) / SPAN) * 100}%`;
+const inView = (m: number) => m >= START && m <= END;
 const width = (a: number, b: number) =>
   `${((Math.min(b, END) - Math.max(a, START)) / SPAN) * 100}%`;
 
@@ -78,7 +94,7 @@ const tint: Record<VisitType, string> = {
   "Case conference": "bg-visit-meeting/14",
 };
 
-type View = "day" | "week" | "month";
+type View = "day" | "week" | "month" | "closures";
 
 export function FlowCalendar() {
   return <FlowScreen>{(state) => <Calendar state={state} />}</FlowScreen>;
@@ -90,7 +106,7 @@ function upcomingHolidays(from: number, n = 3) {
 
 function Calendar({ state }: { state: FlowState }) {
   const [view, setView] = useState<View>("day");
-  const [d, setD] = useState(0);
+  const [d, setD] = useState(() => (isWorkday(0) ? 0 : addBusinessDays(0, 1)));
   const [therapistId, setTherapistId] = useState("sarah-thompson");
   const [area, setArea] = useState("all");
   const [group, setGroup] = useState<"service" | "area">("service");
@@ -99,13 +115,14 @@ function Calendar({ state }: { state: FlowState }) {
   const [query, setQuery] = useState("");
   const [freeOnly, setFreeOnly] = useState(false);
   const [open, setOpen] = useState<Visit | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     // Read the address once after mount, as the server renders the default view.
     /* eslint-disable react-hooks/set-state-in-effect */
     const p = new URLSearchParams(window.location.search);
     const v = p.get("view");
-    if (v === "week" || v === "month" || v === "day") setView(v);
+    if (v === "week" || v === "month" || v === "day" || v === "closures") setView(v);
     if (p.get("d")) setD(Number(p.get("d")));
     if (p.get("therapist")) setTherapistId(p.get("therapist") ?? "sarah-thompson");
     // The URL may say "north" or "North"; the filter uses the stored name.
@@ -139,6 +156,7 @@ function Calendar({ state }: { state: FlowState }) {
   // A visit lives in the shared state; the open popup follows its latest copy.
   const live = open ? (state.visits.find((v) => v.id === open.id) ?? null) : null;
 
+  if (view === "closures") return <Closures state={state} onView={setView} />;
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -150,10 +168,13 @@ function Calendar({ state }: { state: FlowState }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <ButtonLink href="/care/therapists/leave">
+          <Button variant="ghost" onClick={() => setView("closures")}>
+            Opening hours and closures
+          </Button>
+          <Button onClick={() => setAdding(true)}>
             <CalendarOff className="size-4" aria-hidden="true" />
             Add leave
-          </ButtonLink>
+          </Button>
           <ButtonLink
             variant="primary"
             href={`/care/schedule/book${view === "week" ? `?therapist=${therapistId}` : ""}`}
@@ -270,6 +291,13 @@ function Calendar({ state }: { state: FlowState }) {
           }}
         />
       )}
+      {adding && (
+        <RecordLeave
+          state={state}
+          therapistId={view === "week" ? therapistId : undefined}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {live && <VisitPopup state={state} visit={live} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -345,17 +373,30 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
   );
 }
 
-function freeGaps(visits: Visit[], t: Therapist, minGap = 60) {
-  const end = t.leaveFromMin ?? CLOSE_MIN;
+/** The hours someone can be booked on a day, after leave, closures and their own finish time. */
+function bookable(state: FlowState, t: Therapist, d: number) {
+  const h = hoursOn(t, d);
+  const blocks = dayBlocks(state, t, d);
+  if (!h || blocks.some((b) => b.start <= h.start && b.end >= h.end)) return null;
+  // A block part-way through ends the bookable day; one at the start pushes it later.
+  const start = Math.max(h.start, ...blocks.filter((b) => b.start <= h.start).map((b) => b.end));
+  const end = Math.min(h.end, ...blocks.filter((b) => b.start > h.start).map((b) => b.start));
+  return start < end ? { start, end } : null;
+}
+
+function freeGaps(state: FlowState, d: number, visits: Visit[], t: Therapist, minGap = 60) {
+  const day = bookable(state, t, d);
+  if (!day) return [];
+  const { start: from, end } = day;
   const list = visits.filter((v) => v.status !== "cancelled").sort((a, b) => a.start - b.start);
   const out: { start: number; end: number }[] = [];
-  let cursor = OPEN_MIN;
+  let cursor = from;
   for (const v of list) {
     if (v.start - cursor >= minGap)
-      out.push({ start: cursor + (cursor === OPEN_MIN ? 0 : 15), end: v.start - 15 });
+      out.push({ start: cursor + (cursor === from ? 0 : 15), end: v.start - 15 });
     cursor = Math.max(cursor, v.start + v.length);
   }
-  if (end - cursor >= minGap) out.push({ start: cursor + (cursor === OPEN_MIN ? 0 : 15), end });
+  if (end - cursor >= minGap) out.push({ start: cursor + (cursor === from ? 0 : 15), end });
   return out;
 }
 
@@ -381,13 +422,19 @@ function DayView({
   const tall = area !== "all" || !!query.trim() || freeOnly;
   const [closed, setClosed] = useState<Record<string, boolean>>({ Nursing: true });
   const all = state.therapists.filter(
-    (t) => inArea(t, area) && t.name.toLowerCase().includes(query.trim().toLowerCase()),
+    (t) =>
+      t.status !== "invited" &&
+      t.status !== "inactive" &&
+      inArea(t, area) &&
+      t.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const off = d === 0 ? all.filter((t) => t.offToday) : [];
-  const workingList = all.filter((t) => !(d === 0 && t.offToday));
+  const off = all.filter((t) => offLabel(state, t, d));
+  const workingList = all.filter((t) => !off.includes(t));
   const dayVisits = (t: Therapist) =>
     state.visits.filter((v) => v.d === d && v.therapistId === t.id);
-  const rows = workingList.filter((t) => !freeOnly || freeGaps(dayVisits(t), t).length > 0);
+  const rows = workingList.filter(
+    (t) => !freeOnly || freeGaps(state, d, dayVisits(t), t).length > 0,
+  );
   const groups = (group === "service" ? DISCIPLINES : AREAS).map((g) => ({
     key: g as string,
     list: rows.filter((t) => (group === "service" ? t.discipline : t.area) === g),
@@ -397,7 +444,7 @@ function DayView({
 
   if (holiday || isWeekend(d)) {
     return (
-      <div className="hatch-closed rounded-card border border-border p-10 text-center">
+      <div className="hatch-shut rounded-card border border-over-dot/40 p-10 text-center">
         <p className="text-h2 font-bold text-over">{holiday ?? weekdayName(d)}</p>
         <p className="mt-1 text-body text-ink-700">
           {holiday ? "Public holiday · no bookings" : "Outside business hours · no bookings"}
@@ -423,12 +470,12 @@ function DayView({
                 {h === 12 ? "12 pm" : h > 12 ? `${h - 12} pm` : `${h} am`}
               </span>
             ))}
-            {d === 0 && (
+            {d === 0 && inView(nowMin()) && (
               <span
                 className="absolute top-2.5 -translate-x-1/2 rounded-tag bg-over px-1.5 py-0.5 text-caption font-bold text-surface"
-                style={{ left: pct(NOW_MIN) }}
+                style={{ left: pct(nowMin()) }}
               >
-                {clockBare(NOW_MIN)}
+                {clockBare(nowMin())}
               </span>
             )}
           </div>
@@ -467,6 +514,7 @@ function DayView({
                   g.list.map((t) => (
                     <Row
                       key={t.id}
+                      state={state}
                       t={t}
                       d={d}
                       visits={dayVisits(t)}
@@ -484,8 +532,12 @@ function DayView({
         {off.length > 0 && (
           <p className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 text-small text-ink-700">
             <CalendarOff className="size-4" aria-hidden="true" />
-            <b className="text-ink-900">{off.length} not working today:</b>
-            {off.map((t) => `${t.name} (${t.discipline}, ${t.offToday})`).join(" · ")}
+            <b className="text-ink-900">
+              {off.length} not working {d === 0 ? "today" : "that day"}:
+            </b>
+            {off
+              .map((t) => `${t.name} (${t.discipline}, ${offLabel(state, t, d) ?? ""})`)
+              .join(" · ")}
           </p>
         )}
         <Legend
@@ -501,6 +553,7 @@ function DayView({
 }
 
 function Row({
+  state,
   t,
   d,
   visits,
@@ -509,6 +562,7 @@ function Row({
   onOpen,
   onFree,
 }: {
+  state: FlowState;
   t: Therapist;
   d: number;
   visits: Visit[];
@@ -519,8 +573,9 @@ function Row({
 }) {
   const sorted = [...visits].sort((a, b) => a.start - b.start);
   const counted = sorted.filter((v) => v.status !== "cancelled" && v.status !== "held");
-  const gaps = tall ? freeGaps(visits, t) : [];
-  const leave = d === 0 ? t.leaveFromMin : undefined;
+  const gaps = tall ? freeGaps(state, d, visits, t) : [];
+  const blocks = dayBlocks(state, t, d).filter((b) => b.kind !== "off");
+  const h = hoursOn(t, d);
   return (
     <div className={cn("flex border-b border-border", tall ? "min-h-24" : "h-13")}>
       <Link
@@ -545,11 +600,11 @@ function Row({
       <div className="relative flex-1">
         <div
           className="hatch-away absolute inset-y-0 left-0"
-          style={{ width: width(START, OPEN_MIN) }}
+          style={{ width: width(START, h?.start ?? OPEN_MIN) }}
         />
         <div
           className="hatch-away absolute inset-y-0 right-0"
-          style={{ width: width(CLOSE_MIN, END) }}
+          style={{ width: width(h?.end ?? CLOSE_MIN, END) }}
         />
         {[9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => (
           <span
@@ -559,14 +614,24 @@ function Row({
             aria-hidden="true"
           />
         ))}
-        {leave !== undefined && (
-          <div
-            className="hatch-away absolute inset-y-1.5 flex items-start rounded-control border-l-4 border-l-ink-400 px-2 py-1 text-caption font-semibold text-ink-700"
-            style={{ left: pct(leave), width: width(leave, CLOSE_MIN) }}
-          >
-            On leave
-          </div>
-        )}
+        {blocks.map((b) => {
+          const from = Math.max(b.start, OPEN_MIN);
+          const shut = b.kind === "closure" || b.kind === "holiday";
+          return (
+            <div
+              key={`${b.kind}${b.start}`}
+              className={cn(
+                "absolute inset-y-1.5 flex items-start overflow-hidden rounded-control border-l-4 px-2 py-1 text-caption font-semibold",
+                shut
+                  ? "hatch-shut border-l-over-dot text-over"
+                  : "hatch-away border-l-ink-400 text-ink-700",
+              )}
+              style={{ left: pct(from), width: width(from, Math.min(b.end, CLOSE_MIN)) }}
+            >
+              <span className="truncate rounded-tag bg-surface px-1">{b.label}</span>
+            </div>
+          );
+        })}
         {gaps.map((g) => (
           <button
             key={g.start}
@@ -602,10 +667,10 @@ function Row({
               </span>
             );
           })}
-        {d === 0 && (
+        {d === 0 && inView(nowMin()) && (
           <span
             className="absolute inset-y-0 w-0.5 bg-over"
-            style={{ left: pct(NOW_MIN) }}
+            style={{ left: pct(nowMin()) }}
             aria-hidden="true"
           />
         )}
@@ -701,8 +766,23 @@ function Legend({ extra }: { extra?: string }) {
         Offer waiting
       </span>
       <span className="flex items-center gap-1.5">
+        <i
+          className="size-2.5 rounded-sm border border-dashed border-available bg-surface"
+          aria-hidden="true"
+        />
+        Held, offered to family
+      </span>
+      <span className="flex items-center gap-1.5">
+        <Car className="size-3.5" aria-hidden="true" />
+        Travel
+      </span>
+      <span className="flex items-center gap-1.5">
         <i className="hatch-away size-2.5 rounded-sm" aria-hidden="true" />
-        Leave, outside 9–5
+        Leave, held or outside hours
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="hatch-shut size-2.5 rounded-sm" aria-hidden="true" />
+        Public holiday or closure
       </span>
       {extra && <span className="ml-auto text-ink-500">{extra}</span>}
     </div>
@@ -742,9 +822,53 @@ function WeekView({
     0,
   );
   const km = counted.reduce((n, v) => n + (v.travel?.km ?? (v.place === "Telehealth" ? 0 : 9)), 0);
+  const openMinutes = days.reduce((n, x) => {
+    const day = bookable(state, t, x);
+    return n + (day ? day.end - day.start : 0);
+  }, 0);
+  /** Off for the whole day, for the header under the date. */
+  const wholeDay = (x: number) => {
+    if (bookable(state, t, x)) return null;
+    const b = dayBlocks(state, t, x)[0];
+    return b
+      ? b.kind === "held"
+        ? "Held for leave"
+        : b.kind === "off"
+          ? "Day off"
+          : b.label
+      : null;
+  };
+  const closes = (x: number) => {
+    const c = closureOn(state, t, x);
+    return c?.fromMin ? ` · closes ${clock(c.fromMin).replace(":00", "")}` : "";
+  };
+  const away = state.leave.filter(
+    (l) =>
+      l.therapistId === t.id && (l.status === "approved" || l.status === "pending") && l.toD >= mon,
+  );
+  const comingUp = [
+    ...upcomingHolidays(mon).map((h) => ({ d: h.d, when: dayShort(h.d), what: h.name })),
+    ...away.map((l) => ({
+      d: l.fromD,
+      when: spanLabel(l.fromD, l.toD),
+      what:
+        l.status === "pending"
+          ? `${firstName(t.name)}'s days held`
+          : `${firstName(t.name)} on ${l.type === "Annual leave" ? "annual leave" : "leave"}`,
+    })),
+    ...state.closures
+      .filter((c) => c.toD >= mon && c.fromD <= mon + 45 && closureApplies(c, t))
+      .map((c) => ({
+        d: c.fromD,
+        when: spanLabel(c.fromD, c.toD),
+        what: `${c.name}${c.fromMin ? `, from ${clock(c.fromMin).replace(":00", "")}` : ""}`,
+      })),
+  ]
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6);
   const freeAfternoons = days.filter(
     (x) =>
-      !isHoliday(x) &&
+      (bookable(state, t, x)?.end ?? 0) > 14 * 60 &&
       !visits.some((v) => v.d === x && v.start + v.length > 13 * 60 && v.status !== "cancelled"),
   );
   const patientIds = new Set(visits.map((v) => v.patientId));
@@ -789,7 +913,7 @@ function WeekView({
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <div className="grid min-w-200 grid-cols-[64px_repeat(5,minmax(0,1fr))]">
+        <div className="grid min-w-180 grid-cols-[64px_repeat(5,minmax(0,1fr))]">
           <div className="border-b border-border bg-sunken" />
           {days.map((x) => {
             const list = visits.filter((v) => v.d === x);
@@ -819,9 +943,12 @@ function WeekView({
                 <p className="text-caption text-ink-500">
                   {isHoliday(x)
                     ? "Public holiday"
-                    : c.length === 0 && held
-                      ? `${held} times held`
-                      : `${c.length} visits${off ? ` + ${off} offer` : ""}${k ? ` · ${k} km` : ""}`}
+                    : wholeDay(x)
+                      ? wholeDay(x)
+                      : c.length === 0 && held
+                        ? `${held} times held`
+                        : `${c.length} visits${off ? ` + ${off} offer` : ""}${k ? ` · ${k} km` : ""}`}
+                  {!isHoliday(x) && !wholeDay(x) && closes(x)}
                 </p>
               </div>
             );
@@ -842,16 +969,16 @@ function WeekView({
               key={x}
               className="relative border-l border-border"
               style={{ height: wy(W_END) }}
-              onDragOver={(e) => !isHoliday(x) && e.preventDefault()}
+              onDragOver={(e) => !isHoliday(x) && !wholeDay(x) && e.preventDefault()}
               onDrop={(e) => drop(e, x)}
             >
               <div
                 className="hatch-away absolute inset-x-0 top-0"
-                style={{ height: wy(OPEN_MIN) }}
+                style={{ height: wy(hoursOn(t, x)?.start ?? OPEN_MIN) }}
               />
               <div
                 className="hatch-away absolute inset-x-0 bottom-0"
-                style={{ top: wy(CLOSE_MIN) }}
+                style={{ top: wy(hoursOn(t, x)?.end ?? CLOSE_MIN) }}
               />
               {hours.map((h) => (
                 <span
@@ -862,73 +989,117 @@ function WeekView({
                 />
               ))}
               {isHoliday(x) ? (
-                <div className="hatch-closed absolute inset-1.5 flex flex-col items-center justify-center rounded-control border border-over text-center">
+                <div className="hatch-shut absolute inset-1.5 flex flex-col items-center justify-center rounded-control border border-over-dot/40 px-2 text-center">
                   <b className="text-section text-over">{holidayName(x)}</b>
                   <span className="text-small font-semibold text-over">
                     Public holiday · no bookings
                   </span>
                 </div>
               ) : (
-                visits
-                  .filter((v) => v.d === x && v.status !== "cancelled")
-                  .map((v) => (
-                    <div key={v.id}>
-                      {v.travel && v.status !== "held" && (
-                        <span
-                          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-tag bg-sunken px-1.5 text-caption font-semibold text-ink-500"
-                          style={{ top: wy(v.start) - 20 }}
-                        >
-                          <Car className="size-3" aria-hidden="true" />
-                          {v.travel.min}m
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        draggable={v.status === "booked"}
-                        onDragStart={() => setDrag(v.id)}
-                        onClick={() => onOpen(v)}
+                <>
+                  {dayBlocks(state, t, x).map((b) => {
+                    const shut = b.kind === "closure";
+                    const h = hoursOn(t, x);
+                    const from = Math.max(b.start, W_START);
+                    const to = shut ? W_END : Math.min(b.end, W_END);
+                    const whole =
+                      b.start <= (h?.start ?? OPEN_MIN) && b.end >= (h?.end ?? CLOSE_MIN);
+                    return (
+                      <div
+                        key={`${b.kind}${b.start}`}
                         className={cn(
-                          "absolute inset-x-1.5 cursor-pointer overflow-hidden rounded-control border-l-4 px-2 py-1 text-left text-caption",
-                          visitEdge[v.type],
-                          v.status === "offer"
-                            ? "hatch-offer border border-dashed border-visit-assessment"
-                            : v.status === "held"
-                              ? "border border-dashed border-available bg-surface"
-                              : tint[v.type],
+                          "absolute inset-x-1.5 flex flex-col items-center justify-center rounded-control border px-2 text-center",
+                          shut
+                            ? "hatch-shut border-over-dot/40 text-over"
+                            : "hatch-away border-border text-ink-700",
                         )}
                         style={{
-                          top: wy(v.start) + 2,
-                          height: Math.max(wy(v.start + v.length) - wy(v.start) - 4, 28),
+                          top: wy(from) + (whole ? 6 : 0),
+                          height: wy(to) - wy(from) - (whole ? 12 : 0),
                         }}
                       >
-                        <b
-                          className={cn(
-                            "block truncate text-small",
-                            v.status === "held" ? "text-available" : "text-ink-900",
-                          )}
-                        >
-                          {v.status === "held"
-                            ? `Held for ${firstName(v.heldFor ?? v.patient)}`
-                            : v.patient}
+                        <b className="rounded-tag bg-surface/80 px-1.5 text-small">
+                          {shut
+                            ? b.start > OPEN_MIN
+                              ? `Closed from ${clock(b.start).replace(":00", "")}`
+                              : "Closed"
+                            : b.kind === "held"
+                              ? "Day held"
+                              : b.kind === "leave"
+                                ? "On leave"
+                                : "Day off"}
                         </b>
-                        <span className="block text-ink-500">
-                          {v.status === "held"
-                            ? (v.label ?? "Offered to the family")
-                            : `${v.label ?? v.type} · ${v.place}${v.suburb ? ` · ${v.suburb}` : ""}`}
+                        <span className="rounded-tag bg-surface/80 px-1.5 text-caption font-semibold">
+                          {b.kind === "held"
+                            ? "Leave waiting for HR"
+                            : b.kind === "leave"
+                              ? "No bookings"
+                              : b.label}
                         </span>
-                        {v.status === "offer" && (
-                          <b className="mt-0.5 block text-visit-assessment">
-                            Offer waiting{v.offerUntil ? ` · answer by ${v.offerUntil}` : ""}
-                          </b>
+                      </div>
+                    );
+                  })}
+                  {visits
+                    .filter((v) => v.d === x && v.status !== "cancelled")
+                    .map((v) => (
+                      <div key={v.id}>
+                        {v.travel && v.status !== "held" && (
+                          <span
+                            className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-tag bg-sunken px-1.5 text-caption font-semibold text-ink-500"
+                            style={{ top: wy(v.start) - 20 }}
+                          >
+                            <Car className="size-3" aria-hidden="true" />
+                            {v.travel.min}m
+                          </span>
                         )}
-                        {v.changeRequested && (
-                          <b className="mt-0.5 inline-block rounded-tag bg-available-bg px-1.5 text-available">
-                            Change requested
+                        <button
+                          type="button"
+                          draggable={v.status === "booked"}
+                          onDragStart={() => setDrag(v.id)}
+                          onClick={() => onOpen(v)}
+                          className={cn(
+                            "absolute inset-x-1.5 cursor-pointer overflow-hidden rounded-control border-l-4 px-2 py-1 text-left text-caption",
+                            visitEdge[v.type],
+                            v.status === "offer"
+                              ? "hatch-offer border border-dashed border-visit-assessment"
+                              : v.status === "held"
+                                ? "border border-dashed border-available bg-surface"
+                                : tint[v.type],
+                          )}
+                          style={{
+                            top: wy(v.start) + 2,
+                            height: Math.max(wy(v.start + v.length) - wy(v.start) - 4, 28),
+                          }}
+                        >
+                          <b
+                            className={cn(
+                              "block truncate text-small",
+                              v.status === "held" ? "text-available" : "text-ink-900",
+                            )}
+                          >
+                            {v.status === "held"
+                              ? `Held for ${firstName(v.heldFor ?? v.patient)}`
+                              : v.patient}
                           </b>
-                        )}
-                      </button>
-                    </div>
-                  ))
+                          <span className={cn("block text-ink-500", v.length < 60 && "truncate")}>
+                            {v.status === "held"
+                              ? (v.label ?? "Offered to the family")
+                              : `${v.label ?? v.type} · ${v.place}${v.suburb ? ` · ${v.suburb}` : ""}`}
+                          </span>
+                          {v.status === "offer" && (
+                            <b className="mt-0.5 block text-visit-assessment">
+                              Offer waiting{v.offerUntil ? ` · answer by ${v.offerUntil}` : ""}
+                            </b>
+                          )}
+                          {v.changeRequested && (
+                            <b className="mt-0.5 inline-block rounded-tag bg-available-bg px-1.5 text-available">
+                              Change requested
+                            </b>
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                </>
               )}
             </div>
           ))}
@@ -945,14 +1116,16 @@ function WeekView({
               onChange={(e) => setTherapistId(e.target.value)}
               aria-label="Therapist"
             >
-              {state.therapists.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
+              {state.therapists
+                .filter((x) => x.status !== "invited" && x.status !== "inactive")
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
             </Select>
             <span className="mt-1 block text-caption text-ink-500">
-              {t.discipline} · {t.base} · Mon–Fri
+              {t.discipline} · {t.base} · {weekDaysLabel(weekOn(t, mon))}
             </span>
           </span>
         </label>
@@ -963,7 +1136,7 @@ function WeekView({
           </h3>
           <dl className="mt-2 divide-y divide-border">
             {[
-              ["Booked", `${duration(booked)} of ${t.hours} h`],
+              ["Booked", `${duration(booked)} of ${Math.round(openMinutes / 60)} h`],
               ["Visits", `${counted.length}${offers.length ? ` + ${offers.length} offer` : ""}`],
               ["Travel", `${duration(travel)} · ${km} km`],
               [
@@ -1002,10 +1175,10 @@ function WeekView({
             Coming up
           </h3>
           <dl className="mt-2 divide-y divide-border">
-            {upcomingHolidays(mon).map((h) => (
-              <div key={h.d} className="flex justify-between py-2">
-                <dt className="text-ink-500">{dayShort(h.d)}</dt>
-                <dd className="font-semibold text-ink-900">{h.name}</dd>
+            {comingUp.map((h) => (
+              <div key={`${h.when}${h.what}`} className="flex justify-between gap-3 py-2">
+                <dt className="flex-none text-ink-500">{h.when}</dt>
+                <dd className="text-right font-semibold text-ink-900">{h.what}</dd>
               </div>
             ))}
           </dl>
@@ -1077,6 +1250,14 @@ function MonthView({
                 ) : (
                   <span className="mt-1 block space-y-0.5 text-caption text-ink-700">
                     <span className="block font-semibold">{stats.total} visits</span>
+                    {(() => {
+                      const c = closureForAll(state, x);
+                      return c ? (
+                        <span className="block font-semibold text-over">
+                          {c.fromMin ? `Closes ${clock(c.fromMin).replace(":00", "")}` : c.name}
+                        </span>
+                      ) : null;
+                    })()}
                     {stats.cancelled > 0 && (
                       <span className="block text-over">{stats.cancelled} cancelled</span>
                     )}

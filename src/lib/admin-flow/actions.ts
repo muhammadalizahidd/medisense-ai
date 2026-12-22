@@ -1,6 +1,27 @@
-import { suggestSlots, bookingChecks, firstName, patientOf, therapistOf } from "./derive";
-import { addBusinessDays, clock, dayShort, isShortNotice, isWorkday, must, NOW_MIN } from "./time";
 import {
+  audit,
+  bool,
+  FlowError,
+  mine,
+  newVisit,
+  notify,
+  num,
+  optStr,
+  refOf,
+  str,
+  task,
+  uid,
+  visitOf,
+  type Actor,
+  type FlowAction,
+} from "./action-kit";
+import { suggestSlots, bookingChecks, firstName, patientOf, therapistOf } from "./derive";
+import { isChildVisit, isFree, outsideHours, personBlock } from "./people";
+import { applyPeopleAction } from "./people-actions";
+import { addBusinessDays, clock, dayShort, isShortNotice, must, nowMin } from "./time";
+import { closeOffId } from "./roll";
+import {
+  ADMINS,
   CLINICAL_LEAD,
   ME,
   type AuditEvent,
@@ -14,115 +35,26 @@ import {
   type VisitType,
 } from "./types";
 
-/** Who acts: the signed-in person's name and role in the workflow. */
-export type Actor = {
-  name: string;
-  role: "admin" | "therapist" | "family" | "lead";
-  therapistId?: string;
-};
-
-export type FlowAction = { type: string } & Record<string, unknown>;
-
-export class FlowError extends Error {}
-
-const str = (a: FlowAction, k: string) => {
-  const v = a[k];
-  if (typeof v !== "string") throw new FlowError(`Missing ${k}`);
-  return v;
-};
-const optStr = (a: FlowAction, k: string) =>
-  typeof a[k] === "string" ? (a[k] as string) : undefined;
-const num = (a: FlowAction, k: string) => {
-  const v = a[k];
-  if (typeof v !== "number" || !Number.isFinite(v)) throw new FlowError(`Missing ${k}`);
-  return v;
-};
-const bool = (a: FlowAction, k: string) => a[k] === true;
-
-let counter = 0;
-const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}`;
-
-function audit(
-  s: FlowState,
-  actor: Actor,
-  action: string,
-  tone: AuditEvent["tone"],
-  record: string,
-  patient: string,
-  details: string,
-) {
-  s.audit.unshift({
-    id: uid("AU"),
-    d: 0,
-    min: NOW_MIN,
-    who: actor.name,
-    role:
-      actor.role === "admin"
-        ? "Admin"
-        : actor.role === "family"
-          ? "Family · app"
-          : actor.role === "lead"
-            ? "Clinical lead"
-            : (therapistOf(s, actor.therapistId)?.discipline ?? "Therapist"),
-    action,
-    tone,
-    record,
-    patient,
-    details,
-  });
-}
-
-function notify(s: FlowState, to: string, title: string, body: string) {
-  s.notices.unshift({ id: uid("N"), to, title, body, d: 0, min: NOW_MIN });
-}
-
-function task(s: FlowState, title: string, owner: string, dueD: number, source: string) {
-  s.tasks.unshift({ id: uid("T"), title, owner, dueD, done: false, source });
-}
-
-const refOf = (s: FlowState, id: string) => {
-  const r = s.referrals.find((x) => x.id === id);
-  if (!r) throw new FlowError("Referral not found");
-  return r;
-};
-const visitOf = (s: FlowState, id: string) => {
-  const v = s.visits.find((x) => x.id === id);
-  if (!v) throw new FlowError("Visit not found");
-  return v;
-};
-
-let nextRef = 1003000;
-function newVisit(s: FlowState, v: Omit<Visit, "id" | "ref">): Visit {
-  nextRef = Math.max(nextRef, ...s.visits.map((x) => Number(x.ref.slice(4)) || 0)) + 1;
-  const visit = { id: `v${nextRef}`, ref: `APT-${nextRef}`, ...v };
-  s.visits.push(visit);
-  return visit;
-}
+export { FlowError, type Actor, type FlowAction } from "./action-kit";
 
 const fullName = (r: Referral) => `${r.first} ${r.last}`;
 
 /** Applies one action and returns the toast message. Throws FlowError for a blocked action. */
-/** A therapist may act only on their own offers, visits and close-offs. */
-function mine(actor: Actor, therapistId: string | undefined) {
-  if (actor.role === "therapist" && therapistId !== actor.therapistId)
-    throw new FlowError("This isn't yours");
-}
-
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
   switch (a.type) {
     /* Referrals. */
     case "referral.assign": {
       const r = refOf(s, str(a, "id"));
       r.owner = optStr(a, "owner") ?? actor.name;
-      r.activity.push({ text: `Owner set to ${r.owner}`, d: 0, min: NOW_MIN });
+      r.activity.push({ text: `Owner set to ${r.owner}`, d: 0, min: nowMin() });
       s.doneToday += 1;
       return `${fullName(r)} is now owned by ${r.owner}`;
     }
     case "referral.chase": {
       const r = refOf(s, str(a, "id"));
       const who = r.program === "Workers Comp" ? "insurer" : "GP";
-      r.activity.push({ text: `Chased the ${who} for the missing item`, d: 0, min: NOW_MIN });
-      r.waitNote = `chased today ${clock(NOW_MIN)}`;
+      r.activity.push({ text: `Chased the ${who} for the missing item`, d: 0, min: nowMin() });
+      r.waitNote = `chased ${dayShort(0)} ${clock(nowMin())}`;
       return `The ${who} was asked again`;
     }
     case "referral.duplicate": {
@@ -134,15 +66,15 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.activity.push({
         text: `Duplicate checked by ${actor.name}: not the same person`,
         d: 0,
-        min: NOW_MIN,
+        min: nowMin(),
       });
       return "Checked: not a duplicate";
     }
     case "referral.askInfo": {
       const r = refOf(s, str(a, "id"));
       r.stage = "needs-info";
-      r.waitNote = `asked today ${clock(NOW_MIN)}`;
-      r.activity.push({ text: `Asked for more info: ${str(a, "text")}`, d: 0, min: NOW_MIN });
+      r.waitNote = `asked ${dayShort(0)} ${clock(nowMin())}`;
+      r.activity.push({ text: `Asked for more info: ${str(a, "text")}`, d: 0, min: nowMin() });
       return `Moved to Needs info. ${r.referrer.name} was asked.`;
     }
     case "referral.decline": {
@@ -152,7 +84,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.stage = "declined";
       r.declineReason = reason;
       r.pills = [{ label: reason, tone: "neutral" }];
-      r.activity.push({ text: `Declined by ${actor.name}: ${reason}`, d: 0, min: NOW_MIN });
+      r.activity.push({ text: `Declined by ${actor.name}: ${reason}`, d: 0, min: nowMin() });
       s.doneToday += 1;
       return `${fullName(r)} declined. The referrer is told.`;
     }
@@ -188,7 +120,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (accepted.length) {
         r.stage = "ready";
         r.acceptedD = 0;
-        r.acceptedMin = NOW_MIN;
+        r.acceptedMin = nowMin();
         const id = `${r.first}-${r.last}`.toLowerCase();
         r.patientId = id;
         if (!s.patients.some((x) => x.id === id)) {
@@ -224,13 +156,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.activity.push({
         text: `Decision by ${actor.name}: ${r.services.map((x) => `${x.discipline} ${x.decision}`).join(", ")}`,
         d: 0,
-        min: NOW_MIN,
+        min: nowMin(),
       });
       if (bool(a, "send")) {
         r.activity.push({
           text: `Text to ${r.bookingContact.name} · email copy to ${r.referrer.name}`,
           d: 0,
-          min: NOW_MIN,
+          min: nowMin(),
         });
       }
       audit(
@@ -283,7 +215,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         },
         liveId: optStr(a, "liveId"),
         receivedD: typeof a.receivedD === "number" ? a.receivedD : 0,
-        receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : NOW_MIN,
+        receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : nowMin(),
         stage: missing.length ? "needs-info" : "needs-review",
         // A website referral arrives with no owner; the inbox flags it until someone takes it.
         owner: form.owner === null || form.owner === "" ? null : String(form.owner ?? ME),
@@ -320,7 +252,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           {
             text: `${draft ? "Draft saved" : "Referral saved"} by ${actor.name} · ${String(form.channel ?? "")}`,
             d: 0,
-            min: NOW_MIN,
+            min: nowMin(),
           },
           ...(draft
             ? []
@@ -328,7 +260,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
                 {
                   text: `Consent link texted to ${String(form.signName ?? "the signatory")}`,
                   d: 0,
-                  min: NOW_MIN,
+                  min: nowMin(),
                 },
               ]),
         ],
@@ -355,7 +287,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           stage,
           activity: [
             ...existing.activity,
-            { text: `Referral edited by ${actor.name}`, d: 0, min: NOW_MIN },
+            { text: `Referral edited by ${actor.name}`, d: 0, min: nowMin() },
           ],
         });
         return `Changes saved to ${first} ${last}'s referral`;
@@ -374,17 +306,17 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         r.activity.push({
           text: `Referrer answered: ${optStr(a, "text") ?? "documents sent"}`,
           d: 0,
-          min: NOW_MIN,
+          min: nowMin(),
         });
         if (r.stage === "needs-info") {
           r.stage = "needs-review";
-          r.activity.push({ text: "Moved to Needs review automatically", d: 0, min: NOW_MIN });
+          r.activity.push({ text: "Moved to Needs review automatically", d: 0, min: nowMin() });
         }
         return "Answer recorded";
       }
       if (event === "withdrawn") {
         r.stage = "declined";
-        r.activity.push({ text: "Withdrawn by the referrer", d: 0, min: NOW_MIN });
+        r.activity.push({ text: "Withdrawn by the referrer", d: 0, min: nowMin() });
         return "Withdrawn";
       }
       throw new FlowError("Unknown referral event");
@@ -394,6 +326,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const therapistId = str(a, "therapistId");
       const t = therapistOf(s, therapistId);
       if (!t) throw new FlowError("Choose a therapist");
+      const stop = personBlock(t, {
+        program: r.program,
+        child: r.age < 18,
+        place: "Home",
+        d: 1,
+      });
+      if (stop) throw new FlowError(`${t.name} can't be offered this patient: ${stop}`);
       const times = (a.times as { d: number; start: number }[]) ?? [];
       const chosen = typeof a.chosen === "number" ? a.chosen : 0;
       if (!times[chosen]) throw new FlowError("Choose a first-visit time");
@@ -404,9 +343,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         chosen,
         note: optStr(a, "note") ?? "",
         sentD: 0,
-        sentMin: NOW_MIN,
+        sentMin: nowMin(),
         answerByD,
-        answerByMin: NOW_MIN - 5,
+        answerByMin: nowMin() - 5,
         status: "waiting",
       };
       r.stage = "matched";
@@ -424,17 +363,17 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         suburb: r.suburb,
         status: "offer",
         closedOff: false,
-        offerUntil: `${dayShort(answerByD)} ${clock(NOW_MIN - 5)}`,
+        offerUntil: `${dayShort(answerByD)} ${clock(nowMin() - 5)}`,
       });
       r.offer.visitId = visit.id;
       const pt = patientOf(s, r.patientId);
       if (pt) pt.status = "offered";
-      r.activity.push({ text: `Offer sent to ${t.name}`, d: 0, min: NOW_MIN });
+      r.activity.push({ text: `Offer sent to ${t.name}`, d: 0, min: nowMin() });
       notify(
         s,
         therapistId,
         "New patient offer",
-        `${fullName(r)}, ${r.age} · answer by ${dayShort(answerByD)} ${clock(NOW_MIN - 5)}`,
+        `${fullName(r)}, ${r.age} · answer by ${dayShort(answerByD)} ${clock(nowMin() - 5)}`,
       );
       s.doneToday += 1;
       return `Offer sent to ${firstName(t.name)}, who has 1 business day to answer.`;
@@ -459,11 +398,14 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         pt.status = "active";
       }
       const t = therapistOf(s, o.therapistId);
-      if (t) t.room = Math.max(0, t.room - 1);
+      if (t) {
+        t.room = Math.max(0, t.room - 1);
+        t.caseload += 1;
+      }
       r.activity.push({
         text: `${t?.name ?? "Therapist"} accepted · first visit booked`,
         d: 0,
-        min: NOW_MIN,
+        min: nowMin(),
       });
       notify(
         s,
@@ -501,7 +443,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       s.visits = s.visits.filter((v) => v.id !== r.offer?.visitId);
       const pt = patientOf(s, r.patientId);
       if (pt) pt.status = "needs-therapist";
-      r.activity.push({ text: `Offer declined: ${reason}. Back with admin.`, d: 0, min: NOW_MIN });
+      r.activity.push({ text: `Offer declined: ${reason}. Back with admin.`, d: 0, min: nowMin() });
       notify(s, "admin", "Offer declined", `${fullName(r)}: ${reason}`);
       return "Declined. The offer went back to admin.";
     }
@@ -512,7 +454,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const text = str(a, "text");
       r.offer.status = "suggested";
       r.offer.reply = text;
-      r.activity.push({ text: `${actor.name}: ${text}`, d: 0, min: NOW_MIN });
+      r.activity.push({ text: `${actor.name}: ${text}`, d: 0, min: nowMin() });
       notify(s, "admin", `Reply on ${fullName(r)}'s offer`, text);
       return "Sent to admin";
     }
@@ -530,7 +472,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         length: num(a, "length"),
         place: str(a, "place") as Place,
       };
-      const failed = bookingChecks(s, input).filter((c) => !c.ok);
+      const failed = bookingChecks(s, input).filter(
+        (c) => !c.ok && !(c.warn && bool(a, "outsideRegion")),
+      );
       if (failed.length) throw new FlowError(failed.map((c) => c.label).join(" · "));
       const repeats = Math.max(
         1,
@@ -538,7 +482,14 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       );
       const step = Number(a.every ?? 7);
       const made: Visit[] = [];
+      const who = must(therapistOf(s, input.therapistId), "therapist");
+      let d = input.d - step;
       for (let i = 0; i < repeats; i += 1) {
+        // A repeat never lands on a holiday, closure, day off or another visit: it takes the next turn.
+        for (let tries = 0; tries < 8; tries += 1) {
+          d += step;
+          if (i === 0 || isFree(s, who, d, input.start, input.length)) break;
+        }
         const n = pt.dva ? pt.dva.used + 1 : undefined;
         made.push(
           newVisit(s, {
@@ -546,7 +497,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
             patientId,
             program: pt.program,
             therapistId: input.therapistId,
-            d: input.d + i * step,
+            d,
             start: input.start,
             length: input.length,
             type: str(a, "visitType") as VisitType,
@@ -612,7 +563,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         length: v.length,
         place: v.place,
         ignoreVisitId: v.id,
-      }).filter((c) => !c.ok && !c.label.startsWith("Consent") && !c.label.includes("already has"));
+      }).filter(
+        (c) =>
+          !c.ok &&
+          c.id !== "consent" &&
+          c.id !== "sameDay" &&
+          !(c.warn && (therapistId === v.therapistId || bool(a, "outsideRegion"))),
+      );
       if (failed.length) throw new FlowError(failed.map((c) => c.label).join(" · "));
       const before = `${dayShort(v.d)} ${clock(v.start)}`;
       v.d = d;
@@ -639,6 +596,16 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const v = visitOf(s, str(a, "visitId"));
       const t = therapistOf(s, str(a, "therapistId"));
       if (!t) throw new FlowError("Choose a therapist");
+      const stop =
+        personBlock(t, {
+          program: v.program,
+          child: isChildVisit(s, v),
+          place: v.place,
+          d: v.d,
+        }) ?? outsideHours(s, t, v.d, v.start, v.length);
+      if (stop) throw new FlowError(`${t.name} can't take this visit: ${stop}`);
+      if (!isFree(s, t, v.d, v.start, v.length, v.id))
+        throw new FlowError(`${t.name} already has a visit around that time`);
       const old = v.therapistId;
       v.therapistId = t.id;
       notify(
@@ -661,7 +628,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       v.status = "cancelled";
       v.closedOff = true;
       const pt = patientOf(s, v.patientId);
-      const short = isShortNotice(0, NOW_MIN, v.d, v.start);
+      const short = isShortNotice(0, nowMin(), v.d, v.start);
       const prior = s.missed.find((m) => m.patientId && m.patientId === v.patientId);
       s.missed.unshift({
         id: uid("MS"),
@@ -680,12 +647,12 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           sub: "Offer a new time",
         },
         whenD: 0,
-        whenMin: NOW_MIN,
+        whenMin: nowMin(),
         status: "new",
         history: [
           {
             title: `${dayShort(v.d)} · ${clock(v.start)} · ${v.type}`,
-            sub: `Cancelled today ${clock(NOW_MIN)} by ${actor.name} · ${reason}`,
+            sub: `Cancelled ${dayShort(0)} ${clock(nowMin())} by ${actor.name} · ${reason}`,
           },
         ],
         todo: [
@@ -726,6 +693,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       v.closedOff = true;
       const outcome = optStr(a, "outcome") ?? "attended";
       if (outcome === "dna") v.status = "dna";
+      s.closeOff = s.closeOff.filter((c) => c.id !== closeOffId(v.id));
       return "Closed off";
     }
     case "closeoff.done": {
@@ -733,6 +701,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const id = str(a, "id");
       mine(actor, s.closeOff.find((c) => c.id === id)?.therapistId);
       s.closeOff = s.closeOff.filter((c) => c.id !== id);
+      const visit = s.visits.find((v) => closeOffId(v.id) === id);
+      if (visit) Object.assign(visit, { status: "done", closedOff: true });
       return "Closed off";
     }
 
@@ -775,7 +745,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         },
         words,
         receivedD: 0,
-        receivedMin: NOW_MIN,
+        receivedMin: nowMin(),
         status: "new",
         visitId: v?.id,
         booked: v
@@ -883,6 +853,18 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const o = c.options[num(a, "option")];
       if (!o) throw new FlowError("Choose a time");
       const v = v0;
+      const next = therapistOf(s, optStr(a, "therapistId") ?? v?.therapistId ?? c.therapistId);
+      if (next && v) {
+        const stop =
+          outsideHours(s, next, o.d, o.start, v.length) ??
+          personBlock(next, {
+            program: v.program,
+            child: isChildVisit(s, v),
+            place: c.kind === "telehealth" ? "Telehealth" : v.place,
+            d: o.d,
+          });
+        if (stop) throw new FlowError(`${next.name} can't take this visit: ${stop}`);
+      }
       s.visits = s.visits.filter(
         (x) => !(x.status === "held" && x.patientId === c.patientId && x.patient === c.patient),
       );
@@ -892,13 +874,10 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         v.changeRequested = false;
         if (c.kind === "telehealth") v.place = "Telehealth";
         if (c.kind === "location") v.place = "Home";
-        if (c.kind === "therapist") {
-          const next = optStr(a, "therapistId");
-          if (next && therapistOf(s, next)) v.therapistId = next;
-        }
+        if (next) v.therapistId = next.id;
       }
       c.status = "done";
-      c.outcome = `Moved to ${dayShort(o.d)} ${clock(o.start)}${v && c.kind === "therapist" ? ` with ${therapistOf(s, v.therapistId)?.name ?? ""}` : ""}`;
+      c.outcome = `Moved to ${dayShort(o.d)} ${clock(o.start)}${v && v.therapistId !== c.therapistId ? ` with ${therapistOf(s, v.therapistId)?.name ?? ""}` : ""}`;
       notify(s, c.therapistId, "Visit changed", `${c.patient} · ${c.outcome}`);
       if (c.patientId) notify(s, c.patientId, "Your visit changed", c.outcome);
       s.doneToday += 1;
@@ -1029,7 +1008,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const load = s.clinical.find((x) => x.therapistId === id);
       const t = therapistOf(s, id);
       if (a.type === "clinical.remind") {
-        if (load) load.reminded = "Reminded today";
+        if (load) load.reminded = `Reminded ${dayShort(0)}`;
         notify(
           s,
           id,
@@ -1107,7 +1086,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         summary: words.slice(0, 50),
         from: { name: actor.name, relation: pt.contact.relation },
         receivedD: 0,
-        receivedMin: NOW_MIN,
+        receivedMin: nowMin(),
         words,
         now: {
           label:
@@ -1217,135 +1196,6 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       return "Marked as done";
     }
 
-    /* Leave. */
-    case "leave.plan": {
-      const l = s.leave.find((x) => x.id === str(a, "id"));
-      const c = l?.clashes.find((x) => x.id === str(a, "clashId"));
-      if (!l || !c) throw new FlowError("Not found");
-      const o = c.options[num(a, "option")];
-      c.plan = o && o.kind ? o : null;
-      return c.plan ? "Planned" : "Still needs a plan";
-    }
-    case "leave.approve": {
-      const l = s.leave.find((x) => x.id === str(a, "id"));
-      if (!l) throw new FlowError("Not found");
-      const open = l.clashes.filter((c) => !c.plan);
-      if (open.length) throw new FlowError(`${open.length} visits need a plan first`);
-      l.status = "approved";
-      const t = therapistOf(s, l.therapistId);
-      notify(
-        s,
-        l.therapistId,
-        "Leave approved",
-        `${dayShort(l.fromD)} – ${dayShort(l.toD)}. Your calendar is blocked.`,
-      );
-      for (const c of l.clashes) {
-        // Clashes made from real bookings carry the visit's id, so the plan is applied to it.
-        const v = s.visits.find((x) => x.id === c.id && x.status === "booked");
-        if (c.plan?.kind === "cover") {
-          const cover = s.therapists.find((x) => c.plan?.label.includes(x.name));
-          if (cover) {
-            if (v) v.therapistId = cover.id;
-            notify(
-              s,
-              cover.id,
-              "Cover visit",
-              `${c.patient} · ${dayShort(c.d)} ${clock(c.start)} · for ${t?.name}`,
-            );
-          }
-        } else if (c.plan?.kind === "move" && v) {
-          v.d = addBusinessDays(l.toD, 1);
-          v.confirmed = false;
-        } else if (c.plan?.kind === "offer" && v) {
-          v.status = "cancelled";
-          v.movedTo = "Times offered to the family after the leave";
-        }
-        if (v?.patientId)
-          notify(
-            s,
-            v.patientId,
-            "Visit changed",
-            `${c.patient}: ${c.plan?.label ?? "changed"} while ${t ? firstName(t.name) : "your therapist"} is on leave`,
-          );
-      }
-      s.doneToday += 1;
-      return `Leave approved. ${l.clashes.length} families texted, cover therapists told.`;
-    }
-    case "leave.decline": {
-      const l = s.leave.find((x) => x.id === str(a, "id"));
-      if (!l) throw new FlowError("Not found");
-      l.status = "declined";
-      notify(s, l.therapistId, "Leave not approved", optStr(a, "reason") ?? "Please talk to Jo");
-      return "Declined. The therapist is told.";
-    }
-    case "leave.create": {
-      const therapistId = actor.therapistId ?? optStr(a, "therapistId");
-      // Staff without a caseload can request leave in their profile; only therapists' leave is planned here.
-      if (!therapistId) return "Leave recorded";
-      const fromD = num(a, "fromD");
-      const toD = num(a, "toD");
-      if (toD < fromD) throw new FlowError("The leave ends before it starts");
-      const who = therapistOf(s, therapistId);
-      if (!who) throw new FlowError("Therapist not found");
-      const colleagues = s.therapists
-        .filter((x) => x.id !== therapistId && x.discipline === who.discipline)
-        .slice(0, 2);
-      const after = addBusinessDays(toD, 1);
-      const clashes = s.visits
-        .filter(
-          (v) =>
-            v.therapistId === therapistId && v.d >= fromD && v.d <= toD && v.status === "booked",
-        )
-        .map((v) => ({
-          id: v.id,
-          d: v.d,
-          start: v.start,
-          patient: v.patient,
-          program: v.program ?? ("NDIS" as Program),
-          type: v.type,
-          place: `${v.place}${v.suburb ? ` · ${v.suburb}` : ""}`,
-          plan: null,
-          options: [
-            { kind: null, label: "Choose what to do", sub: "Not planned yet" },
-            {
-              kind: "move" as const,
-              label: `Move to ${dayShort(after)}, ${clock(v.start)}`,
-              sub: `Stays with ${firstName(who.name)}`,
-            },
-            ...colleagues.map((c) => ({
-              kind: "cover" as const,
-              label: `Cover: ${c.name}`,
-              sub: `Same service · ${c.base}`,
-            })),
-            { kind: "offer" as const, label: "Offer the family 2 times", sub: "After the leave" },
-          ],
-        }));
-      s.leave.unshift({
-        id: uid("LV"),
-        therapistId,
-        type: optStr(a, "leaveType") ?? "Annual leave",
-        fromD,
-        toD,
-        workDays: Math.max(
-          1,
-          Array.from({ length: toD - fromD + 1 }, (_, i) => fromD + i).filter(isWorkday).length,
-        ),
-        askedD: 0,
-        via: actor.role === "therapist" ? "the therapist portal" : "admin",
-        status: "pending",
-        clashes,
-      });
-      notify(
-        s,
-        "admin",
-        "Leave request",
-        `${therapistOf(s, therapistId)?.name}: ${dayShort(fromD)} – ${dayShort(toD)}`,
-      );
-      return clashes.length
-        ? `Sent. ${clashes.length} booked visits need a plan before approval.`
-        : "Sent for approval";
-    }
-
     case "task.create": {
       const title = str(a, "title");
       task(
@@ -1357,12 +1207,48 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       );
       return `Task added: ${title}`;
     }
+    case "task.assign":
+    case "task.done": {
+      const t = s.tasks.find((x) => x.id === str(a, "id"));
+      if (!t) throw new FlowError("Task not found");
+      if (a.type === "task.done") {
+        t.done = true;
+        s.doneToday += 1;
+        audit(s, actor, "Task done", "healthy", t.id, t.patient ?? "", t.title);
+        return `Done: ${t.title}`;
+      }
+      const owner = str(a, "owner");
+      if (!(ADMINS as readonly string[]).includes(owner)) throw new FlowError("Choose an owner");
+      t.owner = owner;
+      audit(s, actor, "Task assigned", "neutral", t.id, t.patient ?? "", `${t.title} · ${owner}`);
+      return `${owner} now owns “${t.title}”`;
+    }
+    case "visit.started": {
+      const v = visitOf(s, str(a, "visitId"));
+      if (v.status !== "booked" || v.d !== 0) throw new FlowError("This visit can't be started");
+      v.startedMin = nowMin();
+      audit(s, actor, "Visit started", "available", v.ref, v.patient, "Marked by admin");
+      return `${v.patient}'s visit is marked as started`;
+    }
+    case "visit.askStart": {
+      const v = visitOf(s, str(a, "visitId"));
+      s.notices.unshift({
+        id: uid("N"),
+        to: v.therapistId,
+        title: "Has this visit started?",
+        body: `${v.patient} · ${clock(v.start)} · please start it in the portal or call the office`,
+        d: 0,
+        min: nowMin(),
+        about: v.id,
+      });
+      return `Message sent to ${therapistOf(s, v.therapistId)?.name ?? "the therapist"}`;
+    }
     case "notice.read": {
       const to = str(a, "to");
       s.notices = s.notices.map((n) => (n.to === to ? { ...n, read: true } : n));
       return "";
     }
     default:
-      throw new FlowError(`Unknown action ${a.type}`);
+      return applyPeopleAction(s, a, actor);
   }
 }

@@ -202,15 +202,13 @@ export function staffBlocks(
   const s = t.staff;
   if (!s) return [];
   const out: string[] = [];
-  // Temporary, for testing: clinicians still awaiting verification can be offered and assigned work.
-  const unverifiedAllowed = s.status === "Pending Verification";
-  if (s.status !== "Active" && !unverifiedAllowed) out.push(`Status: ${s.status}`);
-  for (const c of unverifiedAllowed ? [] : s.credentials.filter((x) => x.required)) {
+  if (s.status !== "Active") out.push(`Status: ${s.status}`);
+  for (const c of s.credentials.filter((x) => x.required)) {
     const state = credentialState(c, on);
     if (state === "Expired") out.push(`${c.name} expired ${c.expiry}`);
     else if (state !== "Verified") out.push(`${c.name}: ${state.toLowerCase()}`);
   }
-  if (support && !unverifiedAllowed) {
+  if (support) {
     const comp = s.competencies.find((c) => c.support === support);
     if (!comp) out.push(`${support} isn't in their scope`);
     else if (comp.status !== "Approved")
@@ -566,7 +564,7 @@ export async function staffAction(admin: UserDoc, id: ObjectId, action: StaffAct
         },
       );
       await log(
-        `Added credential ${c.name}${c.evidence ? " with evidence, awaiting review" : " without evidence"}`,
+        `Added ${c.name}${c.evidence ? " with evidence, awaiting review" : " without evidence"}`,
       );
       break;
     }
@@ -574,7 +572,7 @@ export async function staffAction(admin: UserDoc, id: ObjectId, action: StaffAct
       if (!isClinical(admin))
         throw new UserFacingError("Only a Clinical Lead can verify credentials.", 409);
       const c = s.credentials.find((x) => x.id === action.id);
-      if (!c) throw new UserFacingError("Credential not found.", 404);
+      if (!c) throw new UserFacingError("Document not found.", 404);
       if (action.decision === "Verified" && !c.evidence) {
         throw new UserFacingError("There's no evidence on file to verify.");
       }
@@ -637,7 +635,7 @@ export async function exportStaff(admin: UserDoc) {
     "Region",
     "Status",
     "Approved services",
-    "Required credentials current",
+    "Required checks current",
     "Active patients",
   ];
   const lines = rows.map((t) => {
@@ -680,8 +678,7 @@ export async function myStaffRecord(user: UserDoc) {
 export const myCredentialSchema = z.object({ credential: credentialSchema });
 
 export async function submitMyCredential(user: UserDoc, input: z.infer<typeof myCredentialSchema>) {
-  if (!user.therapistId)
-    throw new UserFacingError("Only therapists can submit credentials here.", 409);
+  if (!user.therapistId) throw new UserFacingError("Only therapists can send documents here.", 409);
   const { therapists, audit } = await collections();
   const c = input.credential;
   await loadStaff(user.therapistId);

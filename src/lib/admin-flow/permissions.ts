@@ -20,6 +20,8 @@ const ACTION_PAGE: Record<string, string> = {
   "visit.cancel": "/care/schedule",
   "visit.resend": "/care/schedule",
   "visit.message": "/care/schedule",
+  "visit.started": "/care/schedule",
+  "visit.askStart": "/care/schedule",
   "change.offer": "/care/operations/changes",
   "change.book": "/care/operations/changes",
   "change.decline": "/care/operations/changes",
@@ -36,16 +38,57 @@ const ACTION_PAGE: Record<string, string> = {
   "clinical.escalate": "/care/oversight",
   "clinical.reassign": "/care/oversight",
   "record.action": "/care/records",
-  "leave.plan": "/care/therapists/leave",
-  "leave.approve": "/care/therapists/leave",
-  "leave.decline": "/care/therapists/leave",
+  "leave.create": "/care/hr",
+  "leave.withdraw": "/care/hr",
+  "leave.plan": "/care/hr",
+  "leave.ask": "/care/hr",
+  "leave.answer": "/care/hr",
+  "leave.approve": "/care/hr",
+  "leave.record": "/care/hr",
+  "leave.decline": "/care/hr",
+  "leave.certificate": "/care/hr",
+  "hours.request": "/care/hr",
+  "hours.withdraw": "/care/hr",
+  "hours.approve": "/care/hr",
+  "hours.decline": "/care/hr",
+  "check.send": "/care/hr",
+  "check.verify": "/care/hr",
+  "check.reject": "/care/hr",
+  "check.ask": "/care/hr",
+  "check.toChanges": "/care/hr",
+  "unwell.tell": "/care/hr",
+  "therapist.leaving": "/care/therapists",
+  "therapist.draft": "/care/therapists",
+  "therapist.invite": "/care/therapists",
+  "therapist.onboard": "/care/therapists",
+  "therapist.status": "/care/therapists",
+  "therapist.edit": "/care/therapists",
+  "closure.save": "/care/schedule",
+  "closure.remove": "/care/schedule",
+  "openHours.save": "/care/schedule",
+};
+
+/** Actions with a permission of their own, on top of opening the page: these change who can sign in. */
+const ACTION_PERMISSION: Record<string, string> = {
+  "therapist.invite": "therapists.add",
+  "therapist.status": "therapists.deactivate",
+  "therapist.leaving": "therapists.deactivate",
 };
 
 /** The page whose permission an admin action needs, or null when any admin may run it. */
 export const actionPage = (type: string) => ACTION_PAGE[type] ?? null;
 
+/**
+ * True for people who may read the private reasons behind leave, hours and leaving. Schedulers and
+ * coordinators open People and HR to move visits, but those reasons stay with HR.
+ */
+export const readsHrReasons = (access: PageAccess) =>
+  access.superAdmin || access.permissions.includes("hr.manage");
+
 /** True when this admin may run the action. */
 export function canAct(type: string, access: PageAccess | null | undefined) {
   const page = actionPage(type);
+  const extra = ACTION_PERMISSION[type];
+  if (extra && !access?.superAdmin && !access?.permissions.includes(extra)) return false;
   return page === null || canOpenPage(page, access);
 }

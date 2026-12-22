@@ -50,6 +50,19 @@ function Visits({ state }: { state: FlowState }) {
       {waiting.map((c) => (
         <Offered key={c.id} c={c} />
       ))}
+      {state.leave.flatMap((l) =>
+        Object.entries(l.plans).map(([visitId, plan]) => {
+          const v = state.visits.find((x) => x.id === visitId);
+          return v ? (
+            <OtherTherapist
+              key={`${l.id}-${visitId}`}
+              visit={v}
+              usual={therapistOf(state, v.therapistId)?.name ?? "Your therapist"}
+              cover={therapistOf(state, plan.therapistId ?? null)?.name ?? "another therapist"}
+            />
+          ) : null;
+        }),
+      )}
       <ul className="mt-3 divide-y divide-border">
         {upcoming.map((v) => {
           const t = therapistOf(state, v.therapistId);
@@ -84,6 +97,38 @@ function Visits({ state }: { state: FlowState }) {
       </ul>
       {asking && <AskChange visit={asking} onClose={() => setAsking(null)} />}
     </section>
+  );
+}
+
+function OtherTherapist({ visit, usual, cover }: { visit: Visit; usual: string; cover: string }) {
+  const [busy, setBusy] = useState<"yes" | "no" | null>(null);
+  const answer = async (agreed: boolean) => {
+    setBusy(agreed ? "yes" : "no");
+    await act({ type: "leave.answer", visitId: visit.id, agreed });
+    setBusy(null);
+  };
+  return (
+    <div className="mt-3 rounded-card border border-accent-fill bg-accent-tint/30 p-4">
+      <p className="text-body font-semibold text-ink-900">Is another therapist OK?</p>
+      <p className="text-small text-ink-700">
+        {usual} is away on {dayShort(visit.d)}. {cover} can see {firstName(visit.patient)} at the
+        same time, {clock(visit.start)}. If you&apos;d rather not, we&apos;ll offer another time.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          disabled={busy !== null}
+          loading={busy === "yes"}
+          onClick={() => void answer(true)}
+        >
+          <Check className="size-4" aria-hidden="true" />
+          Yes, that&apos;s OK
+        </Button>
+        <Button disabled={busy !== null} loading={busy === "no"} onClick={() => void answer(false)}>
+          No, another time please
+        </Button>
+      </div>
+    </div>
   );
 }
 

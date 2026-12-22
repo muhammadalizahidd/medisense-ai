@@ -35,7 +35,7 @@ import {
   type Referral,
   type Stage,
 } from "@/lib/admin-flow/types";
-import { act } from "./use-flow";
+import { act, useQueryParam } from "./use-flow";
 import {
   ChannelBadge,
   CheckPill,
@@ -79,7 +79,10 @@ export function ReferralsInbox() {
 }
 
 function InboxView({ state, me }: { state: FlowState; me: string }) {
-  const [stage, setStage] = useState<StageFilter>("open");
+  const [picked, setStage] = useState<StageFilter | null>(null);
+  // The Dashboard links here with a stage already chosen.
+  const linked = useQueryParam("stage");
+  const stage: StageFilter = picked ?? groups.find((g) => g.stage === linked)?.stage ?? "open";
   const [channel, setChannel] = useState<Channel | "all">("all");
   const [query, setQuery] = useState("");
   const [program, setProgram] = useState("all");
@@ -106,7 +109,9 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
   }, [stageRows, channel, program, owner, query]);
 
   const owners = [...new Set(state.referrals.map((r) => r.owner).filter((o): o is string => !!o))];
-  const last30 = state.referrals.filter((r) => r.receivedD >= -30).length;
+  const last30 = [...state.referrals, ...state.pastReferrals].filter(
+    (r) => r.receivedD >= -30,
+  ).length;
   const shown = groups.filter((g) => rows.some((r) => r.stage === g.stage));
 
   return (

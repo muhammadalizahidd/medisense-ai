@@ -64,7 +64,7 @@ const fromPriority = (p: Priority): RuleSeverity | null =>
 const EXAMPLES = [
   "Notes not signed after 24 hours are high priority",
   "Flag care plans 30 days past their review date for the clinical lead",
-  "Warn about credentials 60 days before they expire",
+  "Warn about registration and checks 60 days before they expire",
 ];
 
 const formFor = (r: AuditRuleDto): Form => ({

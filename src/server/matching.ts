@@ -80,8 +80,12 @@ function setAsideOn(t: TherapistDoc, day: Date): Interval[] {
 /** The hours worked on a day: a one-off date's hours if set, otherwise the weekly hours. */
 function hoursOn(t: TherapistDoc, day: Date) {
   const key = day.toISOString().slice(0, 10);
+  const change = (t.weeklyChanges ?? [])
+    .filter((c) => c.from <= key && (c.to === null || key <= c.to))
+    .sort((a, b) => b.from.localeCompare(a.from))[0];
   return (
-    t.extraDays?.find((x) => x.day === key) ?? t.weekly.find((w) => w.weekday === isoWeekday(day))
+    t.extraDays?.find((x) => x.day === key) ??
+    (change?.weekly ?? t.weekly).find((w) => w.weekday === isoWeekday(day))
   );
 }
 
@@ -214,7 +218,7 @@ export function ineligibility(
   if (t.staff) return staffBlocks(t, support, location, today, postcode);
   const c = t.credentials;
   const out: string[] = [];
-  if (!c) return ["Credentials not on file"];
+  if (!c) return ["Registration and checks not on file"];
   if (c.registrationExpiry < today) out.push(`Registration expired ${c.registrationExpiry}`);
   if (c.screeningExpiry < today) out.push(`Worker screening expired ${c.screeningExpiry}`);
   if (
@@ -222,7 +226,7 @@ export function ineligibility(
     supportInfo(support).kind === "assessment" &&
     !c.assessmentScopes.includes(support)
   ) {
-    out.push(`Not credentialed for ${support}`);
+    out.push(`Not approved for ${support}`);
   }
   return out;
 }
