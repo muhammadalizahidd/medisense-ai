@@ -321,14 +321,16 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
     });
   }
   for (const r of offersWaiting(s)) {
-    const t = therapistOf(s, r.offer!.therapistId);
+    const o = r.offer;
+    if (!o) continue;
+    const t = therapistOf(s, o.therapistId);
     items.push({
       id: `${r.id}-offer`,
       kind: "Offer waiting",
       tone: "watch",
       patient: `${r.first} ${r.last}`,
       title: `Offered to ${t?.name ?? "therapist"}`,
-      sub: `Answer by ${dayShort(r.offer!.answerByD)} ${clock(r.offer!.answerByMin)}`,
+      sub: `Answer by ${dayShort(o.answerByD)} ${clock(o.answerByMin)}`,
       badge: { label: "Waiting", tone: "watch" },
       action: "Open",
       href: `/care/referrals/${r.id}/match`,
@@ -425,7 +427,7 @@ export function suggestSlots(
         d,
         start,
         note: tight
-          ? `Only ${spareAfter} min spare before ${next!.patient} at ${clock(next!.start)}`
+          ? `Only ${spareAfter} min spare before ${next?.patient ?? "the next visit"} at ${clock(next?.start ?? start + length)}`
           : prev
             ? `Free · ${prev.travel?.min ?? 12} min from previous visit`
             : next
@@ -437,6 +439,23 @@ export function suggestSlots(
     }
   }
   return out;
+}
+
+/**
+ * The first time Book a visit can offer without a failed check: the usual therapist, from tomorrow,
+ * near 1 pm first. Null when nothing in the next weeks passes (the form then explains why).
+ */
+export function firstBookable(
+  s: FlowState,
+  b: Omit<BookingInput, "d" | "start">,
+): { d: number; start: number } | null {
+  const starts = [13 * 60, 13 * 60 + 30, 14 * 60, 11 * 60, 10 * 60, 9 * 60 + 30, 15 * 60, 9 * 60];
+  for (let d = 1; d < 30; d += 1) {
+    if (isWeekend(d) || isHoliday(d)) continue;
+    for (const start of starts)
+      if (bookingChecks(s, { ...b, d, start }).every((c) => c.ok)) return { d, start };
+  }
+  return null;
 }
 
 /* Book a visit: the same checks wherever it opens from. */

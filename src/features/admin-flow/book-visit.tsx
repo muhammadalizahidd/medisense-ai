@@ -20,7 +20,14 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
-import { bookingChecks, dayPlan, firstName, patientOf, therapistOf } from "@/lib/admin-flow/derive";
+import {
+  bookingChecks,
+  dayPlan,
+  firstBookable,
+  firstName,
+  patientOf,
+  therapistOf,
+} from "@/lib/admin-flow/derive";
 import {
   addBusinessDays,
   clock,
@@ -101,13 +108,25 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
     (params.type as VisitType) ?? moving?.type ?? "Session",
   );
   const [place, setPlace] = useState<Place>((params.place as Place) ?? moving?.place ?? "Home");
-  const [d, setD] = useState(params.d ? Number(params.d) : nextWorkday(moving?.d ?? 1));
+  const initialLength = params.length ? Number(params.length) : (moving?.length ?? 60);
+  // With no time given, open on the first time that passes every check, never on a failing one.
+  const [initial] = useState(() =>
+    params.d || moving || !patientId || !(params.therapist ?? patient?.therapistId)
+      ? null
+      : firstBookable(state, {
+          patientId,
+          therapistId: params.therapist ?? patient?.therapistId ?? "",
+          length: initialLength,
+          place: (params.place as Place) ?? "Home",
+        }),
+  );
+  const [d, setD] = useState(
+    params.d ? Number(params.d) : (initial?.d ?? nextWorkday(moving?.d ?? 1)),
+  );
   const [start, setStart] = useState(
-    params.start ? Number(params.start) : (moving?.start ?? 13 * 60),
+    params.start ? Number(params.start) : (initial?.start ?? moving?.start ?? 13 * 60),
   );
-  const [length, setLength] = useState(
-    params.length ? Number(params.length) : (moving?.length ?? 60),
-  );
+  const [length, setLength] = useState(initialLength);
   const [repeat, setRepeat] = useState("none");
   const [tell, setTell] = useState({ family: true, reminder: true, therapist: true, gp: false });
   const [busy, setBusy] = useState(false);
@@ -283,9 +302,10 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                   </p>
                   <p className="text-small text-ink-500">
                     {patient.suburb} · {patient.discipline}
-                    {therapistOf(state, patient.therapistId)
-                      ? ` with ${therapistOf(state, patient.therapistId)!.name}`
-                      : " · needs a therapist"}
+                    {(() => {
+                      const usual = therapistOf(state, patient.therapistId);
+                      return usual ? ` with ${usual.name}` : " · needs a therapist";
+                    })()}
                   </p>
                 </div>
                 <FlowProgram program={patient.program} />
@@ -459,11 +479,11 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                 </Select>
               </label>
             )}
-            {dva && left !== undefined && (
+            {dva && patient && left !== undefined && (
               <p className="mt-4 flex gap-2.5 rounded-card bg-available-bg px-4 py-3 text-small font-medium text-available">
                 <Info className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-                Repeat is limited here because {firstName(patient!.name)} has only {left} DVA
-                session{left === 1 ? "" : "s"} left on the referral.
+                Repeat is limited here because {firstName(patient.name)} has only {left} DVA session
+                {left === 1 ? "" : "s"} left on the referral.
               </p>
             )}
           </Card>
@@ -642,7 +662,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                   onClick={() =>
                     void act({
                       type: "task.create",
-                      title: `Ask the GP for a new DVA referral for ${patient!.name}`,
+                      title: `Ask the GP for a new DVA referral for ${patient?.name ?? "the patient"}`,
                       owner: me,
                       dueD: addBusinessDays(0, 2),
                       source: "Book a visit",

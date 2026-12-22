@@ -18,7 +18,14 @@ import { Button } from "@/components/ui/button";
 import { inputClass, Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 import { firstName, matchFor, therapistOf } from "@/lib/admin-flow/derive";
-import { clock, clockRange, dayMonth, dayShort, weekdayName } from "@/lib/admin-flow/time";
+import {
+  clock,
+  clockRange,
+  dayMonth,
+  dayShort,
+  inSummerSchoolHolidays,
+  weekdayName,
+} from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState, type Referral } from "@/lib/admin-flow/types";
 import { act, setQueryParam, useFlow, useQueryParam } from "./use-flow";
 import { must } from "@/lib/admin-flow/time";
@@ -286,7 +293,7 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
                 ? [
                     [
                       "Later",
-                      `School visits from Term 1${/Tue|Thu/.test(r.comments ?? "") ? ", Tue or Thu" : ""}`,
+                      `School visits ${inSummerSchoolHolidays(slot.d) ? "from Term 1" : "after the first home visits"}${/Tue|Thu/.test(r.comments ?? "") ? ", Tue or Thu" : ""}`,
                     ],
                   ]
                 : []),

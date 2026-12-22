@@ -9,7 +9,14 @@ import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 import { firstName, therapistOf } from "@/lib/admin-flow/derive";
-import { addBusinessDays, clock, dayShort, dayYear, HOLIDAYS, yearOf } from "@/lib/admin-flow/time";
+import {
+  addBusinessDays,
+  clock,
+  dayShort,
+  dayYear,
+  holidaysBetween,
+  yearOf,
+} from "@/lib/admin-flow/time";
 import type { FlowState, LeaveRequest } from "@/lib/admin-flow/types";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { FlowScreen, Initials, td, th } from "./ui";
@@ -121,9 +128,7 @@ function Detail({ state, l }: { state: FlowState; l: LeaveRequest }) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
   const pending = l.status === "pending";
-  const holidays = Object.keys(HOLIDAYS)
-    .map(Number)
-    .filter((d) => d >= l.fromD && d <= l.toD);
+  const holidays = holidaysBetween(l.fromD, l.toD);
   const sameWeek = state.leave.filter(
     (x) =>
       x.id !== l.id &&
@@ -148,7 +153,7 @@ function Detail({ state, l }: { state: FlowState; l: LeaveRequest }) {
     },
     {
       label: "Public holidays",
-      value: holidays.length ? holidays.map((d) => HOLIDAYS[d]).join(", ") : "None",
+      value: holidays.length ? holidays.map((h) => h.name).join(", ") : "None",
     },
   ];
   const run = async (action: { type: string } & Record<string, unknown>, key: string) => {

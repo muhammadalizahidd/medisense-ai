@@ -36,6 +36,8 @@ import {
 } from "@/lib/admin-flow/derive";
 import { clock, dayLong, dayShort, NOW_MIN } from "@/lib/admin-flow/time";
 import { ADMINS, type FlowState } from "@/lib/admin-flow/types";
+import { useSession } from "@/lib/live/client";
+import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { act } from "./use-flow";
 import { FlowScreen } from "./ui";
 
@@ -71,7 +73,10 @@ function greeting() {
 
 function Home({ state, me }: { state: FlowState; me: string }) {
   const [who, setWho] = useState<"mine" | "team">("team");
-  const items = needsYouToday(state);
+  const { user } = useSession();
+  const access = user?.role === "admin" ? pageAccessFor(user) : null;
+  // Only queues this person's role opens; the menu badge counts the same rows.
+  const items = needsYouToday(state).filter((i) => canOpenPage(i.href, access));
   const mine = items.filter((i) => i.owner === me);
   const list = who === "mine" ? mine : items;
   const q = queueCounts(state);
@@ -143,8 +148,8 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       icon: UserPlus,
       label: "Offers waiting",
       value: q.offers,
-      sub: offer
-        ? `${offer.first} ${offer.last} → ${firstName(therapistOf(state, offer.offer?.therapistId)?.name ?? "")} · answer by ${dayShort(offer.offer!.answerByD).slice(0, 3)} ${clock(offer.offer!.answerByMin)}`
+      sub: offer?.offer
+        ? `${offer.first} ${offer.last} → ${firstName(therapistOf(state, offer.offer.therapistId)?.name ?? "")} · answer by ${dayShort(offer.offer.answerByD).slice(0, 3)} ${clock(offer.offer.answerByMin)}`
         : "No offer out",
       edge: "border-l-visit-assessment",
       tone: "text-visit-assessment",
@@ -249,24 +254,26 @@ function Home({ state, me }: { state: FlowState; me: string }) {
           <section>
             <h2 className="mb-3 label-caps text-ink-700">All queues</h2>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {queues.map((c) => (
-                <Link
-                  key={c.label}
-                  href={c.href}
-                  className={cn(
-                    "block rounded-card border border-l-4 border-border bg-surface p-4 hover:no-underline hover:shadow-lift",
-                    c.edge,
-                  )}
-                >
-                  <span className="flex items-center gap-2 text-body font-semibold text-ink-900">
-                    <c.icon className={cn("size-4", c.tone)} aria-hidden="true" />
-                    <span className="flex-1">{c.label}</span>
-                    <ArrowRight className="size-4 text-ink-500" aria-hidden="true" />
-                  </span>
-                  <span className="mt-1 block text-h2 font-bold text-ink-900">{c.value}</span>
-                  <span className="block text-small text-ink-500">{c.sub}</span>
-                </Link>
-              ))}
+              {queues
+                .filter((c) => canOpenPage(c.href, access))
+                .map((c) => (
+                  <Link
+                    key={c.label}
+                    href={c.href}
+                    className={cn(
+                      "block rounded-card border border-l-4 border-border bg-surface p-4 hover:no-underline hover:shadow-lift",
+                      c.edge,
+                    )}
+                  >
+                    <span className="flex items-center gap-2 text-body font-semibold text-ink-900">
+                      <c.icon className={cn("size-4", c.tone)} aria-hidden="true" />
+                      <span className="flex-1">{c.label}</span>
+                      <ArrowRight className="size-4 text-ink-500" aria-hidden="true" />
+                    </span>
+                    <span className="mt-1 block text-h2 font-bold text-ink-900">{c.value}</span>
+                    <span className="block text-small text-ink-500">{c.sub}</span>
+                  </Link>
+                ))}
             </div>
           </section>
         </div>

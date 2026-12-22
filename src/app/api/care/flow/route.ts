@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const state = await loadFlow();
     if (params.get("counts")) {
-      return { counts: user.role === "admin" ? menuCounts(state) : {} };
+      return { counts: user.role === "admin" ? menuCounts(state, user) : {} };
     }
     const since = params.get("since");
     if (since !== null && Number(since) === (state.rev ?? 0)) {

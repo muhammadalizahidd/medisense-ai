@@ -31,35 +31,15 @@ import {
   CHANNELS,
   PROGRAMS,
   type Channel,
-  type Discipline,
   type FlowState,
   type Program,
   type Referral,
 } from "@/lib/admin-flow/types";
+import { buildChecks, disciplinesOf, SERVICES } from "@/lib/admin-flow/intake";
 import { act, useQueryParam } from "./use-flow";
 import { channelIcon, FlowScreen } from "./ui";
 import { must } from "@/lib/admin-flow/time";
 
-/** The 17 services on the website form, and the discipline that delivers each. */
-const SERVICES: { name: string; discipline: Discipline | null }[] = [
-  { name: "Functional Capacity Assessment", discipline: "OT" },
-  { name: "SIL/ILO Housing Assessment", discipline: "OT" },
-  { name: "SDA Housing Assessment", discipline: "OT" },
-  { name: "Home Mod Assessment", discipline: "OT" },
-  { name: "Assistive Technology Assessment", discipline: "OT" },
-  { name: "Occupational Therapy", discipline: "OT" },
-  { name: "Speech Therapy", discipline: "Speech" },
-  { name: "Swallowing Assessment", discipline: "Speech" },
-  { name: "Speech/Language Assessment", discipline: "Speech" },
-  { name: "Exercise Physiology", discipline: "Exercise Phys" },
-  { name: "Physiotherapy", discipline: "Physio" },
-  { name: "Psychological Assessment", discipline: "Psychology" },
-  { name: "Psychological Therapy", discipline: "Psychology" },
-  { name: "Trauma Therapy", discipline: "Psychology" },
-  { name: "Nursing", discipline: "Nursing" },
-  { name: "Podiatry", discipline: null },
-  { name: "Other", discipline: null },
-];
 const OFTEN = ["Assessment", "Weekly", "Fortnightly", "Monthly", "Other"];
 const NURSING_OFTEN = ["Continence", "AT assessment", "Wound or catheter", "Supports", "Other"];
 const PLACES: { id: string; icon: LucideIcon }[] = [
@@ -321,42 +301,25 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.first, f.last, f.dob, state, editId]);
 
-  const disciplines = [
-    ...new Set(
-      ticked
-        .map((t) => SERVICES.find((s) => s.name === t)?.discipline)
-        .filter((d): d is Discipline => !!d),
-    ),
-  ];
-  const disciplineWords = disciplines
-    .map((d) => (d === "Exercise Phys" ? "Exercise Phys" : d))
-    .join(" and ");
+  const disciplines = disciplinesOf(ticked);
 
-  const fundingCheck = (): { label: string; ok: boolean } | null => {
+  const fundingOk = (): boolean => {
     switch (program) {
       case "NDIS":
       case "Early Childhood":
-        return {
-          label: "NDIS number, plan still current",
-          ok:
-            /^\d{3}\s?\d{3}\s?\d{3}$/.test(v("planNumber").trim()) &&
-            endsAfterToday(v("planEnd")) &&
-            !!v("planType"),
-        };
+        return (
+          /^\d{3}\s?\d{3}\s?\d{3}$/.test(v("planNumber").trim()) &&
+          endsAfterToday(v("planEnd")) &&
+          !!v("planType")
+        );
       case "Aged Care":
-        return { label: "My Aged Care referral code", ok: v("macCode").trim().length >= 6 };
+        return v("macCode").trim().length >= 6;
       case "DVA":
-        return {
-          label: "DVA GP referral and file number",
-          ok: !!v("dvaGp").trim() && !!v("dvaFile").trim(),
-        };
+        return !!v("dvaGp").trim() && !!v("dvaFile").trim();
       case "Workers Comp":
-        return {
-          label: "Claim number and insurer",
-          ok: !!v("claim").trim() && !!v("insurer").trim(),
-        };
+        return !!v("claim").trim() && !!v("insurer").trim();
       default:
-        return null;
+        return true;
     }
   };
   const planManaged =
@@ -365,55 +328,35 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
     places.length > 0 &&
     (!places.includes("Home") || sameAddress || !!v("homeAddress")) &&
     (!places.includes("School") || !!v("schoolName").trim());
-  const checks: { label: string; ok: boolean; pending?: boolean }[] = [
-    {
-      label: "Participant and date of birth",
-      ok: !!v("first").trim() && !!v("last").trim() && age !== null,
-    },
-    {
-      label: "Address",
-      ok: !!v("street").trim() && !!v("suburb").trim() && /^4\d{3}$/.test(v("postcode").trim()),
-    },
-    { label: "No duplicate found", ok: !!name && !duplicate },
-    ...(fundingCheck() ? [fundingCheck()!] : []),
-    ...(planManaged
-      ? [{ label: "Plan manager details", ok: !!v("pmCompany").trim() && /@/.test(v("pmEmail")) }]
-      : []),
-    {
-      label: "Signatory and booking contact",
-      ok:
-        !!v("signWho") &&
-        !!v("signName").trim() &&
-        /@/.test(v("signEmail")) &&
-        !!book.bookName.trim() &&
-        !!book.bookPhone.trim(),
-    },
-    {
-      label: "Location and safety questions",
-      ok:
-        placesOk &&
-        behaviours !== "" &&
-        risk !== "" &&
-        (behaviours !== "yes" || !!v("behavioursDetail").trim()) &&
-        (risk !== "yes" || !!v("riskDetail").trim()),
-    },
-    { label: "At least one support", ok: ticked.length > 0 && ticked.every((t) => !!often[t]) },
-    { label: "Consent to collect and share information", ok: consentSigned, pending: true },
-    ...(program !== "Private"
-      ? [
-          {
-            label: `${disciplineWords || "Service"} funding in the plan`,
-            ok: fundingConfirmed,
-            pending: true,
-          },
-        ]
-      : []),
-  ];
+  const checks = buildChecks({
+    program,
+    participant: !!v("first").trim() && !!v("last").trim() && age !== null,
+    address: !!v("street").trim() && !!v("suburb").trim() && /^4\d{3}$/.test(v("postcode").trim()),
+    duplicate: !!duplicate,
+    funding: fundingOk(),
+    planManager: planManaged ? !!v("pmCompany").trim() && /@/.test(v("pmEmail")) : null,
+    contacts:
+      !!v("signWho") &&
+      !!v("signName").trim() &&
+      /@/.test(v("signEmail")) &&
+      !!book.bookName.trim() &&
+      !!book.bookPhone.trim(),
+    locationAndSafety:
+      placesOk &&
+      behaviours !== "" &&
+      risk !== "" &&
+      (behaviours !== "yes" || !!v("behavioursDetail").trim()) &&
+      (risk !== "yes" || !!v("riskDetail").trim()),
+    supports: ticked.length > 0 && ticked.every((t) => !!often[t]),
+    consentSigned,
+    fundingConfirmed,
+    disciplines,
+  });
   const missing = checks.filter((c) => !c.ok);
   const sectionDone = [
     !!v("referrerType") && !!v("referrerName").trim() && consentToRefer,
     Boolean(checks[0]?.ok && checks[1]?.ok),
-    (fundingCheck()?.ok ?? true) &&
+    fundingOk() &&
       (!planManaged || checks.find((c) => c.label === "Plan manager details")?.ok === true),
     true,
     !!v("signWho") && !!v("signName").trim() && /@/.test(v("signEmail")),
@@ -791,7 +734,7 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
             )}
             {program !== "Private" && (
               <Tick on={fundingConfirmed} onChange={setFundingConfirmed} className="mt-4">
-                Funding for {disciplineWords || "the services"} is confirmed in writing
+                Funding for {disciplines.join(" and ") || "the services"} is confirmed in writing
               </Tick>
             )}
             <Note tone="available">

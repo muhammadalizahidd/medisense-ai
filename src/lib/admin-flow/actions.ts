@@ -102,6 +102,12 @@ function newVisit(s: FlowState, v: Omit<Visit, "id" | "ref">): Visit {
 const fullName = (r: Referral) => `${r.first} ${r.last}`;
 
 /** Applies one action and returns the toast message. Throws FlowError for a blocked action. */
+/** A therapist may act only on their own offers, visits and close-offs. */
+function mine(actor: Actor, therapistId: string | undefined) {
+  if (actor.role === "therapist" && therapistId !== actor.therapistId)
+    throw new FlowError("This isn't yours");
+}
+
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
   switch (a.type) {
     /* Referrals. */
@@ -251,7 +257,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const services = Array.isArray(form.services)
         ? (form.services as Record<string, string>[])
         : [];
-      const id = `REF-0${143 + s.referrals.filter((r) => Number(r.id.slice(4)) >= 143).length}`;
+      const top = Math.max(142, ...s.referrals.map((r) => Number(r.id.slice(4)) || 0));
+      const id = `REF-${String(top + 1).padStart(4, "0")}`;
       const draft = bool(a, "draft");
       const behaviours =
         typeof form.behaviours === "string" && form.behaviours ? form.behaviours : null;
@@ -274,10 +281,12 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           email: String(form.referrerEmail ?? ""),
           phone: String(form.referrerPhone ?? ""),
         },
-        receivedD: 0,
-        receivedMin: NOW_MIN,
+        liveId: optStr(a, "liveId"),
+        receivedD: typeof a.receivedD === "number" ? a.receivedD : 0,
+        receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : NOW_MIN,
         stage: missing.length ? "needs-info" : "needs-review",
-        owner: String(form.owner ?? ME),
+        // A website referral arrives with no owner; the inbox flags it until someone takes it.
+        owner: form.owner === null || form.owner === "" ? null : String(form.owner ?? ME),
         checks: (Array.isArray(form.checks)
           ? (form.checks as { label: string; ok: boolean }[])
           : []
@@ -356,6 +365,30 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         ? `Draft saved for ${first} ${last}`
         : `Saved to ${missing.length ? "Needs info" : "Needs review"}. Consent link texted.`;
     }
+    case "system.liveReferral": {
+      // The referrer acted on their tracking link: an answer moves Needs info on, a withdrawal closes it.
+      const r = s.referrals.find((x) => x.liveId === str(a, "liveId"));
+      if (!r) return "Not in the inbox";
+      const event = str(a, "event");
+      if (event === "answered") {
+        r.activity.push({
+          text: `Referrer answered: ${optStr(a, "text") ?? "documents sent"}`,
+          d: 0,
+          min: NOW_MIN,
+        });
+        if (r.stage === "needs-info") {
+          r.stage = "needs-review";
+          r.activity.push({ text: "Moved to Needs review automatically", d: 0, min: NOW_MIN });
+        }
+        return "Answer recorded";
+      }
+      if (event === "withdrawn") {
+        r.stage = "declined";
+        r.activity.push({ text: "Withdrawn by the referrer", d: 0, min: NOW_MIN });
+        return "Withdrawn";
+      }
+      throw new FlowError("Unknown referral event");
+    }
     case "referral.offer": {
       const r = refOf(s, str(a, "id"));
       const therapistId = str(a, "therapistId");
@@ -410,6 +443,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const r = refOf(s, str(a, "id"));
       const o = r.offer;
       if (!o) throw new FlowError("No offer");
+      mine(actor, o.therapistId);
       o.status = "accepted";
       const v = o.visitId ? s.visits.find((x) => x.id === o.visitId) : undefined;
       if (v) {
@@ -460,6 +494,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const reason = str(a, "reason");
       if (!reason.trim()) throw new FlowError("Give a reason");
       if (!r.offer) throw new FlowError("No offer");
+      mine(actor, r.offer.therapistId);
       r.offer.status = "declined";
       r.offer.reply = reason;
       r.stage = "ready";
@@ -473,6 +508,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     case "offer.reply": {
       const r = refOf(s, str(a, "id"));
       if (!r.offer) throw new FlowError("No offer");
+      mine(actor, r.offer.therapistId);
       const text = str(a, "text");
       r.offer.status = "suggested";
       r.offer.reply = text;
@@ -686,6 +722,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     case "visit.closeOff": {
       const v = visitOf(s, str(a, "visitId"));
       if (actor.role === "admin") throw new FlowError("Only the therapist can close off a visit");
+      mine(actor, v.therapistId);
       v.closedOff = true;
       const outcome = optStr(a, "outcome") ?? "attended";
       if (outcome === "dna") v.status = "dna";
@@ -694,6 +731,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     case "closeoff.done": {
       if (actor.role === "admin") throw new FlowError("Only the therapist can close off a visit");
       const id = str(a, "id");
+      mine(actor, s.closeOff.find((c) => c.id === id)?.therapistId);
       s.closeOff = s.closeOff.filter((c) => c.id !== id);
       return "Closed off";
     }
@@ -703,6 +741,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const kind = str(a, "kind") as ChangeKind;
       const visitId = optStr(a, "visitId");
       const v = visitId ? s.visits.find((x) => x.id === visitId) : undefined;
+      if (v) mine(actor, v.therapistId);
       const pt = patientOf(s, optStr(a, "patientId") ?? v?.patientId);
       const words = str(a, "words");
       const label: Record<ChangeKind, string> = {
@@ -805,9 +844,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           c.patientId,
           "Pick a new time",
           picks
-            .map((i) => c.options[i])
-            .filter(Boolean)
-            .map((o) => `${dayShort(o!.d)} ${clock(o!.start)}`)
+            .flatMap((i) => c.options[i] ?? [])
+            .map((o) => `${dayShort(o.d)} ${clock(o.start)}`)
             .join(" or "),
         );
       }

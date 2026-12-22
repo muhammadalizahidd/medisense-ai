@@ -38,7 +38,8 @@ import {
   dayLong,
   dayShort,
   duration,
-  HOLIDAYS,
+  holidayName,
+  holidaysBetween,
   isHoliday,
   isWeekend,
   mondayOf,
@@ -84,10 +85,7 @@ export function FlowCalendar() {
 }
 
 function upcomingHolidays(from: number, n = 3) {
-  return Object.entries(HOLIDAYS)
-    .map(([d, name]) => ({ d: Number(d), name }))
-    .filter((h) => h.d >= from)
-    .slice(0, n);
+  return holidaysBetween(from, from + 400).slice(0, n);
 }
 
 function Calendar({ state }: { state: FlowState }) {
@@ -96,6 +94,8 @@ function Calendar({ state }: { state: FlowState }) {
   const [therapistId, setTherapistId] = useState("sarah-thompson");
   const [area, setArea] = useState("all");
   const [group, setGroup] = useState<"service" | "area">("service");
+  // The address is written back only after it was read, or the defaults would wipe it on load.
+  const [urlRead, setUrlRead] = useState(false);
   const [query, setQuery] = useState("");
   const [freeOnly, setFreeOnly] = useState(false);
   const [open, setOpen] = useState<Visit | null>(null);
@@ -108,15 +108,19 @@ function Calendar({ state }: { state: FlowState }) {
     if (v === "week" || v === "month" || v === "day") setView(v);
     if (p.get("d")) setD(Number(p.get("d")));
     if (p.get("therapist")) setTherapistId(p.get("therapist") ?? "sarah-thompson");
-    if (p.get("area")) setArea(p.get("area") ?? "all");
+    // The URL may say "north" or "North"; the filter uses the stored name.
+    const a = p.get("area")?.toLowerCase();
+    setArea(AREAS.find((x) => x.toLowerCase() === a) ?? "all");
+    setUrlRead(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
   useEffect(() => {
+    if (!urlRead) return;
     setQueryParam("view", view === "day" ? null : view);
     setQueryParam("d", d === 0 ? null : String(d));
     setQueryParam("therapist", view === "week" ? therapistId : null);
-    setQueryParam("area", area === "all" ? null : area);
-  }, [view, d, therapistId, area]);
+    setQueryParam("area", area === "all" ? null : area.toLowerCase());
+  }, [urlRead, view, d, therapistId, area]);
 
   const step = view === "day" ? 1 : view === "week" ? 7 : 28;
   const move = (dir: number) => {
@@ -308,8 +312,8 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
       <StageCard
         icon={CalendarPlus}
         label="Change requests"
-        value={ch.new + ch.waiting}
-        sub="Open"
+        value={ch.new}
+        sub={`new · ${ch.waiting} waiting on family`}
         tone="available"
         href="/care/operations/changes"
       />
@@ -373,7 +377,7 @@ function DayView({
   onOpen: (v: Visit) => void;
 }) {
   const router = useRouter();
-  const holiday = HOLIDAYS[d];
+  const holiday = holidayName(d);
   const tall = area !== "all" || !!query.trim() || freeOnly;
   const [closed, setClosed] = useState<Record<string, boolean>>({ Nursing: true });
   const all = state.therapists.filter(
@@ -748,21 +752,26 @@ function WeekView({
     ...state.referrals
       .filter((r) => r.offer?.therapistId === t.id && r.offer.status === "waiting")
       .map((r) => {
-        const slot = must(r.offer?.times[r.offer.chosen], "offer time");
+        const o = must(r.offer, "offer");
+        const slot = must(o.times[o.chosen], "offer time");
         return {
           title: `${r.first} ${r.last} · offer`,
-          sub: `${dayShort(slot.d).slice(0, 3)} ${clock(slot.start)} assessment · ${firstName(t.name)} to answer by ${dayShort(r.offer!.answerByD).slice(0, 3)} ${clock(r.offer!.answerByMin)}`,
+          sub: `${dayShort(slot.d).slice(0, 3)} ${clock(slot.start)} assessment · ${firstName(t.name)} to answer by ${dayShort(o.answerByD).slice(0, 3)} ${clock(o.answerByMin)}`,
         };
       }),
     ...state.changes
       .filter((c) => (c.status === "new" || c.status === "waiting") && patientIds.has(c.patientId))
       .map((c) => ({ title: `${firstName(c.patient)} · change request`, sub: c.summary })),
-    ...state.patients
-      .filter((p) => p.dva && p.therapistId === t.id && p.dva.total - p.dva.used <= 2)
-      .map((p) => ({
-        title: `${p.name} · DVA`,
-        sub: `Session ${p.dva!.used + 1} of ${p.dva!.total} · new GP referral needed`,
-      })),
+    ...state.patients.flatMap((p) =>
+      p.dva && p.therapistId === t.id && p.dva.total - p.dva.used <= 2
+        ? [
+            {
+              title: `${p.name} · DVA`,
+              sub: `Session ${p.dva.used + 1} of ${p.dva.total} · new GP referral needed`,
+            },
+          ]
+        : [],
+    ),
   ];
 
   const drop = (e: DragEvent<HTMLDivElement>, day: number) => {
@@ -854,7 +863,7 @@ function WeekView({
               ))}
               {isHoliday(x) ? (
                 <div className="hatch-closed absolute inset-1.5 flex flex-col items-center justify-center rounded-control border border-over text-center">
-                  <b className="text-section text-over">{HOLIDAYS[x]}</b>
+                  <b className="text-section text-over">{holidayName(x)}</b>
                   <span className="text-small font-semibold text-over">
                     Public holiday · no bookings
                   </span>
@@ -1063,7 +1072,7 @@ function MonthView({
                 </span>
                 {isHoliday(x) ? (
                   <span className="mt-1 block text-caption font-semibold text-over">
-                    {HOLIDAYS[x]}
+                    {holidayName(x)}
                   </span>
                 ) : (
                   <span className="mt-1 block space-y-0.5 text-caption text-ink-700">

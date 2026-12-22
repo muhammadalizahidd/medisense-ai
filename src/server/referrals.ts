@@ -40,6 +40,7 @@ import type {
 } from "@/lib/live/types";
 import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
+import type * as AdminFlow from "./admin-flow";
 import { findPatientDuplicates } from "./duplicates";
 import { referralAcceptedEmail, referralInfoRequestEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
@@ -271,6 +272,7 @@ export async function submitReferral(
     }
   }
   await log(by, staff?._id ?? null, staff ? "Entered a referral" : "Sent a referral", doc);
+  await toFlow((flow) => flow.addLiveReferral(doc));
   await tellAdmins(_id, {
     title: `New referral ${doc.reference}`,
     body: `${input.supports.length} support${input.supports.length === 1 ? "" : "s"} requested. ${
@@ -285,6 +287,15 @@ export async function submitReferral(
     appCode: mrn,
     appEmail: (input.participant.email || input.booking.email).toLowerCase(),
   };
+}
+
+/** Keeps the admin Referrals inbox in step. It never stops the referral itself from saving. */
+async function toFlow(run: (flow: typeof AdminFlow) => Promise<void>) {
+  try {
+    await run(await import("./admin-flow"));
+  } catch (error) {
+    serverLog(`[admin-flow] could not update the Referrals inbox: ${String(error)}`);
+  }
 }
 
 async function byToken(token: string) {
@@ -319,7 +330,7 @@ function publicView(r: ReferralDoc): PublicReferralDto {
  * Medisense asked for more details: email whoever made the referral and the participant's contact
  * (each address once), and put it in the bell of anyone among them with a portal account.
  */
-async function tellInfoNeeded(r: ReferralDoc, items: string[], message: string) {
+export async function tellInfoNeeded(r: ReferralDoc, items: string[], message: string) {
   const d = r.data;
   const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
   const { users } = await collections();
@@ -489,6 +500,7 @@ export async function answerInfo(referral: ReferralDoc, answer: string, files: I
     `Answered${stored.length ? ` with ${stored.length} document${stored.length === 1 ? "" : "s"}` : ""}`,
   );
   await log(referral.data.submitter.name, null, "Answered the request for information", updated);
+  await toFlow((flow) => flow.liveReferralEvent(referral._id.toHexString(), "answered", text));
   await tellAdmins(referral._id, {
     title: `Information received for ${referral.reference}`,
     body: "The request for information has been answered.",
@@ -508,6 +520,7 @@ export async function withdrawReferral(referral: ReferralDoc, reason: string) {
     },
   });
   await log(referral.data.submitter.name, null, "Withdrew the referral", updated);
+  await toFlow((flow) => flow.liveReferralEvent(referral._id.toHexString(), "withdrawn"));
   await tellAdmins(referral._id, {
     title: `Referral ${referral.reference} withdrawn`,
     body: reason,

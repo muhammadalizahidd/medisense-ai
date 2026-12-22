@@ -1,9 +1,10 @@
+import { fromAuthored, fromAuthoredDeep } from "./authored";
 import { closeOffRows, therapistOf } from "./derive";
 import type { FlowState, Program } from "./types";
 
 /**
  * The clinical records admin can see: status and signed documents only, never note text or
- * drafts. Days are counted from the workflow's Thursday, like the rest of the workflow.
+ * drafts. Days are counted from the workflow's today, like the rest of the workflow.
  */
 
 export type RecordTab = "assessments" | "plans" | "sessions" | "reviews" | "discharges" | "reports";
@@ -104,7 +105,8 @@ const r = (
   shared,
 });
 
-const STATIC: Record<RecordTab, RecordRow[]> = {
+// Written for the authored day 0, like the seed, and moved to the workflow's today the same way.
+const STATIC: Record<RecordTab, RecordRow[]> = fromAuthoredDeep({
   assessments: [
     r(
       "ASM-00401",
@@ -442,7 +444,7 @@ const STATIC: Record<RecordTab, RecordRow[]> = {
       "Family · app\nSupport coordinator",
     ),
   ],
-};
+});
 
 /** The rows a tab shows: the fixed records plus what the workflow's state says today. */
 export function recordRows(s: FlowState, tab: RecordTab): RecordRow[] {
@@ -461,7 +463,7 @@ export function recordRows(s: FlowState, tab: RecordTab): RecordRow[] {
           "OT initial assessment",
           "Visit not closed off",
           chloe.therapistId,
-          -9,
+          fromAuthored(-9),
           "Awaiting close-off",
           "watch",
           "awaiting",

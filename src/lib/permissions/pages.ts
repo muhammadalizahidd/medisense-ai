@@ -22,7 +22,9 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/patient-requests": ["patient-requests.process"],
   "/care/records": CARE_OFFICE,
   "/care/oversight": CARE_OFFICE,
-  "/care/therapists/leave": ["therapists.view"],
+  // Leave is decided by whoever moves the clashing visits (schedulers) as well as HR and coordinators.
+  "/care/therapists/leave": ["therapists.view", "schedule.manage", "hr.manage"],
+  "/care/operations/app-requests": ["patient-requests.process"],
   "/care/assessments": CARE_OFFICE,
   "/care/plans": CARE_OFFICE,
   "/care/progress": CARE_OFFICE,

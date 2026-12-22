@@ -1,4 +1,5 @@
-import { addBusinessDays, isWorkday, NOW_MIN } from "./time";
+import { authoredAddBusinessDays, authoredWorkday, fromAuthoredDeep } from "./authored";
+import { FLOW_DAY, NOW_MIN } from "./time";
 import type {
   Area,
   AuditEvent,
@@ -16,11 +17,11 @@ import type {
 
 /*
  * The brief's example data, written for Thursday 17 December 2026 at 12:20 pm (day 0). Days are
- * counted from that Thursday. Totals the screens show are worked out from these records, never
+ * counted from that Thursday and moved to the workflow's today by seedFlow (authored.ts). Totals the screens show are worked out from these records, never
  * typed in twice.
  */
 
-export const FLOW_VERSION = 3;
+export const FLOW_VERSION = 5;
 
 const t = (
   id: string,
@@ -468,7 +469,7 @@ const rest: [string, string, string, number, string][] = [
   ["chloe-adams", "Quinn Irwin", "13:30", 90, "A"],
   ["chloe-adams", "Ruby James", "15:00", 60, "S"],
   ["sam-lee", "Mason Kerr", "9:00", 45, "R"],
-  ["sam-lee", "Isla Lowe", "11:30", 45, "S"],
+  ["sam-lee", "Isla Lowe", "11:15", 45, "S"],
   ["sam-lee", "Eden Moss", "12:00", 60, "S"],
   ["sam-lee", "Caleb North", "14:00", 45, "S"],
   ["rosa-diaz", "Bea Ward", "9:00", 60, "S"],
@@ -569,15 +570,23 @@ const fixed = new Set([
   "sarah-thompson:7",
 ]);
 for (let d = -14; d <= 34; d += 1) {
-  if (d === 0 || !isWorkday(d)) continue;
+  if (d === 0 || !authoredWorkday(d)) continue;
   for (const th of THERAPISTS) {
     if (fixed.has(`${th.id}:${d}`)) continue;
+    // Filler never overlaps a visit written by hand for the same therapist and day.
+    const taken = visits.filter((x) => x.therapistId === th.id && x.d === d);
+    const free = (start: number, length: number) =>
+      taken.every((x) => start + length <= x.start || start >= x.start + x.length);
     const count = 2 + Math.floor(rand() * 3);
     let at = 9 * 60 + Math.floor(rand() * 3) * 30;
     for (let i = 0; i < count && at < 16 * 60; i += 1) {
       const len = [45, 60, 60, 90][Math.floor(rand() * 4)] ?? 60;
       const kind = ["S", "S", "S", "R", "A"][Math.floor(rand() * 5)] ?? "S";
       const name = fillerNames[Math.floor(rand() * fillerNames.length)] ?? "Ellis Grant";
+      if (!free(at, len)) {
+        at += len + 30;
+        continue;
+      }
       v(th.id, d, name, `${Math.floor(at / 60)}:${at % 60}`, len, kind, {
         program: programs[Math.floor(rand() * programs.length)],
         place: rand() > 0.85 ? "Telehealth" : "Home",
@@ -694,7 +703,7 @@ const REFERRALS: Referral[] = [
     channel: "Phone call",
     cameBy: "Self-referral · logged by Sam",
     referrer: { type: "Self", name: "Mia Russo", phone: "0412 555 377" },
-    receivedD: addBusinessDays(0, -4),
+    receivedD: authoredAddBusinessDays(0, -4),
     receivedMin: 14 * 60,
     stage: "needs-review",
     owner: null,
@@ -725,7 +734,7 @@ const REFERRALS: Referral[] = [
     channel: "Phone call",
     cameBy: "Support coordinator · Dana Hill",
     referrer: { type: "Support coordinator", name: "Dana Hill", phone: "0412 555 140" },
-    receivedD: addBusinessDays(0, -3),
+    receivedD: authoredAddBusinessDays(0, -3),
     receivedMin: 9 * 60 + 40,
     stage: "needs-review",
     owner: "Jo Marsh",
@@ -1021,7 +1030,7 @@ const CHANGES: ChangeRequest[] = [
     detail: "Wed 23 Dec 4:00 pm → Mon 21 or Tue 22 afternoon",
     from: { name: "Linh Nguyen", relation: "mother", via: "Patient app" },
     words:
-      "Harper has a holiday program on Wednesday 23rd. Can we do Monday or Tuesday afternoon instead?",
+      "Harper has her school concert on Wednesday 23rd. Can we do Monday or Tuesday afternoon instead?",
     receivedD: 0,
     receivedMin: hm("8:30"),
     status: "new",
@@ -1091,8 +1100,8 @@ const CHANGES: ChangeRequest[] = [
     therapistId: "aisha-karim",
     kind: "location",
     summary: "Change location",
-    detail: "Fri 18 Dec 9:00 am school visit → home · school holidays",
-    from: { name: "Lily's father", relation: "father", via: "Email" },
+    detail: "Fri 18 Dec 9:00 am school visit → home · pupil-free day",
+    from: { name: "Tom Fletcher", relation: "father", via: "Email" },
     words: "School is finished for the year. Could Aisha come to our home on Friday instead?",
     receivedD: -1,
     receivedMin: hm("15:20"),
@@ -1109,10 +1118,10 @@ const CHANGES: ChangeRequest[] = [
     therapistId: "daniel-okafor",
     kind: "cancel",
     summary: "Cancel",
-    detail: "Tue 22 Dec 10:00 am session · away for Christmas",
+    detail: "Tue 22 Dec 10:00 am session · away visiting family",
     from: { name: "Walter Reid", relation: "patient", via: "Phone · logged by Sam" },
     words:
-      "I'm staying with my son over Christmas. Please cancel Tuesday and book me in the new year.",
+      "I'm staying with my son for a couple of weeks. Please cancel Tuesday and book me in when I'm back.",
     receivedD: 0,
     receivedMin: hm("11:40"),
     status: "new",
@@ -1200,6 +1209,10 @@ const audit = (
 });
 
 export function seedFlow(): FlowState {
+  return { ...fromAuthoredDeep(authoredState()), version: FLOW_VERSION, seededFor: FLOW_DAY };
+}
+
+function authoredState(): FlowState {
   return {
     version: FLOW_VERSION,
     therapists: THERAPISTS.map((x) => ({ ...x })),
@@ -1239,8 +1252,7 @@ export function seedFlow(): FlowState {
           { label: "Call Saima · how is Muhammad, is OT still wanted?", done: false },
           { label: "Choose what happens next", done: false },
         ],
-        suggestion:
-          "Family prefers Thu or Fri after 1 pm. Sarah is free Thu 7 Jan 1:30 pm and Fri 8 Jan 2:00 pm.",
+        suggestion: "Family prefers Thu or Fri after 1 pm.",
       },
       {
         id: "MS-20",
@@ -1269,8 +1281,7 @@ export function seedFlow(): FlowState {
           { label: "Tell the insurer case manager (Workers Comp)", done: false },
           { label: "Choose what happens next", done: false },
         ],
-        suggestion:
-          "Arslan prefers mornings. Sarah is free Tue 22 Dec 11:00 am and Mon 4 Jan 9:30 am.",
+        suggestion: "Arslan prefers mornings.",
       },
       {
         id: "MS-18",
@@ -1316,14 +1327,14 @@ export function seedFlow(): FlowState {
         therapistId: "sarah-thompson",
         text: "Automatic reminder",
         sub: "Noah 1 day late",
-        d: addBusinessDays(0, -10),
+        d: authoredAddBusinessDays(0, -10),
         by: "auto",
       },
       {
         therapistId: "sarah-thompson",
         text: "Neil told (clinical lead)",
         sub: "Noah 5 days late",
-        d: addBusinessDays(0, -6),
+        d: authoredAddBusinessDays(0, -6),
         by: "lead",
       },
       {
@@ -1528,7 +1539,7 @@ export function seedFlow(): FlowState {
         id: "TX-1",
         patient: "Ava Lindqvist",
         program: "Aged Care",
-        sub: "Aged Care · Sarah",
+        sub: "Sarah",
         message: "Change request: 2 times offered",
         sentD: -1,
         sentMin: hm("14:15"),
@@ -1543,7 +1554,7 @@ export function seedFlow(): FlowState {
         id: "TX-2",
         patient: "Evelyn Brooks",
         program: "Aged Care",
-        sub: "Aged Care · new",
+        sub: "new",
         message: "Booking confirmation",
         sentD: 0,
         sentMin: hm("9:40"),
@@ -1557,11 +1568,11 @@ export function seedFlow(): FlowState {
         id: "TX-3",
         patient: "Kai Thompson",
         program: "NDIS",
-        sub: "NDIS · Megan",
+        sub: "Megan",
         message: "Visit moved to Mon 21 Dec",
         sentD: 0,
         sentMin: hm("11:05"),
-        to: { name: "Mother", relation: "mother", number: "0412 55501" },
+        to: { name: "Grace Thompson", relation: "mother", number: "0412 55501" },
         reason: "short",
         body: "Hi, Medisense here. Kai's visit today is moved to Mon 21 Dec at 1:00 pm with Megan.",
         heldUp: "The family doesn't know the visit moved.",
@@ -1571,7 +1582,7 @@ export function seedFlow(): FlowState {
         id: "TX-4",
         patient: "Oscar Hill",
         program: "NDIS",
-        sub: "NDIS · Megan",
+        sub: "Megan",
         message: "Reminder: visit tomorrow",
         sentD: -1,
         sentMin: hm("9:00"),
@@ -1585,7 +1596,7 @@ export function seedFlow(): FlowState {
         id: "TX-5",
         patient: "Walter Reid",
         program: "Aged Care",
-        sub: "Aged Care · Daniel",
+        sub: "Daniel",
         message: "Reminder: visit tomorrow",
         sentD: 0,
         sentMin: hm("9:00"),
@@ -1599,7 +1610,7 @@ export function seedFlow(): FlowState {
         id: "TX-6",
         patient: "Stella Brooks",
         program: "Aged Care",
-        sub: "Aged Care · Daniel",
+        sub: "Daniel",
         message: "Reminder: visit tomorrow",
         sentD: 0,
         sentMin: hm("9:00"),
@@ -1674,7 +1685,7 @@ export function seedFlow(): FlowState {
             "Early Childhood",
             "session 6 of 10",
             "Session",
-            "Home (school holidays)",
+            "Home (pupil-free day)",
             { kind: "move", label: "Move to Wed 20 Jan, 9:00 am", sub: "Same therapist" },
           ),
           leaveClash(

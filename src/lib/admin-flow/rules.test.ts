@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// These rules are written against the day the example data was written for, Thursday 17 December 2026.
+vi.hoisted(() => {
+  process.env.NEXT_PUBLIC_DEMO_DATE = "2026-12-17";
+});
+
 import { adminWork } from "@/lib/knowledge/admin-work";
 import { applyAction, FlowError, type Actor } from "./actions";
 import { closeOffRows, daysLate, referralCounts } from "./derive";

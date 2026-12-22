@@ -1,14 +1,30 @@
 import { TODAY } from "@/lib/clock";
+import { publicHoliday } from "@/lib/live/holidays";
 
 /**
- * The admin workflow was written for Thursday 17 December 2026 at 12:20 pm. Its dates are stored
- * as days from that Thursday ("d") and shown moved by whole weeks to the week we are in, so every
- * weekday, public holiday and business-day rule in the brief stays true on any date.
+ * The admin workflow's dates are stored as days from day 0, the workflow's today: today in
+ * Brisbane, or the next workday when today is a weekend or public holiday. Every portal then agrees
+ * on what "today" is. The example data itself is written for Thursday 17 December 2026 and moved
+ * here by business days (see authored.ts).
  */
 const DAY = 86_400_000;
-export const FLOW_ANCHOR = Date.UTC(2026, 11, 17);
-const WEEKS = Math.round((TODAY - FLOW_ANCHOR) / DAY / 7);
-export const FLOW_SHIFT = WEEKS * 7;
+const isoOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** True for a Brisbane weekday that isn't a Queensland public holiday (`ms` is UTC midnight). */
+export function workdayAt(ms: number) {
+  const wd = new Date(ms).getUTCDay();
+  return wd !== 0 && wd !== 6 && !publicHoliday(isoOf(ms));
+}
+
+function firstWorkday(ms: number) {
+  let x = ms;
+  while (!workdayAt(x)) x += DAY;
+  return x;
+}
+
+export const FLOW_ANCHOR = firstWorkday(TODAY);
+/** Day 0 as YYYY-MM-DD; the saved state is reseeded when this changes. */
+export const FLOW_DAY = isoOf(FLOW_ANCHOR);
 
 /** The time "now" is in the workflow: 12:20 pm, as minutes after midnight. */
 export const NOW_MIN = 12 * 60 + 20;
@@ -35,26 +51,42 @@ export function must<T>(value: T | undefined | null, what = "value"): T {
   return value;
 }
 
-const at = (d: number) => new Date(FLOW_ANCHOR + (d + FLOW_SHIFT) * DAY);
+const at = (d: number) => new Date(FLOW_ANCHOR + d * DAY);
 
-/** Public holidays in Queensland, as days from the anchor Thursday. */
-export const HOLIDAYS: Record<number, string> = {
-  8: "Christmas Day",
-  11: "Boxing Day holiday",
-  15: "New Year's Day",
-  40: "Australia Day",
-};
+/** The Queensland public holiday on day `d`, or null. */
+export const holidayName = (d: number) => publicHoliday(isoOf(FLOW_ANCHOR + d * DAY));
+
+/** Public holidays on weekdays from day `from` to day `to`, inclusive (the ones that block bookings). */
+export function holidaysBetween(from: number, to: number) {
+  const out: { d: number; name: string }[] = [];
+  for (let d = from; d <= to; d += 1) {
+    const name = holidayName(d);
+    if (name && !isWeekend(d)) out.push({ d, name });
+  }
+  return out;
+}
 
 /** The workflow day for a real calendar date ("2027-01-11"), the inverse of the shown date. */
 export function dayFromIso(iso: string) {
   const [y, m, dd] = iso.split("-").map(Number);
-  return Math.round((Date.UTC(y ?? 1970, (m ?? 1) - 1, dd ?? 1) - FLOW_ANCHOR) / DAY) - FLOW_SHIFT;
+  return Math.round((Date.UTC(y ?? 1970, (m ?? 1) - 1, dd ?? 1) - FLOW_ANCHOR) / DAY);
 }
 
 export const weekday = (d: number) => at(d).getUTCDay();
 export const isWeekend = (d: number) => [0, 6].includes(weekday(d));
-export const isHoliday = (d: number) => d in HOLIDAYS;
+export const isHoliday = (d: number) => holidayName(d) !== null;
 export const isWorkday = (d: number) => !isWeekend(d) && !isHoliday(d);
+
+/**
+ * True when day `d` falls in Queensland's summer school holidays. Approximate on purpose (12 Dec to
+ * 26 Jan): it only decides whether Match mentions that school visits wait for Term 1.
+ */
+export function inSummerSchoolHolidays(d: number) {
+  const x = at(d);
+  const m = x.getUTCMonth();
+  const day = x.getUTCDate();
+  return (m === 11 && day >= 12) || (m === 0 && day <= 26);
+}
 
 /** "Thu 17 Dec" */
 export function dayShort(d: number) {

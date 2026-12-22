@@ -124,7 +124,9 @@ function List({ state }: { state: FlowState }) {
                           </td>
                           <td className={td}>
                             <b className="block text-ink-900">
-                              {t.to.relation ? `${t.to.name}, ${t.to.relation}` : t.to.name}
+                              {t.to.relation && t.to.relation !== "self"
+                                ? `${t.to.name}, ${t.to.relation}`
+                                : t.to.name}
                             </b>
                             <span className="font-mono text-ink-700">{t.to.number}</span>
                           </td>

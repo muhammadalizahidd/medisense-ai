@@ -505,9 +505,8 @@ function Detail({ state, c }: { state: FlowState; c: ChangeRequest }) {
             <p className="mt-3 text-small text-ink-500">
               Times sent:{" "}
               {(c.offered ?? [])
-                .map((i) => c.options[i])
-                .filter(Boolean)
-                .map((o) => `${dayShort(o!.d)} ${clock(o!.start)}`)
+                .flatMap((i) => c.options[i] ?? [])
+                .map((o) => `${dayShort(o.d)} ${clock(o.start)}`)
                 .join(" or ")}
               . Waiting for {contact} to pick.
             </p>

@@ -21,7 +21,13 @@ import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { firstName, matchFor, therapistOf, type MatchResult } from "@/lib/admin-flow/derive";
-import { clock, dayMonth, dayShort, isWorkday } from "@/lib/admin-flow/time";
+import {
+  clock,
+  dayMonth,
+  dayShort,
+  inSummerSchoolHolidays,
+  isWorkday,
+} from "@/lib/admin-flow/time";
 import {
   SERVICE_NAME,
   type Discipline,
@@ -225,10 +231,10 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
         ))}
       </ol>
 
-      {offerOut && (
+      {offerOut && r.offer && (
         <p className="rounded-card bg-watch-bg px-4 py-3 text-small font-semibold text-watch">
-          An offer is with {offerTherapist?.name}, answer by {dayShort(r.offer!.answerByD)}{" "}
-          {clock(r.offer!.answerByMin)}. If{" "}
+          An offer is with {offerTherapist?.name}, answer by {dayShort(r.offer.answerByD)}{" "}
+          {clock(r.offer.answerByMin)}. If{" "}
           {offerTherapist ? firstName(offerTherapist.name) : "they"} declines or doesn&apos;t
           answer, it comes back here.
         </p>
@@ -248,7 +254,7 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
                 </span>
               ))}
             </div>
-            {r.visitsAt.includes("School") && (
+            {r.visitsAt.includes("School") && inSummerSchoolHolidays(times[0]?.d ?? 0) && (
               <p className="mt-4 flex gap-2.5 rounded-card bg-available-bg px-4 py-3 text-small font-medium text-available">
                 <Info className="mt-0.5 size-4 flex-none" aria-hidden="true" />
                 Queensland school holidays until late January. The first visits are at home. School

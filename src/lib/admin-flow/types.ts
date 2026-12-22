@@ -1,7 +1,7 @@
 /**
  * The admin workflow, from a new referral to a booked, attended and closed-off visit. One state,
  * shared by the admin screens, the therapist portal and the patient app, so a decision made on one
- * side shows on the others. Days ("d") count from the workflow's Thursday; times are minutes after
+ * side shows on the others. Days ("d") count from the workflow's today (day 0); times are minutes after
  * midnight (see time.ts).
  */
 
@@ -194,6 +194,12 @@ export interface Offer {
 
 export interface Referral {
   id: string;
+  /**
+   * The website referral this came from (its database id), when it came in through the website
+   * form. Decisions here are copied back to it, so the referrer's tracking link and the patient app
+   * show the same status.
+   */
+  liveId?: string;
   first: string;
   last: string;
   age: number;
@@ -444,6 +450,8 @@ export interface FlowState {
   version: number;
   /** Goes up on every save, so a screen can ask "has anything changed?" without the whole state. */
   rev?: number;
+  /** The day 0 this state was seeded for (YYYY-MM-DD); a new day starts from a fresh seed. */
+  seededFor?: string;
   therapists: Therapist[];
   patients: Patient[];
   visits: Visit[];
