@@ -1,5 +1,6 @@
 "use client";
 
+import { isPracticeId } from "@/lib/admin-flow/live-visits";
 import {
   ArrowRight,
   CalendarCheck,
@@ -58,7 +59,9 @@ function Card({
   now: number;
   onOpen: (visit: WsVisit) => void;
 }) {
-  const brief = useResource<{ briefing: Briefing }>(`/api/visits/${visit.id}/briefing`);
+  const brief = useResource<{ briefing: Briefing }>(
+    isPracticeId(visit.id) ? null : `/api/visits/${visit.id}/briefing`,
+  );
   const b = brief.data?.briefing;
   const tele = visit.mode === "Telehealth";
   const when = `${shortDay(visit.start)} · ${timeOfDay(visit.start)}`;

@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageContainer, PageLoading } from "@/components/ui/page";
 import { OfflinePage } from "@/features/live/offline-page";
+import { isPracticeId } from "@/lib/admin-flow/live-visits";
+import { OpenPracticeVisit } from "@/features/live/practice-visit";
 import { SessionWorkspace } from "@/features/live/session-workspace";
 import { SessionPage } from "@/features/live/unified/session-page";
 import { requirePageUser } from "@/server/page-auth";
@@ -22,6 +24,12 @@ async function PageContent({
   if (!user) return <OfflinePage />;
   // Older links send staff of either role here; each role has its own home for sessions.
   if (user.role !== "therapist") redirect(`/care/sessions/${id}`);
+  if (isPracticeId(id))
+    return (
+      <PageContainer>
+        <OpenPracticeVisit id={id} to="visit" />
+      </PageContainer>
+    );
   return (
     <PageContainer>
       {/* The four-step window is the session screen; the full record keeps the rest (telehealth,

@@ -218,6 +218,8 @@ export interface Patient {
   consentSigned: boolean;
   agreementSigned: boolean;
   safety?: string;
+  /** The patient record in the live system, once there is one. */
+  liveClientId?: string;
 }
 
 export type VisitStatus = "booked" | "done" | "cancelled" | "dna" | "offer" | "held";
@@ -260,6 +262,10 @@ export interface Visit {
   reassess?: boolean;
   /** Part of the starting data: it starts and finishes on time by itself. */
   example?: boolean;
+  /** The appointment in the therapist's live schedule that this visit is. */
+  liveId?: string;
+  /** The time that couldn't be added to the live schedule because something else holds it. */
+  clash?: string;
   /** When the therapist started the visit in their portal. */
   startedMin?: number;
   /** The kind of community place, when the Dashboard counts it on its own. */
@@ -356,6 +362,113 @@ export interface Referral {
   note?: string;
   acceptedD?: number;
   acceptedMin?: number;
+  /** Came in for real, so its messages may be sent; the starting data's never are. */
+  entered?: boolean;
+  medicare?: string;
+  /** The patient record in the live system it was matched to. */
+  liveClientId?: string;
+  /** Patient records it might match, found when it arrived. */
+  liveMatches?: LiveMatch[];
+  /** People a person has ruled out ("referral:REF-0143"), so they aren't suggested again. */
+  notSame?: string[];
+  /** The email it was read from. */
+  emailId?: string;
+}
+
+/** A patient record that might be the person in a new referral. */
+export interface LiveMatch {
+  id: string;
+  name: string;
+  dob: string;
+  phone: string;
+  suburb: string;
+  program: string;
+  medicare?: string;
+  mrn?: string;
+  services: string[];
+}
+
+/** One answer read from an email, with the words it came from. */
+export interface IntakeField {
+  value: string;
+  source: "email" | "letter" | "signature" | null;
+  quote: string;
+  /** False when a person should look at it: worked out, or not written plainly. */
+  sure: boolean;
+}
+export type IntakeFields = Partial<Record<string, IntakeField>>;
+
+export interface IntakeFile {
+  id: string;
+  name: string;
+  size: string;
+  mime: string;
+  /** The words in it, when it could be read. */
+  text?: string;
+}
+
+/** An email or fax sent to the referrals address, waiting for a person to check it. */
+export interface IntakeEmail {
+  id: string;
+  from: { name: string; email: string };
+  subject: string;
+  body: string;
+  via: "Email" | "Fax";
+  receivedD: number;
+  receivedMin: number;
+  files: IntakeFile[];
+  fields: IntakeFields;
+  readBy: "ai" | "rules";
+  status: "waiting" | "saved" | "not-referral";
+  referralId?: string;
+  by?: string;
+}
+
+export type MessageKey = "received" | "info" | "accepted" | "booked" | "waitlist" | "declined";
+export interface MessageTemplate {
+  on: boolean;
+  subject: string;
+  email: string;
+  text: string;
+}
+
+/** A message about a referral: an email to the referrer and a text to the family or patient. */
+export interface SentMessage {
+  id: string;
+  key: MessageKey;
+  referralId: string;
+  patient: string;
+  d: number;
+  min: number;
+  state: "to-check" | "going" | "done" | "stopped";
+  email: {
+    name: string;
+    to: string;
+    subject: string;
+    body: string;
+    /** "tracked" went with the website referral's tracking link; "example" is never sent. */
+    status:
+      | "waiting"
+      | "sending"
+      | "sent"
+      | "failed"
+      | "no-service"
+      | "no-address"
+      | "tracked"
+      | "example";
+    openedD?: number;
+    openedMin?: number;
+  };
+  text: { name: string; to: string; body: string; status: "no-service" | "no-number" };
+}
+
+/** A referral that was added to another one, kept whole. */
+export interface MergedReferral {
+  id: string;
+  into: string;
+  byName: string;
+  d: number;
+  copy: Referral;
 }
 
 export type ChangeKind = "time" | "telehealth" | "location" | "therapist" | "cancel";
@@ -654,6 +767,10 @@ export interface FlowState {
   closures: Closure[];
   /** Medisense's own hours by weekday (0 Sunday to 6 Saturday); a closed day has none. */
   openHours: DayHours[];
+  intakeEmails?: IntakeEmail[];
+  sentMessages?: SentMessage[];
+  messageSettings?: Partial<Record<MessageKey, MessageTemplate>>;
+  merged?: MergedReferral[];
   /** An unfinished Add a therapist form. */
   newTherapist?: Record<string, unknown>;
   audit: AuditEvent[];

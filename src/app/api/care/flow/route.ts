@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
-import { actOnFlow, loadFlow, menuCounts, viewFor } from "@/server/admin-flow";
+import { actOnFlow, keepVisitsInStep, loadFlow, menuCounts, viewFor } from "@/server/admin-flow";
 import { handle, readJson } from "@/server/http";
 
 /**
@@ -13,6 +13,7 @@ export async function GET(request: Request) {
     const user = await requireUser("admin", "therapist", "client");
     const params = new URL(request.url).searchParams;
     const state = await loadFlow();
+    keepVisitsInStep();
     if (params.get("counts")) {
       return { counts: user.role === "admin" ? menuCounts(state, user) : {} };
     }

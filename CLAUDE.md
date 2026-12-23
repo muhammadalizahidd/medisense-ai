@@ -51,6 +51,15 @@ All records are written for **Tuesday 20 October 2026** (the anchor) and every d
 
 The pitch demo covers the senior's 18 modules in phases. Phase 0 (Brisbane, Medisense, home visits, travel time) and Phase 1 (Referrals & Intake `/intake`, Smart Forms `/forms`, Tasks `/tasks`, case-note upgrade with voice/SOAP/missing-info/versions/follow-ups, Ask Medisense assistant in the top bar) are built. Phase 2 is built too: Clients `/clients` and profiles `/clients/[clientId]` (Emily Carter, Ruth Hallam, Mia Robinson, James Thompson), Schedule `/schedule`, Reports `/reports` (replaces the Progress Reports sidebar entry, which still highlights for `/progress-reports`), Admin Operations `/admin-operations`, Automations `/automations`. Everything stays frontend: static data in `src/data` plus the Zustand store; no new API routes. Phase 3 is built: Analytics `/analytics`, Family Portal preview `/portal` (Emily Carter's parent; messages and change requests create tasks), Security & Integrations `/settings` (permission matrix, AI guardrails with locked safety rows, generic integrations, staff access), My Day upgrade (My week, My tasks, family message alert, profile links) and the Supervision "Since the brief was prepared" panel. Integrations stay generic ("your practice management system"); no vendor names, because the client cannot be asked.
 
+## Getting referrals in, and one schedule (built 23 Dec 2026)
+
+Plan: `docs/referral-intake-and-schedule-plan.md`.
+
+- **One schedule.** The admin Calendar and the therapist's live schedule are kept in step by `src/server/visits-live.ts` (rules in `src/lib/admin-flow/live-visits.ts`). Real visits sync both ways. Starting-data visits (`example`) show in the therapist's schedule with a `practice-` id and get a real record only when opened or started.
+- **Email and fax:** `POST /api/inbound/email` (bearer `INBOUND_EMAIL_SECRET`, only referrals@medisense.com.au) or "Paste an email or fax". Rules read it on arrival, then AI drafts the fields; a person saves it at `/care/referrals/email`. Reading is text only, so scans are typed in by a person.
+- **Phone:** `phone-call.tsx`. **Duplicates:** `/care/referrals/[id]/duplicate`, matching in `referral-duplicates.ts`; patient record matches are always looked up on the server.
+- **Messages:** `/care/referrals/messages`, templates in `referrer-messages.ts`. Texts never carry health details (`healthWordIn`). No text service is connected, so texts say "Not sent". Starting-data referrals (no `entered`) are never emailed.
+
 ## Next steps (agreed backlog)
 
 1. User adds one provider key to `.env.local`; confirm the `[medisense-ai] … is VALID` log line, then try an edited note.

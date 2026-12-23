@@ -70,7 +70,7 @@ const DECLINE_REASONS = [
 export function FlowReferralDetail({ id }: { id: string }) {
   return (
     <FlowScreen>
-      {(state) => {
+      {(state, actor) => {
         const r = state.referrals.find((x) => x.id === id);
         if (!r)
           return (
@@ -79,7 +79,7 @@ export function FlowReferralDetail({ id }: { id: string }) {
               <Link href="/care/referrals">Back to Referrals</Link>
             </p>
           );
-        return <Detail state={state} r={r} />;
+        return <Detail state={state} r={r} canCheck={!!actor.canVerify} />;
       }}
     </FlowScreen>
   );
@@ -87,7 +87,7 @@ export function FlowReferralDetail({ id }: { id: string }) {
 
 type Choice = { decision?: Decision; reason: string; reviewD: number };
 
-function Detail({ state, r }: { state: FlowState; r: Referral }) {
+function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canCheck: boolean }) {
   const [dialog, setDialog] = useState<"info" | "decline" | null>(null);
   const [full, setFull] = useState(false);
   const deciding = r.stage === "needs-review" || r.stage === "needs-info";
@@ -95,7 +95,9 @@ function Detail({ state, r }: { state: FlowState; r: Referral }) {
   const needsClinical = Boolean(r.behaviours || r.risk);
   const step =
     r.stage === "needs-info" ? 1 : r.stage === "ready" ? 3 : r.stage === "matched" ? 4 : 2;
-  const firstVisit = state.visits.find((v) => v.patientId === r.patientId && v.status === "booked");
+  const firstVisit = r.patientId
+    ? state.visits.find((v) => v.patientId === r.patientId && v.status === "booked")
+    : undefined;
 
   return (
     <div className="space-y-5">
@@ -266,6 +268,7 @@ function Detail({ state, r }: { state: FlowState; r: Referral }) {
                   </p>
                 </div>
               ))}
+            {deciding && needsClinical && !r.clinicalCheck && canCheck && <ClinicalCheck r={r} />}
             {deciding ? (
               <Decide state={state} r={r} blocked={needsClinical && !r.clinicalCheck} />
             ) : (
@@ -301,6 +304,15 @@ function Detail({ state, r }: { state: FlowState; r: Referral }) {
               ))}
             </ul>
           </Panel>
+          {r.pills.some((p) => p.label === "Possible duplicate") && (
+            <div className="rounded-card border border-over bg-over-bg p-4 text-small text-ink-900">
+              <p className="font-semibold text-over">Possible duplicate</p>
+              <p className="mt-1">Someone with the same details is already here.</p>
+              <ButtonLink size="sm" className="mt-3" href={`/care/referrals/${r.id}/duplicate`}>
+                Compare them
+              </ButtonLink>
+            </div>
+          )}
           <Panel title="Activity">
             <ol className="relative space-y-3 border-l border-border pl-5">
               {r.activity.map((a, i) => (
@@ -323,8 +335,8 @@ function Detail({ state, r }: { state: FlowState; r: Referral }) {
               <p className="text-small text-ink-500">No documents saved yet.</p>
             ) : (
               <ul className="space-y-3">
-                {r.documents.map((d) => (
-                  <li key={d.name} className="flex items-center gap-2.5 text-small">
+                {r.documents.map((d, i) => (
+                  <li key={`${d.name}-${i}`} className="flex items-center gap-2.5 text-small">
                     {d.kind === "email" ? (
                       <Mail className="size-4 flex-none text-accent" aria-hidden="true" />
                     ) : (
@@ -342,6 +354,43 @@ function Detail({ state, r }: { state: FlowState; r: Referral }) {
 
       {dialog === "info" && <AskInfo r={r} onClose={() => setDialog(null)} />}
       {dialog === "decline" && <DeclineReferral r={r} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+/** The clinical lead reads the risk and says what must be in place. Admin can't record this. */
+function ClinicalCheck({ r }: { r: Referral }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mb-4 rounded-card border border-border p-4">
+      <p className="text-small text-ink-900">
+        <span className="font-semibold">To check:</span>{" "}
+        {[r.behaviours, r.risk].filter(Boolean).join(" · ")}
+      </p>
+      <label className="mt-3 block text-caption font-semibold text-ink-700">
+        What you checked, and what must be in place
+        <textarea
+          rows={2}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className={cn(inputClass, "mt-1 h-auto py-2 font-normal")}
+        />
+      </label>
+      <div className="mt-3 flex justify-end">
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={!note.trim()}
+          onClick={async () => {
+            setBusy(true);
+            await act({ type: "referral.clinicalCheck", id: r.id, note });
+            setBusy(false);
+          }}
+        >
+          Record clinical check
+        </Button>
+      </div>
     </div>
   );
 }
@@ -684,28 +733,26 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
 function draftMessage(r: Referral, choices: Record<string, Choice>) {
   const who = firstName(r.bookingContact.name);
   const name = r.age < 18 ? `${r.first}'s` : "your";
-  const by = (d: Decision) =>
-    r.services
-      .filter((s) => choices[s.discipline]?.decision === d)
-      .map((s) => SERVICE_NAME[s.discipline].toLowerCase());
-  const join = (xs: string[]) => xs.join(" and ");
+  // Anyone holding the phone can read a text, so it never names the therapy.
+  const by = (d: Decision) => r.services.filter((s) => choices[s.discipline]?.decision === d);
+  const some = (xs: unknown[]) => (xs.length === r.services.length ? "" : " for part of it");
   const accepted = by("accept");
   const wait = by("waitlist");
   const declined = by("decline");
   const parts = [`Hi ${who},`];
   if (accepted.length)
     parts.push(
-      `we have accepted ${name} referral for ${join(accepted)} and will call you this week to book the first visit.`,
+      `we have accepted ${name} referral${some(accepted)} and will call you this week to book the first visit.`,
     );
   if (wait.length) {
     const first = r.services.find((s) => choices[s.discipline]?.decision === "waitlist");
     const d = first ? choices[first.discipline]?.reviewD : undefined;
-    const line = `${join(wait).replace(/^./, (c) => c.toUpperCase())} is on our waitlist.${d ? ` We will update you by ${dayMonth(d)}.` : ""}`;
-    parts.push(accepted.length ? line : `${name === "your" ? "your" : name} referral: ${line}`);
+    const line = `${accepted.length ? "The rest" : "It"} is on our waitlist.${d ? ` We will update you by ${dayMonth(d)}.` : ""}`;
+    parts.push(accepted.length ? line : `about ${name} referral: ${line}`);
   }
   if (declined.length)
     parts.push(
-      `We are not able to offer ${join(declined)} at this time, and ${firstName(r.referrer.name)} has the reason.`,
+      `We are not able to offer ${some(declined) ? "everything asked for" : "this"} at this time, and ${firstName(r.referrer.name)} has the reason.`,
     );
   if (!accepted.length && !wait.length && !declined.length) parts.push("…");
   parts.push("Medisense");

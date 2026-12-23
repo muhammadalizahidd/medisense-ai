@@ -204,7 +204,9 @@ export function CheckPill({ pill, icon: Icon }: { pill: Pill; icon?: LucideIcon 
       )}
     >
       {Icon && <Icon className="size-3.5 flex-none" aria-hidden="true" />}
-      {pill.label}
+      <span className="max-w-44 truncate" title={pill.label}>
+        {pill.label}
+      </span>
     </span>
   );
 }

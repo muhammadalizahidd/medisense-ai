@@ -7,13 +7,25 @@ import { needsYouToday, oversightCounts, referralCounts } from "@/lib/admin-flow
 import { canAct, readsHrReasons } from "@/lib/admin-flow/permissions";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { hrCounts } from "@/lib/admin-flow/people";
-import type { FlowState, Therapist } from "@/lib/admin-flow/types";
+import { templateOf } from "@/lib/admin-flow/referrer-messages";
+import type { FlowState, LiveMatch, Therapist } from "@/lib/admin-flow/types";
 import { collections, DatabaseUnavailable, getDb } from "./db";
 import { can, heldPermissions } from "./permissions";
 import { createInvited, syncPeople } from "./people-live";
 import { UserFacingError } from "./http";
 import type { ReferralDoc, UserDoc } from "./models";
 import { flowActionFor } from "./flow-intake";
+import {
+  intakeFile,
+  liveMatchesFor,
+  messageOpened,
+  readWithAi,
+  receiveEmail,
+  sendWaiting,
+  tryAiRead,
+  type EmailInput,
+} from "./referral-inbox";
+import { openPracticeVisit, syncVisits } from "./visits-live";
 import { serverLog } from "./log";
 import { referralMoves, type ReferralStatus } from "@/lib/live/referral";
 
@@ -107,10 +119,10 @@ async function withLiveReferrals(state: FlowState) {
   return state;
 }
 
-function addTo(state: FlowState, doc: ReferralDoc) {
+function addTo(state: FlowState, doc: ReferralDoc, liveMatches?: LiveMatch[]) {
   const liveId = doc._id.toHexString();
   if (state.referrals.some((r) => r.liveId === liveId)) return false;
-  applyAction(state, flowActionFor(doc), WEBSITE);
+  applyAction(state, { ...flowActionFor(doc), liveMatches }, WEBSITE);
   const added = state.referrals.find((r) => r.liveId === liveId);
   if (added && doc.status === "Needs Information") added.stage = "needs-info";
   return true;
@@ -136,7 +148,9 @@ async function change<T>(run: (state: FlowState, before: FlowState) => Promise<T
 
 /** A referral just sent from the website (or by a referrer) appears in the Referrals inbox. */
 export async function addLiveReferral(doc: ReferralDoc) {
-  await change((state) => addTo(state, doc));
+  const matches = await liveMatchesFor(personIn(flowActionFor(doc))).catch(() => []);
+  await change((state) => addTo(state, doc, matches));
+  after(sendMessages);
 }
 
 /** The referrer answered or withdrew through their tracking link. */
@@ -210,12 +224,12 @@ async function copyToLive(state: FlowState, action: FlowAction, byName: string) 
       answeredAt: null,
     };
     await move("Needs Information", message, { infoRequests: [...doc.infoRequests, request] });
-    await live.tellInfoNeeded(doc, [], message);
+    if (templateOf(state, "info").on) await live.tellInfoNeeded(doc, [], message);
   } else if (action.type === "referral.decide") {
     const accepted = ref.services.filter((x) => x.decision === "accept").map((x) => x.discipline);
     if (accepted.length) {
       await move("Accepted", `Accepted: ${accepted.join(", ")}`);
-      await live.emailAccepted(doc, accepted);
+      if (templateOf(state, "accepted").on) await live.emailAccepted(doc, accepted);
     } else if (ref.services.some((x) => x.decision === "waitlist")) {
       await move("Waitlisted", "Waitlisted in Referrals");
     } else {
@@ -280,6 +294,14 @@ const colleague = (t: Therapist): Therapist => ({
     t.leaving?.status === "confirmed" ? { ...t.leaving, reason: "", handover: [] } : undefined,
 });
 
+/** Emails, messages and joined referrals are for the people who work referrals. */
+const noIntake = {
+  intakeEmails: undefined,
+  sentMessages: undefined,
+  messageSettings: undefined,
+  merged: undefined,
+};
+
 /** The reason for leave or a change of hours is for HR only. */
 const withoutHr = (state: FlowState): FlowState => ({
   ...state,
@@ -323,7 +345,15 @@ export function viewFor(user: UserDoc, state: FlowState) {
         referrals: state.referrals
           .filter((r) => r.offer?.therapistId === id)
           // Therapists never see funding or price on an offer.
-          .map((r) => ({ ...r, planLine: undefined, planType: undefined })),
+          .map((r) => ({
+            ...r,
+            planLine: undefined,
+            planType: undefined,
+            medicare: undefined,
+            liveMatches: undefined,
+            notSame: undefined,
+          })),
+        ...noIntake,
         notices: state.notices.filter((n) => n.to === id),
         audit: [],
         pastReferrals: [],
@@ -377,6 +407,7 @@ export function viewFor(user: UserDoc, state: FlowState) {
       visits,
       changes: state.changes.filter((c) => c.patientId === patient.id),
       referrals: [],
+      ...noIntake,
       pastReferrals: [],
       missed: [],
       closeOff: [],
@@ -398,13 +429,114 @@ export function menuCounts(state: FlowState, user?: UserDoc) {
   const access = user ? accessOf(user) : null;
   return {
     "/care/operations": needsYouToday(state).filter((i) => canOpenPage(i.href, access)).length,
-    "/care/referrals": referralCounts(state).open,
+    "/care/referrals": referralCounts(state).open + referralCounts(state).toCheck,
     "/care/oversight": oversightCounts(state).incidents,
     "/care/hr": hrCounts(state).total,
   };
 }
 
 const PEOPLE_ACTIONS = /^(leave|hours|unwell|check|therapist)\./;
+/** Actions that can book, move or end a visit, so the live schedule follows straight away. */
+const VISIT_ACTIONS =
+  /^(visit\.(book|move|changeTherapist|cancel|closeOff)|offer\.accept|change\.(book|pick)|closeoff\.done|leave\.|unwell\.|check\.toChanges|therapist\.leaving|closure\.)/;
+
+async function stepVisits(force: boolean) {
+  if (!hasDatabase()) return;
+  try {
+    await syncVisits(loadFlow, change, force);
+  } catch (error) {
+    serverLog(`[visits] the Calendar and live schedules could not be compared: ${String(error)}`);
+  }
+}
+
+/* Getting referrals in: emails, who they might be and the messages back. */
+
+function worksReferrals(user: UserDoc) {
+  if (user.role !== "admin" || !canOpenPage("/care/referrals", accessOf(user)))
+    throw new UserFacingError("Your role can't open referrals.");
+}
+
+async function sendMessages() {
+  try {
+    await sendWaiting(loadFlow, change, applyAction);
+  } catch (error) {
+    serverLog(`[messages] waiting referral emails couldn't be sent: ${String(error)}`);
+  }
+}
+
+/** An email the mail provider delivered to the referrals address. */
+export async function arriveByEmail(input: EmailInput) {
+  const saved = await receiveEmail(change, applyAction, input);
+  if (saved.waiting) after(() => tryAiRead(loadFlow, change, applyAction, saved.id));
+  return saved;
+}
+
+/** An email or fax an admin adds by hand. */
+export async function addEmail(user: UserDoc, input: EmailInput) {
+  worksReferrals(user);
+  const saved = await receiveEmail(change, applyAction, input, actorFor(user, await loadFlow()));
+  if (saved.waiting) after(() => tryAiRead(loadFlow, change, applyAction, saved.id));
+  return saved;
+}
+
+export async function readEmailAgain(user: UserDoc, id: string) {
+  worksReferrals(user);
+  if (!(await readWithAi(loadFlow, change, applyAction, id)))
+    throw new UserFacingError("This email has already been dealt with.", 409);
+  return { ok: true };
+}
+
+export async function referralFile(user: UserDoc, id: string) {
+  worksReferrals(user);
+  return intakeFile(id);
+}
+
+export async function knownPatients(user: UserDoc, person: Parameters<typeof liveMatchesFor>[0]) {
+  worksReferrals(user);
+  return liveMatchesFor(person);
+}
+
+export const emailOpened = (id: string) =>
+  messageOpened(loadFlow, change, applyAction, id).catch(() => undefined);
+
+const NEW_REFERRAL = /^(referral\.(add|phone)|email\.save)$/;
+
+/** The person in a new referral, from whichever form it came through. */
+function personIn(action: FlowAction) {
+  const from = (action.form ?? action.answers ?? {}) as Record<string, unknown>;
+  const read = (...keys: string[]) => {
+    for (const k of keys) if (typeof from[k] === "string") return from[k];
+    return "";
+  };
+  return {
+    first: read("first"),
+    last: read("last"),
+    dob: read("dob"),
+    phone: read("bookPhone", "contactPhone"),
+    email: read("bookEmail", "contactEmail"),
+  };
+}
+
+/** Brings the Calendar and the live schedules into step after the response has gone. */
+export const keepVisitsInStep = () => after(() => stepVisits(false));
+
+/** Makes a starting-data visit real when its therapist (or an admin) opens it. */
+export async function openFromSchedule(user: UserDoc, visitId: string) {
+  const actor = actorFor(user, await loadFlow());
+  const opened = await openPracticeVisit(
+    loadFlow,
+    change,
+    visitId,
+    (v) => actor.role === "admin" || v.therapistId === actor.therapistId,
+  );
+  if (opened === "missing") throw new UserFacingError("Visit not found.", 404);
+  if (opened === "finished") throw new UserFacingError("This visit has already finished.", 409);
+  if (opened === "clash")
+    throw new UserFacingError("Another visit already holds this time. Ask admin to move one.", 409);
+  if (opened === "busy")
+    throw new UserFacingError("The schedule is being updated. Try again in a moment.", 409);
+  return opened;
+}
 
 export async function actOnFlow(user: UserDoc, action: FlowAction) {
   // System events come only from the server itself, never from a request.
@@ -452,6 +584,13 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
     ];
     if (!allowed.includes(action.type)) throw new UserFacingError("Not allowed");
   }
+  if (NEW_REFERRAL.test(action.type)) {
+    // Looked up here, never taken from the request.
+    const liveMatches = hasDatabase()
+      ? await liveMatchesFor(personIn(action)).catch(() => [])
+      : undefined;
+    action = { ...action, liveMatches };
+  }
   try {
     let made: Awaited<ReturnType<typeof createInvited>> | undefined;
     const {
@@ -469,6 +608,8 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
       return text;
     });
     const invite = made && { email: made.email, temporaryPassword: made.temporaryPassword };
+    if (state.sentMessages !== before.sentMessages) after(sendMessages);
+    if (VISIT_ACTIONS.test(action.type)) after(() => stepVisits(true));
     if (PEOPLE_ACTIONS.test(action.type)) {
       after(async () => {
         try {

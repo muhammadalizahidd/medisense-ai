@@ -12,6 +12,8 @@ import {
   Inbox,
   Link2,
   Mail,
+  MailSearch,
+  MessageSquareText,
   Phone,
   Plus,
   Printer,
@@ -25,16 +27,27 @@ import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { nextAction, referralCounts, referralFlags, referralWait } from "@/lib/admin-flow/derive";
+import {
+  emailsWaiting,
+  nextAction,
+  referralCounts,
+  referralFlags,
+  referralWait,
+} from "@/lib/admin-flow/derive";
+import { answersFrom } from "@/lib/admin-flow/email-reading";
+import { ageFrom, isProgram, missingFrom } from "@/lib/admin-flow/referral-fields";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import {
   CHANNELS,
   PROGRAMS,
   type Channel,
   type FlowState,
+  type IntakeEmail,
   type Referral,
   type Stage,
 } from "@/lib/admin-flow/types";
+import { AddEmail } from "./add-email";
+import { PhoneCall } from "./phone-call";
 import { act, useQueryParam } from "./use-flow";
 import {
   ChannelBadge,
@@ -51,7 +64,7 @@ import {
   th,
 } from "./ui";
 
-type StageFilter = "open" | Stage;
+type StageFilter = "open" | "to-check" | Stage;
 
 const groups: {
   stage: Stage;
@@ -82,12 +95,25 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
   const [picked, setStage] = useState<StageFilter | null>(null);
   // The Dashboard links here with a stage already chosen.
   const linked = useQueryParam("stage");
-  const stage: StageFilter = picked ?? groups.find((g) => g.stage === linked)?.stage ?? "open";
+  const stage: StageFilter =
+    picked ??
+    (linked === "to-check" ? linked : groups.find((g) => g.stage === linked)?.stage) ??
+    "open";
+  const [adding, setAdding] = useState<"call" | "email" | null>(null);
   const [channel, setChannel] = useState<Channel | "all">("all");
   const [query, setQuery] = useState("");
   const [program, setProgram] = useState("all");
   const [owner, setOwner] = useState("all");
   const counts = referralCounts(state);
+  const emails = (stage === "open" || stage === "to-check" ? emailsWaiting(state) : [])
+    .filter((e) => channel === "all" || e.via === channel)
+    .filter(() => program === "all" && owner === "all")
+    .filter((e) => {
+      const a = answersFrom(e.fields);
+      return `${a.first} ${a.last} ${e.from.name} ${e.subject}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase());
+    });
 
   const inStage = (r: Referral) =>
     stage === "open" ? r.stage === "needs-review" || r.stage === "needs-info" : r.stage === stage;
@@ -131,7 +157,15 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
               <Link2 className="size-4" aria-hidden="true" />
               Copy website form link
             </Button>
-            <AddMenu />
+            <ButtonLink href="/care/referrals/messages">
+              <MessageSquareText className="size-4" aria-hidden="true" />
+              Messages
+            </ButtonLink>
+            <Button onClick={() => setAdding("call")}>
+              <Phone className="size-4" aria-hidden="true" />
+              Log a phone call
+            </Button>
+            <AddMenu onEmail={() => setAdding("email")} />
           </>
         }
       />
@@ -146,7 +180,16 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
         <span className="ml-auto text-ink-500">Last 30 days: {last30} referrals</span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <StageCard
+          icon={MailSearch}
+          label="To check"
+          value={counts.toCheck}
+          sub="read from email"
+          tone="watch"
+          active={stage === "to-check"}
+          onClick={() => setStage(stage === "to-check" ? "open" : "to-check")}
+        />
         <StageCard
           icon={Inbox}
           label="Needs review"
@@ -241,7 +284,7 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
       </div>
 
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <table className="w-full min-w-260 border-collapse text-small">
+        <table className="w-full min-w-260 border-collapse text-small [&_td]:px-3 [&_th]:px-3">
           <thead>
             <tr>
               <th className={th}>Person referred</th>
@@ -256,6 +299,17 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
             </tr>
           </thead>
           <tbody>
+            {emails.length > 0 && (
+              <GroupRow
+                label="To check · filled in from email, a person confirms it"
+                count={emails.length}
+                tone="watch"
+                cols={7}
+              />
+            )}
+            {emails.map((e) => (
+              <EmailRow key={e.id} e={e} />
+            ))}
             {shown.map((g) => {
               const list = rows.filter((r) => r.stage === g.stage);
               return [
@@ -269,7 +323,7 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
                 ...list.map((r) => <Row key={r.id} r={r} me={me} />),
               ];
             })}
-            {rows.length === 0 && (
+            {rows.length + emails.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-5 py-10 text-center text-ink-500">
                   No referrals match these filters.
@@ -280,9 +334,11 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
         </table>
       </div>
       <Footnote
-        left={`Showing ${rows.length} ${stage === "open" ? "open " : ""}referrals · sorted by oldest first within each group`}
+        left={`Showing ${rows.length + emails.length} ${stage === "open" ? "open " : ""}referrals · sorted by oldest first within each group`}
         right="Rule: every referral needs an owner within 1 business day"
       />
+      {adding === "call" && <PhoneCall state={state} onClose={() => setAdding(null)} />}
+      {adding === "email" && <AddEmail onClose={() => setAdding(null)} />}
     </div>
   );
 }
@@ -306,6 +362,64 @@ function received(r: Referral) {
       ? `${wait} business day${wait === 1 ? "" : "s"} · no owner`
       : `${wait} day${wait === 1 ? "" : "s"}${wait === 1 ? ` · ${clock(r.receivedMin)}` : ""}`);
   return { when: dayShort(r.receivedD), note };
+}
+
+/** An email nobody has checked yet: not a referral until someone confirms it. */
+function EmailRow({ e }: { e: IntakeEmail }) {
+  const a = answersFrom(e.fields);
+  const missing = missingFrom(a, e.via).length;
+  const name = [a.first, a.last].filter(Boolean).join(" ");
+  const href = `/care/referrals/email?id=${encodeURIComponent(e.id)}`;
+  return (
+    <tr className="border-t border-border hover:bg-sunken/50">
+      <td className={td}>
+        <Link href={href} className="block text-body font-semibold text-ink-900">
+          {name || "Name not found"}
+        </Link>
+        <span className="text-ink-500">
+          {[ageFrom(a.dob), a.suburb].filter((x) => x !== null && x !== "").join(" · ") ||
+            e.subject}
+        </span>
+      </td>
+      <td className={td}>
+        {isProgram(a.program) ? (
+          <FlowProgram program={a.program} />
+        ) : (
+          <span className="text-ink-500">Not found</span>
+        )}
+      </td>
+      <td className={td}>
+        <span className="flex items-start gap-3">
+          <ChannelBadge channel={e.via} />
+          <span>
+            <span className="block font-semibold text-ink-900">{e.via}</span>
+            <span className="text-ink-500">{e.from.name || e.from.email}</span>
+          </span>
+        </span>
+      </td>
+      <td className={td}>
+        <span className="block font-semibold text-ink-900">
+          {e.receivedD === 0 ? "Today" : dayShort(e.receivedD)} {clock(e.receivedMin)}
+        </span>
+        <span className="text-ink-500">Not checked yet</span>
+      </td>
+      <td className={td}>
+        <CheckPill
+          pill={
+            missing
+              ? { label: `${missing} missing`, tone: "over" }
+              : { label: "Nothing missing", tone: "healthy" }
+          }
+        />
+      </td>
+      <td className={cn(td, "text-ink-500")}>Whoever checks it</td>
+      <td className={cn(td, "sticky right-0 bg-surface pl-3 text-right")}>
+        <ButtonLink variant="primary" href={href}>
+          Check
+        </ButtonLink>
+      </td>
+    </tr>
+  );
 }
 
 function Row({ r, me }: { r: Referral; me: string }) {
@@ -385,16 +499,14 @@ function Row({ r, me }: { r: Referral; me: string }) {
           </span>
         )}
       </td>
-      <td className={cn(td, "text-right")}>
+      <td className={cn(td, "sticky right-0 bg-surface pl-3 text-right")}>
         {action === "Assign to me" && (
           <Button variant="primary" loading={busy} onClick={() => void run("referral.assign")}>
             Assign to me
           </Button>
         )}
         {action === "Check duplicate" && (
-          <Button loading={busy} onClick={() => void run("referral.duplicate")}>
-            Check duplicate
-          </Button>
+          <ButtonLink href={`/care/referrals/${r.id}/duplicate`}>Check duplicate</ButtonLink>
         )}
         {(action === "Chase GP" || action === "Chase insurer") && (
           <Button loading={busy} onClick={() => void run("referral.chase")}>
@@ -419,7 +531,7 @@ function Row({ r, me }: { r: Referral; me: string }) {
   );
 }
 
-function AddMenu() {
+function AddMenu({ onEmail }: { onEmail: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
@@ -441,6 +553,18 @@ function AddMenu() {
       </div>
       {open && (
         <ul className="absolute right-0 z-30 mt-1 w-56 rounded-card border border-border bg-surface p-1 shadow-overlay">
+          <li>
+            <button
+              type="button"
+              className="block w-full cursor-pointer rounded-control px-3 py-2 text-left text-small text-ink-900 hover:bg-sunken"
+              onClick={() => {
+                setOpen(false);
+                onEmail();
+              }}
+            >
+              Paste an email or fax
+            </button>
+          </li>
           {CHANNELS.filter((c) => c !== "Website form").map((c) => (
             <li key={c}>
               <Link

@@ -63,6 +63,10 @@ export function referralFlags(r: Referral) {
   return flags;
 }
 
+/** Emails to the referrals address nobody has checked yet. */
+export const emailsWaiting = (s: FlowState) =>
+  (s.intakeEmails ?? []).filter((e) => e.status === "waiting");
+
 export const openReferrals = (s: FlowState) =>
   s.referrals.filter((r) => r.stage === "needs-review" || r.stage === "needs-info");
 
@@ -74,6 +78,7 @@ export function referralCounts(s: FlowState) {
     Number.POSITIVE_INFINITY,
   );
   return {
+    toCheck: emailsWaiting(s).length,
     review: by("needs-review").length,
     reviewNoOwner: by("needs-review").filter((r) => !r.owner).length,
     info: by("needs-info").length,
@@ -278,6 +283,40 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       href: "/care/oversight",
       owner: ME,
       rank: 0,
+    });
+  }
+  for (const e of emailsWaiting(s)) {
+    const late = businessDaysBetween(e.receivedD, 0) >= 1;
+    const name = [e.fields.first?.value, e.fields.last?.value].filter(Boolean).join(" ");
+    items.push({
+      id: e.id,
+      kind: "Referral",
+      tone: "available",
+      patient: name || e.from.name || e.from.email,
+      title: "Check a referral from email",
+      sub: `${e.via} from ${e.from.name || e.from.email}`,
+      badge: late
+        ? { label: `Since ${dayShort(e.receivedD)}`, tone: "over" }
+        : { label: `New ${clock(e.receivedMin)}`, tone: "available" },
+      action: "Check",
+      href: `/care/referrals/email?id=${encodeURIComponent(e.id)}`,
+      owner: null,
+      rank: late ? 1 : 5,
+    });
+  }
+  for (const m of (s.sentMessages ?? []).filter((x) => x.state === "to-check")) {
+    items.push({
+      id: m.id,
+      kind: "Referral",
+      tone: "available",
+      patient: m.patient,
+      title: "Not accepted: check the message",
+      sub: `To ${m.email.name || "the referrer"} · it waits for you`,
+      badge: { label: "Before it goes", tone: "watch" },
+      action: "Open",
+      href: "/care/referrals/messages",
+      owner: null,
+      rank: 3,
     });
   }
   for (const r of openReferrals(s).filter((x) => !x.owner)) {

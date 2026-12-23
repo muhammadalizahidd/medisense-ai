@@ -824,6 +824,35 @@ export const guides: Record<string, PageGuide> = {
     ],
     "A complete referral in the inbox, ready for review.",
   ),
+  "/care/referrals/email": g(
+    "Check referrals from email",
+    "Referral emails and faxes, each filled in as a draft beside the original so a person can check it.",
+    [
+      "See where each detail came from",
+      "Fix or add details",
+      "Ask the referrer for what is missing",
+    ],
+    [
+      "Choose an email that is waiting.",
+      "Check the amber and red fields against it.",
+      "Send it to Needs review, or save it and ask the referrer.",
+    ],
+    "A checked referral in the inbox, with its attachments kept.",
+  ),
+  "/care/referrals/messages": g(
+    "Referral messages",
+    "The six automatic messages to referrers and families, and what was sent.",
+    ["Turn a message on or off", "Change the words", "Check a Not accepted message before it goes"],
+    ["Choose a message.", "Edit it and preview it with a real referral.", "Save it."],
+    "Referrers and families hear from Medisense at each step.",
+  ),
+  "/care/referrals/[id]/duplicate": g(
+    "Duplicate check",
+    "A new referral side by side with the person it might already be.",
+    ["Compare every detail", "Join two referrals", "Record that they are different people"],
+    ["Read the rows marked Different.", "Choose which details to keep.", "Decide and confirm."],
+    "One record for each person, with every document kept.",
+  ),
   "/care/referrals/[id]/match": g(
     "Match a therapist",
     "Ranked therapists for an accepted referral, with the reasons others are hidden, and an offer with suggested first visit times.",

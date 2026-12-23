@@ -33,7 +33,9 @@ import { NoteSheet } from "./care-sheets";
 import { CloseOffSheet } from "./close-off-sheet";
 import { ChangeRequestSheet } from "./change-request";
 import { RequestSection } from "./schedule/request-section";
+import { isPracticeId } from "@/lib/admin-flow/live-visits";
 import type { ScheduleRequestDto } from "@/lib/live/schedule-view";
+import { PracticeVisitSheet } from "./practice-visit";
 import { dayKey } from "./today/dates";
 import { VisitBrief } from "./visit-brief";
 import { VisitSheet, type Briefing } from "./visit-sheet";
@@ -55,18 +57,23 @@ type Limits = {
  * Everything about one visit, down the right edge: where it is, what to watch for, what it is
  * working towards and what can be done with it.
  */
-export function VisitDrawer({
-  visitId,
-  onClose,
-  onChanged,
-  requests = [],
-}: {
+type DrawerProps = {
   visitId: string;
   onClose: () => void;
   onChanged: () => void;
   /** Change requests the patient made on this visit, from the schedule. */
   requests?: ScheduleRequestDto[];
-}) {
+};
+
+export function VisitDrawer(props: DrawerProps) {
+  return isPracticeId(props.visitId) ? (
+    <PracticeVisitSheet {...props} />
+  ) : (
+    <RecordedVisitDrawer {...props} />
+  );
+}
+
+function RecordedVisitDrawer({ visitId, onClose, onChanged, requests = [] }: DrawerProps) {
   const state = useResource<VisitDrawerDto>(
     `/api/visits/${visitId}/drawer`,
     (e) => e.type === "care",

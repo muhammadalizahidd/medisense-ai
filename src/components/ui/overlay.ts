@@ -29,7 +29,7 @@ export const OVERLAY_FRAME =
  * or a short form, `lg` (the default) for a record with work beside its history. Every popup is
  * only as tall as what it holds, up to 90% of the screen, and fills the screen on a phone.
  */
-export type OverlaySize = "sm" | "md" | "lg" | "xl" | "drawer" | "drawer-wide";
+export type OverlaySize = "sm" | "md" | "lg" | "xl" | "drawer" | "drawer-wide" | "drawer-form";
 
 const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   sm: "sm:max-w-xl",
@@ -41,9 +41,12 @@ const OVERLAY_WIDTH: Record<OverlaySize, string> = {
   drawer: "sm:max-w-122",
   /** A drawer wide enough for a comparison table. */
   "drawer-wide": "sm:max-w-148",
+  /** A drawer with a form and a checklist beside it, leaving the list behind in view. */
+  "drawer-form": "sm:max-w-260",
 };
 
-export const isDrawer = (size: OverlaySize) => size === "drawer" || size === "drawer-wide";
+export const isDrawer = (size: OverlaySize) =>
+  size === "drawer" || size === "drawer-wide" || size === "drawer-form";
 
 /** `tall` holds a fixed height near the full screen, so a stepped flow doesn't resize as it moves. */
 /** A drawer sits against the right edge; every other popup is centred. */

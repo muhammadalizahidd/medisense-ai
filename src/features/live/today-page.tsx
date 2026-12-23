@@ -24,6 +24,7 @@ import { FilterChips, type ChipOption } from "@/components/ui/filter-chips";
 import { KpiRow, TintCard } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
 import { api, useNow, useResource } from "@/lib/live/client";
+import { isPracticeId } from "@/lib/admin-flow/live-visits";
 import type { TaskRow } from "@/lib/live/coord";
 import { programChoices, type Program } from "@/lib/live/program";
 import { greetingAt, timeOfDay } from "@/lib/live/time";
@@ -280,6 +281,8 @@ export function TodayPage() {
       .filter(
         (v) =>
           v.status === "booked" &&
+          // A brief needs the patient's record, which a Calendar-only visit doesn't have yet.
+          !isPracticeId(v.id) &&
           new Date(v.start).getTime() > now &&
           visitKindOf(v.purpose) === "assessment" &&
           matchesVisit(data, filters, v),

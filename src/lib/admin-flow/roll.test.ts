@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyAction, type Actor } from "./actions";
 import { rollForward } from "./roll";
 import { seedFlow } from "./seed";
-import { addBusinessDays, dayShort, dayFromIso, flowDay } from "./time";
+import { addBusinessDays, dayShort, dayFromIso, flowDay, isoOfDay } from "./time";
 
 const at = (iso: string) => vi.useFakeTimers({ now: new Date(`${iso}+10:00`), toFake: ["Date"] });
 const admin: Actor = { name: "Jo Marsh", role: "admin" };
@@ -51,10 +51,13 @@ describe("the saved workflow on later days", () => {
   it("puts a real visit nobody closed off in the close-off queue, once", () => {
     at("2026-12-22T09:00:00");
     const s = seedFlow();
-    const visit = s.visits.find((v) => v.d === 1 && v.status === "booked");
+    // Tomorrow may be a public holiday on the day the tests run, so take the next booked day.
+    const visit = s.visits
+      .filter((v) => v.d > 0 && v.status === "booked")
+      .sort((a, b) => a.d - b.d)[0];
     if (!visit) throw new Error("no visit");
     visit.example = undefined;
-    at("2026-12-24T09:00:00");
+    at(`${isoOfDay(visit.d + 1)}T09:00:00`);
     const next = rollForward(rollForward(s));
     const mine = () => next.closeOff.filter((c) => c.id === `CO-${visit.id}`);
     expect(mine()).toHaveLength(1);

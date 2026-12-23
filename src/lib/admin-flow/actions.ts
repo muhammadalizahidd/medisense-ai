@@ -17,7 +17,10 @@ import {
 } from "./action-kit";
 import { suggestSlots, bookingChecks, firstName, patientOf, therapistOf } from "./derive";
 import { isChildVisit, isFree, outsideHours, personBlock } from "./people";
+import { applyIntakeAction } from "./intake-actions";
 import { applyPeopleAction } from "./people-actions";
+import { flagDuplicates, matchesFor } from "./referral-duplicates";
+import { queueMessage } from "./referrer-messages";
 import { addBusinessDays, clock, dayShort, isShortNotice, must, nowMin } from "./time";
 import { closeOffId } from "./roll";
 import {
@@ -28,6 +31,7 @@ import {
   type ChangeKind,
   type Discipline,
   type FlowState,
+  type LiveMatch,
   type Place,
   type Program,
   type Referral,
@@ -38,6 +42,64 @@ import {
 export { FlowError, type Actor, type FlowAction } from "./action-kit";
 
 const fullName = (r: Referral) => `${r.first} ${r.last}`;
+
+/** Opens the follow-up for a visit that didn't go ahead, in Cancelled and did not attend. */
+function missedCase(
+  s: FlowState,
+  v: Visit,
+  what: "cancelled" | "dna",
+  reason: string,
+  byName: string,
+) {
+  const pt = patientOf(s, v.patientId);
+  const short = what === "cancelled" && isShortNotice(0, nowMin(), v.d, v.start);
+  const prior = s.missed.find((m) => m.patientId && m.patientId === v.patientId);
+  const told = what === "cancelled" ? "Cancelled" : "Did not attend";
+  const therapist = firstName(therapistOf(s, v.therapistId)?.name ?? "Therapist");
+  s.missed.unshift({
+    id: uid("MS"),
+    patientId: v.patientId,
+    patient: v.patient,
+    program: v.program ?? "NDIS",
+    discipline: pt?.discipline ?? therapistOf(s, v.therapistId)?.discipline ?? "OT",
+    therapistId: v.therapistId,
+    contact: pt?.contact ?? { name: "Family", relation: "contact", phone: "", method: "call" },
+    what,
+    summary: `${dayShort(v.d)} ${clock(v.start)} ${v.type.toLowerCase()} · ${reason}${short ? ", short notice" : ""}`,
+    streak: prior ? prior.streak + 1 : 1,
+    shortNotice: short,
+    next: {
+      title: `Call ${pt ? firstName(pt.contact.name) : "the family"}`,
+      sub: "Offer a new time",
+    },
+    whenD: 0,
+    whenMin: nowMin(),
+    status: "new",
+    history: [
+      {
+        title: `${dayShort(v.d)} · ${clock(v.start)} · ${v.type}`,
+        sub: `${told} ${dayShort(0)} ${clock(nowMin())} by ${byName} · ${reason}`,
+      },
+    ],
+    todo: [
+      {
+        label:
+          what === "cancelled"
+            ? `${therapist} told · visit removed from the day`
+            : `${therapist} recorded it at the visit`,
+        done: true,
+      },
+      { label: "Call the family", done: false },
+      { label: "Choose what happens next", done: false },
+    ],
+    suggestion: pt?.preferences
+      ? `Family prefers ${pt.preferences}.`
+      : "Offer the next free time with the same therapist.",
+  });
+  if (what === "dna") s.month.dna += 1;
+  else s.month.cancelled += 1;
+  if (short) s.month.shortNotice += 1;
+}
 
 /** Applies one action and returns the toast message. Throws FlowError for a blocked action. */
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
@@ -68,6 +130,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         d: 0,
         min: nowMin(),
       });
+      r.notSame = [
+        ...new Set([...(r.notSame ?? []), ...matchesFor(s, r).map((m) => `${m.kind}:${m.id}`)]),
+      ];
       return "Checked: not a duplicate";
     }
     case "referral.askInfo": {
@@ -75,6 +140,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.stage = "needs-info";
       r.waitNote = `asked ${dayShort(0)} ${clock(nowMin())}`;
       r.activity.push({ text: `Asked for more info: ${str(a, "text")}`, d: 0, min: nowMin() });
+      queueMessage(s, "info", r, {
+        items: str(a, "text")
+          .replace(/^please send:?\s*/i, "")
+          .replace(/\.$/, "")
+          .split(/,\s+|\n/)
+          .filter(Boolean),
+      });
       return `Moved to Needs info. ${r.referrer.name} was asked.`;
     }
     case "referral.decline": {
@@ -85,8 +157,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.declineReason = reason;
       r.pills = [{ label: reason, tone: "neutral" }];
       r.activity.push({ text: `Declined by ${actor.name}: ${reason}`, d: 0, min: nowMin() });
+      queueMessage(s, "declined", r);
       s.doneToday += 1;
-      return `${fullName(r)} declined. The referrer is told.`;
+      return `${fullName(r)} declined. Check the message to the referrer before it goes.`;
     }
     case "referral.decide": {
       const r = refOf(s, str(a, "id"));
@@ -121,7 +194,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         r.stage = "ready";
         r.acceptedD = 0;
         r.acceptedMin = nowMin();
-        const id = `${r.first}-${r.last}`.toLowerCase();
+        // Someone else may already have this name; only a match a person confirmed shares a record.
+        const plain = `${r.first}-${r.last}`.toLowerCase().replace(/\s+/g, "-");
+        const id =
+          r.patientId ??
+          (s.patients.some((x) => x.id === plain) ? `${plain}-${r.id.toLowerCase()}` : plain);
         r.patientId = id;
         if (!s.patients.some((x) => x.id === id)) {
           s.patients.push({
@@ -138,6 +215,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
             diagnosis: r.diagnosis,
             status: "needs-therapist",
             referralId: r.id,
+            liveClientId: r.liveClientId,
             consentSigned: r.checks.some(
               (c) => c.label.toLowerCase().includes("consent") && c.ok === true,
             ),
@@ -158,13 +236,10 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         d: 0,
         min: nowMin(),
       });
-      if (bool(a, "send")) {
-        r.activity.push({
-          text: `Text to ${r.bookingContact.name} · email copy to ${r.referrer.name}`,
-          d: 0,
-          min: nowMin(),
-        });
-      }
+      const outcome =
+        r.stage === "ready" ? "accepted" : r.stage === "waitlisted" ? "waitlist" : "declined";
+      if (bool(a, "send") || outcome === "declined")
+        queueMessage(s, outcome, r, { text: optStr(a, "message") });
       audit(
         s,
         actor,
@@ -214,6 +289,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           phone: String(form.referrerPhone ?? ""),
         },
         liveId: optStr(a, "liveId"),
+        entered: true,
+        medicare: String(form.medicare ?? "") || undefined,
+        planLine: String(form.fundingRef ?? "") || undefined,
+        emailId: optStr(a, "emailId"),
+        liveMatches: Array.isArray(a.liveMatches) ? (a.liveMatches as LiveMatch[]) : undefined,
         receivedD: typeof a.receivedD === "number" ? a.receivedD : 0,
         receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : nowMin(),
         stage: missing.length ? "needs-info" : "needs-review",
@@ -242,6 +322,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           phone: String(form.bookPhone ?? ""),
           method: "text",
           best: String(form.bookBest ?? ""),
+          email: String(form.bookEmail ?? "") || undefined,
         },
         behaviours,
         risk: typeof form.risk === "string" && form.risk ? form.risk : null,
@@ -258,7 +339,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
             ? []
             : [
                 {
-                  text: `Consent link texted to ${String(form.signName ?? "the signatory")}`,
+                  text: `Consent still to be signed by ${String(form.signName || "the signatory")}`,
                   d: 0,
                   min: nowMin(),
                 },
@@ -278,6 +359,14 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           documents: existing.documents,
           patientId: existing.patientId,
           offer: existing.offer,
+          entered: existing.entered,
+          liveId: existing.liveId,
+          liveClientId: existing.liveClientId,
+          liveMatches: existing.liveMatches,
+          notSame: existing.notSame,
+          emailId: existing.emailId,
+          medicare: r.medicare ?? existing.medicare,
+          planLine: r.planLine ?? existing.planLine,
         };
         const stage =
           existing.stage === "needs-review" || existing.stage === "needs-info"
@@ -293,9 +382,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         return `Changes saved to ${first} ${last}'s referral`;
       }
       s.referrals.unshift(r);
+      const known = flagDuplicates(s, r);
+      // One that arrived days ago (after an outage) isn't greeted late.
+      if (!draft && r.receivedD >= -1) queueMessage(s, "received", r);
+      if (known) return `Saved. ${first} ${last} may already be known: check the duplicate first.`;
       return draft
         ? `Draft saved for ${first} ${last}`
-        : `Saved to ${missing.length ? "Needs info" : "Needs review"}. Consent link texted.`;
+        : `Saved to ${missing.length ? "Needs info" : "Needs review"}. Consent still to be signed.`;
     }
     case "system.liveReferral": {
       // The referrer acted on their tracking link: an answer moves Needs info on, a withdrawal closes it.
@@ -420,6 +513,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           "Your first visit is booked",
           `${t?.name} · ${v ? `${dayShort(v.d)} ${clock(v.start)}` : ""}`,
         );
+      queueMessage(s, "booked", r);
       audit(
         s,
         actor,
@@ -627,48 +721,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const reason = str(a, "reason");
       v.status = "cancelled";
       v.closedOff = true;
-      const pt = patientOf(s, v.patientId);
-      const short = isShortNotice(0, nowMin(), v.d, v.start);
-      const prior = s.missed.find((m) => m.patientId && m.patientId === v.patientId);
-      s.missed.unshift({
-        id: uid("MS"),
-        patientId: v.patientId,
-        patient: v.patient,
-        program: v.program ?? "NDIS",
-        discipline: pt?.discipline ?? "OT",
-        therapistId: v.therapistId,
-        contact: pt?.contact ?? { name: "Family", relation: "contact", phone: "", method: "call" },
-        what: "cancelled",
-        summary: `${dayShort(v.d)} ${clock(v.start)} ${v.type.toLowerCase()} · ${reason}${short ? ", short notice" : ""}`,
-        streak: prior ? prior.streak + 1 : 1,
-        shortNotice: short,
-        next: {
-          title: `Call ${pt ? firstName(pt.contact.name) : "the family"}`,
-          sub: "Offer a new time",
-        },
-        whenD: 0,
-        whenMin: nowMin(),
-        status: "new",
-        history: [
-          {
-            title: `${dayShort(v.d)} · ${clock(v.start)} · ${v.type}`,
-            sub: `Cancelled ${dayShort(0)} ${clock(nowMin())} by ${actor.name} · ${reason}`,
-          },
-        ],
-        todo: [
-          {
-            label: `${firstName(therapistOf(s, v.therapistId)?.name ?? "Therapist")} told · visit removed from the day`,
-            done: true,
-          },
-          { label: "Call the family", done: false },
-          { label: "Choose what happens next", done: false },
-        ],
-        suggestion: pt?.preferences
-          ? `Family prefers ${pt.preferences}.`
-          : "Offer the next free time with the same therapist.",
-      });
-      s.month.cancelled += 1;
-      if (short) s.month.shortNotice += 1;
+      missedCase(s, v, "cancelled", reason, actor.name);
       notify(
         s,
         v.therapistId,
@@ -676,6 +729,16 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         `${v.patient} · ${dayShort(v.d)} ${clock(v.start)}`,
       );
       return `Cancelled. It's in Cancelled and did not attend.`;
+    }
+    case "system.visitMissed": {
+      // Recorded on the therapist's side; the follow-up still belongs to admin.
+      const v = visitOf(s, str(a, "visitId"));
+      const what = str(a, "what") === "dna" ? "dna" : "cancelled";
+      v.status = what;
+      v.closedOff = true;
+      s.closeOff = s.closeOff.filter((c) => c.id !== closeOffId(v.id));
+      missedCase(s, v, what, str(a, "reason"), actor.name);
+      return "Recorded";
     }
     case "visit.resend": {
       const v = visitOf(s, str(a, "visitId"));
@@ -692,7 +755,10 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       mine(actor, v.therapistId);
       v.closedOff = true;
       const outcome = optStr(a, "outcome") ?? "attended";
-      if (outcome === "dna") v.status = "dna";
+      if (outcome === "dna" && v.status !== "dna") {
+        v.status = "dna";
+        missedCase(s, v, "dna", optStr(a, "reason") ?? "nobody was there", actor.name);
+      }
       s.closeOff = s.closeOff.filter((c) => c.id !== closeOffId(v.id));
       return "Closed off";
     }
@@ -1249,6 +1315,6 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       return "";
     }
     default:
-      return applyPeopleAction(s, a, actor);
+      return applyIntakeAction(s, a, actor, applyAction) ?? applyPeopleAction(s, a, actor);
   }
 }

@@ -26,6 +26,7 @@ import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
 import type { AppointmentDoc, TherapistDoc, UserDoc } from "./models";
 import { isSlotFree } from "./matching";
+import { calendarEvents } from "./calendar-visits";
 import { scheduleAction, scheduleBoard } from "./scheduling";
 import { setModality } from "./visits";
 
@@ -126,7 +127,7 @@ export async function myScheduleRange(
   const hours = hoursOf(t);
   const me = therapistId.toHexString();
 
-  const events = board.events
+  const recorded = board.events
     .filter((e) => e.therapistId === me)
     .map((e) => {
       const was = movedFrom.get(e.id);
@@ -141,6 +142,9 @@ export async function myScheduleRange(
         done: e.status === "Completed",
       };
     });
+  const events = [...recorded, ...(await calendarEvents(t, from, to))].sort((a, b) =>
+    a.start.localeCompare(b.start),
+  );
 
   // Open requests are checked against the visits around each asked-for time, which may be outside
   // the range on screen, so those visits are read separately.

@@ -34,6 +34,7 @@ import {
   type WsVisit,
 } from "@/lib/live/workspace";
 import { collections } from "./db";
+import { calendarVisits } from "./calendar-visits";
 import { serverLog } from "./log";
 import { appointmentDto, nameMap, seriesLookup } from "./dto";
 import { UserFacingError } from "./http";
@@ -589,7 +590,7 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
   const teleBy = new Map(tele.map((x) => [x.appointmentId.toHexString(), x]));
 
   const held = visitsRaw.filter((v) => v.holdsSlot);
-  const visits: WsVisit[] = visitsRaw.map((a) => {
+  const recorded: WsVisit[] = visitsRaw.map((a) => {
     const client = clientById.get(a.clientId.toHexString());
     const mode = modeOf(a, client);
     const r = readinessOf(a, client, mode);
@@ -636,6 +637,10 @@ export async function workspace(user: UserDoc): Promise<WorkspaceDto> {
           ?.note ?? null,
     };
   });
+
+  const fromCalendar = await calendarVisits(t);
+  for (const v of fromCalendar) programs[v.clientId] = v.program;
+  const visits = [...recorded, ...fromCalendar].sort((a, b) => a.start.localeCompare(b.start));
 
   /* Week blocks: visits, the travel before them, planned documentation and leave (AT-04). */
   const blocks: WsBlock[] = [];

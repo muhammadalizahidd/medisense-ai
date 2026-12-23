@@ -198,6 +198,34 @@ export function referralAcceptedEmail({
   };
 }
 
+/** A message about a referral, in the words set on the Messages page. */
+export function referralMessageEmail({
+  subject,
+  body,
+  recipient,
+  messageId,
+}: {
+  subject: string;
+  body: string;
+  recipient: string;
+  messageId: string;
+}) {
+  const parts = body
+    .split(/\n{2,}/)
+    .map(
+      (part) =>
+        `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:${C.body}">${escapeHtml(part).replace(/\n/g, "<br>")}</p>`,
+    )
+    .join("");
+  const seen = `<img src="${appUrl()}/api/inbound/opened/${encodeURIComponent(messageId)}" width="1" height="1" alt="" style="display:block;border:0">`;
+  return {
+    subject,
+    text: `${body}\n\nMedisense Therapy Care · ${appUrl()}`,
+    html: layout({ preheader: escapeHtml(subject), body: parts + seen, recipient }),
+    attachments: [logoAttachment()],
+  };
+}
+
 /**
  * Medisense needs more details before it can go on with a referral. Sent to whoever made the
  * referral and the participant's contact, with the list of what's needed and where to answer.
