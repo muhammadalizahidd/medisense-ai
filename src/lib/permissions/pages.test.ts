@@ -24,7 +24,7 @@ const accessFor = (slug: (typeof builtInRoles)[number]["slug"]): PageAccess => (
 const superAdmin: PageAccess = { permissions: permissionIds, superAdmin: true, apps: ALL_APPS };
 
 const pages = Object.keys(legacyPageAccess);
-const detailPaths = pages.filter((p) => p !== "/").map((p) => `${p}/6a1f0c9e8b7d4e2a3c5b1f90`);
+const detailPaths = pages.map((p) => `${p}/6a1f0c9e8b7d4e2a3c5b1f90`);
 
 describe("page access equals the old menu", () => {
   it.each(builtInRoles)("$name opens the same pages", ({ slug, name }) => {
@@ -73,8 +73,9 @@ describe("how a page is found", () => {
     expect(pageRequirement("/care/abc")).toBe(pagePermissions["/care"]);
   });
 
-  it("does not let the dashboard's entry match every other page", () => {
-    expect(pageRequirement("/")).toEqual([]);
+  it("leaves the Dashboard and the profile open to every admin", () => {
+    expect(pageRequirement("/admin/home")).toBeUndefined();
+    expect(pageRequirement("/admin/home/list")).toBeUndefined();
     expect(pageRequirement("/profile")).toBeUndefined();
   });
 
@@ -89,9 +90,8 @@ describe("how a page is found", () => {
     expect(pageRequirement("/care/billing?tab=claims")).toBe(pagePermissions["/care/billing"]);
   });
 
-  it("keeps the dashboard and User control for the Super Admin alone", () => {
+  it("opens User control with the role permission only", () => {
     const everything = { permissions: permissionIds, superAdmin: false, apps: ALL_APPS };
-    expect(canOpenPage("/", everything)).toBe(false);
     expect(canOpenPage("/care/users", everything)).toBe(true);
     const withoutRoles = {
       ...everything,

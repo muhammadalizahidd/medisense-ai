@@ -14,6 +14,7 @@ import {
   programCounts,
   referralFunnel,
   roomFor,
+  searchFlow,
   SETTINGS,
   settingCounts,
   taskCounts,
@@ -188,5 +189,29 @@ describe("working from the lists", () => {
     for (const v of late) applyAction(x, { type: "visit.started", visitId: v.id }, admin);
     expect(late.length).toBeGreaterThan(0);
     expect(needs(x, all).find((n) => n.id === "not-started")?.items).toEqual([]);
+  });
+});
+
+describe("what each role is offered", () => {
+  const only =
+    (...pages: string[]) =>
+    (href: string) =>
+      pages.some((p) => href.startsWith(p)) || href.startsWith("/admin/home");
+
+  it("shows a queue only to people whose role opens it", () => {
+    const ids = needs(s, all, only("/care/schedule", "/care/hr")).map((n) => n.id);
+    expect(ids).toEqual(["unwell", "not-started", "expired", "leave", "documents"]);
+    expect(needs(s, all, only())).toEqual([]);
+    expect(todayStatus(s, all, only()).list).toEqual([]);
+  });
+
+  it("never links a row to a page the person can't open", () => {
+    const opens = only("/care/schedule", "/care/hr");
+    const links = needs(s, all, opens).flatMap((n) => n.items.map((i) => i.href));
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((href) => !opens(href))).toEqual([]);
+    expect(searchFlow(s, "liam", only("/care/referrals")).every((x) => x.id.startsWith("r-"))).toBe(
+      true,
+    );
   });
 });

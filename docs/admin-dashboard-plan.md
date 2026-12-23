@@ -7,6 +7,7 @@ Replaces the leadership dashboard at `/admin/home` with the approved design (22 
 1. **One source.** Every figure is worked out from the shared workflow state (`src/lib/admin-flow`), the same records the Calendar, Referrals, Work & approvals, Therapists and People and HR read. Nothing on the page is typed in.
 2. **Filters apply everywhere.** Period, Region, Therapy, Program, Setting and Therapist live in the address, so a filtered view can be refreshed or shared. Where a record has no such field (a caseload has no setting), the card says so instead of guessing.
 3. **Every chart opens its list.** Queues that already have a screen open that screen. The rest open `/admin/home/list`, which uses the same filter function as the chart, so the count and the list can't differ.
+4. **Every admin starts here** (decided 23 Dec 2026, it was the Super Admin only). Everyone sees the same totals. Queues, buttons, search results and record links follow the pages the role opens (`use-opens.ts`), and incident details are sent only to roles that open Clinical oversight.
 
 ## Steps
 

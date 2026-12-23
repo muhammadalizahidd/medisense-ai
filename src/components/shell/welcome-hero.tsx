@@ -1,21 +1,9 @@
 "use client";
 
-import {
-  CalendarDays,
-  CalendarPlus,
-  ChartColumn,
-  Clock3,
-  MapPin,
-  MessagesSquare,
-  Receipt,
-  Workflow,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarDays, Clock3, MapPin, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useNow, useSession } from "@/lib/live/client";
+import { useNow } from "@/lib/live/client";
 import { greetingAt } from "@/lib/live/time";
-import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 
 const ZONE = "Australia/Brisbane";
 
@@ -125,35 +113,5 @@ export function WelcomeHero({
         )}
       </div>
     </section>
-  );
-}
-
-/** Shortcuts offered to office staff, in order; each shows only if their role opens it. */
-const STAFF_ACTIONS: WelcomeAction[] = [
-  { href: "/care/schedule", label: "Book a visit", icon: CalendarPlus },
-  { href: "/care/operations", label: "Work and approvals", icon: Workflow },
-  { href: "/care/messages", label: "Messages", icon: MessagesSquare },
-  { href: "/care/billing", label: "Billing", icon: Receipt },
-  { href: "/care/reports", label: "View reports", icon: ChartColumn },
-];
-
-/**
- * Shows the welcome panel on the page each person lands on after signing in, whatever their role.
- * The Super Admin's dashboard draws its own, so it is skipped there.
- */
-export function HomeWelcome() {
-  const { user, home } = useSession();
-  const path = usePathname();
-  if (!user || !home || path !== home || path === "/admin/home") return null;
-  // A therapist's Today page has its own header.
-  if (user.role !== "admin") return null;
-  const access = pageAccessFor(user);
-  const actions = STAFF_ACTIONS.filter((a) => a.href !== path && canOpenPage(a.href, access));
-  return (
-    <WelcomeHero
-      name={user.name}
-      line="Here's what's waiting for you today, from live records."
-      actions={actions}
-    />
   );
 }

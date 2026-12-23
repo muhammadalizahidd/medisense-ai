@@ -64,24 +64,31 @@ describe("requirePageUser", () => {
 
   it("sends an admin to their home when a page needs a permission they lack", async () => {
     as("admin", ["Intake Officer"]);
-    expect(await outcome("/care/billing", "admin")).toBe("REDIRECT /care");
-    expect(await outcome("/care/billing/6a1f0c9e8b7d4e2a3c5b1f90", "admin")).toBe("REDIRECT /care");
+    expect(await outcome("/care/billing", "admin")).toBe("REDIRECT /admin/home");
+    expect(await outcome("/care/billing/6a1f0c9e8b7d4e2a3c5b1f90", "admin")).toBe(
+      "REDIRECT /admin/home",
+    );
   });
 
-  it("keeps the dashboard and User control for the Super Admin", async () => {
+  it("opens the Dashboard to every admin, whatever their role", async () => {
+    for (const { name } of seeded) {
+      as("admin", [name]);
+      expect(await outcome("/admin/home", "admin"), name).toBe(actor);
+      expect(await outcome("/admin/home/list", "admin"), name).toBe(actor);
+    }
+  });
+
+  it("keeps User control for the Super Admin", async () => {
     as("admin", ["Clinical Lead"]);
-    expect(await outcome("/", "admin")).toBe("REDIRECT /care");
-    expect(await outcome("/care/users", "admin")).toBe("REDIRECT /care");
+    expect(await outcome("/care/users", "admin")).toBe("REDIRECT /admin/home");
     as("admin", ["Super Admin", "Clinical Lead"]);
-    expect(await outcome("/", "admin")).toBe(actor);
     expect(await outcome("/care/users", "admin")).toBe(actor);
   });
 
   it("follows permissions rather than role names", async () => {
     as("admin", ["Scheduler"]);
     expect(await outcome("/care/schedule", "admin")).toBe(actor);
-    // Scheduling only: their home is the scheduling calendar.
-    expect(await outcome("/care/funding", "admin")).toBe("REDIRECT /care/schedule");
+    expect(await outcome("/care/funding", "admin")).toBe("REDIRECT /admin/home");
   });
 
   it("opens pages that need no permission to every admin", async () => {

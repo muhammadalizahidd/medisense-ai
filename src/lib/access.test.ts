@@ -7,7 +7,7 @@ import type { Role } from "./live/types";
 const sessionFor = (role: Role | null): Session | null => {
   if (!role) return null;
   const apps = role === "admin" ? ALL_APPS : appsForRole(role, [], []);
-  return { role, apps, home: landingPath(role, [], apps) };
+  return { role, apps, home: landingPath(role, apps) };
 };
 const to = (path: string, role: Role | null) => {
   const a = accessFor(path, sessionFor(role));

@@ -59,6 +59,7 @@ import {
   type Filters,
   type Need,
   type NeedId,
+  type Opens,
 } from "@/lib/admin-flow/dashboard";
 import { clock, dayLong, dayShort, mondayOf, nowMin } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState } from "@/lib/admin-flow/types";
@@ -70,6 +71,7 @@ import { HeaderSearch } from "./header-search";
 import { kindLook, PROGRAM_ORDER, programLook, settingLook, therapyLook } from "./looks";
 import { DashboardSkeleton } from "./skeleton";
 import { useFilters } from "./use-filters";
+import { useOpens } from "./use-opens";
 
 export function AdminDashboard() {
   const { state, error } = useFlow();
@@ -79,6 +81,7 @@ export function AdminDashboard() {
 
 function Board({ state }: { state: FlowState }) {
   const { filters: f, set } = useFilters();
+  const opens = useOpens();
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -89,28 +92,32 @@ function Board({ state }: { state: FlowState }) {
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
-          <HeaderSearch state={state} />
-          <ButtonLink href="/care/referrals/new" className="h-11">
-            <Inbox className="size-4" aria-hidden="true" />
-            Add referral
-          </ButtonLink>
-          <ButtonLink href="/care/schedule/book" variant="primary" className="h-11">
-            <CalendarPlus className="size-4" aria-hidden="true" />
-            Book a visit
-          </ButtonLink>
+          <HeaderSearch state={state} opens={opens} />
+          {opens("/care/referrals/new") && (
+            <ButtonLink href="/care/referrals/new" className="h-11">
+              <Inbox className="size-4" aria-hidden="true" />
+              Add referral
+            </ButtonLink>
+          )}
+          {opens("/care/schedule/book") && (
+            <ButtonLink href="/care/schedule/book" variant="primary" className="h-11">
+              <CalendarPlus className="size-4" aria-hidden="true" />
+              Book a visit
+            </ButtonLink>
+          )}
         </div>
       </header>
-      <StatusLine state={state} f={f} />
+      <StatusLine state={state} f={f} opens={opens} />
       <FilterBar state={state} filters={f} set={set} />
       <Strip state={state} f={f} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_25.5rem]">
         <div className="grid gap-4 lg:grid-cols-2">
-          <Weekly state={state} f={f} />
+          <Weekly state={state} f={f} opens={opens} />
           <Where state={state} f={f} />
           <Therapies state={state} f={f} />
           <VisitTypes state={state} f={f} />
           <Programs state={state} f={f} />
-          <Referrals state={state} f={f} />
+          <Referrals state={state} f={f} opens={opens} />
           <Room state={state} f={f} />
         </div>
         <aside
@@ -118,7 +125,7 @@ function Board({ state }: { state: FlowState }) {
           className="grid gap-4 md:max-xl:grid-cols-2"
         >
           <Team state={state} f={f} />
-          <Attention state={state} f={f} />
+          <Attention state={state} f={f} opens={opens} />
           <Tasks state={state} f={f} />
         </aside>
       </div>
@@ -130,6 +137,7 @@ function Board({ state }: { state: FlowState }) {
 }
 
 type Part = { state: FlowState; f: Filters };
+type Gated = Part & { opens: Opens };
 
 function Card({
   icon: Icon,
@@ -181,12 +189,15 @@ const None = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-function StatusLine({ state, f }: Part) {
-  const st = todayStatus(state, f);
+function StatusLine({ state, f, opens }: Gated) {
+  const st = todayStatus(state, f, opens);
   const n = st.list.length;
   const title =
     st.level === "good"
-      ? "Today is on track · nothing needs you right now"
+      ? // Never call the day on track because of queues this person's role hides.
+        todayStatus(state, f).level === "good"
+        ? "Today is on track · nothing needs you right now"
+        : "Nothing in your queues needs you right now"
       : `Today is ${st.level === "mostly" ? "mostly on track" : "behind"} · ${n} thing${n === 1 ? " needs" : "s need"} you before ${st.by}`;
   return (
     <section
@@ -351,14 +362,18 @@ function Strip({ state, f }: Part) {
   );
 }
 
-function Weekly({ state, f }: Part) {
+function Weekly({ state, f, opens }: Gated) {
   const w = weeklyVisits(state, f);
   return (
     <Card
       icon={TrendingUp}
       title="Visits per week"
       sub="Last 8 weeks · all visits and sessions"
-      link={{ href: "/care/reports", label: "Reports", about: "Open Reports" }}
+      link={
+        opens("/care/reports")
+          ? { href: "/care/reports", label: "Reports", about: "Open Reports" }
+          : undefined
+      }
       className="lg:col-span-2"
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-body font-medium text-ink-700">
@@ -536,7 +551,7 @@ function Programs({ state, f }: Part) {
 
 const stepLook = ["bg-cat-2", "bg-cat-soft", "bg-cat-4", "bg-cat-1"];
 
-function Referrals({ state, f }: Part) {
+function Referrals({ state, f, opens }: Gated) {
   const r = referralFunnel(state, f);
   const most = Math.max(1, r.steps[0]?.n ?? 0);
   const waiting = [
@@ -550,7 +565,11 @@ function Referrals({ state, f }: Part) {
       icon={Funnel}
       title="Referrals"
       sub={`Last 30 days${r.daysToVisit === null ? "" : ` · ${r.daysToVisit} business days to first visit`}`}
-      link={{ href: "/care/referrals", label: "Referrals", about: "Open Referrals" }}
+      link={{
+        href: opens("/care/referrals") ? "/care/referrals" : listHref(f, { show: "referrals" }),
+        label: "Referrals",
+        about: "Open Referrals",
+      }}
       className="flex flex-col"
     >
       <ul className="flex flex-1 flex-col justify-between gap-2.5">
@@ -581,7 +600,7 @@ function Referrals({ state, f }: Part) {
           <li key={x.stage} className="flex-auto">
             <Link
               href={
-                isNarrowed(f)
+                isNarrowed(f) || !opens("/care/referrals")
                   ? listHref(f, { show: "referrals", open: x.stage })
                   : x.stage === "matched"
                     ? listHref(f, { show: "need", id: "offers" })
@@ -768,14 +787,18 @@ const needGroups: { id: Need["group"]; label: string; text: string; dot: string;
     },
   ];
 
-function Attention({ state, f }: Part) {
-  const all = needs(state, f);
+function Attention({ state, f, opens }: Gated) {
+  const all = needs(state, f, opens);
   return (
     <Card
       icon={BellRing}
       title="Needs attention"
       sub="Tap a row to open it"
-      link={{ href: "/care/operations", label: "All", about: "Open Work and approvals" }}
+      link={
+        opens("/care/operations")
+          ? { href: "/care/operations", label: "All", about: "Open Work and approvals" }
+          : undefined
+      }
       className="md:max-xl:row-span-2"
     >
       <div className="space-y-3">
@@ -790,7 +813,7 @@ function Attention({ state, f }: Part) {
                 <span className="text-section">{rows.reduce((n, r) => n + r.items.length, 0)}</span>
               </h3>
               {open.length === 0 ? (
-                <p className="py-2.5 text-body text-ink-500">Nothing here.</p>
+                <p className="py-2.5 text-body text-ink-500">Nothing for you here.</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {open.map((n) => {

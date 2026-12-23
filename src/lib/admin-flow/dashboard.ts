@@ -495,6 +495,10 @@ export type Need = {
   items: NeedItem[];
 };
 
+/** Whether the person may open a page. */
+export type Opens = (href: string) => boolean;
+const opensAll: Opens = () => true;
+
 /** Visits an unwell therapist still has today: each needs cover, a move or a cancellation. */
 export const visitsToCover = (s: FlowState, therapistId: string) =>
   s.visits.filter((v) => v.d === 0 && v.therapistId === therapistId && v.status === "booked");
@@ -507,7 +511,8 @@ export const notStarted = (s: FlowState, v: Visit) => {
   return v.start + START_GRACE <= nowMin() && !(t && isUnwell(s, t));
 };
 
-export function needs(s: FlowState, f: Filters): Need[] {
+/** The queues this person works: a queue shows only when their role opens the screen behind it. */
+export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[] {
   const team = therapistsIn(s, f);
   const name = (id: string) => therapistOf(s, id)?.name ?? "";
   const mine = (id: string | undefined, program?: Program) =>
@@ -662,7 +667,15 @@ export function needs(s: FlowState, f: Filters): Need[] {
         })),
     },
   ];
-  return list;
+  return (
+    list
+      // Unwell and not-started visits are worked from a Dashboard list, but they are scheduling work.
+      .filter((n) => opens(n.href.startsWith("/admin/home/list") ? "/care/schedule" : n.href))
+      .map((n) => ({
+        ...n,
+        items: n.items.map((i) => (opens(i.href) ? i : { ...i, href: n.href })),
+      }))
+  );
 }
 
 /** Where a row goes: its own screen, or the matching list when filters have narrowed the count. */
@@ -674,8 +687,8 @@ export function needHref(n: Need, f: Filters) {
 }
 
 /* The status line. */
-export function todayStatus(s: FlowState, f: Filters) {
-  const all = needs(s, f);
+export function todayStatus(s: FlowState, f: Filters, opens: Opens = opensAll) {
+  const all = needs(s, f, opens);
   const items = (id: NeedId) => all.find((n) => n.id === id)?.items ?? [];
   const decide = new Set(
     openIncidents(s)
@@ -684,21 +697,22 @@ export function todayStatus(s: FlowState, f: Filters) {
   );
   const incidents = items("incidents").filter((i) => decide.has(i.id));
   // A referral must have an owner within 1 business day.
-  const noOwner = isNarrowed(f)
-    ? []
-    : s.referrals
-        .filter(
-          (r) =>
-            !r.owner &&
-            (r.stage === "needs-review" || r.stage === "needs-info") &&
-            businessDaysBetween(r.receivedD, 0) >= 1,
-        )
-        .map((r) => ({
-          id: r.id,
-          title: `${r.first} ${r.last}`,
-          sub: `Referral with no owner · waiting ${businessDaysBetween(r.receivedD, 0)} business days`,
-          href: `/care/referrals/${r.id}`,
-        }));
+  const noOwner =
+    isNarrowed(f) || !opens("/care/referrals")
+      ? []
+      : s.referrals
+          .filter(
+            (r) =>
+              !r.owner &&
+              (r.stage === "needs-review" || r.stage === "needs-info") &&
+              businessDaysBetween(r.receivedD, 0) >= 1,
+          )
+          .map((r) => ({
+            id: r.id,
+            title: `${r.first} ${r.last}`,
+            sub: `Referral with no owner · waiting ${businessDaysBetween(r.receivedD, 0)} business days`,
+            href: `/care/referrals/${r.id}`,
+          }));
   const unwell = items("unwell");
   const late = items("not-started");
   const list = [...unwell, ...late, ...incidents, ...noOwner];
@@ -732,7 +746,7 @@ export function todayStatus(s: FlowState, f: Filters) {
 
 /* Search across the workflow, for the box in the header. */
 export type Found = { id: string; label: string; sub: string; href: string };
-export function searchFlow(s: FlowState, text: string): Found[] {
+export function searchFlow(s: FlowState, text: string, opens: Opens = opensAll): Found[] {
   const q = text.trim().toLowerCase();
   if (q.length < 2) return [];
   const has = (x: string) => x.toLowerCase().includes(q);
@@ -761,5 +775,7 @@ export function searchFlow(s: FlowState, text: string): Found[] {
         sub: `Therapist · ${t.discipline} · Brisbane ${t.area}`,
         href: `/care/therapists/${t.id}`,
       })),
-  ].slice(0, 8);
+  ]
+    .filter((x) => opens(x.href))
+    .slice(0, 8);
 }

@@ -315,8 +315,15 @@ const withoutHr = (state: FlowState): FlowState => ({
 /** What each role may see: admin everything; a therapist their own; a family their patient. */
 export function viewFor(user: UserDoc, state: FlowState) {
   const actor = actorFor(user, state);
-  if (actor.role === "admin")
-    return { actor, state: readsHrReasons(accessOf(user)) ? state : withoutHr(state) };
+  if (actor.role === "admin") {
+    const access = accessOf(user);
+    const seen = readsHrReasons(access) ? state : withoutHr(state);
+    // Every admin's home reads this state, so incident details go only to those who review them.
+    return {
+      actor,
+      state: canOpenPage("/care/oversight", access) ? seen : { ...seen, incidents: [] },
+    };
+  }
   if (actor.role === "therapist") {
     const id = actor.therapistId ?? "";
     return {

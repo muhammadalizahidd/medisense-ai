@@ -1,7 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { appForPath, appOpen, appsForRole } from "@/lib/permissions/apps";
-import { landingFor } from "@/lib/permissions/landing";
+import { appForPath, appOpen, appsForRole, landingPath } from "@/lib/permissions/apps";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { currentUser } from "./auth";
 import { DatabaseUnavailable } from "./db";
@@ -29,7 +28,7 @@ export async function requirePageUser(next: string, ...roles: UserRole[]) {
     permissions: [...heldPermissions(user)],
     staffRoles: user.staffRoles ?? [],
   });
-  const home = landingFor(user.role, user.staffRoles, apps, access);
+  const home = landingPath(user.role, apps);
   // A therapist or mobile app opens for anyone whose role switches it on, not only for the role it
   // was built for.
   const app = appForPath(next);

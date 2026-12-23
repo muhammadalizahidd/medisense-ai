@@ -97,7 +97,7 @@ export function SignInScreen({
     };
     if (res.ok && body.user) {
       sessionChanged();
-      enter(next ?? homeFor(body.user.role, body.user.staffRoles));
+      enter(next ?? homeFor(body.user.role));
     }
   }
 
@@ -183,7 +183,7 @@ export function SignInScreen({
               onWhoChange={setWho}
               pendingUser={pendingUser}
               onChoosePassword={setChoosing}
-              onSignedIn={(user) => enter(next ?? homeFor(user.role, user.staffRoles))}
+              onSignedIn={(user) => enter(next ?? homeFor(user.role))}
             />
           </div>
           {testAccounts && !choosing && (

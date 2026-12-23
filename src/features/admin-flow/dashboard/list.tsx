@@ -47,6 +47,7 @@ import { VisitPopup } from "../visit-popup";
 import { FilterBar } from "./filter-bar";
 import { ListSkeleton } from "./skeleton";
 import { useFilters } from "./use-filters";
+import { useOpens } from "./use-opens";
 
 /** The records behind a chart, with the chart's filters already set and still changeable. */
 export function DashboardList() {
@@ -57,8 +58,20 @@ export function DashboardList() {
 
 type Part = { state: FlowState; f: Filters };
 
+/** Opens a record, for people whose role opens that page. */
+function OpenRecord({ href }: { href: string }) {
+  const opens = useOpens();
+  if (!opens(href)) return null;
+  return (
+    <ButtonLink size="sm" href={href}>
+      Open
+    </ButtonLink>
+  );
+}
+
 function List({ state }: { state: FlowState }) {
   const { filters: f, set, query } = useFilters();
+  const opens = useOpens();
   const get = (k: string) => query.get(k) ?? "";
   const show = get("show") || "visits";
   const part = { state, f };
@@ -80,7 +93,7 @@ function List({ state }: { state: FlowState }) {
       page = referralsPage(part, get("stage"), get("open"));
       break;
     case "need": {
-      const n = needs(state, f).find((x) => x.id === get("id"));
+      const n = needs(state, f, opens).find((x) => x.id === get("id"));
       page = {
         title: n?.label ?? "Needs attention",
         sub: `${n?.items.length ?? 0} to work through`,
@@ -89,7 +102,7 @@ function List({ state }: { state: FlowState }) {
       break;
     }
     case "now": {
-      const st = todayStatus(state, f);
+      const st = todayStatus(state, f, opens);
       page = {
         title: "What needs you now",
         sub: st.list.length ? `${st.list.length} to do before ${st.by}` : "Nothing right now",
@@ -263,6 +276,8 @@ const PAGE = 50;
 
 function Visits({ state, rows, empty }: { state: FlowState; rows: Visit[]; empty: string }) {
   const [open, setOpen] = useState<string | null>(null);
+  // The visit window moves, cancels and reassigns, which is scheduling work.
+  const works = useOpens()("/care/schedule");
   const [most, setMost] = useState(PAGE);
   const visit = state.visits.find((v) => v.id === open);
   const sorted = [...rows].sort((a, b) => a.d - b.d || a.start - b.start);
@@ -301,13 +316,15 @@ function Visits({ state, rows, empty }: { state: FlowState; rows: Visit[]; empty
                   <Tag tone={st.tone}>{st.label}</Tag>
                 </td>
                 <td className={td}>
-                  <Button
-                    size="sm"
-                    aria-label={`Open ${v.patient}'s visit`}
-                    onClick={() => setOpen(v.id)}
-                  >
-                    Open
-                  </Button>
+                  {works && (
+                    <Button
+                      size="sm"
+                      aria-label={`Open ${v.patient}'s visit`}
+                      onClick={() => setOpen(v.id)}
+                    >
+                      Open
+                    </Button>
+                  )}
                 </td>
               </tr>
             );
@@ -329,6 +346,7 @@ function Visits({ state, rows, empty }: { state: FlowState; rows: Visit[]; empty
 
 function NotStarted({ state, rows }: { state: FlowState; rows: Visit[] }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const works = useOpens()("/care/schedule");
   const run = async (v: Visit, action: "visit.started" | "visit.askStart") => {
     setBusy(v.id + action);
     await act({ type: action, visitId: v.id });
@@ -355,7 +373,7 @@ function NotStarted({ state, rows }: { state: FlowState; rows: Visit[] }) {
               </p>
             </div>
             <Person name={t?.name ?? "Not assigned"} sub={t?.phone} />
-            <div className="flex flex-wrap gap-2">
+            <div className={works ? "flex flex-wrap gap-2" : "hidden"}>
               <Button
                 disabled={asked}
                 loading={busy === `${v.id}visit.askStart`}
@@ -515,9 +533,7 @@ function roomPage({ state, f }: Part) {
                 </td>
                 <td className={`${td} max-w-70 text-ink-500`}>{t.programs.join(", ")}</td>
                 <td className={td}>
-                  <ButtonLink size="sm" href={`/care/therapists/${t.id}`}>
-                    Open
-                  </ButtonLink>
+                  <OpenRecord href={`/care/therapists/${t.id}`} />
                 </td>
               </tr>
             );
@@ -563,9 +579,7 @@ function patientsPage({ state, f }: Part) {
                 </span>
               </td>
               <td className={td}>
-                <ButtonLink size="sm" href={`/care/therapists/${t.id}`}>
-                  Open
-                </ButtonLink>
+                <OpenRecord href={`/care/therapists/${t.id}`} />
               </td>
             </tr>
           ))}
@@ -581,6 +595,16 @@ const teamLook: Record<TeamState, { label: string; tone: TagTone }> = {
   unwell: { label: "Unwell", tone: "over" },
   blocked: { label: "Can't be booked", tone: "watch" },
 };
+function TeamAction({ f, id, unwell }: { f: Filters; id: string; unwell: boolean }) {
+  const opens = useOpens();
+  return unwell && opens("/care/schedule") ? (
+    <ButtonLink size="sm" href={listHref({ ...f, therapist: id }, { show: "cover" })}>
+      Cover visits
+    </ButtonLink>
+  ) : (
+    <OpenRecord href={`/care/therapists/${id}`} />
+  );
+}
 const TEAM_STATES: TeamState[] = ["working", "off", "leave", "unwell", "blocked"];
 
 function teamPage({ state, f }: Part, only: string) {
@@ -617,16 +641,7 @@ function teamPage({ state, f }: Part, only: string) {
                 </td>
                 <td className={td}>{today.filter((v) => v.therapistId === t.id).length}</td>
                 <td className={td}>
-                  <ButtonLink
-                    size="sm"
-                    href={
-                      st === "unwell"
-                        ? listHref({ ...f, therapist: t.id }, { show: "cover" })
-                        : `/care/therapists/${t.id}`
-                    }
-                  >
-                    {st === "unwell" ? "Cover visits" : "Open"}
-                  </ButtonLink>
+                  <TeamAction f={f} id={t.id} unwell={st === "unwell"} />
                 </td>
               </tr>
             ))}
@@ -689,9 +704,7 @@ function referralsPage({ state, f }: Part, stage: string, open: string) {
                 </td>
                 <td className={td}>
                   {r.href ? (
-                    <ButtonLink size="sm" href={r.href}>
-                      Open
-                    </ButtonLink>
+                    <OpenRecord href={r.href} />
                   ) : (
                     <span className="text-ink-500">Closed</span>
                   )}

@@ -330,8 +330,8 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     { group: "Mobile apps", hrefs: ["/mobile/family"] },
   ],
   Admin: [
-    // Four headings, so the menu reads as a short list of jobs. The organisation dashboard comes
-    // first: only a Super Admin opens it (see pageAccess).
+    // Four headings, so the menu reads as a short list of jobs. The Dashboard comes first: it is
+    // every admin's home.
     {
       // The everyday work, in the order of the approved admin designs; the top bar shows these.
       group: "Home",

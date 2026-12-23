@@ -67,8 +67,6 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/hr/timesheets": [LEAD, OPS],
   "/care/hr/pay": [LEAD, OPS, FIN, FINM],
   "/care/messages": [INTAKE, FIN, FINM, OPS, LEAD, MSG],
-  "/": [],
-  "/admin/home": [],
   "/care/users": [],
 };
 

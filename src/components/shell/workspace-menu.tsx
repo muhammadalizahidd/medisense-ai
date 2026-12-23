@@ -175,7 +175,7 @@ export function WorkspaceMenu({ compact = false }: { compact?: boolean } = {}) {
               </div>
               <nav aria-label="Account" className="border-t border-border p-1.5">
                 <Link
-                  href={homeFor(account.role, account.staffRoles)}
+                  href={homeFor(account.role)}
                   onClick={() => setOpen(false)}
                   className={rowClass}
                 >

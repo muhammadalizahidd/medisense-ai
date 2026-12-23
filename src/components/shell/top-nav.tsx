@@ -316,7 +316,7 @@ export function TopNav({ onAsk }: { onAsk: () => void }) {
     .slice(count)
     .map((item) => ({ item, heading: groups[0] && rest.length ? "Everyday" : null }));
   const more = [...moved, ...rest];
-  const home = account ? homeFor(account.role, account.staffRoles) : "/";
+  const home = account ? homeFor(account.role) : "/";
 
   return (
     <header

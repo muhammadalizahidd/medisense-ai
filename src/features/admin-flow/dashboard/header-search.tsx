@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/cn";
-import { searchFlow } from "@/lib/admin-flow/dashboard";
+import { searchFlow, type Opens } from "@/lib/admin-flow/dashboard";
 import type { FlowState } from "@/lib/admin-flow/types";
 
 /** Finds a patient, referral or therapist by name and opens it. */
-export function HeaderSearch({ state }: { state: FlowState }) {
+export function HeaderSearch({ state, opens }: { state: FlowState; opens: Opens }) {
   const router = useRouter();
   const id = useId();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
-  const found = searchFlow(state, text);
+  const found = searchFlow(state, text, opens);
   const show = open && text.trim().length >= 2;
   return (
     <div

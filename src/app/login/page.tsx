@@ -27,8 +27,8 @@ async function SignInGate({ searchParams }: { searchParams: LoginSearch }) {
   try {
     const user = await currentUser();
     if (user?.mustChangePassword) pending = await sessionUser(user);
-    else if (user && !switching) redirect(next ?? homeFor(user.role, user.staffRoles));
-    else if (user) current = { name: user.name, home: homeFor(user.role, user.staffRoles) };
+    else if (user && !switching) redirect(next ?? homeFor(user.role));
+    else if (user) current = { name: user.name, home: homeFor(user.role) };
   } catch (error) {
     if (!(error instanceof DatabaseUnavailable)) throw error;
     offline = true;

@@ -85,10 +85,8 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/system-audit": ["operations.team.operations", "reports.read.audit"],
   "/care/daily-audit": ["operations.team.operations", "reports.read.audit"],
   "/care/referrals/automation": ["schedule.assign"],
-  // No permission opens the dashboard: it belongs to the Super Admin. Role managers open User
+  // The Dashboard (/admin/home) isn't listed: it is every admin's home. Role managers open User
   // control for the roles tab; the account actions there stay with the Super Admin.
-  "/": [],
-  "/admin/home": [],
   "/care/users": ["roles.manage"],
   // Leave and hours move visits, so scheduling works them too; private reasons are left out for
   // anyone without hr.manage. Pay rates and Timesheets are pages of their own.
@@ -119,11 +117,8 @@ export const pageAccessFor = (user: {
 /** The permissions a page asks for, or undefined when any admin may open it. */
 export function pageRequirement(path: string): readonly string[] | undefined {
   const clean = path.split("?")[0]!.split("#")[0]!;
-  // The dashboard is exactly "/": every other path starts with it, so it must not match them.
-  if (clean === "/") return pagePermissions["/"];
   let best: string | undefined;
   for (const key of Object.keys(pagePermissions)) {
-    if (key === "/") continue;
     if ((clean === key || clean.startsWith(`${key}/`)) && (!best || key.length > best.length)) {
       best = key;
     }

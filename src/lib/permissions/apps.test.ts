@@ -15,7 +15,7 @@ const staff = (...ids: string[]) => appsFor(new Set(ids), ["Scheduler"]);
 const session = (apps = NO_APPS, role: Session["role"] = "admin") => ({
   role,
   apps,
-  home: landingPath(role, [], apps),
+  home: landingPath(role, apps),
 });
 
 describe("which apps a person has", () => {
@@ -84,11 +84,11 @@ describe("closing an app that is off", () => {
   });
 
   it("sends a person with an app off to the first app they have, else their profile", () => {
-    expect(landingPath("admin", [], staff("app.therapist"))).toBe("/therapist");
-    expect(landingPath("admin", [], staff("app.mobile.staff"))).toBe("/mobile/staff");
-    expect(landingPath("admin", [], NO_APPS)).toBe("/profile");
-    expect(landingPath("admin", ["Super Admin"], ALL_APPS)).toBe("/admin/home");
-    expect(landingPath("admin", [], staff("app.admin", "finance.work"))).toBe("/care");
+    expect(landingPath("admin", staff("app.therapist"))).toBe("/therapist");
+    expect(landingPath("admin", staff("app.mobile.staff"))).toBe("/mobile/staff");
+    expect(landingPath("admin", NO_APPS)).toBe("/profile");
+    expect(landingPath("admin", ALL_APPS)).toBe("/admin/home");
+    expect(landingPath("admin", staff("app.admin", "finance.work"))).toBe("/admin/home");
   });
 
   it("blocks the proxy's page request and sends them to their landing page", () => {

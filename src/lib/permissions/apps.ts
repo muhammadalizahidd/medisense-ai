@@ -142,13 +142,9 @@ export function appOpen(path: string, apps: AppAccess, role?: Role): boolean {
  * Where a person lands: their usual home if the apps open it, otherwise the first app they have,
  * otherwise their profile.
  */
-export function landingPath(
-  role: Role,
-  staffRoles: readonly string[] | null | undefined,
-  apps: AppAccess,
-): string {
+export function landingPath(role: Role, apps: AppAccess): string {
   const options = [
-    homeFor(role, staffRoles),
+    homeFor(role),
     "/therapist",
     "/mobile/therapist",
     "/mobile/staff",
