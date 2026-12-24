@@ -210,8 +210,37 @@ describe("a safety note", () => {
     expect(r.risk).toBe("Dog in the yard");
     const check = { type: "referral.clinicalCheck", id: r.id, note: "Dog kept inside" };
     expect(() => run(s, check)).toThrow(/clinical lead/);
-    applyAction(s, check, { ...JO, name: "Neil Hensley", canVerify: true });
+    applyAction(s, check, { ...JO, name: "Neil Hensley", canTriage: true });
     expect(r.clinicalCheck?.by).toBe("Neil Hensley");
+  });
+
+  it("can't be accepted, or offered, until a reported risk is checked", () => {
+    const s = seedFlow();
+    phone(s, { ...full, safety: "Dog in the yard" });
+    const r = newest(s);
+    const decide = (decision: string) => ({
+      type: "referral.decide",
+      id: r.id,
+      decisions: r.services.map((x) => ({
+        discipline: x.discipline,
+        decision,
+        reason: "Outside our area",
+        reviewD: 7,
+      })),
+    });
+    expect(() => run(s, decide("accept"))).toThrow(/clinical lead/);
+    expect(() => run(s, decide("waitlist"))).toThrow(/clinical lead/);
+    expect(() =>
+      run(s, { type: "referral.offer", id: r.id, therapistId: "emma-clarke", times: [] }),
+    ).toThrow(/Accept this referral/);
+    expect(r.patientId).toBeUndefined();
+    applyAction(
+      s,
+      { type: "referral.clinicalCheck", id: r.id, note: "Dog kept inside" },
+      { ...JO, name: "Neil Hensley", canTriage: true },
+    );
+    run(s, decide("accept"));
+    expect(r.stage).toBe("ready");
   });
 });
 

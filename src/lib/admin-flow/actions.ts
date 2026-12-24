@@ -8,6 +8,7 @@ import {
   num,
   optStr,
   refOf,
+  requestIn,
   str,
   task,
   uid,
@@ -34,6 +35,7 @@ import {
   type LiveMatch,
   type Place,
   type Program,
+  type PastOffer,
   type Referral,
   type Visit,
   type VisitType,
@@ -102,6 +104,13 @@ function missedCase(
 }
 
 /** Applies one action and returns the toast message. Throws FlowError for a blocked action. */
+/** Moves the current offer to the list of therapists already asked. */
+function endOffer(r: Referral, outcome: PastOffer["outcome"]) {
+  if (!r.offer) return;
+  const { therapistId, reply, sentD } = r.offer;
+  r.pastOffers = [{ therapistId, outcome, reply, sentD, endedD: 0 }, ...(r.pastOffers ?? [])];
+}
+
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
   switch (a.type) {
     /* Referrals. */
@@ -155,6 +164,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (!reason.trim()) throw new FlowError("A reason is required");
       r.stage = "declined";
       r.declineReason = reason;
+      r.declineMessage = optStr(a, "message")?.trim() || reason;
       r.pills = [{ label: reason, tone: "neutral" }];
       r.activity.push({ text: `Declined by ${actor.name}: ${reason}`, d: 0, min: nowMin() });
       queueMessage(s, "declined", r);
@@ -165,6 +175,14 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const r = refOf(s, str(a, "id"));
       const decisions = a.decisions;
       if (!Array.isArray(decisions)) throw new FlowError("Choose a decision for each service");
+      const onlyDeclines = (decisions as Record<string, unknown>[]).every(
+        (x) => x.decision === "decline",
+      );
+      if ((r.behaviours || r.risk) && !r.clinicalCheck && !onlyDeclines) {
+        throw new FlowError(
+          "This referral reports a risk. The clinical lead needs to check it before it's accepted.",
+        );
+      }
       for (const item of decisions as Record<string, unknown>[]) {
         const svc = r.services.find((x) => x.discipline === item.discipline);
         if (!svc) continue;
@@ -269,8 +287,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const draft = bool(a, "draft");
       const behaviours =
         typeof form.behaviours === "string" && form.behaviours ? form.behaviours : null;
+      const typed = Object.entries(form).filter(
+        (x): x is [string, string] => typeof x[1] === "string" && x[1] !== "",
+      );
       const r: Referral = {
         id,
+        uid: optStr(a, "uid") ?? crypto.randomUUID(),
+        form: Object.fromEntries(typed),
         first,
         last,
         age: Number(form.age ?? 0),
@@ -290,6 +313,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         },
         liveId: optStr(a, "liveId"),
         entered: true,
+        request: requestIn(a.request),
         medicare: String(form.medicare ?? "") || undefined,
         planLine: String(form.fundingRef ?? "") || undefined,
         emailId: optStr(a, "emailId"),
@@ -352,16 +376,23 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (existing) {
         const keep = {
           id: existing.id,
+          uid: existing.uid ?? r.uid,
+          pastOffers: existing.pastOffers,
           receivedD: existing.receivedD,
           receivedMin: existing.receivedMin,
           owner: r.owner,
-          clinicalCheck: existing.clinicalCheck,
+          // A check covers the risk it was made for: a changed one is checked again.
+          clinicalCheck:
+            existing.behaviours === r.behaviours && existing.risk === r.risk
+              ? existing.clinicalCheck
+              : undefined,
           documents: existing.documents,
           patientId: existing.patientId,
           offer: existing.offer,
           entered: existing.entered,
           liveId: existing.liveId,
           liveClientId: existing.liveClientId,
+          request: existing.request,
           liveMatches: existing.liveMatches,
           notSame: existing.notSame,
           emailId: existing.emailId,
@@ -379,16 +410,76 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
             { text: `Referral edited by ${actor.name}`, d: 0, min: nowMin() },
           ],
         });
+        // The edit replaced the pills, and a new name or birthday can match someone else.
+        flagDuplicates(s, existing);
         return `Changes saved to ${first} ${last}'s referral`;
       }
       s.referrals.unshift(r);
+      const own = optStr(a, "liveClientId");
+      if (own) {
+        // Sent from the patient's own account, so who they are isn't in question.
+        r.liveClientId = own;
+        r.patientId = s.patients.find((p) => p.liveClientId === own)?.id;
+        r.notSame = [`record:${own}`];
+        r.pills = [{ label: "Existing patient", tone: "neutral" }, ...r.pills];
+      }
       const known = flagDuplicates(s, r);
       // One that arrived days ago (after an outage) isn't greeted late.
-      if (!draft && r.receivedD >= -1) queueMessage(s, "received", r);
+      if (!draft && !bool(a, "quiet") && r.receivedD >= -1) queueMessage(s, "received", r);
       if (known) return `Saved. ${first} ${last} may already be known: check the duplicate first.`;
       return draft
         ? `Draft saved for ${first} ${last}`
         : `Saved to ${missing.length ? "Needs info" : "Needs review"}. Consent still to be signed.`;
+    }
+    case "referral.admit": {
+      // Add patient, or a referral accepted from the same form: save, accept, and offer if chosen.
+      const requestId = optStr(a, "requestId");
+      const known =
+        optStr(a, "editId") ?? s.referrals.find((x) => requestId && x.uid === requestId)?.id;
+      const before = known ? refOf(s, known) : undefined;
+      if (before?.stage === "ready" || before?.stage === "matched")
+        return `${before.first} is already a patient`;
+      if (before?.stage === "declined") throw new FlowError("This referral was declined");
+      const saved = applyAction(
+        s,
+        {
+          type: "referral.add",
+          form: a.form,
+          editId: known,
+          uid: requestId,
+          liveMatches: a.liveMatches,
+          quiet: true,
+        },
+        actor,
+      );
+      const r = known ? refOf(s, known) : must(s.referrals[0], "new referral");
+      // Both of these need another person or another look, so the answers are kept as a referral.
+      if (r.pills.some((p) => p.label === "Possible duplicate")) return saved;
+      if ((r.behaviours || r.risk) && !r.clinicalCheck)
+        return `Saved as ${r.id}. The clinical lead needs to check the reported risk before ${r.first} can be accepted.`;
+      if (!r.services.length)
+        throw new FlowError("Choose at least one service our therapists deliver");
+      const message = applyAction(
+        s,
+        {
+          type: "referral.decide",
+          id: r.id,
+          send: bool(a, "send"),
+          decisions: r.services.map((x) => ({ discipline: x.discipline, decision: "accept" })),
+        },
+        actor,
+      );
+      if (!a.offer || typeof a.offer !== "object") return message;
+      return applyAction(s, { ...a.offer, type: "referral.offer", id: r.id }, actor);
+    }
+    case "referral.told": {
+      const r = refOf(s, str(a, "id"));
+      if (r.told?.state !== "waiting") throw new FlowError("Nobody is waiting to hear about this");
+      const how = str(a, "how");
+      r.told = { state: "done", by: actor.name, how, onD: 0 };
+      r.activity.push({ text: `Told by ${actor.name} · ${how}`, d: 0, min: nowMin() });
+      audit(s, actor, "Told about decision", "neutral", `Referral ${r.id}`, fullName(r), how);
+      return `Recorded: ${firstName(r.bookingContact.name) || r.first} has been told`;
     }
     case "system.liveReferral": {
       // The referrer acted on their tracking link: an answer moves Needs info on, a withdrawal closes it.
@@ -416,6 +507,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     }
     case "referral.offer": {
       const r = refOf(s, str(a, "id"));
+      if (r.stage !== "ready" && r.stage !== "matched") {
+        throw new FlowError("Accept this referral before offering it to a therapist");
+      }
       const therapistId = str(a, "therapistId");
       const t = therapistOf(s, therapistId);
       if (!t) throw new FlowError("Choose a therapist");
@@ -430,6 +524,15 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const chosen = typeof a.chosen === "number" ? a.chosen : 0;
       if (!times[chosen]) throw new FlowError("Choose a first-visit time");
       const answerByD = addBusinessDays(0, 1);
+      const open = r.offer;
+      if (open?.status === "accepted")
+        throw new FlowError(`${fullName(r)} already has a therapist and a first visit`);
+      if (open?.status === "waiting" || open?.status === "suggested") {
+        // The time held for the last therapist is given back before another is asked.
+        s.visits = s.visits.filter((v) => v.id !== open.visitId);
+        endOffer(r, "withdrawn");
+        notify(s, open.therapistId, "Offer withdrawn", `${fullName(r)} · no answer is needed`);
+      }
       r.offer = {
         therapistId,
         times,
@@ -476,6 +579,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const o = r.offer;
       if (!o) throw new FlowError("No offer");
       mine(actor, o.therapistId);
+      if (o.status !== "waiting" && o.status !== "suggested")
+        throw new FlowError("This offer has already been answered");
       o.status = "accepted";
       const v = o.visitId ? s.visits.find((x) => x.id === o.visitId) : undefined;
       if (v) {
@@ -531,8 +636,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (!reason.trim()) throw new FlowError("Give a reason");
       if (!r.offer) throw new FlowError("No offer");
       mine(actor, r.offer.therapistId);
+      if (r.offer.status !== "waiting" && r.offer.status !== "suggested")
+        throw new FlowError("This offer has already been answered");
       r.offer.status = "declined";
       r.offer.reply = reason;
+      endOffer(r, "declined");
       r.stage = "ready";
       s.visits = s.visits.filter((v) => v.id !== r.offer?.visitId);
       const pt = patientOf(s, r.patientId);
@@ -546,6 +654,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (!r.offer) throw new FlowError("No offer");
       mine(actor, r.offer.therapistId);
       const text = str(a, "text");
+      if (r.offer.status !== "waiting" && r.offer.status !== "suggested")
+        throw new FlowError("This offer has already been answered");
       r.offer.status = "suggested";
       r.offer.reply = text;
       r.activity.push({ text: `${actor.name}: ${text}`, d: 0, min: nowMin() });

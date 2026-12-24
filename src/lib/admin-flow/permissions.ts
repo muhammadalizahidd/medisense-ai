@@ -13,6 +13,8 @@ const ACTION_PAGE: Record<string, string> = {
   "referral.decline": "/care/referrals",
   "referral.decide": "/care/referrals",
   "referral.add": "/care/referrals",
+  "referral.admit": "/care/referrals",
+  "referral.told": "/care/referrals",
   "referral.offer": "/care/referrals",
   "referral.merge": "/care/referrals",
   "referral.separate": "/care/referrals",

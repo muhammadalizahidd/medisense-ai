@@ -81,17 +81,23 @@ export async function currentUser(): Promise<UserDoc | null> {
     // A family account looking at a linked patient: only while the link is still approved, so a
     // revoked link closes every page and API at once.
     const active = row?.activeClientId;
-    if (user.role === "client" && active && user.clientId && !active.equals(user.clientId)) {
+    const own = user.clientId;
+    if (user.role === "client" && (own ? active && !active.equals(own) : true)) {
       const { patientAccess } = await collections();
-      const ok = await patientAccess.findOne(
-        { userId: user._id, clientId: active, status: "Approved" },
-        { projection: { scope: 1 } },
-      );
-      if (ok) {
+      const linked = { userId: user._id, status: "Approved" as const };
+      let ok = active ? await patientAccess.findOne({ ...linked, clientId: active }) : null;
+      // Someone who isn't a patient has no record to go back to, so the first person they manage
+      // opens.
+      if (!own && !ok)
+        ok = await patientAccess.findOne(
+          { ...linked, clientId: { $ne: null } },
+          { sort: { decidedAt: 1 } },
+        );
+      if (ok?.clientId) {
         user = {
           ...user,
-          homeClientId: user.clientId,
-          clientId: active,
+          homeClientId: own ?? user._id,
+          clientId: ok.clientId,
           accessScope: ok.scope ?? [],
         };
       }

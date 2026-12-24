@@ -281,8 +281,14 @@ const cases: Case[] = [
     needs: "patient-requests.process",
   },
   {
-    name: "POST /clients/[id]/invite",
-    load: () => import("./clients/[id]/invite/route"),
+    name: "GET /clients/[id]/access",
+    load: () => import("./clients/[id]/access/route"),
+    method: "GET",
+    needs: "patient-requests.process",
+  },
+  {
+    name: "POST /clients/[id]/access",
+    load: () => import("./clients/[id]/access/route"),
     method: "POST",
     needs: "patient-requests.process",
   },

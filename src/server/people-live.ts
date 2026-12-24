@@ -1,5 +1,4 @@
 import "server-only";
-import { randomInt } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { Discipline as FlowDiscipline, FlowState, Therapist } from "@/lib/admin-flow/types";
 import { isoOfDay } from "@/lib/admin-flow/time";
@@ -10,6 +9,7 @@ import { UserFacingError } from "./http";
 import { adminIds, audit, publish } from "./live";
 import type { TherapistDoc, UserDoc } from "./models";
 import { ensureStaff } from "./staff";
+import { temporaryPassword } from "./temp-password";
 
 /*
  * Leave, hours, checks and leaving are decided in the shared workflow. The therapist's own live
@@ -17,7 +17,7 @@ import { ensureStaff } from "./staff";
  * held day or a new finish time blocks a booking there too.
  */
 
-const LIVE_DISCIPLINE: Record<FlowDiscipline, Discipline> = {
+export const LIVE_DISCIPLINE: Record<FlowDiscipline, Discipline> = {
   OT: "Occupational Therapy",
   Speech: "Speech Pathology",
   Physio: "Physiotherapy",
@@ -124,11 +124,6 @@ export async function syncPeople(before: FlowState, after: FlowState, byName: st
   }
   if (touched.size) await publish(await adminIds(), "care", {});
 }
-
-const temporaryPassword = () => {
-  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  return Array.from({ length: 14 }, () => alphabet[randomInt(alphabet.length)]).join("");
-};
 
 /** The sign-in for someone just invited. They can't be offered work until they're verified. */
 export async function createInvited(admin: UserDoc, t: Therapist) {

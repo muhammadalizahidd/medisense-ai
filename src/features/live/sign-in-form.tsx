@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Loader2, Lock, Mail } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -101,8 +102,12 @@ export function SignInForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    if (!activating && !email.includes("@")) {
-      setError("Enter the email address for your account.");
+    if (!email.includes("@")) {
+      setError(
+        activating
+          ? "Enter the email address the referral uses."
+          : "Enter the email address for your account.",
+      );
       return;
     }
     if (activating && code.trim().length < 6) {
@@ -116,10 +121,10 @@ export function SignInForm({
         pending?: boolean;
         referral?: PublicReferralDto;
       }>(activating ? "/api/auth/activate" : "/api/auth/login", {
-        body: activating ? { code } : { email, password },
+        body: activating ? { email, code } : { email, password },
       });
       if (result.pending && result.referral) {
-        onPending?.(result.referral, { email: "", code });
+        onPending?.(result.referral, { email, code });
         setBusy(false);
         return;
       }
@@ -205,7 +210,7 @@ export function SignInForm({
             ))}
           </div>
         )}
-        {activating ? (
+        {activating && (
           <div className="si-field">
             <label htmlFor="code" className="si-label">
               <KeyRound aria-hidden="true" />
@@ -224,60 +229,59 @@ export function SignInForm({
               />
             </div>
             <p className="si-hint">
-              Enter the medical record number from your referral or your care team. Before the
-              referral is accepted it shows its progress; after that it opens your app.
+              Enter the medical record number from your referral or your care team, with the email
+              address the referral uses.
             </p>
           </div>
-        ) : (
-          <>
-            <div className="si-field">
-              <label htmlFor="email" className="si-label">
-                <Mail aria-hidden="true" />
-                Email address
-              </label>
-              <div className="si-input">
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  required
-                  placeholder={patient ? "you@example.com" : "name@medisense.com.au"}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
+        )}
+        <div className="si-field">
+          <label htmlFor="email" className="si-label">
+            <Mail aria-hidden="true" />
+            Email address
+          </label>
+          <div className="si-input">
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              required
+              placeholder={patient ? "you@example.com" : "name@medisense.com.au"}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+        </div>
+        {!activating && (
+          <div className="si-field">
+            <label htmlFor="password" className="si-label">
+              <Lock aria-hidden="true" />
+              Password
+            </label>
+            <div className="si-input">
+              <input
+                id="password"
+                type={show ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyUp={watchCaps}
+                onKeyDown={watchCaps}
+              />
+              <button
+                type="button"
+                onClick={() => setShow(!show)}
+                aria-label={show ? "Hide password" : "Show password"}
+                aria-pressed={show}
+                className="si-eye"
+              >
+                {show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+              </button>
             </div>
-            <div className="si-field">
-              <label htmlFor="password" className="si-label">
-                <Lock aria-hidden="true" />
-                Password
-              </label>
-              <div className="si-input">
-                <input
-                  id="password"
-                  type={show ? "text" : "password"}
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyUp={watchCaps}
-                  onKeyDown={watchCaps}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow(!show)}
-                  aria-label={show ? "Hide password" : "Show password"}
-                  aria-pressed={show}
-                  className="si-eye"
-                >
-                  {show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
-                </button>
-              </div>
-              {capsLock && <p className={cn("si-hint", "si-warning")}>Caps Lock is on.</p>}
-            </div>
-          </>
+            {capsLock && <p className={cn("si-hint", "si-warning")}>Caps Lock is on.</p>}
+          </div>
         )}
         {error && (
           <p role="alert" className="si-error">
@@ -318,6 +322,14 @@ export function SignInForm({
               : "Ask a Medisense admin for a temporary password."}
           </p>
         )}
+        {patient && !activating && (
+          <p className="si-hint">
+            New to Medisense?{" "}
+            <Link href="/register" className="si-link">
+              Create an account
+            </Link>
+          </p>
+        )}
         <button type="submit" disabled={busy} className="si-submit">
           {busy && (
             <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -347,26 +359,23 @@ export function SignInForm({
       )}
       {activating && (
         <p className="rounded-control bg-accent-tint px-3 py-2 text-caption text-ink-700">
-          Enter your medical record number (MRN) from your referral or your care team. That&apos;s
-          all you need: before the referral is accepted it shows its progress, and after that it
-          opens your app.
+          Enter the email address the referral uses and your medical record number (MRN). Before the
+          referral is accepted this shows its progress; after that it opens your app.
         </p>
       )}
-      {!activating && (
-        <IconField id="email" label="Email" icon={<Mail className="size-4" />}>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            required
-            placeholder="name@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={inputBare}
-          />
-        </IconField>
-      )}
+      <IconField id="email" label="Email" icon={<Mail className="size-4" />}>
+        <input
+          id="email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          placeholder="name@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={inputBare}
+        />
+      </IconField>
       {activating && (
         <IconField id="code" label="MRN" icon={<KeyRound className="size-4" />}>
           <input

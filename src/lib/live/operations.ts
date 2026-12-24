@@ -341,7 +341,7 @@ export const templates: TemplateDef[] = [
     version: 1,
     channel: "Email",
     subject: "Welcome to Medisense",
-    body: "Hi {{preferred_name}}, welcome to Medisense. Your referral has been accepted. Your medical record number is {{mrn}}; use it to sign in to the Medisense patient app. {{first_visit}} If anything changes, reply through the secure link or call us.",
+    body: "Hi {{preferred_name}}, welcome to Medisense. Your referral has been accepted. Your medical record number is {{mrn}}: quote it when you contact us. Sign in to the patient portal or app with the email and password our team gave you, or the ones you chose. {{first_visit}} If anything changes, reply through the secure link or call us.",
     approved: true,
   },
   {

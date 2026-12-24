@@ -60,6 +60,16 @@ Plan: `docs/referral-intake-and-schedule-plan.md`.
 - **Phone:** `phone-call.tsx`. **Duplicates:** `/care/referrals/[id]/duplicate`, matching in `referral-duplicates.ts`; patient record matches are always looked up on the server.
 - **Messages:** `/care/referrals/messages`, templates in `referrer-messages.ts`. Texts never carry health details (`healthWordIn`). No text service is connected, so texts say "Not sent". Starting-data referrals (no `entered`) are never emailed.
 
+## Who becomes a patient, and how (built 24 Dec 2026)
+
+Plan and differences: `docs/patient-access-plan.md`.
+
+- **One acceptance.** An admin accepts in `/care/referrals` (`src/server/acceptance.ts`), whichever way the person came: a referral, Add patient, a family member added from an account, or a person who signed up at `/register` and asked for therapy. `mustDecideInInbox` refuses the older routes. A reported risk needs a Clinical Lead's check first, and declining needs a reason.
+- **Requests from an account** are referrals with `origin` and `requestedBy` (`src/server/care-requests.ts`). An account sees only its own.
+- **Family is one level** (`src/lib/live/family-rules.ts`). The main account manages its members; a member never adds family or sees others. No email means the main account does everything.
+- **An account with no record** carries its own user id in `homeClientId`. Use `ownRecordId(user)` for the real record or null.
+- **Passwords** are temporary, shown to the admin once and passed on by hand. MRN sign-in ends for a patient once a password is issued.
+
 ## Next steps (agreed backlog)
 
 1. User adds one provider key to `.env.local`; confirm the `[medisense-ai] … is VALID` log line, then try an edited note.

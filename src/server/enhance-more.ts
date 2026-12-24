@@ -719,7 +719,7 @@ const PUBLIC_FACTS = [
 export async function publicAssistant(text: string) {
   if (/\b(my|me|mine)\b.*\b(appointment|invoice|plan|record|referral|result)s?\b/i.test(text))
     return {
-      text: "I can't see anyone's personal information here. Sign in to the patient app with your MRN to see your own appointments, plan and invoices.",
+      text: "I can't see anyone's personal information here. Sign in to the patient app with your email and MRN to see your own appointments, plan and invoices.",
       outcome: "No authorised source",
       sources: ["[Privacy]"],
     };

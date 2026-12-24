@@ -9,6 +9,7 @@ import { AppList, AppRow, AppSection, AppSegmented, AppSheet } from "@/features/
 import { api, ApiError, useResource } from "@/lib/live/client";
 import { linkRelationships, type FamilyDto } from "@/lib/live/family";
 import { relativeTime, slotLabel } from "@/lib/live/time";
+import { MyRequests, useCareRequests, type OpenRequest } from "./care-requests";
 import { TextArea, TextField } from "./form-bits";
 
 type LinkRequest = FamilyDto["requests"][number];
@@ -43,7 +44,8 @@ async function switchTo(clientId: string | null) {
  * My Family in the patient app, the same as the web portal's: everyone on the account (switch with
  * one tap), the requests waiting for Medisense, and the form to link someone you care for.
  */
-export function AppFamilyView() {
+export function AppFamilyView({ onRequest }: { onRequest: (ask: OpenRequest) => void }) {
+  const requests = useCareRequests();
   const family = useResource<FamilyDto>("/api/me/patients", (e) => e.type === "care");
   const [form, setForm] = useState<LinkForm | null>(null);
   const [editing, setEditing] = useState<LinkRequest | null>(null);
@@ -51,6 +53,13 @@ export function AppFamilyView() {
   const d = family.data;
   if (!d) return <p className="py-6 text-center text-app-body text-ink-500">Loading…</p>;
   const viewing = d.patients.find((p) => p.active);
+  const self = d.patients.some((p) => p.relationship === "Self");
+  if (!d.main)
+    return (
+      <p className="py-6 text-center text-app-body text-ink-700">
+        Your care is managed from a family account, so family is added from there.
+      </p>
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,9 +71,11 @@ export function AppFamilyView() {
           {viewing.scope && (
             <p className="mt-1 text-caption text-ink-700">Shared: {viewing.scope.join(", ")}</p>
           )}
-          <Button size="sm" className="mt-3" onClick={() => void switchTo(null)}>
-            Back to my own record
-          </Button>
+          {self && (
+            <Button size="sm" className="mt-3" onClick={() => void switchTo(null)}>
+              Back to my own record
+            </Button>
+          )}
         </div>
       )}
 
@@ -95,7 +106,21 @@ export function AppFamilyView() {
         </AppList>
       </AppSection>
 
-      <AppSection title="My Requests">
+      <AppSection title="Add a Family Member">
+        <p className="mb-3 text-app-body text-ink-700">
+          Someone who isn&apos;t a Medisense patient yet. Our admin team reviews the request.
+        </p>
+        <Button
+          variant="primary"
+          className="mb-3 w-full"
+          onClick={() => onRequest({ kind: "family" })}
+        >
+          Add a family member
+        </Button>
+        <MyRequests requests={requests} only="family" onOpen={onRequest} />
+      </AppSection>
+
+      <AppSection title="Link Requests">
         {d.requests.length === 0 ? (
           <p className="text-app-body text-ink-500">
             No requests yet. Requests you send appear here while Medisense checks them.
@@ -145,7 +170,7 @@ export function AppFamilyView() {
           A child, or someone you&apos;re the authorised representative of. Medisense checks the
           details and your relationship before anything is shared.
         </p>
-        <Button variant="primary" className="w-full" onClick={() => setForm(blank)}>
+        <Button className="w-full" onClick={() => setForm(blank)}>
           Link an existing patient
         </Button>
       </AppSection>

@@ -4,6 +4,7 @@ import { Skeleton } from "@/features/live/bits";
 import { ReferPatientForm } from "@/features/live/intake/refer-patient-form";
 import type { KnownPatient } from "@/lib/live/referral";
 import { currentUser } from "@/server/auth";
+import { requestStart } from "@/server/care-requests";
 import { collections } from "@/server/db";
 
 export const metadata: Metadata = {
@@ -43,18 +44,30 @@ async function knownPatient(): Promise<KnownPatient | null> {
   };
 }
 
-async function AppForm() {
+type Search = Promise<{ for?: string; from?: string }>;
+
+async function AppForm({ searchParams }: { searchParams: Search }) {
+  const { for: kind, from } = await searchParams;
+  if (kind === "self" || kind === "family") {
+    const user = await currentUser();
+    if (user?.role !== "client")
+      return <p className="p-6 text-small text-ink-700">Sign in to send a request.</p>;
+    const start = await requestStart(user, kind, from ?? null).catch(() =>
+      requestStart(user, kind, null),
+    );
+    return <ReferPatientForm embedded start={start} />;
+  }
   return <ReferPatientForm embedded known={await knownPatient()} />;
 }
 
 /** The referral form as it appears inside the patient app: phone-first, no page chrome. */
-export default function AppReferralPage() {
+export default function AppReferralPage({ searchParams }: { searchParams: Search }) {
   return (
     <main className="min-h-dvh bg-surface">
       {/* Scrolling stays, but no scrollbars inside the phone. */}
       <style>{`html,body{overflow-x:clip;scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}`}</style>
       <Suspense fallback={<Skeleton className="h-150" />}>
-        <AppForm />
+        <AppForm searchParams={searchParams} />
       </Suspense>
     </main>
   );

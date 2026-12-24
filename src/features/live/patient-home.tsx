@@ -122,14 +122,11 @@ function todayLabel(now: number | null) {
 
 /** Where one service is on its way to the first visit, as a vertical timeline. */
 function Journey({ need }: { need: NeedDto }) {
-  const asked = need.status === "waiting";
   const steps = [
     { title: "Referral approved", detail: "Your care team has approved this service." },
     {
-      title: asked ? `${need.therapistName ?? "A therapist"} asked` : "Finding your therapist",
-      detail: asked
-        ? "Chosen for their experience and availability near you."
-        : "We're matching you with the right clinician for your needs.",
+      title: "Finding your therapist",
+      detail: "We're matching you with the right clinician for your needs.",
     },
     {
       title: "Therapist confirms",
@@ -137,7 +134,8 @@ function Journey({ need }: { need: NeedDto }) {
     },
     { title: "First visit booked", detail: "The date and time appear on your home screen." },
   ];
-  const current = asked ? 2 : 1;
+  // Who has been asked, and whether anyone said no, stays with the office.
+  const current = 1;
   return (
     <section className="overflow-hidden rounded-card border border-border/60 bg-surface shadow-lift">
       <header className="flex items-start gap-3 border-b border-border p-4">
@@ -148,7 +146,7 @@ function Journey({ need }: { need: NeedDto }) {
             {need.frequency} · {need.location}
           </p>
         </div>
-        <Tag tone={asked ? "watch" : "neutral"}>{asked ? "Confirming" : "Matching"}</Tag>
+        <Tag tone="neutral">Matching</Tag>
       </header>
       <ol className="px-4 pt-4 pb-1">
         {steps.map((step, i) => {
@@ -200,15 +198,6 @@ function Journey({ need }: { need: NeedDto }) {
           );
         })}
       </ol>
-      {asked && need.therapistName && (
-        <footer className="flex items-center gap-3 border-t border-border bg-canvas px-4 py-3">
-          <Avatar name={need.therapistName} size={32} />
-          <p className="min-w-0 flex-1 text-caption text-ink-700">
-            <span className="block font-semibold text-ink-900">{need.therapistName}</span>
-            Reviewing your request
-          </p>
-        </footer>
-      )}
     </section>
   );
 }

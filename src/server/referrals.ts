@@ -24,6 +24,7 @@ import {
   completenessGaps,
   frequencyFor,
   isFinal,
+  referralMoves,
   needsRiskReview,
   referralSchema,
   statusForSubmitter,
@@ -191,6 +192,11 @@ export async function submitReferral(
   staff: UserDoc | null,
   patient: ClientDoc | null = null,
   referrer: UserDoc | null = null,
+  /** Where a request from someone's own account came from. */
+  request: Pick<
+    ReferralDoc,
+    "origin" | "requestedBy" | "previousId" | "relationship" | "request"
+  > = {},
 ) {
   const input = referralSchema.parse(raw);
   if (input.participant.dateOfBirth > brisbaneDay(new Date()).toISOString().slice(0, 10)) {
@@ -238,6 +244,7 @@ export async function submitReferral(
     submittedBy: staff ? "staff" : "public",
     createdBy: staff?._id ?? null,
     referredBy: referrer ? { userId: referrer._id, name: referrer.name } : null,
+    ...request,
     history: [
       { status: "Submitted", byName: by, note: "", at: now },
       {
@@ -334,8 +341,9 @@ export async function tellInfoNeeded(r: ReferralDoc, items: string[], message: s
   const d = r.data;
   const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
   const { users } = await collections();
-  const referrer = r.referredBy
-    ? await users.findOne({ _id: r.referredBy.userId }, { projection: { email: 1, name: 1 } })
+  const sender = r.requestedBy ?? r.referredBy;
+  const referrer = sender
+    ? await users.findOne({ _id: sender.userId }, { projection: { email: 1, name: 1 } })
     : null;
   const people = [
     { email: d.submitter.email, name: d.submitter.name },
@@ -366,7 +374,7 @@ export async function tellInfoNeeded(r: ReferralDoc, items: string[], message: s
   const accounts = await users
     .find({ role: "client", email: { $in: [...seen] } }, { projection: { _id: 1 } })
     .toArray();
-  const ids = [...accounts.map((u) => u._id), ...(r.referredBy ? [r.referredBy.userId] : [])];
+  const ids = [...accounts.map((u) => u._id), ...(sender ? [sender.userId] : [])];
   const unique = ids.filter((id, i) => ids.findIndex((x) => x.equals(id)) === i);
   await notify(unique, {
     title: `Referral ${r.reference} needs more details`,
@@ -411,6 +419,27 @@ export async function emailAccepted(r: ReferralDoc, services: string[]) {
       await sendMail(email, mail.subject, mail.text, mail.html, mail.attachments);
     }
   }
+}
+
+/** The shortest run of allowed status moves, since a referral can't jump straight to a decision. */
+export function referralPath(from: ReferralStatus, to: ReferralStatus): ReferralStatus[] {
+  const prev = new Map<ReferralStatus, ReferralStatus>();
+  const queue: ReferralStatus[] = [from];
+  while (queue.length) {
+    const at = queue.shift();
+    if (at === undefined) break;
+    if (at === to) break;
+    for (const next of referralMoves[at]) {
+      if (next === from || prev.has(next) || next === "Withdrawn") continue;
+      prev.set(next, at);
+      queue.push(next);
+    }
+  }
+  if (!prev.has(to)) return [];
+  const path: ReferralStatus[] = [];
+  for (let at: ReferralStatus | undefined = to; at && at !== from; at = prev.get(at))
+    path.unshift(at);
+  return path;
 }
 
 export async function setStatus(
@@ -1601,16 +1630,6 @@ export async function aiReferralReview(id: ObjectId) {
  * The app code before acceptance: with the email from the referral, it shows the referral's
  * progress in the patient app. Nothing personal is shown, as with the tracking link.
  */
-/** A referral that isn't accepted yet, found by its app code alone. */
-export async function referralByCodeOnly(code: string) {
-  const { referrals } = await collections();
-  const r = await referrals.findOne({
-    "access.codeHash": sha256(code.trim().toUpperCase()),
-    "access.expiresAt": { $gt: new Date() },
-  });
-  return r ? publicView(r) : null;
-}
-
 export async function referralByCode(email: string, code: string) {
   const { referrals } = await collections();
   const hash = sha256(code.trim().toUpperCase());

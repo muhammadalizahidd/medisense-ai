@@ -400,7 +400,7 @@ describe("reset password", () => {
     await expect(resetUserPassword(superAdmin, superAdmin._id)).rejects.toThrow(/My profile/);
     const client = user({ name: "Patient One", role: "client" });
     db.users.docs.push(client as unknown as Doc);
-    await expect(resetUserPassword(superAdmin, client._id)).rejects.toThrow(/MRN/);
+    await expect(resetUserPassword(superAdmin, client._id)).rejects.toThrow(/Patient portal/);
   });
 
   it("is closed to a non-Super Admin", async () => {

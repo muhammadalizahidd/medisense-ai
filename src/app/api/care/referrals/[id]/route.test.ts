@@ -17,6 +17,10 @@ vi.mock("@/server/auth", async () => ({
   AuthError: (await import("@/server/auth-error")).AuthError,
   requireUser: async () => actor,
 }));
+const mustDecideInInbox = vi.fn(async () => undefined);
+vi.mock("@/server/admin-flow", () => ({
+  mustDecideInInbox: (...args: unknown[]) => mustDecideInInbox(...(args as [])),
+}));
 vi.mock("@/server/referrals", async (original) => ({
   ...(await original<typeof ReferralsModule>()),
   referralAction: (...args: unknown[]) => referralAction(...(args as [])),
@@ -80,6 +84,19 @@ describe("POST /api/care/referrals/[id]", () => {
       ).status,
     ).not.toBe(403);
     expect(referralAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a decision on a referral the inbox holds, but still allows its files", async () => {
+    const { UserFacingError } = await import("@/server/http");
+    as("Super Admin");
+    mustDecideInInbox.mockRejectedValueOnce(new UserFacingError("Decide this in Referrals.", 409));
+    const refused = await post({ type: "accept", otherDisciplines: {}, services: {} });
+    expect(refused.status).toBe(409);
+    expect(referralAction).not.toHaveBeenCalled();
+    mustDecideInInbox.mockClear();
+    const file = { type: "document-review", documentId: id, decision: "Accepted", reason: "" };
+    expect((await post(file)).status).toBe(200);
+    expect(mustDecideInInbox).not.toHaveBeenCalled();
   });
 
   it("lets the Super Admin do everything", async () => {

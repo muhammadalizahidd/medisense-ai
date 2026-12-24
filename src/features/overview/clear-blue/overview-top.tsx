@@ -290,8 +290,8 @@ export function QuickActions() {
             key={a.label}
             type="button"
             onClick={() =>
-              a.sheet === "patient" && !live
-                ? router.push("/care?add=patient")
+              a.sheet === "patient" && (!live || user.permissions.includes("referrals.process"))
+                ? router.push(live ? "/care/referrals/new?patient=1" : "/care?add=patient")
                 : setSheet(a.sheet ?? null)
             }
             className={actionTile}

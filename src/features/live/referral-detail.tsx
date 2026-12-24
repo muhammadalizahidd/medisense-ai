@@ -61,7 +61,14 @@ const stages = [
 type Invite = { mrn?: string; clientId?: string };
 
 /** One referral's workspace: what was asked for, the checks, and the decision for its stage. */
-export function ReferralDetail({ id }: { id: string }) {
+export function ReferralDetail({
+  id,
+  inbox,
+}: {
+  id: string;
+  /** Set when the Referrals inbox holds this referral: every decision is made there. */
+  inbox?: string;
+}) {
   const { data, error, loading, reload } = useResource<{ referral: ReferralDetailDto }>(
     `/api/care/referrals/${id}`,
     (event) =>
@@ -73,7 +80,7 @@ export function ReferralDetail({ id }: { id: string }) {
   const [sheet, setSheet] = useState<"waitlist" | "decline" | "withdraw" | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
   // Arriving here from a notification or the work queue opens the intake modal straight away.
-  const [intake, setIntake] = useState(true);
+  const [intake, setIntake] = useState(!inbox);
   const ref = data?.referral;
   const tabs = [
     { id: "next", label: "Next step" },
@@ -116,7 +123,7 @@ export function ReferralDetail({ id }: { id: string }) {
   const r = data.referral;
   const d = r.data;
   const at = stages.findIndex((s) => s.statuses.includes(r.status));
-  const open = !["Accepted", "Declined", "Withdrawn", "Closed"].includes(r.status);
+  const open = !inbox && !["Accepted", "Declined", "Withdrawn", "Closed"].includes(r.status);
   const mine = session.user?.name === r.owner;
   const fv = r.firstVisit;
   const arranged = Boolean(
@@ -143,6 +150,11 @@ export function ReferralDetail({ id }: { id: string }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <LiveBadge />
+            {inbox && (
+              <ButtonLink size="sm" variant="primary" href={`/care/referrals/${inbox}`}>
+                Open in Referrals
+              </ButtonLink>
+            )}
             <ReferralStatusTag status={r.status} />
             {open && !mine && (
               <Button size="sm" disabled={busy} onClick={() => act({ type: "take-ownership" })}>
@@ -254,14 +266,23 @@ export function ReferralDetail({ id }: { id: string }) {
 
       <Tabs label="Referral" tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id="next" value={tab}>
-        <NextStep
-          r={r}
-          busy={busy}
-          act={act}
-          invite={invite}
-          onChanged={reload}
-          onOpenIntake={() => setIntake(true)}
-        />
+        {inbox && r.status !== "Accepted" ? (
+          <Panel title="Decided in Referrals">
+            <p className="text-small text-ink-700">
+              This is the referral as it was sent. Accept it, decline it or ask for more information
+              in the Referrals inbox.
+            </p>
+          </Panel>
+        ) : (
+          <NextStep
+            r={r}
+            busy={busy}
+            act={act}
+            invite={invite}
+            onChanged={reload}
+            onOpenIntake={() => setIntake(true)}
+          />
+        )}
       </TabPanel>
       <TabPanel id="referral" value={tab}>
         <ReferralContent r={r} />
@@ -458,7 +479,8 @@ function NextStep({
                 <p className="font-mono text-section font-semibold">{invite?.mrn ?? r.mrn}</p>
               </div>
               <p className="max-w-80 text-caption text-ink-700">
-                The participant signs in to the patient app with this MRN. The app is optional.
+                Their sign-in is under Patient portal on the patient&apos;s record. The app is
+                optional.
               </p>
             </div>
           )}

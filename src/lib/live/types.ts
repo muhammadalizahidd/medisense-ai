@@ -31,6 +31,8 @@ export type SessionUser = {
   appearance: Appearance | null;
   /** Signed in with a temporary password: they set their own before going on. */
   mustChangePassword?: boolean;
+  /** Signed up on the site, with no patient record of their own and nobody they manage yet. */
+  notPatient?: boolean;
 };
 
 /** User control lists staff logins only; patients sign in by MRN and are managed from their record. */
@@ -220,6 +222,22 @@ export type ClientDetailDto = ClientSummaryDto & {
   assignments: AssignmentDto[];
   appointments: AppointmentDto[];
   activity: { id: string; action: string; actor: string; at: string }[];
+};
+
+/** A patient's portal sign-in and family, for the office. */
+export type PortalAccessDto = {
+  /** "none" has no password yet; "issued" has one they haven't changed; "managed" never signs in. */
+  status: "none" | "issued" | "active" | "managed";
+  closed: boolean;
+  email: string;
+  issued: {
+    at: string;
+    byName: string;
+    passedOn: { at: string; how: string; byName: string } | null;
+  } | null;
+  lastSignIn: string | null;
+  managedBy: { name: string; clientId: string | null } | null;
+  members: { clientId: string; name: string; ownLogin: boolean }[];
 };
 
 export type AvailabilitySummary = {

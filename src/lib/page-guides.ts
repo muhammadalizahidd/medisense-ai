@@ -435,33 +435,33 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/care/referrals": g(
     "Referrals and intake",
-    "The live referral queue: triage, check eligibility and accept or decline each referral.",
+    "Every referral and request in one inbox: check it, accept or decline it, then match a therapist.",
     [
       "Filter by status, urgency and service",
-      "Open a referral to triage it",
+      "See where each one came from, including requests from patients' accounts",
       "See duplicates and missing information",
     ],
     [
       "Start with urgent referrals.",
-      "Open each one and complete triage.",
+      "Open each one and check the details.",
       "Accept, decline or request information.",
     ],
-    "Every referral triaged with a recorded decision.",
+    "Every referral with a recorded decision, and the person told.",
   ),
   "/care/referrals/[id]": g(
     "Referral",
-    "One referral: details, documents, triage, eligibility and decision.",
+    "One referral: details, checks and the decision for each service.",
     [
       "Check details and documents",
-      "Record triage and risk",
+      "See the Clinical Lead's check when a risk is reported",
       "Accept, decline or request more information",
     ],
     [
       "Review the referral and documents.",
-      "Complete triage; risks need a plan.",
-      "Record the decision.",
+      "If a risk is reported, wait for the Clinical Lead's check.",
+      "Accept and pass on the sign-in, or decline with a reason.",
     ],
-    "A decided referral; accepted ones move to onboarding.",
+    "A decided referral. Accepted ones are real patients, ready to match.",
   ),
   "/therapist": g(
     "My new patients",
@@ -1447,10 +1447,17 @@ export const guides: Record<string, PageGuide> = {
   /* ------------------------------------------------------------------ standalone pages */
   "/login": g(
     "Sign in",
-    "Sign in to Medisense with your work account, or as a patient with your MRN.",
-    ["Sign in as staff", "Sign in as a patient with your MRN"],
-    ["Enter your email or MRN.", "Enter your password.", "Sign in."],
+    "Sign in to Medisense with your work account, or as a patient with your email and password.",
+    ["Sign in as staff or as a patient", "Use your MRN if you haven't been given a password yet"],
+    ["Enter your email.", "Enter your password.", "Sign in."],
     "You land on your own home screen.",
+  ),
+  "/register": g(
+    "Create an account",
+    "Create your own Medisense account, then request therapy or add a family member.",
+    ["Create an account if you are 18 or over", "Request therapy once you are signed in"],
+    ["Enter your details.", "Choose a password.", "Create the account and send a request."],
+    "An account you can use to ask for care and follow your requests.",
   ),
   "/refer": g(
     "Make a referral",
@@ -1461,10 +1468,10 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/refer/app": g(
     "Referral form",
-    "The step-by-step referral form.",
-    ["Enter participant, referrer and services", "Upload documents"],
+    "The step-by-step form for a referral, for therapy for yourself, or for a family member.",
+    ["Enter who needs care and which services", "Upload documents with a referral"],
     ["Complete each step.", "Review and submit."],
-    "A submitted referral and a tracking link.",
+    "A sent referral with a tracking link, or a request you can follow in My requests.",
   ),
   "/refer/track/[token]": g(
     "Track a referral",
@@ -1662,7 +1669,7 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/care/users": g(
     "User control",
-    "Every staff login in one place, for Super Admins: office staff and therapists. Create users, decide what each person is responsible for, reset passwords and deactivate people who leave. Patients sign in with their MRN and are managed from their record.",
+    "Every staff login in one place, for Super Admins: office staff and therapists. Create users, decide what each person is responsible for, reset passwords and deactivate people who leave. Patients sign in with their email and MRN and are managed from their record.",
     [
       "Create a user with a temporary password shown once",
       "Choose responsibilities and preview the exact menu they'll see",
@@ -1739,6 +1746,7 @@ export const guides: Record<string, PageGuide> = {
       "Confirm a visit, or ask to change or cancel it",
       "Join a video visit when it opens",
       "Read your plan and documents, and message your care team",
+      "Request therapy, add a family member and follow your requests",
       "See invoices, referrals and who can see your record",
     ],
     [

@@ -41,7 +41,12 @@ export async function clientHome(user: UserDoc): Promise<ClientHomeDto> {
       ? { at: client.discharged.at.toISOString(), reason: client.discharged.reason }
       : null,
     toRate: toRate.map((v) => appointmentDto(v, nameMap([client]), names, series, "patient")),
-    needs: needDtos(client, names),
+    // Nobody is named until they say yes, and a no is between them and the office.
+    needs: needDtos(client, names).map((n) =>
+      n.status === "waiting"
+        ? { ...n, status: "needs-therapist" as const, therapistName: null }
+        : n,
+    ),
     // One row per therapist, even when they deliver more than one service (an FCA and OT, say).
     team: client.needs.flatMap((n, i, all) =>
       n.status === "assigned" &&

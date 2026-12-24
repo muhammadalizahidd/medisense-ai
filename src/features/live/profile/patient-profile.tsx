@@ -26,7 +26,8 @@ import type { ClientDetailDto } from "@/lib/live/types";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { EmptyNote, ErrorNote, Panel, Skeleton } from "../bits";
 import { DischargeSheet } from "../care-sheets";
-import { AppAccess, DocumentList, NeedPanel } from "../client-detail";
+import { DocumentList, NeedPanel } from "../client-detail";
+import { PortalPanel } from "./portal-panel";
 import { useConversations } from "../conversations";
 import { AddServiceSheet } from "../intake/add-service-sheet";
 import { ClinicalReviewPanel } from "../intake/clinical-review-panel";
@@ -791,7 +792,7 @@ export function PatientProfile({ clientId, base }: { clientId: string; base: Bas
 
             {section === "basic" && office && (
               <div className="mt-4">
-                <AppAccess clientId={p.id} account={p.account} name={p.name} mrn={p.mrn} />
+                <PortalPanel clientId={p.id} name={p.name} />
               </div>
             )}
           </>

@@ -74,7 +74,8 @@ export function flowActionFor(doc: ReferralDoc) {
       (!yes(r.clinical.behaviours) || !!r.clinical.behavioursDetails.trim()) &&
       (!yes(r.clinical.knownRisk) || !!r.clinical.riskDetails.trim()),
     supports: services.length > 0,
-    consentSigned: false,
+    // Someone signed in to their own account agreed there, so nobody needs to chase it.
+    consentSigned: !!doc.requestedBy && r.consent.privacy && r.consent.shareWithClinicians,
     fundingConfirmed: false,
     disciplines,
   });
@@ -82,6 +83,15 @@ export function flowActionFor(doc: ReferralDoc) {
   return {
     type: "referral.add",
     liveId: doc._id.toHexString(),
+    liveClientId: doc.duplicateDecision?.clientId?.toHexString(),
+    request: doc.origin &&
+      doc.requestedBy && {
+        origin: doc.origin,
+        by: doc.requestedBy.name,
+        email: doc.requestedBy.email,
+        relationship: doc.relationship,
+        previousLiveId: doc.previousId?.toHexString(),
+      },
     receivedD: dayFromIso(isoDay(doc.createdAt)),
     receivedMin: minuteOf(doc.createdAt),
     form: {
@@ -117,6 +127,17 @@ export function flowActionFor(doc: ReferralDoc) {
       bookBy: r.booking.method,
       bookPhone: r.booking.phone,
       bookBest: r.booking.preferredTime,
+      bookEmail: r.booking.email,
+      email: r.participant.email,
+      phone: r.participant.phone,
+      signEmail: r.signatory.email,
+      signPhone: r.signatory.phone,
+      planNumber: r.funding.ndisNumber,
+      planEnd: (r.funding.planEndDate ?? "").split("-").reverse().join("/"),
+      planType: r.funding.planType.replace("Managed", "managed"),
+      pmCompany: r.funding.planManagerCompany,
+      pmEmail: r.funding.planManagerEmail,
+      supports: JSON.stringify(Object.fromEntries(r.supports.map((s) => [s.support, s.frequency]))),
       behaviours: yes(r.clinical.behaviours) ? r.clinical.behavioursDetails : "",
       risk: yes(r.clinical.knownRisk) ? r.clinical.riskDetails : "",
       present: r.clinical.personPresent ? r.clinical.personPresentDetails || "Yes" : "",

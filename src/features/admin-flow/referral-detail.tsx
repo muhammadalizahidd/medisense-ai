@@ -33,6 +33,10 @@ import {
   type Referral,
   type Stage,
 } from "@/lib/admin-flow/types";
+import type { AcceptedLogin, LoginAsk } from "@/lib/live/family-rules";
+import { LoginDetails, PortalAccessFields, type PortalAccess } from "./portal-access";
+import { RequestOrigin } from "./request-origin";
+import { TellThem } from "./tell-them";
 import { act } from "./use-flow";
 import { FlowProgram, FlowScreen, Panel } from "./ui";
 import { must } from "@/lib/admin-flow/time";
@@ -79,7 +83,7 @@ export function FlowReferralDetail({ id }: { id: string }) {
               <Link href="/care/referrals">Back to Referrals</Link>
             </p>
           );
-        return <Detail state={state} r={r} canCheck={!!actor.canVerify} />;
+        return <Detail state={state} r={r} canCheck={!!actor.canTriage} />;
       }}
     </FlowScreen>
   );
@@ -90,6 +94,7 @@ type Choice = { decision?: Decision; reason: string; reviewD: number };
 function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canCheck: boolean }) {
   const [dialog, setDialog] = useState<"info" | "decline" | null>(null);
   const [full, setFull] = useState(false);
+  const [login, setLogin] = useState<AcceptedLogin | null>(null);
   const deciding = r.stage === "needs-review" || r.stage === "needs-info";
   const passed = r.checks.filter((c) => c.ok === true).length;
   const needsClinical = Boolean(r.behaviours || r.risk);
@@ -126,12 +131,25 @@ function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canChec
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {r.liveId && (
+            <ButtonLink variant="ghost" href={`/care/referrals/${r.liveId}?record=1`}>
+              Files and history
+            </ButtonLink>
+          )}
           <ButtonLink href={`/care/referrals/new?edit=${r.id}`}>
             <Pencil className="size-4" aria-hidden="true" />
             Edit referral
           </ButtonLink>
           {deciding && (
             <>
+              {(!needsClinical || r.clinicalCheck) &&
+                !!r.services.length &&
+                !r.pills.some((p) => p.label === "Possible duplicate") && (
+                  <ButtonLink variant="primary" href={`/care/referrals/new?accept=${r.id}`}>
+                    <Check className="size-4" aria-hidden="true" />
+                    Accept and match
+                  </ButtonLink>
+                )}
               <Button onClick={() => setDialog("info")}>
                 <CircleHelp className="size-4" aria-hidden="true" />
                 Ask for more info
@@ -154,6 +172,9 @@ function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canChec
           )}
         </div>
       </header>
+
+      {r.stage === "declined" && r.told?.state === "waiting" && <TellThem referrals={[r]} />}
+      <RequestOrigin state={state} r={r} />
 
       <ol className="grid grid-cols-5 gap-3">
         {[
@@ -270,7 +291,12 @@ function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canChec
               ))}
             {deciding && needsClinical && !r.clinicalCheck && canCheck && <ClinicalCheck r={r} />}
             {deciding ? (
-              <Decide state={state} r={r} blocked={needsClinical && !r.clinicalCheck} />
+              <Decide
+                state={state}
+                r={r}
+                blocked={needsClinical && !r.clinicalCheck}
+                onAccepted={setLogin}
+              />
             ) : (
               <Decided state={state} r={r} />
             )}
@@ -352,6 +378,7 @@ function Detail({ state, r, canCheck }: { state: FlowState; r: Referral; canChec
         </aside>
       </div>
 
+      {login && <LoginDetails login={login} onClose={() => setLogin(null)} />}
       {dialog === "info" && <AskInfo r={r} onClose={() => setDialog(null)} />}
       {dialog === "decline" && <DeclineReferral r={r} onClose={() => setDialog(null)} />}
     </div>
@@ -508,7 +535,17 @@ function reviewDates() {
   return out.slice(0, 5);
 }
 
-function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked: boolean }) {
+function Decide({
+  state,
+  r,
+  blocked,
+  onAccepted,
+}: {
+  state: FlowState;
+  r: Referral;
+  blocked: boolean;
+  onAccepted: (login: AcceptedLogin) => void;
+}) {
   const dates = reviewDates();
   const [choices, setChoices] = useState<Record<string, Choice>>(() =>
     Object.fromEntries(
@@ -520,6 +557,14 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
   );
   const [edited, setEdited] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
+  const [access, setAccess] = useState<PortalAccess>({
+    email: r.request ? (r.form?.email ?? "") : (r.bookingContact.email ?? ""),
+    account: null,
+    accountEmail: "",
+    relationship: r.request?.relationship ?? "",
+    adultConsent: false,
+  });
+  const [ask, setAsk] = useState<LoginAsk | null>(null);
   const set = (discipline: string, patch: Partial<Choice>) =>
     setChoices((c) => ({ ...c, [discipline]: { ...must(c[discipline], "choice"), ...patch } }));
 
@@ -532,9 +577,25 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
     return true;
   });
 
+  // Sample referrals make no real patient, and a known patient keeps the sign-in they have.
+  const needsLogin =
+    !!(r.liveId || r.entered) &&
+    !r.liveClientId &&
+    r.services.some((s) => choices[s.discipline]?.decision === "accept");
+  const adult = r.age >= 18 || !r.dob;
+  const answered =
+    !needsLogin ||
+    (r.request
+      ? r.request.origin === "self" || !adult || access.adultConsent
+      : !ask ||
+        access.account === "connect" ||
+        (access.account === "family" &&
+          !!access.relationship &&
+          (!ask.adult || access.adultConsent)));
+
   const submit = async (send: boolean) => {
     setBusy(send ? "send" : "save");
-    await act({
+    const answer = await act({
       type: "referral.decide",
       id: r.id,
       send,
@@ -548,8 +609,19 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
             ? choices[s.discipline]?.reviewD
             : undefined,
       })),
+      ...(needsLogin ? access : {}),
     });
     setBusy(null);
+    if (answer && answer.ask) {
+      const { email, choices: options } = answer.ask;
+      setAsk(answer.ask);
+      setAccess((x) => ({
+        ...x,
+        email,
+        accountEmail: email,
+        account: options.length === 1 ? (options[0] ?? null) : null,
+      }));
+    } else if (answer && answer.login) onAccepted(answer.login);
   };
 
   return (
@@ -687,6 +759,23 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
         );
       })}
 
+      {needsLogin && (
+        <PortalAccessFields
+          name={r.first}
+          requested={r.request && { ...r.request, adult }}
+          value={access}
+          ask={ask}
+          onChange={(patch) => {
+            if (patch.email !== undefined) setAsk(null);
+            setAccess((x) => ({
+              ...x,
+              ...(patch.email !== undefined ? { account: null, accountEmail: "" } : {}),
+              ...patch,
+            }));
+          }}
+        />
+      )}
+
       <div className="border-t border-dashed border-border-strong pt-4">
         <p className="label-caps text-ink-700">Tell the family and referrer</p>
         <div className="mt-2 rounded-card border border-border bg-sunken p-4">
@@ -710,8 +799,11 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
               : "Choose a decision for each service. Waitlist and Decline need a reason."}
           </span>
         )}
+        {ready && !answered && (
+          <span className="mr-auto text-small text-ink-500">Say who the email belongs to.</span>
+        )}
         <Button
-          disabled={!ready || blocked}
+          disabled={!ready || blocked || !answered}
           loading={busy === "save"}
           onClick={() => void submit(false)}
         >
@@ -719,7 +811,7 @@ function Decide({ state, r, blocked }: { state: FlowState; r: Referral; blocked:
         </Button>
         <Button
           variant="primary"
-          disabled={!ready || blocked}
+          disabled={!ready || blocked || !answered}
           loading={busy === "send"}
           onClick={() => void submit(true)}
         >
@@ -794,7 +886,13 @@ function Decided({ state, r }: { state: FlowState; r: Referral }) {
           </Tag>
         </div>
       ))}
-      {r.declineReason && <p className="text-small text-ink-700">Declined: {r.declineReason}</p>}
+      {r.declineReason && (
+        <p className="text-small text-ink-700">
+          Declined: {r.declineReason}
+          {r.told?.state === "portal" && ". They were told in their portal."}
+          {r.told?.state === "done" && `. ${r.told.how} by ${r.told.by}.`}
+        </p>
+      )}
       {patient && (
         <p className="text-small text-ink-700">
           {patient.name} is a patient now with status{" "}
@@ -854,13 +952,24 @@ function AskInfo({ r, onClose }: { r: Referral; onClose: () => void }) {
   );
 }
 
+/** What the person reads. Plain and kind, and never more than the reason needs. */
+const DECLINE_WORDS: Record<string, string> = {
+  "Outside our service area": "We don't have therapists in your area at the moment.",
+  "Service not funded": "The funding we were given doesn't cover this service.",
+  "Needs a service we don't provide": "This needs a service we don't provide.",
+  "Family withdrew": "We've closed this request, as you asked.",
+  "Duplicate of an existing referral": "We already have a request for this person.",
+};
+
 function DeclineReferral({ r, onClose }: { r: Referral; onClose: () => void }) {
   const [reason, setReason] = useState("");
+  const [edited, setEdited] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const message = edited ?? DECLINE_WORDS[reason] ?? "";
   return (
     <Dialog
       title={`Decline ${r.first} ${r.last}?`}
-      description="The referrer is told with the reason. The referral stays in Declined for this month."
+      description="They are told in their portal. If they have no account, you'll be asked to tell them yourself. They can send a new request at any time."
       onRequestClose={onClose}
       size="md"
       footer={
@@ -869,10 +978,10 @@ function DeclineReferral({ r, onClose }: { r: Referral; onClose: () => void }) {
           <Button
             variant="danger-solid"
             loading={busy}
-            disabled={!reason}
+            disabled={!reason || !message.trim()}
             onClick={async () => {
               setBusy(true);
-              if (await act({ type: "referral.decline", id: r.id, reason })) onClose();
+              if (await act({ type: "referral.decline", id: r.id, reason, message })) onClose();
               setBusy(false);
             }}
           >
@@ -891,6 +1000,15 @@ function DeclineReferral({ r, onClose }: { r: Referral; onClose: () => void }) {
             </option>
           ))}
         </Select>
+      </label>
+      <label className="mt-4 block text-caption font-semibold text-ink-700">
+        What they will read
+        <textarea
+          rows={3}
+          value={message}
+          onChange={(e) => setEdited(e.target.value)}
+          className={cn(inputClass, "mt-1 h-auto py-2 font-normal")}
+        />
       </label>
     </Dialog>
   );

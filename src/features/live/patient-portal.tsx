@@ -2,6 +2,7 @@
 
 import { CheckinButton, PatientCareAi } from "./enhance-patient";
 import { AppFamilyView } from "./app-family";
+import { MyRequests, RequestButtons, useCareRequests, type OpenRequest } from "./care-requests";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -1523,7 +1524,8 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
 
 /* ------------------------------------------------------------------ me (Modules 18, 19, 22) */
 
-export type MeView = "profile" | "family" | "funding" | "documents" | "payments" | "referrals";
+export type MeView =
+  "profile" | "family" | "funding" | "documents" | "payments" | "requests" | "referrals";
 
 const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[] = [
   { id: "profile", title: "Profile", icon: "me", tone: "ink" },
@@ -1531,6 +1533,7 @@ const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[
   { id: "funding", title: "Funding and Team", icon: "wallet", tone: kindTone.money },
   { id: "documents", title: "Documents", icon: "document", tone: kindTone.document },
   { id: "payments", title: "Payments", icon: "money", tone: kindTone.money },
+  { id: "requests", title: "Ask for Care", icon: "careTeam", tone: "accent" },
   { id: "referrals", title: "Referrals", icon: "referral", tone: kindTone.referral },
 ];
 
@@ -1563,8 +1566,11 @@ function MeBadge({ view, count }: { view: MeView; count: number }) {
 export function PortalMe({
   footer,
   initialView,
+  onRequest,
 }: {
   footer: ReactNode;
+  /** Opens the request form, for themselves or a family member. */
+  onRequest: (ask: OpenRequest) => void;
   /** Opens that part straight away, for a shortcut from the home screen. */
   initialView?: MeView;
 }) {
@@ -1633,7 +1639,9 @@ export function PortalMe({
           ) : view === "profile" ? (
             <ProfileView portal={portal} d={d} />
           ) : view === "family" ? (
-            <AppFamilyView />
+            <AppFamilyView onRequest={onRequest} />
+          ) : view === "requests" ? (
+            <RequestsView onRequest={onRequest} />
           ) : view === "funding" ? (
             <FundingView portal={portal} d={d} />
           ) : view === "documents" ? (
@@ -1646,6 +1654,19 @@ export function PortalMe({
         </AppScreen>
       )}
     </>
+  );
+}
+
+/** Ask for another service or add a family member, and see where each request is up to. */
+function RequestsView({ onRequest }: { onRequest: (ask: OpenRequest) => void }) {
+  const requests = useCareRequests();
+  return (
+    <div className="flex flex-col gap-6">
+      <RequestButtons data={requests.data} onOpen={onRequest} />
+      <AppSection title="My Requests">
+        <MyRequests requests={requests} onOpen={onRequest} />
+      </AppSection>
+    </div>
   );
 }
 

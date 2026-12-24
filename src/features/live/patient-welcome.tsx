@@ -225,6 +225,7 @@ export function PatientWelcome({
   quick,
   onSignIn,
   onEmailCode,
+  onRegister,
   onRefer,
 }: {
   /** Someone is signed in, but as staff. */
@@ -236,6 +237,7 @@ export function PatientWelcome({
   onSignIn: () => void;
   /** Sign in with a one-time code sent by email. */
   onEmailCode?: () => void;
+  onRegister?: () => void;
   onRefer?: () => void;
 }) {
   const [slide, setSlide] = useState(0);
@@ -352,9 +354,21 @@ export function PatientWelcome({
           </button>
         )}
       </div>
-      {onRefer && (
+      {onRegister && (
         <p className="relative mt-4.5 text-center text-app-body text-ink-700">
           New to Medisense?{" "}
+          <button
+            type="button"
+            onClick={onRegister}
+            className="cursor-pointer font-extrabold text-app-3-ink"
+          >
+            Create an account
+          </button>
+        </p>
+      )}
+      {onRefer && (
+        <p className="relative mt-2.5 text-center text-app-body text-ink-700">
+          Referring someone else?{" "}
           <button
             type="button"
             onClick={onRefer}

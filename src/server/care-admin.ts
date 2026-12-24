@@ -5,7 +5,6 @@ import { CLINICAL_REVIEW_OPEN, clinicalReviewOpen, intakeSections } from "@/lib/
 import type { ClientDetailDto, MatchDto } from "@/lib/live/types";
 import { slotLabel } from "@/lib/live/time";
 import { collections } from "./db";
-import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { documentDto } from "./referrals";
 import { ensureProfile } from "./participants";
 import { ensureStaff } from "./staff";
@@ -404,28 +403,4 @@ export async function withdrawRequest(admin: UserDoc, assignmentId: ObjectId) {
   await publish([...(await adminIds()), ...(therapist ? [therapist.userId] : [])], "care", {
     clientId: assignment.clientId.toHexString(),
   });
-}
-
-/**
- * Turns app access back on: the patient signs in with their MRN again for another year. If they
- * had set a password, it stops working and they are signed out everywhere.
- */
-export async function reissueInvite(admin: UserDoc, clientId: ObjectId) {
-  const { users, sessions, clients, db } = await collections();
-  const client = await loadClient(clientId);
-  const account = await users.findOne({ _id: client.userId });
-  const wasActive = Boolean(account?.passwordHash);
-  const mrn = client.mrn ?? (await nextMrn(db, client.createdAt));
-  if (!client.mrn) await clients.updateOne({ _id: clientId }, { $set: { mrn } });
-  const invite = { codeHash: mrnHash(mrn), ...mrnAccess() };
-  await users.updateOne({ _id: client.userId }, { $set: { invite, passwordHash: null } });
-  if (wasActive) await sessions.deleteMany({ userId: client.userId });
-  await audit(
-    admin,
-    wasActive
-      ? "Reset app access; the patient signs in with their MRN"
-      : "Renewed app access by MRN",
-    clientId,
-  );
-  return { mrn, inviteExpires: invite.expiresAt };
 }

@@ -16,7 +16,7 @@ const actions = [
   {
     id: "client",
     label: "Add patient",
-    detail: "Add a patient; booking a visit is optional",
+    detail: "Their record, portal and therapist",
     icon: UserPlus,
   },
   {
@@ -38,9 +38,9 @@ export function QuickAdd() {
   const { user } = useSession();
   const live = user?.role === "admin";
   const ai = useAiEnabled();
-  // Adding a patient can book their first visit, so it is offered only to staff who can book.
+  // Adding a patient accepts them, so it is offered only to staff who accept referrals.
   // Therapists and other signed-in roles would only be sent back from the staff form.
-  const canAddPatient = !user || (live && user.permissions.includes("schedule.manage"));
+  const canAddPatient = !user || (live && user.permissions.includes("referrals.process"));
   const shown = actions.filter((a) => a.id !== "client" || canAddPatient);
 
   useEffect(() => {
@@ -74,7 +74,8 @@ export function QuickAdd() {
               onClick={() => {
                 setOpen(false);
                 // Without the reader, a live referral goes straight to the form.
-                if ((id === "client" && !live) || (id === "referral" && live && !ai)) {
+                if (id === "client" && live) router.push("/care/referrals/new?patient=1");
+                else if ((id === "client" && !live) || (id === "referral" && live && !ai)) {
                   router.push(id === "referral" ? "/care?add=referral" : "/care?add=patient");
                 } else setSheet(id);
               }}
@@ -99,17 +100,6 @@ export function QuickAdd() {
         ) : (
           <NewReferralSheet onClose={() => setSheet(null)} onAdded={() => router.push("/intake")} />
         ))}
-      {sheet === "client" && live && (
-        <Sheet
-          title="Add a patient"
-          description="The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
-          onClose={() => setSheet(null)}
-          size="lg"
-          fluid
-        >
-          <BookVisitPanel mode="add" />
-        </Sheet>
-      )}
       {sheet === "visit" &&
         (live ? (
           <Sheet

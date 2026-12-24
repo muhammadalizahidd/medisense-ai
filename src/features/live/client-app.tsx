@@ -49,6 +49,9 @@ import {
   PortalVisits,
 } from "./patient-portal";
 import { SignInForm } from "./sign-in-form";
+import { AppStarter } from "./app-starter";
+import type { OpenRequest } from "./care-requests";
+import { RegisterForm } from "./register-form";
 import { QuickSignIn } from "@/features/mobile/quick-sign-in";
 
 const tabs: AppTab[] = [
@@ -87,7 +90,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   const [chat, setChat] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<AppointmentDto | null>(null);
   const [rating, setRating] = useState<AppointmentDto | null>(null);
-  const [referring, setReferring] = useState(false);
+  /** The referral form for a visitor, or a request from a signed-in account. */
+  const [referring, setReferring] = useState<OpenRequest | "visitor" | null>(null);
+  const [registering, setRegistering] = useState(false);
   // Ask Medisense, opened from the AI button in the middle of the tab bar while AI is on.
   const [asking, setAsking] = useState(false);
   const ai = useAiEnabled();
@@ -103,11 +108,11 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   const signedIn = user?.role === "client";
   const referralOverlay = referring ? (
     <ReferralOverlay
-      signedIn={signedIn}
-      onClose={() => setReferring(false)}
+      ask={referring === "visitor" ? null : referring}
+      onClose={() => setReferring(null)}
       onSent={(s) => {
-        setSent(s);
-        setReferring(false);
+        if (s) setSent(s);
+        setReferring(null);
         setFormKey((k) => k + 1);
       }}
     />
@@ -166,7 +171,22 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         active="home"
         onTab={() => undefined}
         hideTabs
-        overlay={referralOverlay ?? signInSheet}
+        overlay={
+          referralOverlay ??
+          (registering ? (
+            <AppSheet title="Create an Account" onClose={() => setRegistering(false)}>
+              <RegisterForm
+                onDone={() => {
+                  setRegistering(false);
+                  setTab("home");
+                  reload();
+                }}
+              />
+            </AppSheet>
+          ) : (
+            signInSheet
+          ))
+        }
       >
         {pending ? (
           <>
@@ -212,12 +232,28 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
             quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
             onSignIn={() => setSigningIn("sign-in")}
             onEmailCode={() => setSigningIn("email-code")}
-            onRefer={sent ? undefined : () => setReferring(true)}
+            onRegister={() => setRegistering(true)}
+            onRefer={sent ? undefined : () => setReferring("visitor")}
           />
         )}
       </PhoneFrame>
     );
   }
+
+  if (user.notPatient)
+    return (
+      <PhoneFrame
+        {...frame}
+        kind="patient"
+        tabs={tabs}
+        active="home"
+        onTab={() => undefined}
+        hideTabs
+        overlay={referralOverlay}
+      >
+        <AppStarter user={user} onOpen={setReferring} onAccepted={reload} onSignedOut={reload} />
+      </PhoneFrame>
+    );
 
   return (
     <PhoneFrame
@@ -287,10 +323,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         onRate={setRating}
         onOpenVisits={() => setTab("visits")}
         onSignedOut={reload}
-        onRefer={() => setReferring(true)}
+        onRefer={setReferring}
         onTab={go}
         meView={meView}
-        sent={sent}
       />
     </PhoneFrame>
   );
@@ -307,7 +342,6 @@ function ClientTabs({
   onRefer,
   onTab,
   meView,
-  sent,
 }: {
   tab: string;
   user: SessionUser;
@@ -316,10 +350,9 @@ function ClientTabs({
   onRate: (visit: AppointmentDto) => void;
   onOpenVisits: () => void;
   onSignedOut: () => void;
-  onRefer: () => void;
+  onRefer: (ask: OpenRequest) => void;
   onTab: (tab: string) => void;
   meView?: MeView;
-  sent: SentReferral | null;
 }) {
   const home = useResource<ClientHomeDto>(
     "/api/care/me",
@@ -426,6 +459,7 @@ function ClientTabs({
     return (
       <PortalMe
         initialView={meView}
+        onRequest={onRefer}
         footer={
           <>
             {data && (
@@ -436,20 +470,6 @@ function ClientTabs({
               />
             )}
             <PatientSignInCard />
-            <AppList>
-              <AppRow
-                icon="referral"
-                tone="orange"
-                title="Request another service"
-                subtitle={
-                  sent
-                    ? `Referral ${sent.reference} sent. The care team will be in touch.`
-                    : "For you or someone you care for"
-                }
-                subtitleLines={2}
-                onClick={onRefer}
-              />
-            </AppList>
             <button
               type="button"
               onClick={() => confirmSignOut(onSignedOut)}

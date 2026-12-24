@@ -67,7 +67,7 @@ export function MatchTherapist({ id }: { id: string }) {
 }
 
 /** The first visit and the next two at the same fortnightly rhythm, moved off holidays. */
-function suggestTimes(first: { d: number; start: number }) {
+export function suggestTimes(first: { d: number; start: number }) {
   const out = [first];
   let d = first.d;
   while (out.length < 3) {
@@ -107,7 +107,10 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
       .join(" "),
   );
   const waitlisted = r.services.filter((s) => s.decision === "waitlist");
-  const offerOut = r.offer && r.offer.status === "waiting";
+  const [again, setAgain] = useState(false);
+  const waiting = r.offer?.status === "waiting" || r.offer?.status === "suggested";
+  // Asking someone else takes the open offer back, so it is a deliberate step.
+  const offerOut = waiting && !again;
   const offerTherapist = therapistOf(state, r.offer?.therapistId);
 
   const send = async () => {
@@ -239,9 +242,29 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
           An offer is with {offerTherapist?.name}, answer by {dayShort(r.offer.answerByD)}{" "}
           {clock(r.offer.answerByMin)}. If{" "}
           {offerTherapist ? firstName(offerTherapist.name) : "they"} declines or doesn&apos;t
-          answer, it comes back here.
+          answer, it comes back here.{" "}
+          <button
+            type="button"
+            className="cursor-pointer font-semibold text-accent underline"
+            onClick={() => setAgain(true)}
+          >
+            Offer to someone else instead
+          </button>
         </p>
       )}
+      {waiting && again && (
+        <p className="rounded-card bg-watch-bg px-4 py-3 text-small font-semibold text-watch">
+          Sending a new offer takes back the one with {offerTherapist?.name}.{" "}
+          <button
+            type="button"
+            className="cursor-pointer font-semibold text-accent underline"
+            onClick={() => setAgain(false)}
+          >
+            Keep waiting
+          </button>
+        </p>
+      )}
+      <PastOffers state={state} r={r} />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="space-y-5">
@@ -299,6 +322,9 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
                 <Candidate
                   key={m.therapist.id}
                   m={m}
+                  saidNo={r.pastOffers?.some(
+                    (o) => o.therapistId === m.therapist.id && o.outcome === "declined",
+                  )}
                   best={i === 0}
                   selected={pick === m.therapist.id}
                   onPick={() => {
@@ -431,6 +457,28 @@ function Match({ state, r }: { state: FlowState; r: Referral }) {
   );
 }
 
+/** Who was already asked, and what they said. They can still be asked again. */
+function PastOffers({ state, r }: { state: FlowState; r: Referral }) {
+  if (!r.pastOffers?.length) return null;
+  return (
+    <Panel title="Already asked">
+      <ul className="divide-y divide-border text-small">
+        {r.pastOffers.map((o, i) => (
+          <li key={i} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
+            <span className="font-semibold text-ink-900">
+              {therapistOf(state, o.therapistId)?.name ?? "A therapist who has left"}
+            </span>
+            <span className="text-ink-500">
+              {o.outcome === "declined" ? "Said no" : "Offer taken back"} {dayShort(o.endedD)}
+            </span>
+            {o.reply && <span className="text-ink-700">{o.reply}</span>}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function Num({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <span className="flex items-center gap-2.5">
@@ -442,13 +490,15 @@ function Num({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
-function Candidate({
+export function Candidate({
   m,
   best,
   selected,
+  saidNo,
   onPick,
 }: {
   m: MatchResult;
+  saidNo?: boolean;
   best: boolean;
   selected: boolean;
   onPick: () => void;
@@ -468,6 +518,11 @@ function Candidate({
           {best && (
             <span className="rounded-tag bg-accent-fill px-2 py-0.5 text-caption font-semibold text-on-accent">
               Best match
+            </span>
+          )}
+          {saidNo && (
+            <span className="rounded-tag border border-border-strong px-2 py-0.5 text-caption font-semibold text-ink-700">
+              Said no before
             </span>
           )}
         </p>

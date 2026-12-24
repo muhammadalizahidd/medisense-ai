@@ -297,7 +297,7 @@ export function applyIntakeAction(
     }
 
     case "referral.clinicalCheck": {
-      if (!actor.canVerify) throw new FlowError("Only the clinical lead can record this check");
+      if (!actor.canTriage) throw new FlowError("Only the clinical lead can record this check");
       const r = refOf(s, str(a, "id"));
       if (!r.behaviours && !r.risk)
         throw new FlowError("This referral doesn't need a clinical check");

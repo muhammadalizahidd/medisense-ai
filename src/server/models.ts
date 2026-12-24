@@ -45,6 +45,8 @@ import type {
   VisitSetting,
 } from "@/lib/live/intake";
 import type { WorkspacePrefs } from "@/lib/live/workspace";
+import type { FamilyRelationship } from "@/lib/live/family-rules";
+import type { PatientReferralRequest } from "@/lib/live/patient-referral";
 import type {
   CompetencyStatus,
   CoverageInput,
@@ -130,7 +132,8 @@ export interface UserDoc {
   invite: { codeHash: string; expiresAt: Date } | null;
   /**
    * Set only while a patient account looks at a linked patient: its own record. clientId is then
-   * the patient being looked at, so every patient page and API follows the chosen person.
+   * the patient being looked at, so every patient page and API follows the chosen person. An
+   * account with no record of its own carries its own id here, which is nobody's record.
    */
   homeClientId?: ObjectId | null;
   /** With homeClientId: the modules the link allows (Appointments, Care plan, …). */
@@ -140,6 +143,11 @@ export interface UserDoc {
   therapistId: ObjectId | null;
   clientId: ObjectId | null;
   phone?: string | null;
+  /** Given when someone signs up on the site, before they have a patient record. */
+  dateOfBirth?: string;
+  signedUp?: { at: Date; consentAt: Date };
+  /** A request is being sent right now, so a second tap waits. */
+  requestingUntil?: Date;
   /** True once staff have left: they can't sign in. */
   disabled?: boolean;
   /** Last working day (YYYY-MM-DD) of someone leaving; they can't sign in after it. */
@@ -147,6 +155,17 @@ export interface UserDoc {
   /** Set with a temporary password from User control: they choose their own at next sign-in. */
   mustChangePassword?: boolean;
   lastSignInAt?: Date | null;
+  /**
+   * Patient accounts: "own" signs in, "managed" never can (a family account looks after them).
+   * Missing on accounts from before family members, which sign in as they always have.
+   */
+  login?: "own" | "managed";
+  /** When an admin issued the password and passed it on. Never the password itself. */
+  credentials?: {
+    issuedAt: Date;
+    issuedBy: { id: ObjectId; name: string };
+    passedOn: { at: Date; how: string; byName: string } | null;
+  };
   /** The Super Admin who created the account in User control. */
   createdBy?: ObjectId | null;
   /** Admin responsibilities; a Clinical Lead or Super Admin makes clinical triage decisions. */
@@ -210,8 +229,10 @@ export interface PatientAccessDoc {
   relationship: "Parent or guardian" | "Authorised representative" | "Family member" | "Self";
   scope: string[];
   status: "Pending" | "Approved" | "Rejected" | "Revoked";
-  /** MRN: asked for by the family. Referral: linked when a referral they made was accepted. */
-  method: "MRN" | "Referral";
+  /** MRN: asked for by the family. Referral: from a referral they made. Family: added when accepted. */
+  method: "MRN" | "Referral" | "Family";
+  /** Family: an adult agreed to this account managing their care. */
+  adultConsent?: { recordedBy: string; at: Date };
   /** What the person typed, kept for staff to check; never shown back to them. */
   entered: { mrn: string; dob: string; patientName: string };
   note: string;
@@ -459,6 +480,8 @@ export interface ClientDoc {
   /** Who referred the patient, when the booking recorded it without a full referral. */
   referralSource?: (SectionValues["referral"] & { byName: string; at: Date }) | null;
   userId: ObjectId;
+  /** The account that manages this person. Empty for a main patient. */
+  familyOf?: ObjectId | null;
   createdBy: ObjectId;
   createdAt: Date;
 }
@@ -814,11 +837,22 @@ export interface ReferralDoc {
   clientId: ObjectId | null;
   submittedBy: "public" | "staff";
   createdBy: ObjectId | null;
+  /** Declined with no portal account: who told them, and how. */
+  notifiedBy?: { byName: string; how: string; at: Date } | null;
   /**
    * A signed-in patient who referred someone else (a friend, say). They can follow the referral's
    * progress from their own portal, nothing more: the record and the care are the participant's.
    */
   referredBy?: { userId: ObjectId; name: string } | null;
+  /** Sent from a signed-in account, for themselves or a family member. Missing on other referrals. */
+  origin?: "self" | "family";
+  requestedBy?: { userId: ObjectId; name: string; email: string };
+  /** Who the account holder is to the family member. */
+  relationship?: FamilyRelationship;
+  /** The declined request this one follows. */
+  previousId?: ObjectId | null;
+  /** The answers as typed, so a declined request can be sent again without starting over. */
+  request?: { relationship: FamilyRelationship; risk: string; request: PatientReferralRequest };
   history: { status: ReferralStatus; byName: string; note: string; at: Date }[];
   createdAt: Date;
   updatedAt: Date;

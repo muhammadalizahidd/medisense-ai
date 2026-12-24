@@ -9,15 +9,38 @@ import {
   PauseCircle,
   RefreshCw,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AppCard, AppNavBar } from "@/features/mobile/ui";
 import type { ReferralStatus } from "@/lib/live/referral";
 import { relativeTime } from "@/lib/live/time";
 import type { PublicReferralDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
+import { requestFormUrl, type OpenRequest } from "./care-requests";
 
 export type SentReferral = { reference: string; appCode: string; appEmail: string };
+
+/** Listens to the embedded form: it was sent, or the person is done with it. */
+export function useReferralMessages(
+  onClose: () => void,
+  onSent: (sent: { reference: string; appCode?: string; appEmail?: string }) => void,
+) {
+  const handlers = useRef({ onClose, onSent });
+  useEffect(() => {
+    handlers.current = { onClose, onSent };
+  });
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string } & Partial<SentReferral>;
+      if (data.type === "medisense-referral" && data.reference)
+        handlers.current.onSent({ ...data, reference: data.reference });
+      if (data.type === "medisense-referral-close") handlers.current.onClose();
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+}
 
 /**
  * The referral form inside the patient app. It's the same form as /refer, sized for the phone,
@@ -26,35 +49,41 @@ export type SentReferral = { reference: string; appCode: string; appEmail: strin
 export function ReferralOverlay({
   onClose,
   onSent,
-  signedIn = false,
+  ask = null,
 }: {
   onClose: () => void;
-  onSent: (sent: SentReferral) => void;
-  /** A signed-in patient: the form starts from their record. */
-  signedIn?: boolean;
+  onSent: (sent: SentReferral | null) => void;
+  /** A request from a signed-in account, for themselves or a family member. */
+  ask?: OpenRequest | null;
 }) {
-  useEffect(() => {
-    function onMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string } & Partial<SentReferral>;
-      if (data.type === "medisense-referral" && data.reference && data.appCode) {
-        onSent({ reference: data.reference, appCode: data.appCode, appEmail: data.appEmail ?? "" });
-      }
-      if (data.type === "medisense-referral-close") onClose();
-    }
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [onClose, onSent]);
+  useReferralMessages(onClose, (sent) =>
+    onSent(
+      sent.appCode
+        ? { reference: sent.reference, appCode: sent.appCode, appEmail: sent.appEmail ?? "" }
+        : null,
+    ),
+  );
+  const title = !ask
+    ? "Make a referral"
+    : ask.kind === "self"
+      ? "Request therapy"
+      : "Add a family member";
 
   return (
     <div data-app-screen className="absolute inset-0 z-30 flex flex-col bg-page app-safe-top">
-      <AppNavBar title="Make a referral" onBack={onClose} alwaysTitle />
+      <AppNavBar title={title} onBack={onClose} alwaysTitle />
       <p className="border-b border-border px-4 pb-2 text-center text-small text-ink-500">
-        {signedIn
-          ? "Your details are filled in from your record."
+        {ask
+          ? ask.from
+            ? "Your earlier answers are filled in."
+            : "What we already know is filled in."
           : "No account needed. Your draft is saved."}
       </p>
-      <iframe title="Referral form" src="/refer/app" className="min-h-0 w-full flex-1 border-0" />
+      <iframe
+        title={title}
+        src={ask ? requestFormUrl(ask) : "/refer/app"}
+        className="min-h-0 w-full flex-1 border-0"
+      />
     </div>
   );
 }
@@ -68,7 +97,7 @@ export function SentCard({ sent, onUseCode }: { sent: SentReferral; onUseCode: (
         <Check className="size-4" aria-hidden="true" /> Referral {sent.reference} sent
       </p>
       <p className="mt-2 text-caption text-ink-700">
-        Your MRN (medical record number). Keep it: it signs you in here.
+        Your MRN (medical record number). Keep it: with your email, it opens your referral here.
       </p>
       <div className="mt-1 flex items-center gap-2">
         <span className="flex-1 font-mono text-section font-semibold tracking-wide">
@@ -310,8 +339,8 @@ export function PendingReferral({
             {accepted ? "Your app is ready" : "Nothing to do right now"}
           </span>
           {accepted
-            ? "Enter your MRN again to open your app and meet your therapist."
-            : "When your referral is accepted, enter the same MRN again and your app opens."}
+            ? "Sign in with your email and the password Medisense gives you. If you don't have one yet, ask your care team."
+            : "When your referral is accepted, Medisense gives you a password to sign in with."}
         </p>
       </div>
 

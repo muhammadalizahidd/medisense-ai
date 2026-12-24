@@ -30,7 +30,7 @@ const isDemoAddress = (email: string) => /\.test$/i.test(email);
 export async function requestOtp(rawEmail: string): Promise<{ demoCode?: string }> {
   const email = rawEmail.trim().toLowerCase();
   const { users } = await collections();
-  const user = await users.findOne({ email, role: "client" });
+  const user = await users.findOne({ email, role: "client", login: { $ne: "managed" } });
   if (!user) {
     // Codes are for patients and families. Staff (admins and therapists) sign in with their
     // password, so a staff email gets no code and is told so plainly instead of waiting for one.
@@ -98,7 +98,7 @@ export async function verifyOtp(
   const code = rawCode.replace(/\D/g, "");
   const wrong = new UserFacingError("That code isn't right or has expired. Ask for a new one.");
   const { users } = await collections();
-  const user = await users.findOne({ email, role: "client" });
+  const user = await users.findOne({ email, role: "client", login: { $ne: "managed" } });
   if (!user?.otp || user.disabled) throw wrong;
   if (user.otp.expiresAt < new Date() || user.otp.attempts >= MAX_TRIES) {
     await users.updateOne({ _id: user._id }, { $set: { otp: null } });

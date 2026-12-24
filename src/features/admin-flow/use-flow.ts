@@ -6,12 +6,19 @@ import type { Actor, FlowAction } from "@/lib/admin-flow/actions";
 import { rollForward } from "@/lib/admin-flow/roll";
 import type { FlowState } from "@/lib/admin-flow/types";
 import { api } from "@/lib/live/client";
+import type { LoginAsk, LoginResult } from "@/lib/live/family-rules";
 
 type View = { state: FlowState; actor: Actor & { patientId?: string } };
 /** What an action answers with; inviting someone also returns their temporary password once. */
 export type Answer = View & {
   message: string;
   invite?: { email: string; temporaryPassword: string };
+  /** After accepting: how the new patient signs in. A password is in here once, never again. */
+  login?: LoginResult;
+  /** The referral a decision was made on, including one just created. */
+  referralId?: string;
+  /** Nothing was saved: the email is somebody's already and a person has to say whose. */
+  ask?: LoginAsk;
 };
 type Store = { view: View | null; error: string | null };
 

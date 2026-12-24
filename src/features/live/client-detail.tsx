@@ -10,7 +10,7 @@ import { Tag } from "@/components/ui/tag";
 import { api } from "@/lib/live/client";
 import {} from "@/lib/permissions/pages";
 import { relativeTime, shortDate, slotLabel } from "@/lib/live/time";
-import type { AssignmentDto, ClientDetailDto, DocumentDto, NeedDto } from "@/lib/live/types";
+import type { AssignmentDto, DocumentDto, NeedDto } from "@/lib/live/types";
 import { EmptyNote, needLabel, needTone, Panel, Skeleton } from "./bits";
 import {} from "./care-sheets";
 import {} from "./clinical-panel";
@@ -124,73 +124,6 @@ export function NeedPanel({
         </p>
       )}
       {need.status !== "needs-therapist" && !current && <EmptyNote title="No request on record." />}
-    </Panel>
-  );
-}
-
-export function AppAccess({
-  clientId,
-  account,
-  name,
-  mrn,
-}: {
-  clientId: string;
-  account: ClientDetailDto["account"];
-  name: string;
-  mrn: string | null;
-}) {
-  const [code, setCode] = useState<{ mrn: string; inviteExpires: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Panel
-      title="Patient app"
-      action={
-        <Tag tone={account === "Active" ? "healthy" : account === "Invited" ? "monitor" : "over"}>
-          {account}
-        </Tag>
-      }
-    >
-      {code ? (
-        <div>
-          <p className="text-small text-ink-700">App access is on. The patient signs in with:</p>
-          <p className="my-2 font-mono text-section font-semibold tracking-wide">{code.mrn}</p>
-          <p className="text-caption text-ink-500">
-            Valid until {shortDate(code.inviteExpires)}. Any password they set before no longer
-            works.
-          </p>
-        </div>
-      ) : (
-        <>
-          <p className="mb-3 text-small text-ink-700">
-            {account === "Active"
-              ? `${name.split(" ")[0]} has signed in to the app. If they've lost their phone, reset their access: they'll be signed out everywhere and sign in again with their MRN.`
-              : `${account === "Invited" ? `${name.split(" ")[0]} signs in to the app with their MRN${mrn ? ` (${mrn})` : ""}.` : "App access by MRN has expired."} Renew it if they can't sign in.`}
-          </p>
-          <Button
-            size="sm"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                setCode(await api(`/api/care/clients/${clientId}/invite`, { method: "POST" }));
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Couldn't renew app access.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {account === "Active" ? "Reset app access" : "Renew app access"}
-          </Button>
-          {error && (
-            <p role="alert" className="mt-2 text-small text-over">
-              {error}
-            </p>
-          )}
-        </>
-      )}
     </Panel>
   );
 }

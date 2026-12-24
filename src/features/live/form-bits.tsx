@@ -120,6 +120,8 @@ export function TextArea({
   return (
     <Field label={required ? label : `${label} (optional)`} hint={hint} error={error}>
       <textarea
+        // Tells the app-wide writing help to leave this box alone too.
+        data-no-assist={assist === false ? "" : undefined}
         value={value}
         rows={rows}
         maxLength={maxLength}

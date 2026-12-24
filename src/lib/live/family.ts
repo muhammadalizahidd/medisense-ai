@@ -53,6 +53,8 @@ export type FamilyPatientDto = {
 };
 
 export type FamilyDto = {
+  /** False for someone's family member, who can't add family or look at other patients. */
+  main: boolean;
   patients: FamilyPatientDto[];
   requests: {
     id: string;

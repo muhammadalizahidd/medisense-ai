@@ -311,8 +311,29 @@ export interface Offer {
   visitId?: string;
 }
 
+/** An offer that didn't lead to a visit, kept so nobody is asked again without knowing. */
+export interface PastOffer {
+  therapistId: string;
+  outcome: "declined" | "withdrawn";
+  reply?: string;
+  sentD: number;
+  endedD: number;
+}
+
 export interface Referral {
   id: string;
+  /** Never reused, unlike the REF number, so the patient made from it can't be anyone else's. */
+  uid?: string;
+  /** The answers as typed, so opening the form again shows all of them. */
+  form?: Record<string, string>;
+  pastOffers?: PastOffer[];
+  /**
+   * A declined person hears in their portal, or from an admin when they have no account
+   * ("waiting" until someone says they did).
+   */
+  told?: { state: "portal" | "waiting" | "done"; by?: string; how?: string; onD?: number };
+  /** The decline in words meant for the person, not the short reason staff filter by. */
+  declineMessage?: string;
   /**
    * The website referral this came from (its database id), when it came in through the website
    * form. Decisions here are copied back to it, so the referrer's tracking link and the patient app
@@ -365,6 +386,18 @@ export interface Referral {
   /** Came in for real, so its messages may be sent; the starting data's never are. */
   entered?: boolean;
   medicare?: string;
+  /**
+   * Sent from somebody's own account: therapy for themselves ("self") or care for a family member.
+   * Missing on every other referral.
+   */
+  request?: {
+    origin: "self" | "family";
+    by: string;
+    email: string;
+    relationship?: string;
+    /** The declined website referral it follows. */
+    previousLiveId?: string;
+  };
   /** The patient record in the live system it was matched to. */
   liveClientId?: string;
   /** Patient records it might match, found when it arrived. */

@@ -571,7 +571,9 @@ export async function participantAction(admin: UserDoc, id: ObjectId, action: Pa
         (k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]),
       );
       if (!changed.length) throw new UserFacingError("Nothing has changed.");
-      if (next.email !== before.email) {
+      const account = await users.findOne({ _id: client.userId }, { projection: { login: 1 } });
+      // A managed patient has no sign-in, so their email is only a contact detail.
+      if (next.email !== before.email && account?.login !== "managed") {
         if (!next.email) throw new UserFacingError("The account email can't be blank.");
         if (await users.findOne({ email: next.email, _id: { $ne: client.userId } })) {
           throw new UserFacingError("Another account already uses that email.", 409);

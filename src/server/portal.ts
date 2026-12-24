@@ -460,7 +460,15 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
   const mine = !u.homeClientId;
   const refs = await db.referrals
     .find({
-      $or: [...(c.mrn ? [{ mrn: c.mrn }] : []), ...(mine ? [{ "referredBy.userId": u._id }] : [])],
+      $or: [
+        ...(c.mrn ? [{ mrn: c.mrn }] : []),
+        ...(mine
+          ? [
+              { "referredBy.userId": u._id },
+              { "requestedBy.userId": u._id, origin: "self" as const },
+            ]
+          : []),
+      ],
     })
     .sort({ createdAt: -1 })
     .toArray();
@@ -481,9 +489,14 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
   const revealed = Boolean(e.ndisRevealedAt && now - e.ndisRevealedAt.getTime() < 10 * 60_000);
   const care = c.needs.map((n) => ({
     service: n.support ?? n.discipline,
-    clinician: n.therapistId ? tName(n.therapistId) : "To be assigned",
+    // Nobody is named until they say yes.
+    clinician: n.therapistId && n.status !== "waiting" ? tName(n.therapistId) : "To be assigned",
     status:
-      n.status === "completed" ? "Completed" : n.therapistId ? "Active" : "Waiting for a therapist",
+      n.status === "completed"
+        ? "Completed"
+        : n.therapistId && n.status !== "waiting"
+          ? "Active"
+          : "Finding your therapist",
   }));
 
   /* What needs the patient's attention. */
@@ -585,44 +598,47 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
               : "",
         }
       : null,
-    referrals: refs.map((r) => {
-      // Made for someone else: progress only, no actions (the participant manages their care).
-      const other =
-        r.mrn !== c.mrn && r.referredBy?.userId.equals(u._id)
-          ? `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim()
-          : null;
-      return {
-        ref: r.reference,
-        forOther: other,
-        clientId: other && r.clientId ? r.clientId.toHexString() : null,
-        submitted: r.createdAt.toISOString(),
-        status: friendly(String(r.status)),
-        services: (r.data.supports ?? []).map((sp, i) => ({
-          name: sp.support,
-          status: friendly(
-            String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
-          ),
-        })),
-        // Whoever made the referral answers what Medisense asks, for themselves or someone else.
-        actionNeeded:
-          String(r.status) === "Needs Information" ? "Send the information we asked for" : "",
-        question:
-          String(r.status) === "Needs Information"
-            ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
-            : "",
-        asked:
-          String(r.status) === "Needs Information"
-            ? (r.infoRequests.find((q) => !q.answeredAt)?.items ?? []).map((i) => i.label)
-            : [],
-        canWithdraw: !other && !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
-        // Patients see the status path only; internal notes stay with staff.
-        timeline: r.history.map((h) => ({
-          status: friendly(String(h.status)),
-          at: h.at.toISOString(),
-          note: "",
-        })),
-      };
-    }),
+    // Requests from this account have their own list, with the reason and a way to ask again.
+    referrals: refs
+      .filter((r) => !mine || !r.requestedBy?.userId.equals(u._id))
+      .map((r) => {
+        // Made for someone else: progress only, no actions (the participant manages their care).
+        const other =
+          r.mrn !== c.mrn && r.referredBy?.userId.equals(u._id)
+            ? `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim()
+            : null;
+        return {
+          ref: r.reference,
+          forOther: other,
+          clientId: other && r.clientId ? r.clientId.toHexString() : null,
+          submitted: r.createdAt.toISOString(),
+          status: friendly(String(r.status)),
+          services: (r.data.supports ?? []).map((sp, i) => ({
+            name: sp.support,
+            status: friendly(
+              String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
+            ),
+          })),
+          // Whoever made the referral answers what Medisense asks, for themselves or someone else.
+          actionNeeded:
+            String(r.status) === "Needs Information" ? "Send the information we asked for" : "",
+          question:
+            String(r.status) === "Needs Information"
+              ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
+              : "",
+          asked:
+            String(r.status) === "Needs Information"
+              ? (r.infoRequests.find((q) => !q.answeredAt)?.items ?? []).map((i) => i.label)
+              : [],
+          canWithdraw: !other && !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
+          // Patients see the status path only; internal notes stay with staff.
+          timeline: r.history.map((h) => ({
+            status: friendly(String(h.status)),
+            at: h.at.toISOString(),
+            note: "",
+          })),
+        };
+      }),
     careTeam: care,
     representatives: [
       ...familyAccess,

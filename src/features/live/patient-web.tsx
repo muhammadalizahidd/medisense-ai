@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { WelcomeHero } from "@/components/shell/welcome-hero";
 import { PageGuideButton } from "@/components/shell/page-guide";
 import { ThemeMenu } from "@/components/shell/theme-menu";
@@ -83,7 +83,9 @@ import { FamilyFlowPanel } from "@/features/admin-flow/family-flow";
 import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 import { ChatThread } from "./chat-thread";
 import { useConversations } from "./conversations";
+import { MyRequests, RequestButtons, useCareRequests, type OpenRequest } from "./care-requests";
 import { TextArea, TextField } from "./form-bits";
+import { PatientStarter, RequestSheet } from "./patient-starter";
 
 /* -------------------------------------------------------------------- navigation */
 
@@ -126,7 +128,7 @@ const TITLES: Record<View, { title: string; line: string }> = {
   home: { title: "Home", line: "" },
   family: {
     title: "My family",
-    line: "Everyone on your account, and requests to add someone you care for.",
+    line: "Everyone on your account, and your requests to add someone.",
   },
   appointments: {
     title: "Appointments",
@@ -146,7 +148,7 @@ const TITLES: Record<View, { title: string; line: string }> = {
   },
   messages: { title: "Messages", line: "Secure messages with your care team." },
   payments: { title: "Funding and payments", line: "Your funding, invoices and receipts." },
-  referrals: { title: "Referrals", line: "Referrals you've made and anything we still need." },
+  referrals: { title: "Referrals", line: "Ask for care, and see what we still need." },
   account: {
     title: "Account and security",
     line: "Your details, how we contact you, and who can see your record.",
@@ -189,11 +191,13 @@ async function act(body: Record<string, unknown>, reload: () => void, done?: str
 /* -------------------------------------------------------------------- shell */
 
 export function PatientWebPortal() {
-  const { user, loading } = useSession();
+  const { user, loading, reload: reloadUser } = useSession();
   const [view, setView] = useView();
   const [look, setLook] = usePortalLook();
   const [asking, setAsking] = useState(false);
-  const signedIn = user?.role === "client";
+  const isUser = user?.role === "client";
+  // Someone who isn't a patient, and manages nobody yet, has no record to load.
+  const signedIn = isUser && !user.notPatient;
   const home = useResource<ClientHomeDto>(signedIn ? "/api/care/me" : null, (e) =>
     ["care", "notification"].includes(e.type),
   );
@@ -210,6 +214,7 @@ export function PatientWebPortal() {
   const viewing = patients.find((x) => x.active);
   // On a linked patient, only the pages staff shared are offered (the server enforces it too).
   const allowed = (v: View) => {
+    if (v === "family") return family.data?.main !== false;
     const need = VIEW_SCOPE[v];
     return !need || !viewing?.scope || viewing.scope.includes(need);
   };
@@ -223,6 +228,7 @@ export function PatientWebPortal() {
         <Skeleton className="h-64" />
       </div>
     );
+  if (isUser && !signedIn) return <PatientStarter user={user} onAccepted={reloadUser} />;
   if (!signedIn) {
     return (
       <main className="grid min-h-dvh place-items-center bg-page p-6">
@@ -325,7 +331,13 @@ export function PatientWebPortal() {
           page={view === "home" ? "Home" : page.title}
           name={user.name}
           email={user.email}
-          viewing={viewing && viewing.relationship !== "Self" ? viewing.name : null}
+          viewing={
+            viewing &&
+            viewing.relationship !== "Self" &&
+            patients.some((x) => x.relationship === "Self")
+              ? viewing.name
+              : null
+          }
           onAccount={() => setView("account")}
           brand={{
             active: look === "medisense",
@@ -915,6 +927,8 @@ function MyPatientsView({
   const [sent, setSent] = useState<string | null>(null);
   const [editing, setEditing] = useState<FamilyDto["requests"][number] | null>(null);
   const [withdrawing, setWithdrawing] = useState<FamilyDto["requests"][number] | null>(null);
+  const requests = useCareRequests();
+  const [ask, setAsk] = useState<OpenRequest | null>(null);
   if (!family) return <Skeleton className="h-64" />;
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm({ ...form, [k]: v });
@@ -928,8 +942,24 @@ function MyPatientsView({
     [ShieldCheck, "Medisense checks", "Staff confirm the record and your authority to see it."],
     [CircleCheck, "You're linked", "Switch to them from the menu, with only what was shared."],
   ];
+  if (!family.main)
+    return (
+      <EmptyNote title="Your care is managed from a family account.">
+        Family members are added and managed from there.
+      </EmptyNote>
+    );
   return (
     <div className="flex flex-col gap-8">
+      {ask && (
+        <RequestSheet
+          ask={ask}
+          onClose={() => setAsk(null)}
+          onSent={() => {
+            setAsk(null);
+            requests.reload();
+          }}
+        />
+      )}
       {editing && (
         <EditRequestSheet
           request={editing}
@@ -1043,20 +1073,28 @@ function MyPatientsView({
             </li>
           ))}
           <li>
-            <a
-              href={`#${formRef}`}
-              className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-border-strong bg-surface/60 p-5 text-center text-ink-700 transition-colors hover:border-accent hover:text-accent hover:no-underline"
+            <button
+              type="button"
+              onClick={() => setAsk({ kind: "family" })}
+              className="flex h-full min-h-48 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-border-strong bg-surface/60 p-5 text-center text-ink-700 transition-colors hover:border-accent hover:text-accent hover:no-underline"
             >
               <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent">
                 <UserPlus className="size-6" aria-hidden="true" />
               </span>
-              <span className="text-small font-semibold">Add someone you care for</span>
+              <span className="text-small font-semibold">Add a family member</span>
               <span className="max-w-56 text-caption text-ink-500">
-                A child, or someone you&apos;re the authorised representative of
+                Someone who isn&apos;t a Medisense patient yet
               </span>
-            </a>
+            </button>
           </li>
         </ul>
+      </section>
+
+      <section aria-labelledby="family-requests">
+        <h2 id="family-requests" className="mb-3 text-section font-semibold text-ink-900">
+          Family requests
+        </h2>
+        <MyRequests requests={requests} only="family" onOpen={setAsk} />
       </section>
 
       <div className="grid items-start gap-6 xl:grid-cols-5">
@@ -1081,7 +1119,7 @@ function MyPatientsView({
               An MRN alone never opens a record, and staff can remove access at any time.
             </p>
           </Card>
-          <Card title="Your requests">
+          <Card title="Your link requests">
             {family.requests.length === 0 ? (
               <div className="flex items-center gap-4 rounded-control border border-dashed border-border-strong p-4">
                 <span className="grid size-10 flex-none place-items-center rounded-full bg-sunken text-ink-500">
@@ -1557,27 +1595,44 @@ function HomeView({
         </Card>
         <Card title="Your care team" action={<More onClick={() => go("messages")}>Messages</More>}>
           <ul className="flex flex-col gap-3">
-            {home.team.length === 0 ? (
-              <p className="text-small text-ink-500">Your therapist appears here once assigned.</p>
-            ) : (
-              home.team.map((t) => (
+            {home.needs
+              .filter((n) => n.status === "needs-therapist")
+              .map((n) => (
                 <li
-                  key={t.therapistName + t.discipline}
-                  className="flex items-center gap-3 rounded-control border border-border bg-canvas p-3"
+                  key={n.id}
+                  className="rounded-control border border-dashed border-border-strong bg-canvas p-3"
                 >
-                  <Avatar name={t.therapistName} size={44} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-small font-semibold text-ink-900">
-                      {t.therapistName}
-                    </span>
-                    <span className="block text-caption text-ink-500">{t.discipline}</span>
+                  <span className="block text-small font-semibold text-ink-900">
+                    Finding your therapist
                   </span>
-                  <Button size="sm" variant="soft" onClick={() => go("messages")}>
-                    <MessageCircle className="size-3.5" aria-hidden="true" /> Message
-                  </Button>
+                  <span className="block text-caption text-ink-500">
+                    {n.support}. We&apos;ll tell you once your first visit is set.
+                  </span>
                 </li>
-              ))
-            )}
+              ))}
+            {home.team.length === 0
+              ? home.needs.length === 0 && (
+                  <li className="text-small text-ink-500">
+                    Your therapist appears here once assigned.
+                  </li>
+                )
+              : home.team.map((t) => (
+                  <li
+                    key={t.therapistName + t.discipline}
+                    className="flex items-center gap-3 rounded-control border border-border bg-canvas p-3"
+                  >
+                    <Avatar name={t.therapistName} size={44} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-small font-semibold text-ink-900">
+                        {t.therapistName}
+                      </span>
+                      <span className="block text-caption text-ink-500">{t.discipline}</span>
+                    </span>
+                    <Button size="sm" variant="soft" onClick={() => go("messages")}>
+                      <MessageCircle className="size-3.5" aria-hidden="true" /> Message
+                    </Button>
+                  </li>
+                ))}
           </ul>
           <div className="mt-auto grid grid-cols-3 gap-2 pt-4">
             {(
@@ -2937,46 +2992,9 @@ function PaymentsView({ d }: { d: PortalDto }) {
 
 /* -------------------------------------------------------------------- referrals */
 
-/**
- * Make a referral without leaving the portal: the same form as the patient app (it starts from the
- * patient's record), in a large centred modal. The form tells this page when it's sent or closed.
- */
-function ReferralModal({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
-  useEffect(() => {
-    function onMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string; reference?: string };
-      if (data.type === "medisense-referral" && data.reference) {
-        toast(`Referral ${data.reference} sent`, {
-          tone: "success",
-          detail: "The care team will be in touch. You can follow it here.",
-        });
-        onSent();
-      }
-      if (data.type === "medisense-referral-close") onClose();
-    }
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [onClose, onSent]);
-  return (
-    <Sheet
-      title="Make a referral"
-      description="Your details are filled in from your record. Your draft is saved as you go."
-      onClose={onClose}
-      size="lg"
-      fluid
-    >
-      <iframe
-        title="Referral form"
-        src="/refer/app"
-        className="h-[70vh] w-full rounded-card border border-border bg-page"
-      />
-    </Sheet>
-  );
-}
-
 function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
-  const [making, setMaking] = useState(false);
+  const requests = useCareRequests();
+  const [ask, setAsk] = useState<OpenRequest | null>(null);
   // Opened from a notification (?ref=…): that referral shows at once. The view renders only
   // after the portal data loads in the browser, so reading the address here is safe.
   const [open, setOpen] = useState<string | null>(() =>
@@ -2986,23 +3004,27 @@ function ReferralsView({ d, reload }: { d: PortalDto; reload: () => void }) {
   const me = d.profile.legalName || d.profile.preferredName || "You";
   return (
     <div className="flex flex-col gap-6">
-      {making && (
-        <ReferralModal
-          onClose={() => setMaking(false)}
+      {ask && (
+        <RequestSheet
+          ask={ask}
+          onClose={() => setAsk(null)}
           onSent={() => {
-            setMaking(false);
-            reload();
+            setAsk(null);
+            requests.reload();
           }}
         />
       )}
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={() => setMaking(true)}>
-          <ClipboardList className="size-4" aria-hidden="true" /> Make a new referral
-        </Button>
-      </div>
+      <RequestButtons data={requests.data} onOpen={setAsk} />
+      <section aria-labelledby="my-requests">
+        <h2 id="my-requests" className="mb-3 text-section font-semibold text-ink-900">
+          My requests
+        </h2>
+        <MyRequests requests={requests} onOpen={setAsk} />
+      </section>
+      <h2 className="text-section font-semibold text-ink-900">Referrals</h2>
       {d.referrals.length === 0 ? (
         <EmptyNote title="No referrals.">
-          Referrals you make appear here with their progress.
+          Referrals someone else made for you appear here with their progress.
         </EmptyNote>
       ) : (
         <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">

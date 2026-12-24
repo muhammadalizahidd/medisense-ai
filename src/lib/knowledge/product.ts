@@ -22,7 +22,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /lifecycle|journey|end to end|end-to-end|whole (flow|process|workflow)|referral to discharge|patient workflow|how does medisense work/,
     summary:
-      "Every patient follows twelve steps from the functional requirements: referral, completeness check, intake review, clinical triage, funding and consent, matching, booking, assessment, clinical recommendation, therapy sessions, invoicing, then review and discharge. Rules and AI help at each step; a person approves every decision.",
+      "Every patient follows twelve steps from the functional requirements: referral, completeness check, intake review, a clinical check when a risk is reported, acceptance, matching, booking, assessment, clinical recommendation, therapy sessions, invoicing, then review and discharge. Rules and AI help at each step; a person approves every decision.",
     steps: [
       {
         label: "1. Referral",
@@ -39,19 +39,19 @@ export const productTopics: ProductTopic[] = [
       {
         label: "3. Intake review",
         detail:
-          "The Intake Officer opens the referral in the one intake form, checks gaps, requests information through the tracking link, sets the region and sends it to clinical review.",
+          "An admin opens the referral in the Referrals inbox, checks the gaps and can ask for more information. Whoever sent it answers from their tracking link or their own account.",
         href: "/care/referrals",
       },
       {
-        label: "4. Clinical triage",
+        label: "4. Clinical check, when a risk is reported",
         detail:
-          "A Clinical Lead records the clinical review in the same intake form: accept, waitlist, decline or ask for more. A reported risk (Yes or Unknown) must be managed and given a precaution before acceptance.",
+          "Only a referral that reports a risk waits here. A Clinical Lead reads it and records what must be in place before an admin can accept it.",
         href: "/care/referrals",
       },
       {
-        label: "5. Funding and consent",
+        label: "5. Acceptance",
         detail:
-          "Funding verified or a documented exception, agreement signed, consent recorded. Accepting creates the patient with one service request per support, each accepted, waitlisted or declined on its own, and gives the participant an MRN (MRN-DDMMYYYY-0001) that signs them in to the patient app. The detailed NDIS plan, budgets, payers and service agreement are kept in Funding and agreements.",
+          "An admin accepts, waitlists or declines each service; declining needs a reason. Accepting creates the patient record and MRN (MRN-DDMMYYYY-0001) and shows the sign-in once: an email and a temporary password for the admin to pass on. A family member with no email of their own is managed from the account that added them. The detailed NDIS plan, budgets, payers and service agreement are kept in Funding and agreements.",
         href: "/care/referrals",
       },
       {
@@ -107,7 +107,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /referral|refer\b|intake|tracking link|reference|msr-|needs information|waitlist|duplicate|completeness/,
     summary:
-      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Add referral, Add patient and Book visit all use the same short intake form: patient, funding and contact (emergency contact, referrer), what they need (therapy, home visit, clinic or telehealth, how soon, reason, optional safety alerts), address, therapist (search or Auto-match, which only orders the list), time, and consent. Booking is optional when adding a patient: without a visit, what they need waits for a therapist, most urgent first. Anything the form doesn't ask (NDIS plan details, a child's representative, communication needs) is left pending for Complete intake. Each gets a reference and a private tracking link that shows progress only, never personal details. The referral moves through: Submitted → Under Admin Review → Needs Information (if asked) → Clinical Triage → Funding Review → Accepted, or Waitlisted, Declined or Withdrawn. Closed after discharge.",
+      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Add patient opens one form that checks the details, sets up the patient portal and can offer the patient to a therapist straight away; Accept and match on a referral opens the same form filled in. A reported risk is saved for the Clinical Lead's check first. Book visit uses a short intake form: patient, funding and contact (emergency contact, referrer), what they need (therapy, home visit, clinic or telehealth, how soon, reason, optional safety alerts), address, therapist (search or Auto-match, which only orders the list), time, and consent. Booking is optional when adding a patient: without a visit, what they need waits for a therapist, most urgent first. Anything the form doesn't ask (NDIS plan details, a child's representative, communication needs) is left pending for Complete intake. Each gets a reference and a private tracking link that shows progress only, never personal details. People with an account ask for therapy, or add a family member, from their portal or app; those requests arrive in the same inbox, marked with where they came from. An admin accepts or declines, then matches a therapist. The therapist approves or declines the offer, and a declined offer returns to the admin, who can choose anyone, including the same therapist. A declined person is told why and can ask again. The person who sent it sees: Sent, Being reviewed, Information needed, Waitlisted, Accepted, Declined or Withdrawn.",
     steps: [
       {
         label: "Form",
@@ -133,9 +133,11 @@ export const productTopics: ProductTopic[] = [
       },
     ],
     rules: [
-      "Only a Clinical Lead or Super Admin makes the triage decision.",
+      "An admin who processes referrals accepts and declines them. A reported risk needs a Clinical Lead's check first.",
       "Unknown risk is treated as needing review: absence of information is not proof of no risk.",
-      "Accepting needs triage acceptance, a funding review, consent, a region and a duplicate decision.",
+      "Accepting needs a decision on every service, an email for the portal (or the account that will manage the person), and a decision on any possible duplicate.",
+      "An adult managed from someone else's account must have agreed to it.",
+      "Declining needs a reason.",
     ],
   },
   {
@@ -462,7 +464,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /patient app|portal|my care|check.?in|acknowledg|home activit|booking request|ndis number|upload|pay (an )?invoice|correction/,
     summary:
-      "Patients and families use the patient app (sign in with the MRN) to see what needs their attention, manage visits, read their shared plan, complete check-ins, keep their profile current, view released documents, upload their own and pay invoices.",
+      "Patients and families use the patient app or the patient portal on the web to see what needs their attention, manage visits, read their shared plan, complete check-ins, keep their profile current, view released documents, upload their own and pay invoices.",
     steps: [
       {
         label: "Home",
@@ -855,7 +857,7 @@ export const productTopics: ProductTopic[] = [
     title: "The patient app",
     keywords: /patient app|mobile|family|\bmrn\b|sign in|activate|my care|participant app/,
     summary:
-      "Patients and families sign in at /mobile/patient with the participant's MRN (format MRN-DDMMYYYY-0001), issued when the referral is accepted; MRN access lasts 365 days and staff can reissue it. Tabs: Home (next visit, care team, visits to rate), Visits (confirm, join video, cancel or change with the 48-hour rule), My care (approved goals, released reports, discharge advice, invoices), Messages (live chat with therapists) and Me (contact and emergency details).",
+      "Patients and families sign in on the web or in the app with their email and password. The password is temporary at first: an admin gets it when the referral is accepted, or from Patient portal on the patient's record, passes it on, and the patient changes it. Patients who haven't been given a password yet still sign in with their email and MRN; issuing a password ends that. Anyone 18 or over can create an account at /register. A new account isn't a patient until they request therapy and an admin accepts. The main account sees and manages every family member on it; a family member with their own sign-in sees only their own record and can't add family. The same place shows who issued it, whether it was passed on, the last sign-in and the family on the account. Tabs: Home (next visit, care team, visits to rate), Visits (confirm, join video, cancel or change with the 48-hour rule), My care (approved goals, released reports, discharge advice, invoices), Messages (live chat with therapists) and Me (contact and emergency details).",
     steps: [],
     rules: ["Patients see plain summaries only: no SOAP notes, risks, assessments or recordings."],
   },
@@ -1069,7 +1071,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /role|privacy|permission|access|who can|clinical lead|intake officer|finance|super admin|audit|demo account|sign in|log ?in|morgan|sam|jo marsh|neil/,
     summary:
-      "Demo accounts (one click on the login page under Demo accounts): Neil Hensley is Super Admin and Clinical Lead (approves clinical triage, registration and checks and anything a manager can). Jo Marsh is Intake Officer, Scheduler, Finance Officer and Therapist Coordinator (adds and manages therapists, verifies funding evidence, prepares and issues invoices). Morgan Blake is Finance Manager (approves credits, write-offs, refunds and rate overrides). Sam Rivera is Intake Officer and Scheduler only (records and uploads, but can't verify funding or change billing). Therapists such as Emma Clarke and Daniel Okafor see only their own patients. Patients sign in to the patient app with their MRN.",
+      "Demo accounts (one click on the login page under Demo accounts): Neil Hensley is Super Admin and Clinical Lead (checks reported risks, approves registration and checks and anything a manager can). Jo Marsh is Intake Officer, Scheduler, Finance Officer and Therapist Coordinator (adds and manages therapists, verifies funding evidence, prepares and issues invoices). Morgan Blake is Finance Manager (approves credits, write-offs, refunds and rate overrides). Sam Rivera is Intake Officer and Scheduler only (records and uploads, but can't verify funding or change billing). Therapists such as Emma Clarke and Daniel Okafor see only their own patients. Patients sign in with their email and password, or their email and MRN until a password is issued.",
     steps: [],
     rules: [
       "Therapists see and edit only their own patients' clinical records; a Clinical Lead reads them; other admins see statuses only.",
@@ -1089,7 +1091,7 @@ export const productTopics: ProductTopic[] = [
     steps: [
       {
         label: "Referrals and intake",
-        detail: "New and in-progress referrals, triage and funding review.",
+        detail: "New and in-progress referrals: check, accept, decline and match a therapist.",
         href: "/care/referrals",
       },
       { label: "Patients", detail: "All participants and their records.", href: "/care" },
@@ -1118,7 +1120,11 @@ export const productTopics: ProductTopic[] = [
         detail: "Agenda, visit start, change requests and billing confirmations.",
         href: "/therapist/schedule",
       },
-      { label: "Patient app", detail: "Sign in with the MRN.", href: "/mobile/patient" },
+      {
+        label: "Patient app",
+        detail: "Sign in with the email and password.",
+        href: "/mobile/patient",
+      },
     ],
     rules: ["Sections marked Sample in the sidebar show demonstration screens, not live records."],
   },

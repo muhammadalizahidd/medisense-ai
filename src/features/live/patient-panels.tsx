@@ -202,6 +202,8 @@ export function PasswordForm({
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [code, setCode] = useState("");
+  const [current, setCurrent] = useState("");
+  const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState<{ note: string; demo: string | null } | null>(null);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({
     busy: false,
@@ -211,6 +213,8 @@ export function PasswordForm({
   // The sign-in check is cached for a moment, so a fresh save counts before it shows.
   const [saved, setSaved] = useState(false);
   const hasPassword = Boolean(data?.hasPassword) || saved;
+  // Knowing the current password is proof enough, and works before email is connected.
+  const byPassword = hasPassword && !forgot;
 
   const typed = (set: (value: string) => void) => (value: string) => {
     set(value);
@@ -248,7 +252,9 @@ export function PasswordForm({
       });
     if (password !== again)
       return setState({ busy: false, error: "The two passwords don't match.", done: false });
-    if (!/^\d{6}$/.test(code))
+    if (byPassword && !current)
+      return setState({ busy: false, error: "Enter your current password.", done: false });
+    if (!byPassword && !/^\d{6}$/.test(code))
       return setState({
         busy: false,
         error: "Enter the 6-digit code from the email.",
@@ -256,7 +262,9 @@ export function PasswordForm({
       });
     setState({ busy: true, error: null, done: false });
     try {
-      await api("/api/me/sign-in", { body: { password, code } });
+      if (byPassword) await api("/api/me/password", { body: { current, next: password } });
+      else await api("/api/me/sign-in", { body: { password, code } });
+      setCurrent("");
       setPassword("");
       setAgain("");
       setCode("");
@@ -307,6 +315,11 @@ export function PasswordForm({
           ? `You sign in with ${data?.email ?? "your email"} and your password, or with a code sent to your email. Change or reset your password here.`
           : `Right now you sign in with a code sent to ${data?.email ?? "your email"}. Set a password to sign in with your email and password instead.`}
       </p>
+      {byPassword && (
+        <Field label="Current password">
+          <PasswordInput value={current} onChange={typed(setCurrent)} />
+        </Field>
+      )}
       <Field
         label={hasPassword ? "New password" : "Password"}
         hint={`At least ${PASSWORD_MIN} characters.`}
@@ -316,25 +329,36 @@ export function PasswordForm({
       <Field label="Password again">
         <PasswordInput value={again} onChange={typed(setAgain)} />
       </Field>
-      <Field
-        label="Code from your email"
-        hint={sent ? sent.note : "To confirm it's you, we email you a 6-digit code."}
-      >
-        <span className="flex gap-2">
-          <input
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder="123456"
-            value={code}
-            onChange={(e) => typed(setCode)(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className={cn(inputClass, "min-w-0 flex-1 font-mono tracking-[0.3em]")}
-          />
-          <Button type="button" onClick={() => void sendCode()} disabled={state.busy || !data}>
-            {sent ? "Send again" : "Email me a code"}
-          </Button>
-        </span>
-      </Field>
+      {hasPassword && (
+        <button
+          type="button"
+          onClick={() => setForgot(!forgot)}
+          className="cursor-pointer self-start text-small font-semibold text-accent"
+        >
+          {forgot ? "Use my current password" : "I don't remember my current password"}
+        </button>
+      )}
+      {!byPassword && (
+        <Field
+          label="Code from your email"
+          hint={sent ? sent.note : "To confirm it's you, we email you a 6-digit code."}
+        >
+          <span className="flex gap-2">
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="123456"
+              value={code}
+              onChange={(e) => typed(setCode)(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              className={cn(inputClass, "min-w-0 flex-1 font-mono tracking-[0.3em]")}
+            />
+            <Button type="button" onClick={() => void sendCode()} disabled={state.busy || !data}>
+              {sent ? "Send again" : "Email me a code"}
+            </Button>
+          </span>
+        </Field>
+      )}
       {sent?.demo && (
         <p className="text-caption text-ink-500">
           Demo account: your code is{" "}

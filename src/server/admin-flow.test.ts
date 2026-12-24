@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowState } from "@/lib/admin-flow/types";
 import type { UserDoc } from "./models";
@@ -47,7 +48,7 @@ vi.mock("./db", () => {
   };
 });
 
-import { actOnFlow, loadFlow } from "./admin-flow";
+import { actOnFlow, loadFlow, viewFor } from "./admin-flow";
 
 const memory = globalThis as { __medisenseFlow?: FlowState };
 const saved = () => db.doc as Doc;
@@ -105,5 +106,48 @@ describe("the saved workflow", () => {
     await expect(actOnFlow(sarah, draft(71))).rejects.toThrow();
     db.down = false;
     expect(saved().rev).toBe(rev);
+  });
+});
+
+describe("what a portal account sees", () => {
+  const clientId = new ObjectId();
+  const account = (name: string, more: Partial<UserDoc> = {}) =>
+    ({ name, role: "client", clientId, ...more }) as UserDoc;
+  const seen = (user: UserDoc, state: FlowState) => viewFor(user, state).state;
+
+  it("is nobody's record when its own isn't in the workflow, even with the same name", async () => {
+    const state = structuredClone(await loadFlow());
+    for (const p of state.patients) p.liveClientId = undefined;
+    for (const user of [account("New Person"), account("Harper Nguyen")]) {
+      const view = seen(user, state);
+      expect(view.patients).toEqual([]);
+      expect(view.visits).toEqual([]);
+      expect(view.changes).toEqual([]);
+      expect(view.notices).toEqual([]);
+      expect(view.appRequests).toEqual([]);
+      expect(view.therapists).toEqual([]);
+    }
+    await expect(
+      actOnFlow(account("New Person", { clientId: new ObjectId() }), {
+        type: "app.create",
+        patientId: "harper-nguyen",
+      }),
+    ).rejects.toThrow(/No patient is linked/);
+  });
+
+  it("is its own patient, found by record id", async () => {
+    const state = structuredClone(await loadFlow());
+    const harper = state.patients.find((p) => p.id === "harper-nguyen");
+    if (harper) harper.liveClientId = clientId.toHexString();
+    const view = seen(account("Any Name"), state);
+    expect(view.patients.map((p) => p.id)).toEqual(["harper-nguyen"]);
+    expect(view.visits.length).toBeGreaterThan(0);
+    expect(view.visits.every((v) => v.patientId === "harper-nguyen")).toBe(true);
+    // A linked patient whose appointments aren't shared.
+    const limited = account("Any Name", {
+      homeClientId: new ObjectId(),
+      accessScope: ["Documents"],
+    });
+    expect(seen(limited, state).visits).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import { isSuperAdmin } from "./can";
 /** Pages anyone can open, signed in or not: they handle their own sign-in or need none. */
 export const PUBLIC = [
   "/login",
+  "/register",
   "/refer",
   "/join/",
   "/checkin/",

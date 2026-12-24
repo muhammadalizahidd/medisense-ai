@@ -1,8 +1,9 @@
 "use client";
 
 import { Plus, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import type { PendingIntakeDto } from "@/lib/live/intake";
 import { PageHeader } from "@/components/ui/page";
@@ -58,6 +59,7 @@ export function PatientsHub() {
   const canRequests = canOpenPage("/care/patient-requests", access);
   const canBook = canOpenPage("/care/schedule", access);
   const canIntake = canReferrals || canBook;
+  const router = useRouter();
   const query = useIntakeQuery();
   const [adding, setAdding] = useState<AddKind | null>(null);
   const [fill, setFill] = useState<ReferralInput | null>(null);
@@ -67,12 +69,16 @@ export function PatientsHub() {
   // Opened on the next tick so the modal only ever renders in the browser, never on the server.
   useEffect(() => {
     if (!wanted) return undefined;
+    if (wanted === "patient" && canReferrals) {
+      router.replace("/care/referrals/new?patient=1");
+      return undefined;
+    }
     const timer = setTimeout(() => {
       setAdding(wanted);
       setFill(fromAi ? readFill() : null);
     }, 0);
     return () => clearTimeout(timer);
-  }, [wanted, fromAi]);
+  }, [wanted, fromAi, canReferrals, router]);
   const closeAdd = () => {
     clearFill();
     setAdding(null);
@@ -121,11 +127,11 @@ export function PatientsHub() {
                 Add referral
               </ButtonLink>
             )}
-            {canBook && (
-              <Button variant="primary" onClick={() => setAdding("patient")}>
+            {canReferrals && (
+              <ButtonLink variant="primary" href="/care/referrals/new?patient=1">
                 <UserPlus className="size-4" aria-hidden="true" />
                 Add patient
-              </Button>
+              </ButtonLink>
             )}
           </div>
         }

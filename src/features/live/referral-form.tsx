@@ -1310,9 +1310,8 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
             </Button>
           </div>
           <p className="mt-2 text-caption text-ink-700">
-            Keep this MRN. You open the Medisense patient app, choose <strong>I have an MRN</strong>{" "}
-            and enter it. Until the referral is accepted it shows progress; once accepted, the same
-            MRN opens the app.
+            Keep this MRN. With the email on this referral, it shows progress in the Medisense
+            patient app. It never opens anything on its own.
           </p>
         </div>
         <div className="mt-5 rounded-control border border-border bg-canvas p-4 text-left">

@@ -101,7 +101,7 @@
 
 ## 12. Never change
 
-Routes, functionality, workflows and business rules: Clinical Lead-only triage, risk needs a plan + precaution, no assignment if credentials, scope or risk fail, signed records change only by amendment, patients never see clinical notes, risks or recordings, recording off by default, Finance-only invoices with no clinical narrative, the 48-hour rule, discharge needs outcomes and a signature. Sample modules keep their figures (293 patients, 351 places, 83%, Sarah 27/25, Emma 18/24).
+Routes, functionality, workflows and business rules: an admin accepts referrals and matches the therapist, but a reported risk needs a Clinical Lead's check first (decided 24 Dec 2026, replacing Clinical Lead-only triage), risk needs a plan + precaution, no assignment if credentials, scope or risk fail, signed records change only by amendment, patients never see clinical notes, risks or recordings, recording off by default, Finance-only invoices with no clinical narrative, the 48-hour rule, discharge needs outcomes and a signature. Sample modules keep their figures (293 patients, 351 places, 83%, Sarah 27/25, Emma 18/24).
 
 ## 13. Clinical Ink (default theme, approved 14 Dec 2026)
 

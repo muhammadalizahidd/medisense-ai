@@ -48,7 +48,9 @@ import {
 } from "@/lib/admin-flow/types";
 import { AddEmail } from "./add-email";
 import { PhoneCall } from "./phone-call";
+import { TellThem, waitingToHear } from "./tell-them";
 import { act, useQueryParam } from "./use-flow";
+import { originLabel } from "./request-origin";
 import {
   ChannelBadge,
   CheckPill,
@@ -87,6 +89,10 @@ const shortChannel: Record<Channel, string> = {
   "From our team": "Our team",
 };
 
+const ORIGINS = ["referral", "family", "self"] as const;
+type Origin = (typeof ORIGINS)[number];
+const originOf = (r: Referral): Origin => r.request?.origin ?? "referral";
+
 export function ReferralsInbox() {
   return <FlowScreen>{(state, actor) => <InboxView state={state} me={actor.name} />}</FlowScreen>;
 }
@@ -104,10 +110,13 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
   const [query, setQuery] = useState("");
   const [program, setProgram] = useState("all");
   const [owner, setOwner] = useState("all");
+  const [origin, setOrigin] = useState<Origin | "all">("all");
   const counts = referralCounts(state);
   const emails = (stage === "open" || stage === "to-check" ? emailsWaiting(state) : [])
     .filter((e) => channel === "all" || e.via === channel)
-    .filter(() => program === "all" && owner === "all")
+    .filter(
+      () => program === "all" && owner === "all" && (origin === "all" || origin === "referral"),
+    )
     .filter((e) => {
       const a = answersFrom(e.fields);
       return `${a.first} ${a.last} ${e.from.name} ${e.subject}`
@@ -123,6 +132,7 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
     return stageRows
       .filter((r) => channel === "all" || r.channel === channel)
       .filter((r) => program === "all" || r.program === program)
+      .filter((r) => origin === "all" || originOf(r) === origin)
       .filter((r) => (owner === "all" ? true : owner === "none" ? !r.owner : r.owner === owner))
       .filter(
         (r) =>
@@ -132,7 +142,7 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
           r.referrer.phone?.replace(/\s/g, "").includes(q.replace(/\s/g, "")),
       )
       .sort((a, b) => a.receivedD - b.receivedD || a.receivedMin - b.receivedMin);
-  }, [stageRows, channel, program, owner, query]);
+  }, [stageRows, channel, program, owner, origin, query]);
 
   const owners = [...new Set(state.referrals.map((r) => r.owner).filter((o): o is string => !!o))];
   const last30 = [...state.referrals, ...state.pastReferrals].filter(
@@ -179,6 +189,8 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
         <Reach icon={Building2}>My Aged Care</Reach>
         <span className="ml-auto text-ink-500">Last 30 days: {last30} referrals</span>
       </div>
+
+      <TellThem referrals={waitingToHear(state)} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <StageCard
@@ -258,6 +270,19 @@ function InboxView({ state, me }: { state: FlowState; me: string }) {
           );
         })}
         <div className="ml-auto flex gap-2">
+          <Select
+            value={origin}
+            onChange={(e) => setOrigin(ORIGINS.find((x) => x === e.target.value) ?? "all")}
+            chip
+            prefix="From"
+          >
+            <option value="all">Anywhere</option>
+            {ORIGINS.map((o) => (
+              <option key={o} value={o}>
+                {originLabel[o]}
+              </option>
+            ))}
+          </Select>
           <Select
             value={program}
             onChange={(e) => setProgram(e.target.value)}
@@ -454,8 +479,12 @@ function Row({ r, me }: { r: Referral; me: string }) {
         <span className="flex items-start gap-3">
           <ChannelBadge channel={r.channel} />
           <span>
-            <span className="block font-semibold text-ink-900">{r.channel}</span>
-            <span className="text-ink-500">{[cameHow, ...rest].join(" · ")}</span>
+            <span className="block font-semibold text-ink-900">
+              {r.request ? originLabel[r.request.origin] : r.channel}
+            </span>
+            <span className="text-ink-500">
+              {r.request ? `Sent by ${r.request.by}` : [cameHow, ...rest].join(" · ")}
+            </span>
           </span>
         </span>
       </td>

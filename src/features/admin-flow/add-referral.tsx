@@ -36,6 +36,11 @@ import {
   type Referral,
 } from "@/lib/admin-flow/types";
 import { buildChecks, disciplinesOf, SERVICES } from "@/lib/admin-flow/intake";
+import { api } from "@/lib/live/client";
+import type { LoginAsk, LoginResult } from "@/lib/live/family-rules";
+import type { PortalAccessDto } from "@/lib/live/types";
+import { MatchInForm, offerFrom, type FormOffer } from "./match-in-form";
+import { LoginDetails, PortalAccessFields, type PortalAccess } from "./portal-access";
 import { act, useQueryParam } from "./use-flow";
 import { channelIcon, FlowScreen } from "./ui";
 import { must } from "@/lib/admin-flow/time";
@@ -73,6 +78,8 @@ const SECTIONS = [
   "Health and safety",
   "Supports requested",
 ];
+/** Shown when the form also accepts the person. */
+const ACCEPT_SECTIONS = [...SECTIONS, "Patient portal", "Match a therapist"];
 
 type Form = Record<string, string>;
 type YesNo = "" | "yes" | "no";
@@ -165,7 +172,7 @@ export function AddReferral() {
 
 function fromReferral(r: Referral): Form {
   const [street = "", rest = ""] = r.address.split(", ");
-  return {
+  const known = {
     referrerType: r.referrer.type,
     referrerName: r.referrer.name,
     org: r.referrer.org ?? "",
@@ -185,6 +192,7 @@ function fromReferral(r: Referral): Form {
     signWho: "Guardian or nominee",
     bookName: r.bookingContact.name,
     bookPhone: r.bookingContact.phone,
+    bookEmail: r.bookingContact.email ?? "",
     bookBest: r.bookingContact.best ?? "",
     scName: r.coordinator?.name ?? "",
     scPhone: r.coordinator?.phone ?? "",
@@ -195,11 +203,48 @@ function fromReferral(r: Referral): Form {
     goals: r.goals ?? "",
     comments: r.comments ?? "",
   };
+  if (!r.form) return known;
+  // The kept answers are fuller, but joining a duplicate can have corrected these since.
+  const { first, last, dob, suburb, postcode, bookName, bookPhone, diagnosis } = known;
+  const current = { first, last, dob, suburb, postcode, bookName, bookPhone, diagnosis };
+  return {
+    ...known,
+    ...r.form,
+    ...Object.fromEntries(Object.entries(current).filter(([, v]) => v)),
+  };
+}
+
+/** The supports and how often each, as saved with the form. */
+function savedSupports(r: Referral): Record<string, string> | null {
+  try {
+    const kept: unknown = JSON.parse(r.form?.supports ?? "null");
+    return kept && typeof kept === "object" ? (kept as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
 }
 
 function ReferralForm({ state, me }: { state: FlowState; me: string }) {
   const router = useRouter();
-  const editId = useQueryParam("edit");
+  const editParam = useQueryParam("edit");
+  const acceptParam = useQueryParam("accept");
+  const adding = useQueryParam("patient") === "1";
+  const family = useQueryParam("family");
+  const editId = editParam ?? acceptParam;
+  const accepting = adding || !!acceptParam;
+  const sections = accepting ? ACCEPT_SECTIONS : SECTIONS;
+  // One id for every try, so pressing twice can't add the person twice.
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [access, setAccess] = useState<PortalAccess>({
+    email: "",
+    account: null,
+    accountEmail: "",
+    relationship: "",
+    adultConsent: false,
+  });
+  const [ask, setAsk] = useState<LoginAsk | null>(null);
+  const [offer, setOffer] = useState<FormOffer | null>(null);
+  const [done, setDone] = useState<{ login: LoginResult; next: string } | null>(null);
   const channelParam = useQueryParam("channel");
   const editing = state.referrals.find((r) => r.id === editId);
   const [f, setF] = useState<Form>(blankForm);
@@ -229,11 +274,34 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
       setChannel(channelParam as Channel);
   }, [channelParam]);
 
+  // Someone added from the Patients page is told to us by our own team, unless they say otherwise.
+  useEffect(() => {
+    if (!adding) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is read after mount
+    setChannel("From our team");
+    setF((x) => ({ ...x, referrerType: "Our team", referrerName: me }));
+  }, [adding, me]);
+
+  // Adding a family member starts from the main account's email.
+  useEffect(() => {
+    if (!family) return;
+    api<PortalAccessDto>(`/api/care/clients/${family}/access`)
+      .then((a) => setAccess((x) => ({ ...x, email: x.email || a.email })))
+      .catch(() => toast("Couldn't read the family account's email", { tone: "error" }));
+  }, [family]);
+
   // An edit starts from the saved referral, once.
   useEffect(() => {
     if (!editing || loaded.current) return;
     loaded.current = true;
     setF((x) => ({ ...x, ...fromReferral(editing) }));
+    if (editing.request)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved referral arrives after mount
+      setAccess((x) => ({
+        ...x,
+        email: editing.form?.email ?? "",
+        relationship: editing.request?.relationship ?? "",
+      }));
     setChannel(editing.channel);
     setProgram(editing.program);
     setConsentToRefer(true);
@@ -257,8 +325,9 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
         SERVICES.find((x) => x.discipline === s.discipline)?.name ??
         "Other",
     );
-    setTicked(names);
-    setOften(Object.fromEntries(editing.services.map((s, i) => [must(names[i]), s.freq])));
+    const kept = savedSupports(editing);
+    setTicked(kept ? Object.keys(kept) : names);
+    setOften(kept ?? Object.fromEntries(editing.services.map((s, i) => [must(names[i]), s.freq])));
     setConsentSigned(editing.checks.some((c) => /consent/i.test(c.label) && c.ok === true));
     setFundingConfirmed(editing.checks.some((c) => /funding/i.test(c.label) && c.ok === true));
     setOwner(editing.owner ?? me);
@@ -365,14 +434,16 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
     placesOk,
     behaviours !== "" && risk !== "",
     ticked.length > 0,
+    !!(access.email || v("email") || book.bookEmail).trim(),
+    !!offer,
   ];
   const signer = v("signName").split(" ")[0] || "the signatory";
 
   // The section list follows the scroll.
   useEffect(() => {
-    const els = SECTIONS.map((_, i) => document.getElementById(`ref-s${i + 1}`)).filter(
-      (e): e is HTMLElement => !!e,
-    );
+    const els = sections
+      .map((_, i) => document.getElementById(`ref-s${i + 1}`))
+      .filter((e): e is HTMLElement => !!e);
     const io = new IntersectionObserver(
       (entries) => {
         const top = entries
@@ -384,7 +455,63 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
     );
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
-  }, []);
+  }, [sections]);
+
+  const services = disciplines.map((d) => {
+    const first = ticked.find((t) => SERVICES.find((s) => s.name === t)?.discipline === d);
+    return { discipline: d, freq: (first && often[first]) || "Fortnightly" };
+  });
+  // Matching reads a referral, so the unsaved answers are shown to it as one.
+  const soFar: Referral = {
+    id: editing?.id ?? "",
+    first: v("first"),
+    last: v("last"),
+    age: age ?? 0,
+    dob: v("dob"),
+    suburb: v("suburb").trim(),
+    address: "",
+    postcode: v("postcode"),
+    program,
+    channel,
+    cameBy: "",
+    referrer: { type: "", name: "" },
+    receivedD: 0,
+    receivedMin: 0,
+    stage: "ready",
+    owner: null,
+    checks: [],
+    pills: [],
+    diagnosis: v("diagnosis"),
+    services: services.map((s) => ({ ...s, places: places[0] ?? "Home", urgency: "Routine" })),
+    visitsAt: places.join(" and "),
+    signatory: "",
+    booksVisits: "",
+    bookingContact: { name: "", relation: "", phone: "", method: "text" },
+    behaviours: null,
+    risk: null,
+    present: null,
+    activity: [],
+    documents: [],
+  };
+  const riskWaits =
+    (behaviours === "yes" || risk === "yes") &&
+    !(
+      editing?.clinicalCheck &&
+      (editing.behaviours ?? "") === (behaviours === "yes" ? v("behavioursDetail") : "") &&
+      (editing.risk ?? "") === (risk === "yes" ? v("riskDetail") : "")
+    );
+  const asked = editing?.request;
+  const adult = age === null || age >= 18;
+  const answered = asked
+    ? asked.origin === "self" || !adult || access.adultConsent
+    : !ask ||
+      access.account === "connect" ||
+      (access.account === "family" && !!access.relationship && (!ask.adult || access.adultConsent));
+
+  const stop = (section: number, why: string) => {
+    toast(why, { tone: "error" });
+    document.getElementById(`ref-s${section}`)?.scrollIntoView({ behavior: "smooth" });
+  };
 
   const save = async (draft: boolean) => {
     if (!v("first").trim() || !v("last").trim()) {
@@ -397,15 +524,32 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
       document.getElementById("ref-s1")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
+    if (accepting) {
+      if (age === null) return stop(2, "Add their date of birth as dd/mm/yyyy");
+      if (!v("suburb").trim()) return stop(2, "Add the suburb they live in");
+      if (behaviours === "yes" && !v("behavioursDetail").trim())
+        return stop(8, "Describe the behaviours of concern");
+      if (risk === "yes" && !v("riskDetail").trim())
+        return stop(8, "Describe the risk to the therapist");
+      if (behaviours === "" || risk === "")
+        return stop(8, "Answer the behaviour and risk questions");
+      if (!disciplines.length) return stop(9, "Choose at least one service we deliver");
+      if (!answered)
+        return stop(
+          10,
+          asked ? "Record that they agree to being managed" : "Say who the email belongs to",
+        );
+      if (offer && !riskWaits && !offerFrom(state, soFar, offer))
+        return stop(11, "That therapist no longer fits. Choose again, or match later");
+    }
     setBusy(draft ? "draft" : "save");
-    const services = disciplines.map((d) => {
-      const first = ticked.find((t) => SERVICES.find((s) => s.name === t)?.discipline === d);
-      return { discipline: d, freq: (first && often[first]) || "Fortnightly" };
-    });
-    const ok = await act({
-      type: "referral.add",
+    const answer = await act({
+      type: accepting ? "referral.admit" : "referral.add",
       draft,
       editId: editing?.id,
+      ...(accepting
+        ? { requestId, send: true, offer: offerFrom(state, soFar, offer) ?? undefined, ...access }
+        : {}),
       form: {
         ...f,
         ...sc,
@@ -421,47 +565,103 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
         missing: missing.map((m) => m.label),
         checks: checks.map((c) => ({ label: c.label, ok: c.ok })),
         services,
+        supports: JSON.stringify(Object.fromEntries(ticked.map((t) => [t, often[t] ?? ""]))),
         files,
       },
     });
     setBusy(null);
-    if (ok) router.push(editing ? `/care/referrals/${editing.id}` : "/care/referrals");
+    if (!answer) return;
+    if (answer.ask) {
+      const { email, choices } = answer.ask;
+      setAsk(answer.ask);
+      setAccess((x) => ({
+        ...x,
+        email,
+        accountEmail: email,
+        account: choices.length === 1 ? (choices[0] ?? null) : null,
+      }));
+      document.getElementById("ref-s10")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const id = answer.referralId ?? editing?.id;
+    const next = id ? `/care/referrals/${id}` : "/care/referrals";
+    if (answer.login) setDone({ login: answer.login, next: `/care/${answer.login.clientId}` });
+    else router.push(next);
   };
+  const back = editing ? `/care/referrals/${editing.id}` : adding ? "/care" : "/care/referrals";
+  const heading = adding
+    ? "Add patient"
+    : acceptParam
+      ? "Accept and match"
+      : editing
+        ? "Edit referral"
+        : "Add referral";
+  const saveLabel = accepting
+    ? riskWaits
+      ? "Save for clinical check"
+      : offer
+        ? "Accept and send offer"
+        : adding
+          ? "Add patient"
+          : "Accept"
+    : editing
+      ? "Save changes"
+      : "Save referral";
+
+  // A link to a referral that has moved on would add the same person again.
+  if (
+    editId &&
+    (!editing ||
+      (acceptParam && editing.stage !== "needs-review" && editing.stage !== "needs-info" && !done))
+  )
+    return (
+      <div className="rounded-card border border-dashed border-border-strong p-8 text-center">
+        <p className="text-body text-ink-700">
+          {editing
+            ? "This referral has already been decided."
+            : "This referral isn't in the inbox any more."}
+        </p>
+        <Link
+          href={editing ? `/care/referrals/${editing.id}` : "/care/referrals"}
+          className="mt-3 inline-block text-small font-semibold text-accent"
+        >
+          {editing ? "Open the referral" : "Go to Referrals"}
+        </Link>
+      </div>
+    );
 
   return (
     <div className="space-y-5">
       <nav aria-label="Breadcrumb" className="text-small">
-        <Link href="/care/referrals" className="font-semibold text-accent">
-          Referrals
+        <Link href={adding ? "/care" : "/care/referrals"} className="font-semibold text-accent">
+          {adding ? "Patients" : "Referrals"}
         </Link>
-        <span className="text-ink-500"> › {editing ? `${editing.id} › Edit` : "Add referral"}</span>
+        <span className="text-ink-500">
+          {" "}
+          › {editing ? `${editing.id} › ${acceptParam ? "Accept" : "Edit"}` : heading}
+        </span>
       </nav>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-h1-compact font-bold text-ink-900">
-            {editing ? "Edit referral" : "Add referral"}
+            {heading}
             {name ? ` · ${name}` : ""}
           </h1>
           <p className="mt-1 text-body text-ink-700">
-            Same questions as the website form. Use it for referrals by phone, email, fax or My Aged
-            Care.
+            {accepting
+              ? "Check the details, set up their portal and choose a therapist, all in one go."
+              : "Same questions as the website form. Use it for referrals by phone, email, fax or My Aged Care."}
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            onClick={() =>
-              router.push(editing ? `/care/referrals/${editing.id}` : "/care/referrals")
-            }
-          >
-            Cancel
-          </Button>
-          {!editing && (
+          <Button onClick={() => router.push(back)}>Cancel</Button>
+          {!editing && !accepting && (
             <Button loading={busy === "draft"} onClick={() => void save(true)}>
               Save draft
             </Button>
           )}
           <Button variant="primary" loading={busy === "save"} onClick={() => void save(false)}>
-            {editing ? "Save changes" : "Save referral"}
+            {saveLabel}
           </Button>
         </div>
       </header>
@@ -472,7 +672,7 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
           className="sticky top-[calc(var(--topbar-h)+16px)] hidden rounded-card border border-border bg-surface p-2 xl:block"
         >
           <ol className="space-y-1">
-            {SECTIONS.map((s, i) => (
+            {sections.map((s, i) => (
               <li key={s}>
                 <a
                   href={`#ref-s${i + 1}`}
@@ -560,8 +760,9 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
               </div>
             )}
             <Tick on={consentToRefer} onChange={setConsentToRefer} className="mt-4">
-              Referrer confirms they have consent or legal authority to refer{" "}
-              {v("first") || "this person"}
+              {adding
+                ? `${v("first") || "This person"}, or whoever decides for them, has agreed to be added`
+                : `Referrer confirms they have consent or legal authority to refer ${v("first") || "this person"}`}
             </Tick>
           </Section>
 
@@ -1118,6 +1319,39 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
               </label>
             </div>
           </Section>
+
+          {accepting && (
+            <>
+              <Section n={10} title="Patient portal">
+                <PortalAccessFields
+                  name={v("first") || "this person"}
+                  value={access}
+                  ask={ask}
+                  bare
+                  requested={asked && { ...asked, adult }}
+                  onChange={(patch) => {
+                    if (patch.email !== undefined) setAsk(null);
+                    setAccess((x) => ({
+                      ...x,
+                      ...(patch.email !== undefined ? { account: null, accountEmail: "" } : {}),
+                      ...patch,
+                    }));
+                  }}
+                />
+              </Section>
+              <Section n={11} title="Match a therapist">
+                {riskWaits ? (
+                  <p className="rounded-card bg-watch-bg p-4 text-small text-ink-900">
+                    <b className="text-watch">The clinical lead checks this first.</b> A risk is
+                    reported, so your answers are saved as a referral. Once it&apos;s checked,
+                    accept and match from there.
+                  </p>
+                ) : (
+                  <MatchInForm state={state} r={soFar} value={offer} onChange={setOffer} />
+                )}
+              </Section>
+            </>
+          )}
         </div>
 
         <aside className="sticky top-[calc(var(--topbar-h)+16px)] rounded-card border border-border bg-surface p-5">
@@ -1166,7 +1400,18 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
               missing.length ? "bg-watch-bg text-watch" : "bg-healthy-bg text-healthy",
             )}
           >
-            {missing.length ? (
+            {accepting ? (
+              riskWaits ? (
+                <>Will be saved for the clinical check, not accepted yet.</>
+              ) : missing.length ? (
+                <>
+                  Will be accepted with {missing.length} check{missing.length === 1 ? "" : "s"}{" "}
+                  still open.
+                </>
+              ) : (
+                <>Ready to accept: every check passed.</>
+              )
+            ) : missing.length ? (
               <>
                 Will be saved to <b>Needs info</b>: {missing.length} check
                 {missing.length === 1 ? "" : "s"} missing.
@@ -1191,6 +1436,7 @@ function ReferralForm({ state, me }: { state: FlowState; me: string }) {
           </p>
         </aside>
       </div>
+      {done && <LoginDetails login={done.login} onClose={() => router.push(done.next)} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { therapistOf } from "./derive";
 import { nowMin } from "./time";
-import type { AuditEvent, FlowState, Visit } from "./types";
+import type { AuditEvent, FlowState, Referral, Visit } from "./types";
 
 /* The small tools every workflow action is written with. */
 
@@ -11,6 +11,8 @@ export type Actor = {
   therapistId?: string;
   /** May verify registration and checks: the clinical lead only. */
   canVerify?: boolean;
+  /** May record the clinical check on a referral that reports a risk. */
+  canTriage?: boolean;
 };
 
 export type FlowAction = { type: string } & Record<string, unknown>;
@@ -24,6 +26,20 @@ export const str = (a: FlowAction, k: string) => {
 };
 export const optStr = (a: FlowAction, k: string) =>
   typeof a[k] === "string" ? (a[k] as string) : undefined;
+/** Who sent it from their own account, when the website says somebody did. */
+export function requestIn(v: unknown): Referral["request"] {
+  if (!v || typeof v !== "object") return undefined;
+  const x = v as Record<string, unknown>;
+  if (x.origin !== "self" && x.origin !== "family") return undefined;
+  const say = (k: string) => (typeof x[k] === "string" ? x[k] : undefined);
+  return {
+    origin: x.origin,
+    by: say("by") ?? "",
+    email: say("email") ?? "",
+    relationship: say("relationship"),
+    previousLiveId: say("previousLiveId"),
+  };
+}
 export const num = (a: FlowAction, k: string) => {
   const v = a[k];
   if (typeof v !== "number" || !Number.isFinite(v)) throw new FlowError(`Missing ${k}`);

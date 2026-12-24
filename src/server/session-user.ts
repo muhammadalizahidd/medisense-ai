@@ -12,4 +12,5 @@ export const sessionUser = async (u: UserDoc): Promise<SessionUser> => ({
   permissions: await permissionsOf(u),
   appearance: u.appearance ?? null,
   mustChangePassword: Boolean(u.mustChangePassword),
+  ...(u.role === "client" && !u.clientId ? { notPatient: true } : {}),
 });

@@ -1,3 +1,4 @@
+import { mustDecideInInbox } from "@/server/admin-flow";
 import { requireUser } from "@/server/auth";
 import { mustCan } from "@/server/permissions";
 import { handle, parseId, readJson } from "@/server/http";
@@ -11,6 +12,8 @@ export async function POST(request: Request, { params }: Params) {
     const admin = await requireUser("admin");
     mustCan(admin, "referrals.process");
     const input = await readJson(request, acceptIntakeSchema);
-    return acceptFromIntake(admin, parseId((await params).id), input);
+    const id = parseId((await params).id);
+    await mustDecideInInbox(id.toHexString());
+    return acceptFromIntake(admin, id, input);
   });
 }

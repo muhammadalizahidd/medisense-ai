@@ -28,6 +28,12 @@ const OPEN = ["tentative", "booked"] as const;
 /** The account's own record, whichever patient it is looking at right now. */
 const ownRecord = (user: UserDoc) => user.homeClientId ?? user.clientId;
 
+/** The same, or null for an account that isn't a patient itself. */
+export const ownRecordId = (user: UserDoc) => {
+  const own = ownRecord(user);
+  return own && !own.equals(user._id) ? own : null;
+};
+
 /* -------------------------------------------------------------------- scope */
 
 /**
@@ -123,7 +129,10 @@ const cleanScope = (scope: readonly string[]) => accessScopes.filter((s) => scop
 export async function familyOf(user: UserDoc): Promise<FamilyDto> {
   const { patientAccess, clients, appointments, therapists } = await collections();
   const own = ownRecord(user);
-  const links = await patientAccess.find({ userId: user._id }).sort({ requestedAt: -1 }).toArray();
+  const [links, main] = await Promise.all([
+    patientAccess.find({ userId: user._id }).sort({ requestedAt: -1 }).toArray(),
+    managesFamily(user),
+  ]);
   const approved = links.filter((l) => l.status === "Approved" && l.clientId);
   const ids = [...(own ? [own] : []), ...approved.map((l) => l.clientId as ObjectId)];
   const [records, visits] = await Promise.all([
@@ -165,6 +174,7 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
     ];
   });
   return {
+    main,
     patients,
     requests: links
       .filter((l) => l.status !== "Approved")
@@ -182,7 +192,26 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
   };
 }
 
+/** Whether this account may add family: anyone except someone else's family member. */
+export async function managesFamily(user: UserDoc) {
+  const own = ownRecordId(user);
+  if (!own) return true;
+  const { clients } = await collections();
+  const record = await clients.findOne({ _id: own }, { projection: { familyOf: 1 } });
+  return !record?.familyOf;
+}
+
+/** Someone's family member can't add family or look at other patients. */
+export async function mustBeMain(user: UserDoc) {
+  if (!(await managesFamily(user)))
+    throw new UserFacingError(
+      "Your care is managed from a family account, so family can only be added from there.",
+      409,
+    );
+}
+
 export async function requestLink(user: UserDoc, input: LinkRequestInput) {
+  await mustBeMain(user);
   const { patientAccess, clients } = await collections();
   const pending = await patientAccess.countDocuments({ userId: user._id, status: "Pending" });
   if (pending >= 5)
@@ -303,8 +332,10 @@ export async function linkReferredPatient(
   by: { id: ObjectId; name: string },
 ) {
   const { patientAccess, users } = await collections();
-  const referrer = await users.findOne({ _id: userId }, { projection: { clientId: 1 } });
+  const referrer = await users.findOne({ _id: userId });
   if (!referrer || referrer.clientId?.equals(clientId)) return false;
+  // One level only: a family member who refers someone doesn't come to manage them.
+  if (!(await managesFamily(referrer))) return false;
   const existing = await patientAccess.findOne({
     userId,
     clientId,
@@ -351,6 +382,7 @@ export async function switchPatient(user: UserDoc, sessionId: string, clientId: 
   const target = clientId ? new ObjectId(clientId) : own;
   if (!target) throw new UserFacingError("No patient to show.");
   if (!own?.equals(target)) {
+    await mustBeMain(user);
     const ok = await patientAccess.findOne({
       userId: user._id,
       clientId: target,
@@ -411,9 +443,20 @@ export async function decideAccess(
   reason: string,
   scope: readonly string[] = [],
 ) {
-  const { patientAccess } = await collections();
+  const { patientAccess, clients, users } = await collections();
   const row = await patientAccess.findOne({ _id: new ObjectId(id) });
   if (!row) throw new UserFacingError("Request not found.", 404);
+  if (decision === "Approve") {
+    const account = await users.findOne({ _id: row.userId }, { projection: { clientId: 1 } });
+    const own = account?.clientId
+      ? await clients.findOne({ _id: account.clientId }, { projection: { familyOf: 1 } })
+      : null;
+    if (own?.familyOf)
+      throw new UserFacingError(
+        "This account is a family member on someone else's account, so it can't be given other patients.",
+        409,
+      );
+  }
   const chosen = cleanScope(scope);
   if ((decision === "Approve" || decision === "Scope") && chosen.length === 0) {
     throw new UserFacingError("Choose at least one thing to share.");
@@ -458,6 +501,12 @@ export async function decideAccess(
       },
     },
   );
+  // Someone whose family link is removed is no longer that account's to manage or hear about.
+  if (status === "Revoked" && row.clientId)
+    await clients.updateOne(
+      { _id: row.clientId, familyOf: row.userId },
+      { $set: { familyOf: null } },
+    );
   // Sessions read access afresh, so a revoked link closes at once.
   clearCache();
   await audit(admin, `${status} a family access link (${row.relationship})`, row.clientId);

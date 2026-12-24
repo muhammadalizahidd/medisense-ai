@@ -178,7 +178,7 @@ export async function resetUserPassword(me: UserDoc, id: ObjectId) {
   requireSuperAdmin(me);
   const u = await target(id);
   if (u.role === "client") {
-    throw new UserFacingError("Patients and families sign in with their MRN, not a password.");
+    throw new UserFacingError("Issue a patient's password from Patient portal on their record.");
   }
   if (u._id.equals(me._id)) throw new UserFacingError("Change your own password in My profile.");
   const temporary = temporaryPassword();
