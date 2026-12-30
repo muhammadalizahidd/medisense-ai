@@ -3,6 +3,7 @@ import {
   canMove,
   completenessGaps,
   emptyReferral,
+  familyReferralSchema,
   frequencyFor,
   isFinal,
   needsRiskReview,
@@ -12,56 +13,7 @@ import {
   sampleReferral,
   type ReferralInput,
 } from "./referral";
-
-/** A complete, fictional NDIS referral for one occupational therapy service. */
-function complete(): ReferralInput {
-  const r = emptyReferral();
-  return {
-    ...r,
-    submitter: { ...r.submitter, name: "Pat Example", authorityConfirmed: true },
-    participant: {
-      firstName: "Sam",
-      lastName: "Example",
-      dateOfBirth: "2015-04-02",
-      email: "sam.example@example.test",
-      phone: "",
-      address: { street: "1 Test Street", suburb: "Carindale", state: "QLD", postcode: "4152" },
-    },
-    funding: {
-      ...r.funding,
-      ndisNumber: "430000000",
-      planEndDate: "2027-06-30",
-      planType: "Self-Managed",
-      fundingPeriods: "No",
-    },
-    signatory: {
-      role: "Parent or guardian",
-      name: "Pat Example",
-      email: "",
-      phone: "0400 000 000",
-    },
-    booking: {
-      role: "Parent or guardian",
-      name: "Pat Example",
-      email: "",
-      phone: "0400 000 000",
-      method: "Phone",
-      preferredTime: "",
-    },
-    clinical: { ...r.clinical, diagnosis: "Developmental delay" },
-    supports: [
-      {
-        support: "Occupational Therapy",
-        frequency: "Weekly",
-        frequencyOther: "",
-        nursingType: "",
-        details: "",
-      },
-    ],
-    goals: "Dress independently",
-    consent: { privacy: true, shareWithClinicians: true },
-  };
-}
+import { complete } from "./referral-fixture";
 
 describe("referral status machine", () => {
   it("follows the lifecycle from intake to acceptance", () => {
@@ -87,6 +39,11 @@ describe("referral status machine", () => {
   });
 });
 
+const pickSafety = ({ clinical }: ReferralInput) => ({
+  behaviours: clinical.behaviours,
+  knownRisk: clinical.knownRisk,
+});
+
 describe("referral form rules", () => {
   it("accepts a complete referral", () => {
     expect(referralSchema.safeParse(complete()).success).toBe(true);
@@ -102,25 +59,55 @@ describe("referral form rules", () => {
     expect(paths).toContain("funding.planType");
   });
 
-  it("needs details when a known risk is Yes", () => {
+  it("takes a Yes about risk without details, and still sends it to clinical review", () => {
     const r = complete();
     r.clinical.knownRisk = "Yes";
-    const result = referralSchema.safeParse(r);
-    expect(result.success).toBe(false);
+    expect(referralSchema.safeParse(r).success).toBe(true);
+    expect(needsRiskReview(r)).toBe(true);
   });
 
-  it("needs a nursing type for nursing", () => {
+  it("needs both safety questions answered", () => {
+    const r = complete();
+    r.clinical = { ...r.clinical, ...pickSafety(emptyReferral()) };
+    const result = referralSchema.safeParse(r);
+    const paths = result.success ? [] : result.error.issues.map((i) => i.path.join("."));
+    expect(paths).toEqual(expect.arrayContaining(["clinical.behaviours", "clinical.knownRisk"]));
+  });
+
+  it("leaves the nursing type optional, as on the referral form", () => {
     const r = complete();
     r.supports = [
       { support: "Nursing", frequency: "Weekly", frequencyOther: "", nursingType: "", details: "" },
     ];
-    expect(referralSchema.safeParse(r).success).toBe(false);
+    expect(referralSchema.safeParse(r).success).toBe(true);
   });
 
-  it("needs an email for the participant or the booking contact", () => {
+  it("needs the patient email, unless another account manages them", () => {
     const r = complete();
     r.participant.email = "";
+    r.booking.email = "pat@example.test";
     expect(referralSchema.safeParse(r).success).toBe(false);
+    expect(familyReferralSchema.safeParse(r).success).toBe(true);
+  });
+
+  it("needs the plan manager company and email only when plan managed", () => {
+    const r = complete();
+    r.funding.planType = "Plan Managed";
+    const paths = referralRules(r).map((i) => i.path.join("."));
+    expect(paths).toEqual(["funding.planManagerCompany", "funding.planManagerEmail"]);
+  });
+
+  it("takes everything the referral form leaves optional as blank", () => {
+    const r = complete();
+    const blank = { name: "", email: "", phone: "" };
+    r.signatory = { ...r.signatory, ...blank };
+    r.booking = { ...r.booking, ...blank };
+    r.clinical.diagnosis = "";
+    r.goals = "";
+    r.supports = [];
+    r.funding.fundingPeriods = "Yes";
+    expect(referralRules(r)).toEqual([]);
+    expect(referralSchema.safeParse(r).success).toBe(true);
   });
 });
 
@@ -148,20 +135,10 @@ describe("rules checked step by step", () => {
     expect(paths(r)).toContain("funding.periods.0.end");
   });
 
-  it("finds the booking email before consent is given", () => {
+  it("finds the missing email before consent is given", () => {
     const r = midForm();
     r.participant.email = "";
-    expect(paths(r)).toContain("booking.email");
-  });
-
-  it("finds the service address and safety details before consent is given", () => {
-    const r = midForm();
-    r.location = { ...r.location, type: "Home", sameAsHome: false };
-    r.clinical.knownRisk = "Yes";
-    r.clinical.riskDetails = " ";
-    expect(paths(r)).toEqual(
-      expect.arrayContaining(["location.address.street", "clinical.riskDetails"]),
-    );
+    expect(paths(r)).toContain("participant.email");
   });
 
   it("has nothing to say about a complete referral", () => {
@@ -201,7 +178,7 @@ describe("linked contacts", () => {
     r.participant.email = "";
     r.signatory = { role: "Participant", name: "", email: "", phone: "" };
     const paths = referralRules(resolveContacts(r, true)).map((i) => i.path.join("."));
-    expect(paths).toContain("booking.email");
+    expect(paths).toContain("participant.email");
   });
 });
 

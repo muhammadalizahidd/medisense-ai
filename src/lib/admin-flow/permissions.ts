@@ -6,7 +6,6 @@ import { canOpenPage, type PageAccess } from "@/lib/permissions/pages";
  * hidden page can't be worked around through the API.
  */
 const ACTION_PAGE: Record<string, string> = {
-  "referral.assign": "/care/referrals",
   "referral.chase": "/care/referrals",
   "referral.duplicate": "/care/referrals",
   "referral.askInfo": "/care/referrals",

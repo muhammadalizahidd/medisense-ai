@@ -400,7 +400,7 @@ function liveRow(s: FlowState, r: Referral): FunnelRow {
     firstVisitD: visited ? visit?.d : undefined,
     href:
       r.stage === "matched" || r.stage === "ready"
-        ? `/care/intake?who=${r.id}`
+        ? `/care/intake/matching?who=${r.id}`
         : `/care/intake?who=${r.id}`,
   };
 }
@@ -656,7 +656,7 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
       id: "offers",
       label: "Offer waiting",
       group: "waiting",
-      href: "/care/intake",
+      href: "/care/intake/matching",
       items: s.referrals
         .filter(
           (r) =>
@@ -667,7 +667,7 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
           id: r.id,
           title: `${r.first} ${r.last}`,
           sub: `Offered to ${name(r.offer?.therapistId ?? "")} · answer by ${dayShort(r.offer?.answerByD ?? 0)}`,
-          href: `/care/intake?who=${r.id}`,
+          href: `/care/intake/matching?who=${r.id}`,
         })),
     },
   ];
@@ -700,26 +700,21 @@ export function todayStatus(s: FlowState, f: Filters, opens: Opens = opensAll) {
       .map((i) => i.id),
   );
   const incidents = items("incidents").filter((i) => decide.has(i.id));
-  // A referral must have an owner within 1 business day.
-  const noOwner =
+  // Nothing is missing, so it only needs somebody to decide.
+  const undecided =
     isNarrowed(f) || !opens("/care/intake")
       ? []
       : s.referrals
-          .filter(
-            (r) =>
-              !r.owner &&
-              (r.stage === "needs-review" || r.stage === "needs-info") &&
-              businessDaysBetween(r.receivedD, 0) >= 1,
-          )
+          .filter((r) => r.stage === "needs-review" && businessDaysBetween(r.receivedD, 0) >= 1)
           .map((r) => ({
             id: r.id,
             title: `${r.first} ${r.last}`,
-            sub: `Referral with no owner · waiting ${businessDaysBetween(r.receivedD, 0)} business days`,
+            sub: `Referral ready to decide · waiting ${businessDaysBetween(r.receivedD, 0)} business days`,
             href: `/care/intake?who=${r.id}`,
           }));
   const unwell = items("unwell");
   const late = items("not-started");
-  const list = [...unwell, ...late, ...incidents, ...noOwner];
+  const list = [...unwell, ...late, ...incidents, ...undecided];
   const reasons = [
     unwell.length === 1
       ? `${unwell[0]?.title} is unwell`
@@ -730,8 +725,8 @@ export function todayStatus(s: FlowState, f: Filters, opens: Opens = opensAll) {
     incidents.length
       ? `${incidents.length} incident${incidents.length === 1 ? " is" : "s are"} waiting for review`
       : null,
-    noOwner.length
-      ? `${noOwner.length} referral${noOwner.length === 1 ? " has" : "s have"} no owner`
+    undecided.length
+      ? `${undecided.length} referral${undecided.length === 1 ? " is" : "s are"} ready to decide`
       : null,
   ].filter((x): x is string => x !== null);
   const by = Math.min(Math.max(Math.ceil((nowMin() + 1) / 60), 9), 17);

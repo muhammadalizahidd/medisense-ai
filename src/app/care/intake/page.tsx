@@ -13,7 +13,12 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 async function PageContent({ searchParams }: Props) {
   if (!(await requirePageUser("/care/intake", "admin"))) return <OfflinePage />;
-  const { who } = await searchParams;
+  const { who, stage } = await searchParams;
+  // Older links to these stages; matching has its own page now.
+  if (stage === "ready" || stage === "offered")
+    redirect(
+      `/care/intake/matching?stage=${stage}${typeof who === "string" ? `&who=${encodeURIComponent(who)}` : ""}`,
+    );
   if (typeof who === "string" && /^[a-f\d]{24}$/.test(who)) {
     const ref = await inboxRefFor(who);
     if (ref) redirect(`/care/intake?who=${ref}`);
@@ -25,7 +30,7 @@ async function PageContent({ searchParams }: Props) {
   );
 }
 
-/** Everyone on their way to becoming a patient, however they came. */
+/** Everyone waiting for a decision, however they came. */
 export default function Page(props: Props) {
   return (
     <Suspense fallback={<PageLoading />}>

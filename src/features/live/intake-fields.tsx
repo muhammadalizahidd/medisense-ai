@@ -36,6 +36,8 @@ export const longDate = (iso: string) =>
     timeZone: "UTC",
   }).format(new Date(`${iso}T00:00:00Z`));
 
+const yesNo = ["Yes", "No"] as const;
+
 type AddressValue = { street: string; suburb: string; state: string; postcode: string };
 
 /** Street, suburb, state and postcode, laid out for a two-column form group. */
@@ -86,7 +88,13 @@ export function FundingFields({
   err,
   clearError,
   planEnded,
-}: FieldProps<FundingInput> & { clearError: (key: string) => void; planEnded: boolean }) {
+  strict = false,
+}: FieldProps<FundingInput> & {
+  clearError: (key: string) => void;
+  planEnded: boolean;
+  /** The referral form's own rules: plan manager details needed, and yes or no only. */
+  strict?: boolean;
+}) {
   const ndis = value.source === "NDIS";
   return (
     <>
@@ -147,7 +155,8 @@ export function FundingFields({
           <div className="md:col-span-2">
             <Choice
               label="Does the plan have funding periods?"
-              options={yesNoUnsure}
+              options={strict ? yesNo : yesNoUnsure}
+              error={err("fundingPeriods")}
               value={value.fundingPeriods}
               onChange={(v) => {
                 set("fundingPeriods", v);
@@ -169,11 +178,11 @@ export function FundingFields({
                 >
                   <DateField
                     label={`Period ${i + 1} starts`}
-                    required
+                    required={!strict}
                     value={period.start}
                     onChange={(v) =>
                       set(
-                        "funding.periods",
+                        "periods",
                         value.periods.map((x, j) => (j === i ? { ...x, start: v } : x)),
                       )
                     }
@@ -181,11 +190,11 @@ export function FundingFields({
                   />
                   <DateField
                     label="Ends"
-                    required
+                    required={!strict}
                     value={period.end}
                     onChange={(v) =>
                       set(
-                        "funding.periods",
+                        "periods",
                         value.periods.map((x, j) => (j === i ? { ...x, end: v } : x)),
                       )
                     }
@@ -197,7 +206,7 @@ export function FundingFields({
                     disabled={value.periods.length === 1}
                     onClick={() =>
                       set(
-                        "funding.periods",
+                        "periods",
                         value.periods.filter((_, j) => j !== i),
                       )
                     }
@@ -226,11 +235,14 @@ export function FundingFields({
             <>
               <TextField
                 label="Plan manager company"
+                required={strict}
+                error={err("planManagerCompany")}
                 value={value.planManagerCompany}
                 onChange={(v) => set("planManagerCompany", v)}
               />
               <TextField
                 label="Plan manager email"
+                required={strict}
                 type="email"
                 value={value.planManagerEmail}
                 onChange={(v) => set("planManagerEmail", v)}
@@ -262,7 +274,15 @@ export function FundingFields({
 }
 
 /** Reported diagnosis and the safety questions a visiting clinician needs answered. */
-export function ClinicalFields({ value, set, err }: FieldProps<ClinicalInput>) {
+export function ClinicalFields({
+  value,
+  set,
+  err,
+  strict = false,
+}: FieldProps<ClinicalInput> & {
+  /** The referral form's own rules: yes or no, and details are welcome rather than required. */
+  strict?: boolean;
+}) {
   return (
     <>
       <FormGroup
@@ -280,12 +300,13 @@ export function ClinicalFields({ value, set, err }: FieldProps<ClinicalInput>) {
       </FormGroup>
       <FormGroup
         title="Safety"
-        description="This helps us send the right clinician and keep everyone safe. If you're not sure, choose Unknown."
+        description={`This helps us send the right clinician and keep everyone safe.${strict ? "" : " If you're not sure, choose Unknown."}`}
       >
         <div className="md:col-span-2">
           <Choice
             label="Are there behaviours of concern?"
-            options={yesNoUnknown}
+            options={strict ? yesNo : yesNoUnknown}
+            error={err("behaviours")}
             value={value.behaviours}
             onChange={(v) => set("behaviours", v)}
           />
@@ -294,7 +315,7 @@ export function ClinicalFields({ value, set, err }: FieldProps<ClinicalInput>) {
           <div className="md:col-span-2">
             <TextArea
               label="Describe the behaviours of concern"
-              required
+              required={!strict}
               value={value.behavioursDetails}
               onChange={(v) => set("behavioursDetails", v)}
               error={err("behavioursDetails")}
@@ -305,17 +326,18 @@ export function ClinicalFields({ value, set, err }: FieldProps<ClinicalInput>) {
         <div className="md:col-span-2">
           <Choice
             label="Is there any known risk to a visiting therapist?"
-            options={yesNoUnknown}
+            options={strict ? yesNo : yesNoUnknown}
+            error={err("knownRisk")}
             value={value.knownRisk}
             onChange={(v) => set("knownRisk", v)}
             hint="For example, animals, people at the address, or the environment."
           />
         </div>
-        {value.knownRisk !== "No" && (
+        {["Yes", "Unknown"].includes(value.knownRisk) && (
           <div className="md:col-span-2">
             <TextArea
               label="Describe the risk"
-              required={value.knownRisk === "Yes"}
+              required={!strict && value.knownRisk === "Yes"}
               value={value.riskDetails}
               onChange={(v) => set("riskDetails", v)}
               error={err("riskDetails")}
@@ -332,7 +354,7 @@ export function ClinicalFields({ value, set, err }: FieldProps<ClinicalInput>) {
           <div className="md:col-span-2">
             <TextField
               label="Who, their relationship and phone"
-              required
+              required={!strict}
               value={value.personPresentDetails}
               onChange={(v) => set("personPresentDetails", v)}
               error={err("personPresentDetails")}

@@ -47,6 +47,7 @@ function referral(over: Partial<ReferralInput> = {}): ReferralInput {
       ndisNumber: "430000001",
       planEndDate: "2027-06-30",
       planType: "Self-Managed",
+      fundingPeriods: "No",
     },
     supportCoordinator: { name: "Casey Coordinator", email: "casey@example.test", phone: "" },
     signatory: {
@@ -75,6 +76,7 @@ function referral(over: Partial<ReferralInput> = {}): ReferralInput {
     clinical: {
       ...base.clinical,
       diagnosis: "Developmental delay",
+      behaviours: "No",
       knownRisk: "Yes",
       riskDetails: "Dog on the property",
     },
@@ -240,7 +242,7 @@ describe("referralToIntakeDraft", () => {
       TODAY,
     );
     expect(out.blockers).toEqual([]);
-    expect(referralRules(referral())).toEqual([]);
+    expect(referralRules(referral(), { managed: true })).toEqual([]);
   });
 });
 

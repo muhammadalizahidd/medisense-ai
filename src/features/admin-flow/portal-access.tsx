@@ -29,6 +29,8 @@ export function PortalAccessFields({
   value,
   ask,
   bare,
+  email,
+  managed,
   requested,
   onChange,
 }: {
@@ -37,6 +39,10 @@ export function PortalAccessFields({
   ask: LoginAsk | null;
   /** Inside a section that already has the title. */
   bare?: boolean;
+  /** Typed earlier on the same form, so it isn't asked for twice. */
+  email?: string;
+  /** Joins the family of a patient whose account looks after them. */
+  managed?: boolean;
   /** Sent from somebody's account, so whose patient this is has already been said. */
   requested?: { origin: "self" | "family"; by: string; email: string; adult: boolean };
   onChange: (patch: Partial<PortalAccess>) => void;
@@ -97,17 +103,32 @@ export function PortalAccessFields({
   return (
     <div className={bare ? undefined : "border-t border-dashed border-border-strong pt-4"}>
       {!bare && <p className="label-caps text-ink-700">Patient portal</p>}
-      <label className="mt-2 block text-caption font-semibold text-ink-700">
-        Sign-in email
-        <input
-          type="email"
-          value={value.email}
-          onChange={(e) => onChange({ email: e.target.value })}
-          placeholder="Uses the email on the referral when left blank"
-          className={cn(inputClass, "mt-1")}
-        />
-      </label>
-      {!ask && (
+      {managed ? (
+        <p className="text-small text-ink-700">
+          The main patient&apos;s account manages {name}&apos;s care, so no sign-in is made.
+        </p>
+      ) : email !== undefined ? (
+        <p className="text-small text-ink-900">
+          {email.trim() ? (
+            <>
+              {name} signs in with <b>{email.trim()}</b>.
+            </>
+          ) : (
+            "Add their email in the Patient step. They sign in with it."
+          )}
+        </p>
+      ) : (
+        <label className="mt-2 block text-caption font-semibold text-ink-700">
+          Sign-in email
+          <input
+            type="email"
+            value={value.email}
+            onChange={(e) => onChange({ email: e.target.value })}
+            className={cn(inputClass, "mt-1")}
+          />
+        </label>
+      )}
+      {!ask && !managed && (
         <p className="mt-1.5 text-caption text-ink-500">
           Accepting creates a temporary password for you to pass on.
         </p>
@@ -115,36 +136,46 @@ export function PortalAccessFields({
       {ask && (
         <div role="alert" className="mt-3 rounded-card border border-watch-dot bg-watch-bg p-4">
           <p className="text-small font-semibold text-ink-900">
-            {ask.email} already belongs to {ask.name}
+            {managed
+              ? `Who is ${ask.name} to ${name}?`
+              : `${ask.email} already belongs to ${ask.name}`}
           </p>
           <p className="mt-1 text-small text-ink-700">
-            Nothing is saved yet. Choose who {name} is to this account, or type another email above.
+            {managed
+              ? "Nothing is saved yet. Say how they are related, then add them."
+              : `Nothing is saved yet. Choose who ${name} is to this account, or ${
+                  email === undefined
+                    ? "type another email above"
+                    : "change the email in the Patient step"
+                }.`}
           </p>
-          <div
-            role="radiogroup"
-            aria-label="Whose email is this"
-            className="mt-3 flex flex-wrap gap-2"
-          >
-            {ask.choices.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={value.account === c}
-                onClick={() => onChange({ account: c })}
-                className={cn(
-                  "inline-flex min-h-10 cursor-pointer items-center rounded-control border px-4 py-2 text-left text-small font-semibold transition-colors",
-                  value.account === c
-                    ? "border-select bg-select text-on-select"
-                    : "border-border-strong bg-surface text-ink-900 hover:bg-sunken",
-                )}
-              >
-                {c === "family"
-                  ? `Add ${name} as family of ${ask.name}`
-                  : `${name} is ${ask.name}: connect the account`}
-              </button>
-            ))}
-          </div>
+          {!managed && (
+            <div
+              role="radiogroup"
+              aria-label="Whose email is this"
+              className="mt-3 flex flex-wrap gap-2"
+            >
+              {ask.choices.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={value.account === c}
+                  onClick={() => onChange({ account: c })}
+                  className={cn(
+                    "inline-flex min-h-10 cursor-pointer items-center rounded-control border px-4 py-2 text-left text-small font-semibold transition-colors",
+                    value.account === c
+                      ? "border-select bg-select text-on-select"
+                      : "border-border-strong bg-surface text-ink-900 hover:bg-sunken",
+                  )}
+                >
+                  {c === "family"
+                    ? `Add ${name} as family of ${ask.name}`
+                    : `${name} is ${ask.name}: connect the account`}
+                </button>
+              ))}
+            </div>
+          )}
           {value.account === "connect" && (
             <p className="mt-3 text-caption text-ink-700">
               Accounts are made on the website and the email isn&apos;t checked. Confirm with {name}{" "}

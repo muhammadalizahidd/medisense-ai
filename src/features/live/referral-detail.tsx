@@ -34,7 +34,7 @@ import { Select } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
-import { api, useResource, useSession } from "@/lib/live/client";
+import { api, useResource } from "@/lib/live/client";
 import { disciplines, type Discipline } from "@/lib/live/catalogue";
 import { supportLine, type Gap } from "@/lib/live/referral";
 import { ageLabel, relativeTime, shortDate, birthDate } from "@/lib/live/time";
@@ -70,7 +70,6 @@ export function ReferralDetail({
     (event) =>
       event.type === "care" && (!event.payload.referralId || event.payload.referralId === id),
   );
-  const session = useSession();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"waitlist" | "decline" | "withdraw" | null>(null);
@@ -120,7 +119,6 @@ export function ReferralDetail({
   const d = r.data;
   const at = stages.findIndex((s) => s.statuses.includes(r.status));
   const open = !inbox && !["Accepted", "Declined", "Withdrawn", "Closed"].includes(r.status);
-  const mine = session.user?.name === r.owner;
   const fv = r.firstVisit;
   const arranged = Boolean(
     fv?.welcome && fv.services.every((x) => x.request || x.status === "assigned"),
@@ -152,12 +150,6 @@ export function ReferralDetail({
               </ButtonLink>
             )}
             <ReferralStatusTag status={r.status} />
-            {open && !mine && (
-              <Button size="sm" disabled={busy} onClick={() => act({ type: "take-ownership" })}>
-                <UserRound className="size-3.5" aria-hidden="true" />
-                {r.owner ? `Take over from ${r.owner.split(" ")[0]}` : "Take ownership"}
-              </Button>
-            )}
             {open && (
               <Button size="sm" variant="primary" onClick={() => setIntake(true)}>
                 <ClipboardList className="size-3.5" aria-hidden="true" />

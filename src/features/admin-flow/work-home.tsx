@@ -24,7 +24,6 @@ import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import {
-  adminsOf,
   dayStats,
   firstName,
   needsYouToday,
@@ -40,7 +39,7 @@ import { type FlowState } from "@/lib/admin-flow/types";
 import { useSession } from "@/lib/live/client";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { act } from "./use-flow";
-import { FlowScreen } from "./ui";
+import { FlowScreen, StageCard, type CardTone } from "./ui";
 
 const kindLook: Record<string, { icon: LucideIcon; text: string; tile: string }> = {
   Incident: { icon: ShieldAlert, text: "text-over", tile: "bg-over-bg text-over" },
@@ -78,13 +77,15 @@ function greeting() {
 }
 
 function Home({ state, me }: { state: FlowState; me: string }) {
-  const [who, setWho] = useState<"mine" | "team">("team");
   const { user } = useSession();
   const access = user?.role === "admin" ? pageAccessFor(user) : null;
   // Only queues this person's role opens; the menu badge counts the same rows.
   const items = needsYouToday(state).filter((i) => canOpenPage(i.href, access));
-  const mine = items.filter((i) => i.owner === me);
-  const list = who === "mine" ? mine : items;
+  const [kind, setKind] = useState("all");
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  // The last one of a kind can be finished while it is the chosen filter.
+  const shown = kinds.some((k) => k === kind) ? kind : "all";
+  const list = items.filter((i) => shown === "all" || i.kind === shown);
   const q = queueCounts(state);
   const stats = dayStats(state, 0);
   const openRefs = state.referrals.filter(
@@ -100,73 +101,73 @@ function Home({ state, me }: { state: FlowState; me: string }) {
     label: string;
     value: number;
     sub: string;
-    edge: string;
-    tone: string;
+    tone: CardTone;
   }[] = [
+    {
+      href: "#needs-you",
+      icon: Flag,
+      label: "Needs you today",
+      value: items.length,
+      sub: "due, late or waiting",
+      tone: "over",
+    },
     {
       href: "/care/intake",
       icon: Inbox,
       label: "Referrals",
       value: q.referrals.open,
-      sub: `${q.referrals.review} to review · ${q.referrals.info} need info · ${q.referrals.ready} ready to match`,
-      edge: "border-l-available-dot",
-      tone: "text-available",
+      sub: `${q.referrals.review} to review · ${q.referrals.info} need info`,
+      tone: "available",
     },
     {
       href: "/care/operations/changes",
       icon: CalendarClock,
       label: "Change requests",
       value: q.changes.new + q.changes.bookings,
-      sub: `${q.changes.new} to change · ${q.changes.bookings} new visits asked for · ${q.changes.waiting} waiting on family`,
-      edge: "border-l-available-dot",
-      tone: "text-available",
+      sub: `${q.changes.bookings} new visits · ${q.changes.waiting} with family`,
+      tone: "available",
     },
     {
       href: "/care/operations/missed",
       icon: CalendarX,
-      label: "Cancelled and did not attend",
+      label: "Missed visits",
       value: q.missed.needYou,
       sub: `need you · ${q.missed.onHold} on hold`,
-      edge: "border-l-over-dot",
-      tone: "text-over",
+      tone: "over",
     },
     {
       href: "/care/operations/close-off",
       icon: Pencil,
       label: "Visits to close off",
       value: q.closeOff.late,
-      sub: `late · ${q.closeOff.open} open across ${q.closeOff.therapists} therapists`,
-      edge: "border-l-watch-dot",
-      tone: "text-watch",
+      sub: `late · ${q.closeOff.open} open in all`,
+      tone: "watch",
     },
     {
       href: "/care/oversight",
       icon: Stethoscope,
       label: "Clinical oversight",
       value: q.oversight.incidents,
-      sub: `open incidents · ${q.oversight.reports} reports overdue`,
-      edge: "border-l-over-dot",
-      tone: "text-over",
+      sub: "incidents open",
+      tone: "over",
     },
     {
-      href: offer ? `/care/intake?who=${offer.id}` : "/care/intake",
+      href: offer ? `/care/intake/matching?who=${offer.id}` : "/care/intake/matching",
       icon: UserPlus,
       label: "Offers waiting",
       value: q.offers,
       sub: offer?.offer
-        ? `${offer.first} ${offer.last} → ${firstName(therapistOf(state, offer.offer.therapistId)?.name ?? "")} · answer by ${dayShort(offer.offer.answerByD).slice(0, 3)} ${clock(offer.offer.answerByMin)}`
+        ? `${offer.first} ${offer.last} with ${firstName(therapistOf(state, offer.offer.therapistId)?.name ?? "")}`
         : "No offer out",
-      edge: "border-l-visit-assessment",
-      tone: "text-visit-assessment",
+      tone: "available",
     },
     {
       href: "/care/operations/app-requests",
       icon: Smartphone,
       label: "Patient app requests",
       value: q.appRequests,
-      sub: "contact, address and health updates",
-      edge: "border-l-healthy-dot",
-      tone: "text-healthy",
+      sub: "contact and health updates",
+      tone: "available",
     },
     {
       href: "/care/operations/failed-texts",
@@ -174,8 +175,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       label: "Failed texts",
       value: q.texts,
       sub: `${q.textsToFix} phone numbers to fix`,
-      edge: "border-l-over-dot",
-      tone: "text-over",
+      tone: "over",
     },
     {
       href: "/care/hr",
@@ -186,16 +186,13 @@ function Home({ state, me }: { state: FlowState; me: string }) {
         [
           q.hr.leave ? `${q.hr.leave} leave` : "",
           q.hr.hours ? `${q.hr.hours} change${q.hr.hours === 1 ? "" : "s"} of hours` : "",
-          q.hr.checks ? `${q.hr.checks} registration and checks` : "",
+          q.hr.checks ? `${q.hr.checks} check${q.hr.checks === 1 ? "" : "s"}` : "",
         ]
           .filter(Boolean)
           .join(" · ") || "Nothing waiting",
-      edge: "border-l-available-dot",
-      tone: "text-available",
+      tone: "watch",
     },
   ];
-
-  const ownerCount = (name: string) => items.filter((i) => i.owner === name).length;
 
   return (
     <div className="space-y-5">
@@ -207,41 +204,47 @@ function Home({ state, me }: { state: FlowState; me: string }) {
         </p>
       </header>
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+        {queues
+          .filter((c) => c.href.startsWith("#") || canOpenPage(c.href, access))
+          .map((c) => (
+            <StageCard key={c.label} {...c} />
+          ))}
+      </div>
+
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
-          <section className="rounded-card border border-border bg-surface">
+          <section
+            id="needs-you"
+            className="scroll-mt-[calc(var(--topbar-h)+16px)] rounded-card border border-border bg-surface"
+          >
             <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
               <Flag className="size-5 text-over" aria-hidden="true" />
               <h2 className="text-section font-semibold text-ink-900">Needs you today</h2>
-              <span className="rounded-full bg-over-bg px-2 text-small font-bold text-over">
-                {items.length}
-              </span>
               <span className="text-small text-ink-500">most urgent first</span>
-              <div
-                role="group"
-                aria-label="Whose items"
-                className="ml-auto flex rounded-control bg-sunken p-1"
-              >
-                {(
-                  [
-                    ["mine", `Mine ${mine.length}`],
-                    ["team", `Team ${items.length}`],
-                  ] as const
-                ).map(([k, l]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={who === k}
-                    onClick={() => setWho(k)}
-                    className={cn(
-                      "h-8 cursor-pointer rounded-[8px] px-3 text-small font-semibold",
-                      who === k ? "bg-surface text-ink-900 shadow-lift" : "text-ink-500",
-                    )}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
+              {kinds.length > 1 && (
+                <div role="group" aria-label="Kind" className="ml-auto flex flex-wrap gap-1.5">
+                  {["all", ...kinds].map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={shown === k}
+                      onClick={() => setKind(k)}
+                      className={cn(
+                        "inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-caption font-semibold",
+                        shown === k
+                          ? "border-select bg-select text-on-select"
+                          : "border-border text-ink-900 hover:bg-sunken",
+                      )}
+                    >
+                      {k === "all" ? "All" : k}
+                      <span className={shown === k ? "opacity-80" : "text-ink-500"}>
+                        {k === "all" ? items.length : items.filter((i) => i.kind === k).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {list.length === 0 ? (
               <p className="px-5 py-10 text-center text-body text-ink-500">
@@ -250,36 +253,10 @@ function Home({ state, me }: { state: FlowState; me: string }) {
             ) : (
               <ul className="divide-y divide-border">
                 {list.map((i) => (
-                  <NeedRow key={i.id} item={i} me={me} />
+                  <NeedRow key={i.id} item={i} />
                 ))}
               </ul>
             )}
-          </section>
-
-          <section>
-            <h2 className="mb-3 label-caps text-ink-700">All queues</h2>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {queues
-                .filter((c) => canOpenPage(c.href, access))
-                .map((c) => (
-                  <Link
-                    key={c.label}
-                    href={c.href}
-                    className={cn(
-                      "block rounded-card border border-l-4 border-border bg-surface p-4 hover:no-underline hover:shadow-lift",
-                      c.edge,
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-body font-semibold text-ink-900">
-                      <c.icon className={cn("size-4", c.tone)} aria-hidden="true" />
-                      <span className="flex-1">{c.label}</span>
-                      <ArrowRight className="size-4 text-ink-500" aria-hidden="true" />
-                    </span>
-                    <span className="mt-1 block text-h2 font-bold text-ink-900">{c.value}</span>
-                    <span className="block text-small text-ink-500">{c.sub}</span>
-                  </Link>
-                ))}
-            </div>
           </section>
         </div>
 
@@ -301,21 +278,6 @@ function Home({ state, me }: { state: FlowState; me: string }) {
                   <dd className="text-right font-semibold text-ink-900">{v}</dd>
                 </div>
               ))}
-            </dl>
-          </section>
-          <section className="rounded-card border border-border bg-surface p-5 text-small">
-            <h2 className="text-section font-semibold text-ink-900">Team</h2>
-            <dl className="mt-2 divide-y divide-border">
-              {adminsOf(state).map((a) => (
-                <div key={a} className="flex justify-between py-2.5">
-                  <dt className="text-ink-500">{a}</dt>
-                  <dd className="font-semibold text-ink-900">{ownerCount(a)} items</dd>
-                </div>
-              ))}
-              <div className="flex justify-between py-2.5">
-                <dt className="text-ink-500">No owner</dt>
-                <dd className="font-semibold text-over">{q.referrals.noOwner} referrals</dd>
-              </div>
             </dl>
           </section>
           {tasks.length > 0 && (
@@ -346,8 +308,9 @@ function Home({ state, me }: { state: FlowState; me: string }) {
           <section className="rounded-card border border-border bg-surface p-5 text-small">
             <h2 className="text-section font-semibold text-ink-900">How this list works</h2>
             <p className="mt-2 text-ink-700">
-              Items move here from every queue when they are due today, overdue or have no owner.
-              Finish them in their own screen; they leave this list by themselves.
+              Items move here from every queue when they are due today, late or ready to approve.
+              Any admin can handle any of them. Finish one in its own screen and it leaves this list
+              by itself.
             </p>
           </section>
         </aside>
@@ -356,7 +319,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
   );
 }
 
-function NeedRow({ item: i, me }: { item: NeedsItem; me: string }) {
+function NeedRow({ item: i }: { item: NeedsItem }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const look = kindLook[i.kind] ?? {
@@ -371,20 +334,15 @@ function NeedRow({ item: i, me }: { item: NeedsItem; me: string }) {
         ? Clock
         : look.icon;
   const run = async () => {
-    if (i.action === "Assign to me") {
-      setBusy(true);
-      await act({ type: "referral.assign", id: i.id, owner: me });
-      setBusy(false);
-    } else if (i.action === "Escalate") {
+    if (i.action === "Escalate") {
       setBusy(true);
       await act({ type: "incident.escalate", id: i.id });
       setBusy(false);
     } else router.push(i.href);
   };
-  const primary =
-    i.action === "Escalate" || (i.action === "Assign to me" && i.badge.tone === "over");
+  const primary = i.action === "Escalate";
   return (
-    <li className="grid items-center gap-x-4 gap-y-2 px-5 py-3.5 md:grid-cols-[44px_1.1fr_1.6fr_auto_auto]">
+    <li className="grid items-center gap-x-4 gap-y-2 px-5 py-3.5 md:grid-cols-[44px_1.1fr_1.6fr_132px_112px]">
       <span
         className={cn("inline-flex size-10 items-center justify-center rounded-control", look.tile)}
       >

@@ -178,12 +178,13 @@ export const contactRoles = [
   "Participant",
   "Parent or guardian",
   "Plan nominee",
+  "CSO or OPG",
   "Support coordinator",
   "Other",
 ] as const;
 export type ContactRole = (typeof contactRoles)[number];
 
-export const contactMethods = ["Phone", "Email", "SMS"] as const;
+export const contactMethods = ["Phone", "Email", "SMS", "Other"] as const;
 export type ContactMethod = (typeof contactMethods)[number];
 
 export const australianStates = ["QLD", "NSW", "VIC", "ACT", "TAS", "SA", "WA", "NT"] as const;

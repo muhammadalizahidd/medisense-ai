@@ -70,7 +70,6 @@ export const firstPlace = (r: Referral): Place => {
 
 /** The one action a referral row offers. */
 export function nextAction(r: Referral) {
-  if (!r.owner) return "Assign to me";
   if (r.pills.some((p) => p.label.toLowerCase().includes("duplicate"))) return "Check duplicate";
   if (r.stage === "needs-info") return r.program === "Workers Comp" ? "Chase insurer" : "Chase GP";
   return "Review";
@@ -79,10 +78,9 @@ export function nextAction(r: Referral) {
 /** Business days a referral has waited since it arrived. */
 export const referralWait = (r: Referral) => businessDaysBetween(r.receivedD, 0);
 
-/** Red flags: no owner past 1 business day, a possible duplicate, waiting too long, an item missing. */
+/** Red flags: a possible duplicate, waiting too long, an item missing. */
 export function referralFlags(r: Referral) {
   const flags: string[] = [];
-  if (!r.owner && referralWait(r) >= 1) flags.push("No owner");
   if (r.pills.some((p) => p.tone === "over")) flags.push("Missing or duplicate");
   if (referralWait(r) >= 3) flags.push("Waiting too long");
   return flags;
@@ -105,14 +103,12 @@ export function referralCounts(s: FlowState) {
   return {
     toCheck: emailsWaiting(s).length,
     review: by("needs-review").length,
-    reviewNoOwner: by("needs-review").filter((r) => !r.owner).length,
     info: by("needs-info").length,
     ready: ready.length,
     readyOldestDays: Number.isFinite(oldestReady) ? -oldestReady : 0,
     waitlisted: by("waitlisted").length,
     declined: by("declined").length,
     open: openReferrals(s).length,
-    noOwner: openReferrals(s).filter((r) => !r.owner).length,
   };
 }
 
@@ -295,7 +291,7 @@ export type NeedsItem = {
 export const isClash = (v: Visit) =>
   !v.liveId && v.status === "booked" && v.d >= 0 && !!v.clash && v.clash === visitKey(v);
 
-/** Items from every queue that are due today, overdue or have no owner, most urgent first. */
+/** Items from every queue that are new, due today or overdue, most urgent first. */
 export function needsYouToday(s: FlowState): NeedsItem[] {
   const items: NeedsItem[] = [];
   for (const i of openIncidents(s).filter(
@@ -349,20 +345,23 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       rank: 3,
     });
   }
-  for (const r of openReferrals(s).filter((x) => !x.owner)) {
+  // Ready to decide, or just in. Ones waiting on an answer stay in Intake.
+  for (const r of openReferrals(s).filter(
+    (x) => x.stage === "needs-review" || referralWait(x) < 1,
+  )) {
     const wait = referralWait(r);
     items.push({
       id: r.id,
       kind: "Referral",
       tone: "available",
       patient: `${r.first} ${r.last}`,
-      title: "No owner",
+      title: r.stage === "needs-review" ? "Ready to approve" : "New at intake",
       sub: `${r.cameBy.includes("Self") ? "Phone self-referral" : r.channel} · ${r.program}`,
       badge:
         wait >= 1
           ? { label: `${wait} business day${wait === 1 ? "" : "s"}`, tone: "over" }
           : { label: `New ${clock(r.receivedMin)}`, tone: "available" },
-      action: "Assign to me",
+      action: "Review",
       href: `/care/intake?who=${r.id}`,
       owner: null,
       rank: wait >= 1 ? 1 : 6,
@@ -435,7 +434,7 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       sub: `Answer by ${dayShort(o.answerByD)} ${clock(o.answerByMin)}`,
       badge: { label: "Waiting", tone: "watch" },
       action: "Open",
-      href: `/care/intake?who=${r.id}`,
+      href: `/care/intake/matching?who=${r.id}`,
       owner: r.owner,
       rank: 7,
     });

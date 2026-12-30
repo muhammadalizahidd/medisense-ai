@@ -124,7 +124,7 @@ export function Decide({
   const [edited, setEdited] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
   const [access, setAccess] = useState<PortalAccess>({
-    email: r.request ? (r.form?.email ?? "") : (r.bookingContact.email ?? ""),
+    email: r.request ? (r.form?.email ?? "") : r.form?.email || r.bookingContact.email || "",
     account: null,
     accountEmail: "",
     relationship: r.request?.relationship ?? "",
@@ -299,7 +299,7 @@ export function Decide({
                 <p className="mt-3 flex items-center gap-2 text-small text-ink-900">
                   <Bell className="size-4 text-watch" aria-hidden="true" />
                   <span>
-                    Goes to <b>Waitlisted</b>. A task reminds the owner on {dayMonth(c.reviewD)}.
+                    Goes to <b>Waitlisted</b>. A task reminds the team on {dayMonth(c.reviewD)}.
                   </span>
                 </p>
               </>
@@ -346,7 +346,8 @@ export function Decide({
         <p className="label-caps text-ink-700">Tell the family and referrer</p>
         <div className="mt-2 rounded-card border border-border bg-sunken p-4">
           <p className="text-small font-semibold text-ink-900">
-            Text to {firstName(r.bookingContact.name)} · email copy to {firstName(r.referrer.name)}
+            Text to {firstName(r.bookingContact.name) || r.first} · email copy to{" "}
+            {firstName(r.referrer.name)}
           </p>
           <textarea
             aria-label="Message to the family"
@@ -389,7 +390,8 @@ export function Decide({
 }
 
 function draftMessage(r: Referral, choices: Record<string, Choice>) {
-  const who = firstName(r.bookingContact.name);
+  // Naming who books visits is optional, so the message falls back to the patient.
+  const who = firstName(r.bookingContact.name) || (r.age < 18 ? "there" : r.first);
   const name = r.age < 18 ? `${r.first}'s` : "your";
   // Anyone holding the phone can read a text, so it never names the therapy.
   const by = (d: Decision) => r.services.filter((s) => choices[s.discipline]?.decision === d);

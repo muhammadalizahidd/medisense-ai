@@ -117,7 +117,7 @@ describe("the approved figures", () => {
       documents: 2,
       offers: 1,
     });
-    expect(todayStatus(s, all).list).toHaveLength(4);
+    expect(todayStatus(s, all).list).toHaveLength(6);
   });
 });
 

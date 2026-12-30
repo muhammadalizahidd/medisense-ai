@@ -124,6 +124,7 @@ export function missingFrom(a: Answers, channel: Channel): Missing[] {
   need(!!a.street.trim() && /^4\d{3}$/.test(a.postcode.trim()), "street", "Home address");
   need(!!a.contactName.trim(), "contactName", "Who books visits");
   need(goodPhone(a.contactPhone), "contactPhone", "Mobile number");
+  need(goodEmail(a.contactEmail), "contactEmail", "Email to sign in with");
   need(isProgram(a.program), "program", "Funding");
   if (isProgram(a.program)) {
     const label = FUNDING_LABEL[a.program];
@@ -183,6 +184,7 @@ export function formFrom(
         ? { label: fundingLabel ?? "Funding", ok: !gap.has("fundingRef") }
         : { label: "Funding", ok: false },
       { label: "Booking contact", ok: !gap.has("contactName") && !gap.has("contactPhone") },
+      { label: "Patient email", ok: !gap.has("contactEmail") },
       { label: "At least one support", ok: !gap.has("services") },
       { label: "Consent to collect and share information", ok: false },
     ],
@@ -197,7 +199,13 @@ export function formFrom(
     bookBy: "text",
     bookPhone: a.contactPhone.trim(),
     bookEmail: a.contactEmail.trim(),
+    // A parent's or carer's email is the sign-in when they look after the visits.
+    email: a.contactEmail.trim(),
     behaviours: "",
+    // An email or a short call rarely says No, so it is asked before approving.
+    behavioursSaid: "unanswered",
+    riskSaid: a.safety.trim() ? "yes" : "unanswered",
+    presentSaid: "unanswered",
     // A dog or a hard driveway is a risk at the visit, not something about the patient.
     risk: a.safety.trim(),
     present: "",

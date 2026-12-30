@@ -34,6 +34,7 @@ const full: Answers = {
   postcode: "4032",
   contactName: "Ana Quist",
   contactPhone: "0412 555 010",
+  contactEmail: "ana@example.test",
   program: "Early Childhood",
   fundingRef: "430111222",
   services: "OT",

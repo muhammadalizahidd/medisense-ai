@@ -25,6 +25,7 @@ import {
   frequencyFor,
   referralMoves,
   needsRiskReview,
+  familyReferralSchema,
   referralSchema,
   supportLine,
   type ReferralInput,
@@ -185,12 +186,9 @@ export async function submitReferral(
   patient: ClientDoc | null = null,
   referrer: UserDoc | null = null,
   /** Where a request from someone's own account came from. */
-  request: Pick<
-    ReferralDoc,
-    "origin" | "requestedBy" | "previousId" | "relationship" | "request"
-  > = {},
+  request: Pick<ReferralDoc, "origin" | "requestedBy" | "previousId" | "relationship"> = {},
 ) {
-  const input = referralSchema.parse(raw);
+  const input = (request.origin === "family" ? familyReferralSchema : referralSchema).parse(raw);
   if (input.participant.dateOfBirth > brisbaneDay(new Date()).toISOString().slice(0, 10)) {
     throw new UserFacingError("The date of birth can't be in the future.");
   }
@@ -218,7 +216,7 @@ export async function submitReferral(
     data: input,
     region: regionForPostcode(
       input.location.type !== "Telehealth" && !input.location.sameAsHome
-        ? input.location.address.postcode
+        ? input.location.address.postcode || input.participant.address.postcode
         : input.participant.address.postcode,
     ),
     gaps,

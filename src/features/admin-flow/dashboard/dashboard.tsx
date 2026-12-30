@@ -604,7 +604,9 @@ function Referrals({ state, f, opens }: Gated) {
                   ? listHref(f, { show: "referrals", open: x.stage })
                   : x.stage === "matched"
                     ? listHref(f, { show: "need", id: "offers" })
-                    : `/care/intake?stage=${x.stage}`
+                    : x.stage === "ready"
+                      ? "/care/intake/matching?stage=ready"
+                      : `/care/intake?stage=${x.stage}`
               }
               className="block rounded-control border border-border bg-sunken px-3 py-2 text-small whitespace-nowrap text-ink-700 hover:no-underline hover:shadow-lift"
             >

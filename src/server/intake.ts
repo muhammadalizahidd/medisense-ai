@@ -296,8 +296,10 @@ export function precautionsFrom(c: SectionValues["clinical"] | undefined): strin
   if (!c) return null;
   const parts = [
     c.precautions,
-    c.knownRisk === "Yes" ? `Known risk: ${c.riskDetails}` : "",
-    c.behaviours === "Yes" ? `Behaviours of concern: ${c.behavioursDetails}` : "",
+    c.knownRisk === "Yes" ? `Known risk: ${c.riskDetails || "details not given"}` : "",
+    c.behaviours === "Yes"
+      ? `Behaviours of concern: ${c.behavioursDetails || "details not given"}`
+      : "",
     c.personPresent ? `Must be present: ${c.personPresentDetails}` : "",
     c.allergies ? `Allergies or medicines: ${c.allergies}` : "",
   ].filter((p) => p.trim());
@@ -412,6 +414,7 @@ const contactRoleFor: Record<IntakeContact["role"], ContactRole03> = {
   Participant: "Participant",
   "Parent or guardian": "Parent",
   "Plan nominee": "Nominee",
+  "CSO or OPG": "Guardian",
   "Support coordinator": "Support Coordinator",
   Other: "Other",
 };

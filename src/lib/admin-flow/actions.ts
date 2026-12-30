@@ -160,13 +160,6 @@ const filesIn = (v: unknown) =>
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
   switch (a.type) {
     /* Referrals. */
-    case "referral.assign": {
-      const r = refOf(s, str(a, "id"));
-      r.owner = optStr(a, "owner") ?? actor.name;
-      r.activity.push({ text: `Owner set to ${r.owner}`, d: 0, min: nowMin() });
-      s.doneToday += 1;
-      return `${fullName(r)} is now owned by ${r.owner}`;
-    }
     case "referral.chase": {
       const r = refOf(s, str(a, "id"));
       const who = r.program === "Workers Comp" ? "insurer" : "GP";
@@ -408,7 +401,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         receivedD: typeof a.receivedD === "number" ? a.receivedD : 0,
         receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : nowMin(),
         stage: missing.length ? "needs-info" : "needs-review",
-        // A website referral arrives with no owner; the inbox flags it until someone takes it.
+        // Whoever last worked on it, for its messages and tasks. Any admin can decide it.
         owner: form.owner === null || form.owner === "" ? null : String(form.owner ?? actor.name),
         checks: (Array.isArray(form.checks)
           ? (form.checks as { label: string; ok: boolean }[])
@@ -1420,8 +1413,12 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     case "clinical.escalate":
     case "clinical.reassign": {
       const id = str(a, "therapistId");
-      const load = s.clinical.find((x) => x.therapistId === id);
+      let load = s.clinical.find((x) => x.therapistId === id);
       const t = therapistOf(s, id);
+      if (!load && t) {
+        load = { therapistId: id, reports: 0, plans: 0, tasks: 0, items: [] };
+        s.clinical.push(load);
+      }
       if (a.type === "clinical.remind") {
         if (load) load.reminded = `Reminded ${dayShort(0)}`;
         notify(

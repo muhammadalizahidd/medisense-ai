@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { blankIntakeForm } from "@/lib/live/intake-form";
+import { complete } from "@/lib/live/referral-fixture";
 import type { ClientDoc, ReferralDoc, UserDoc } from "./models";
 
 /* An account reads and changes only the requests it sent, and can't send the same one twice. */
@@ -65,35 +65,25 @@ const person = (more: Partial<UserDoc> = {}) =>
     ...more,
   }) as UserDoc;
 
-const body = (kind: "self" | "family", more: object = {}, form: object = {}) => ({
-  for: kind,
-  relationship: "Parent or guardian",
-  request: {
-    referrer: { role: "Participant", name: "", phone: "", email: "", organisation: "" },
-    ndis: { number: "", planType: "", planEndDate: "" },
-    form: {
-      ...blankIntakeForm(),
-      firstName: kind === "self" ? "Pat" : "Tess",
-      lastName: "Sample",
-      dateOfBirth: kind === "self" ? "1980-01-01" : "2018-03-02",
-      mobile: "0412 345 678",
-      funding: "Private",
-      emergencyName: "Alex Sample",
-      emergencyMobile: "0412 345 678",
-      discipline: "Occupational Therapy",
-      setting: "home",
-      urgency: "routine",
-      reasonCode: "initial-assessment",
-      street: "1 Test Street",
-      suburb: "Chermside",
-      postcode: "4032",
-      consentCare: true,
-      consentShare: true,
-      ...form,
+const body = (kind: "self" | "family", more: object = {}, participant: object = {}) => {
+  const r = complete();
+  return {
+    for: kind,
+    relationship: "Parent or guardian",
+    referral: {
+      ...r,
+      participant: {
+        ...r.participant,
+        firstName: kind === "self" ? "Pat" : "Tess",
+        lastName: "Sample",
+        dateOfBirth: kind === "self" ? "1980-01-01" : "2018-03-02",
+        email: "",
+        ...participant,
+      },
     },
-  },
-  ...more,
-});
+    ...more,
+  };
+};
 
 const row = (by: UserDoc, more: object = {}) => {
   const doc = {

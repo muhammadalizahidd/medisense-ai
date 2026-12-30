@@ -27,6 +27,9 @@ export const SERVICES: { name: string; discipline: Discipline | null }[] = [
   { name: "Other", discipline: null },
 ];
 
+/** Said when a safety question is answered Yes and nothing more, so it is still checked. */
+export const YES_NO_DETAILS = "Yes, no details given";
+
 /** The disciplines that deliver the ticked services, each once, in service order. */
 export function disciplinesOf(services: readonly string[]): Discipline[] {
   return [
@@ -56,7 +59,8 @@ export type CheckFacts = {
   funding: boolean;
   /** Null when the plan isn't plan managed. */
   planManager: boolean | null;
-  contacts: boolean;
+  /** Null for a family member somebody else manages, and for anyone with a record already. */
+  email: boolean | null;
   locationAndSafety: boolean;
   supports: boolean;
   consentSigned: boolean;
@@ -72,10 +76,10 @@ export function buildChecks(f: CheckFacts): Check[] {
   return [
     { label: "Patient and date of birth", ok: f.participant },
     { label: "Address", ok: f.address },
+    ...(f.email === null ? [] : [{ label: "Patient email", ok: f.email }]),
     { label: "No duplicate found", ok: f.participant && !f.duplicate },
     ...(funding ? [{ label: funding, ok: f.funding }] : []),
     ...(f.planManager === null ? [] : [{ label: "Plan manager details", ok: f.planManager }]),
-    { label: "Signatory and booking contact", ok: f.contacts },
     { label: "Location and safety questions", ok: f.locationAndSafety },
     { label: "At least one support", ok: f.supports },
     { label: "Consent to collect and share information", ok: f.consentSigned, pending: true },

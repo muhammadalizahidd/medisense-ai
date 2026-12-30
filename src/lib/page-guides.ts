@@ -427,20 +427,36 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/care/intake": g(
     "Intake",
-    "Everyone on their way to becoming a patient on one page: check a referral or request, add someone yourself, approve them and choose a therapist.",
+    "Everyone waiting for a decision: check a referral or request, add someone yourself, and approve them.",
     [
-      "Find anyone by name, number or phone, and filter by how they came",
+      "See how many people are at each stage, and press a card to list only them",
+      "Find anyone by name, number or phone",
       "Correct their details, answer a possible duplicate and see the clinical check",
-      "Approve, ask for information, waitlist or decline, and offer them to a therapist",
+      "Approve, ask for information, waitlist or decline",
       "Add someone new, a family member, or a new service for an existing patient",
     ],
     [
-      "Pick someone from the list, or press Add patient.",
-      "Check the form; the checks beside it show what is missing.",
-      "Choose a therapist if you want to, then press Approve.",
-      "Pass on the sign-in details shown to you once.",
+      "Choose someone from the list, or press Add patient.",
+      "Go through the four steps with Next. A tick shows which are finished.",
+      "On Review, press Approve. Any admin can approve anyone.",
+      "Pass on the sign-in details shown to you once, then find them a therapist in Matching.",
     ],
-    "Every person with a recorded decision, and approved ones on record with a therapist asked.",
+    "Every person with a recorded decision, and approved ones waiting in Matching.",
+  ),
+  "/care/intake/matching": g(
+    "Matching",
+    "Everyone approved who still needs a therapist, and the offers waiting for an answer.",
+    [
+      "See who needs a therapist, whose offer is out and which answers are overdue",
+      "Compare the therapists who fit, with their free times",
+      "Send an offer, or offer to someone else instead",
+    ],
+    [
+      "Choose someone from the list.",
+      "Pick a therapist from the best matches.",
+      "Choose the first visit and send the offer.",
+    ],
+    "Every approved patient with a therapist who said yes.",
   ),
   "/care/referrals": g(
     "Referrals",
@@ -707,14 +723,14 @@ export const guides: Record<string, PageGuide> = {
   /* ------------------------------------------------------------------ live care: operations and reports */
   "/care/operations": g(
     "Work and approvals",
-    "Everything to work on and approve in one place: the work queue, approvals, rules, notifications and run log.",
-    ["Work the queue by team and priority", "Decide approvals", "Review rules and what they did"],
+    "Everything to work on and approve in one place: a count for each queue at the top, and what needs you today below.",
+    ["Open any queue from its card", "Work down what needs you today", "Show one kind of item"],
     [
-      "Start with overdue and escalated tasks.",
-      "Decide waiting approvals.",
-      "Check the run log for failures.",
+      "Read the cards across the top.",
+      "Open the most urgent item below them.",
+      "Finish it in its own screen; it leaves the list by itself.",
     ],
-    "Work routed and owned; rules run with people deciding.",
+    "Nothing due today is left waiting. Any admin can handle any item.",
   ),
   "/care/operations/changes": g(
     "Change requests",
@@ -795,10 +811,11 @@ export const guides: Record<string, PageGuide> = {
       "Escalate an incident that needs a reportable decision",
       "Remind or escalate overdue work",
       "Reassign overdue tasks",
+      "Filter by status, or press a card to see who has that work",
     ],
     [
       "Decide open incidents first.",
-      "Work down the therapists with most overdue.",
+      "Choose a therapist to see their reports, plans, close-offs and tasks.",
       "Remind, reassign or escalate.",
     ],
     "Overdue clinical work moving, with the clinical lead told when it matters.",
@@ -1455,7 +1472,7 @@ export const guides: Record<string, PageGuide> = {
     "Referral form",
     "The step-by-step form for a referral, for therapy for yourself, or for a family member.",
     ["Enter who needs care and which services", "Upload documents with a referral"],
-    ["Complete each step.", "Review and submit."],
+    ["Complete each step. The starred answers are needed.", "Review and submit."],
     "A sent referral with a reference number, or a request you can follow in My requests.",
   ),
   "/refer/track/[token]": g(

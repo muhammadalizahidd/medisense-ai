@@ -11,6 +11,7 @@ import {
   Target,
   Users,
 } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -29,7 +30,9 @@ import {
 import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
 import { type ClinicalLoad, type FlowState, type Incident } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
-import { Footnote, FlowScreen, Initials, StageCard, td, th } from "./ui";
+import { Footnote, FlowScreen, Initials, StageCard } from "./ui";
+
+const head = "bg-sunken px-3 py-2.5 label-caps font-semibold text-ink-500";
 
 export function ClinicalOversight() {
   return (
@@ -46,8 +49,18 @@ interface Row {
   late: number;
   open: number;
   oldest: number;
-  status: { label: string; cls: string };
+  status: { label: string; cls: string; group: Group };
 }
+
+const GROUPS = [
+  { id: "remind", label: "Needs a reminder" },
+  { id: "reminded", label: "Reminded" },
+  { id: "lead", label: "With the clinical lead" },
+  { id: "ok", label: "On track" },
+] as const;
+type Group = (typeof GROUPS)[number]["id"];
+/** The figures a card can narrow the table to. */
+type Focus = "reports" | "plans" | "tasks";
 
 function rowsFor(s: FlowState): Row[] {
   const close = closeOffRows(s);
@@ -59,8 +72,8 @@ function rowsFor(s: FlowState): Row[] {
       const late = c?.late ?? 0;
       const total = load.reports + load.plans + late + load.tasks;
       const lead = load.reminded === "Clinical lead told" || c?.status === "lead";
-      const status = lead
-        ? { label: "Clinical lead told", cls: "bg-over-bg text-over" }
+      const status: Row["status"] = lead
+        ? { label: "Lead told", cls: "bg-over-bg text-over", group: "lead" }
         : load.reminded
           ? {
               label: load.reminded,
@@ -68,10 +81,11 @@ function rowsFor(s: FlowState): Row[] {
                 load.reminded.includes("today") || /Mon|Tue/.test(load.reminded)
                   ? "bg-watch-bg text-watch"
                   : "bg-sunken text-ink-700",
+              group: "reminded",
             }
           : total === 0 || (load.reports === 0 && late === 0)
-            ? { label: "On track", cls: "bg-healthy-bg text-healthy" }
-            : { label: "Needs a reminder", cls: "bg-watch-bg text-watch" };
+            ? { label: "On track", cls: "bg-healthy-bg text-healthy", group: "ok" }
+            : { label: "Needs a reminder", cls: "bg-watch-bg text-watch", group: "remind" };
       return [
         {
           load,
@@ -87,16 +101,21 @@ function rowsFor(s: FlowState): Row[] {
     .sort((a, b) => b.open - a.open);
 }
 
-function Num({ n, tone }: { n: number; tone: "over" | "watch" }) {
+/** A quiet figure: only the most overdue in a column takes a colour. */
+function Num({ n, worst }: { n: number; worst: number }) {
   return (
-    <span
+    <td
       className={cn(
-        "text-h2 font-bold",
-        n === 0 ? "text-ink-500" : tone === "over" ? "text-over" : "text-watch",
+        "px-3 py-2.5 text-right",
+        n === 0
+          ? "text-ink-400"
+          : n === worst
+            ? "font-bold text-over"
+            : "font-semibold text-ink-900",
       )}
     >
-      {n}
-    </span>
+      {n || "–"}
+    </td>
   );
 }
 
@@ -104,7 +123,28 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
   const c = oversightCounts(state);
   const rows = rowsFor(state);
   const [sel, setSel] = useState(rows[0]?.load.therapistId ?? "");
-  const selected = rows.find((r) => r.load.therapistId === sel) ?? rows[0];
+  const [group, setGroup] = useState<Group | "all">("all");
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const list = rows
+    .filter((r) => group === "all" || r.status.group === group)
+    .filter((r) => !focus || r.load[focus] > 0)
+    .filter((r) => !q || `${r.name} ${r.discipline}`.toLowerCase().includes(q))
+    .sort((a, b) => (focus ? b.load[focus] - a.load[focus] : b.open - a.open));
+  const selected = list.find((r) => r.load.therapistId === sel) ?? list[0];
+  const worst = {
+    open: Math.max(1, ...rows.map((r) => r.open)),
+    reports: Math.max(0, ...rows.map((r) => r.load.reports)),
+    plans: Math.max(0, ...rows.map((r) => r.load.plans)),
+    late: Math.max(0, ...rows.map((r) => r.late)),
+    tasks: Math.max(0, ...rows.map((r) => r.load.tasks)),
+  };
+  const narrow = (f: Focus) => ({
+    active: focus === f,
+    onClick: () => setFocus((x) => (x === f ? null : f)),
+  });
+  const filtering = !!q || !!focus || group !== "all";
   const incidents = openIncidents(state);
   const totals = rows.reduce(
     (t, r) => ({
@@ -124,7 +164,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           or escalate. Therapists do the clinical work.
         </p>
       </header>
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <StageCard
           icon={ShieldAlert}
           label="Open incidents"
@@ -138,6 +178,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           value={c.reports}
           sub="to sign or send"
           tone="watch"
+          {...narrow("reports")}
         />
         <StageCard
           icon={Target}
@@ -145,6 +186,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           value={c.plans}
           sub="next 14 days"
           tone="available"
+          {...narrow("plans")}
         />
         <StageCard
           icon={Pencil}
@@ -159,7 +201,8 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           label="Clinical tasks overdue"
           value={c.tasks}
           sub="therapists' own tasks"
-          tone="neutral"
+          tone="watch"
+          {...narrow("tasks")}
         />
       </div>
 
@@ -182,59 +225,100 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
         </section>
       )}
 
-      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
-          <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-140 border-collapse text-small">
+      <div className="grid grid-cols-1 items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="min-w-0 rounded-card border border-border bg-surface">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+            <h2 className="mr-2 text-section font-semibold text-ink-900">By therapist</h2>
+            <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
+              {[{ id: "all" as const, label: "All" }, ...GROUPS].map((g) => {
+                const n =
+                  g.id === "all" ? rows.length : rows.filter((r) => r.status.group === g.id).length;
+                const on = group === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setGroup(g.id)}
+                    className={cn(
+                      "inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
+                      on
+                        ? "border-select bg-select text-on-select"
+                        : "border-border text-ink-900 hover:bg-sunken",
+                    )}
+                  >
+                    {g.label}
+                    <span className={on ? "opacity-80" : "text-ink-500"}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <SearchField
+              label="Search therapists"
+              placeholder="Therapist or discipline"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="ml-auto h-9 w-56 max-sm:w-full"
+            />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-small whitespace-nowrap">
               <thead>
                 <tr>
-                  <th className={th}>Therapist</th>
-                  <th className={th}>Reports overdue</th>
-                  <th className={th}>Plans to review</th>
-                  <th className={th}>Late close-offs</th>
-                  <th className={th}>Tasks overdue</th>
-                  <th className={th}>Status</th>
+                  <th className={cn(head, "pl-4 text-left")}>Therapist</th>
+                  <th className={cn(head, "text-left")}>Open</th>
+                  <th className={cn(head, "text-right")}>Reports</th>
+                  <th className={cn(head, "text-right")}>Plans</th>
+                  <th className={cn(head, "text-right")}>Close-offs</th>
+                  <th className={cn(head, "text-right")}>Tasks</th>
+                  <th className={cn(head, "pr-4 text-left")}>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => {
+                {list.map((r) => {
                   const on = selected?.load.therapistId === r.load.therapistId;
                   return (
                     <tr
                       key={r.load.therapistId}
                       onClick={() => setSel(r.load.therapistId)}
                       className={cn(
-                        "cursor-pointer border-t border-border hover:bg-sunken/60",
-                        on && "bg-accent-tint/40 shadow-[inset_4px_0_0_var(--color-accent-fill)]",
+                        "cursor-pointer border-t border-border",
+                        on ? "bg-accent-tint" : "hover:bg-sunken",
                       )}
                     >
-                      <td className={td}>
+                      <td className="py-2.5 pr-3 pl-4">
                         <button
                           type="button"
                           aria-pressed={on}
                           onClick={() => setSel(r.load.therapistId)}
-                          className="flex cursor-pointer items-center gap-3 text-left"
+                          className="flex cursor-pointer items-center gap-2.5 text-left"
                         >
-                          <Initials name={r.name} />
-                          <span>
-                            <b className="block text-body text-ink-900">{r.name}</b>
-                            <span className="text-ink-500">{r.discipline}</span>
-                          </span>
+                          <Initials name={r.name} size="sm" />
+                          <span className="font-semibold text-ink-900">{r.name}</span>
+                          <span className="text-caption text-ink-500">{r.discipline}</span>
                         </button>
                       </td>
-                      <td className={td}>
-                        <Num n={r.load.reports} tone="over" />
+                      <td className="px-3 py-2.5">
+                        <span className="flex items-center gap-2">
+                          <span className="w-5 text-right font-semibold text-ink-900">
+                            {r.open}
+                          </span>
+                          <span
+                            className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-sunken 2xl:block"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-ink-400"
+                              style={{ width: `${(r.open / worst.open) * 100}%` }}
+                            />
+                          </span>
+                        </span>
                       </td>
-                      <td className={td}>
-                        <Num n={r.load.plans} tone="watch" />
-                      </td>
-                      <td className={td}>
-                        <Num n={r.late} tone="over" />
-                      </td>
-                      <td className={td}>
-                        <Num n={r.load.tasks} tone="watch" />
-                      </td>
-                      <td className={td}>
+                      <Num n={r.load.reports} worst={worst.reports} />
+                      <Num n={r.load.plans} worst={worst.plans} />
+                      <Num n={r.late} worst={worst.late} />
+                      <Num n={r.load.tasks} worst={worst.tasks} />
+                      <td className="py-2.5 pr-4 pl-3">
                         <span
                           className={cn(
                             "rounded-tag px-2.5 py-1 text-caption font-semibold",
@@ -247,21 +331,38 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
                     </tr>
                   );
                 })}
-                {!rows.length && (
+                {!list.length && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-ink-500">
-                      No therapist has overdue clinical work.
+                    <td colSpan={7} className="px-4 py-10 text-center text-ink-500">
+                      {filtering
+                        ? "No therapist matches that."
+                        : "No therapist has overdue clinical work."}
+                      {filtering && (
+                        <button
+                          type="button"
+                          className="ml-1.5 cursor-pointer font-semibold text-accent"
+                          onClick={() => {
+                            setQuery("");
+                            setFocus(null);
+                            setGroup("all");
+                          }}
+                        >
+                          Show everyone
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-          <Footnote
-            left={`${rows.length} of ${state.therapists.length} therapists shown · sorted by most overdue`}
-            right={`Totals: ${totals.reports} reports · ${totals.plans} plans · ${totals.late} close-offs · ${totals.tasks} tasks`}
-          />
-        </div>
+          <div className="border-t border-border px-4 py-2.5 text-caption text-ink-500">
+            <Footnote
+              left={`${list.length} of ${state.therapists.length} therapists shown · most overdue first`}
+              right={`${totals.reports} reports · ${totals.plans} plans · ${totals.late} close-offs · ${totals.tasks} tasks`}
+            />
+          </div>
+        </section>
         {selected && <Detail key={selected.load.therapistId} state={state} r={selected} />}
       </div>
     </div>
@@ -411,6 +512,11 @@ function DecideIncident({ i, onClose }: { i: Incident; onClose: () => void }) {
   );
 }
 
+/** How late an item is, read from its own tag, so the worst comes first. */
+const lateness = (x: { tag: string }) =>
+  /late|days/.test(x.tag) ? Number(/\d+/.exec(x.tag)?.[0] ?? 0) : -1;
+const SHOW = 6;
+
 const itemIcon = { report: FilePen, plan: Target, task: ClipboardList } as const;
 
 function Detail({ state, r }: { state: FlowState; r: Row }) {
@@ -423,9 +529,23 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
   const late = state.closeOff
     .filter((c) => c.therapistId === r.load.therapistId && daysLate(c.bdAgo) > 0)
     .sort((a, b) => b.bdAgo - a.bdAgo);
-  const reports = r.load.items.filter((x) => x.kind === "report");
-  const plans = r.load.items.filter((x) => x.kind === "plan");
-  const tasks = r.load.items.filter((x) => x.kind === "task");
+  const of = (kind: ClinicalLoad["items"][number]["kind"]) =>
+    r.load.items.filter((x) => x.kind === kind).sort((a, b) => lateness(b) - lateness(a));
+  const closeOffs: ClinicalLoad["items"] = late.map((x) => ({
+    kind: "task",
+    title: x.patient,
+    sub: `Visit on ${dayShort(addBusinessDays(0, -x.bdAgo))}, not closed off`,
+    tag: `${daysLate(x.bdAgo)} day${daysLate(x.bdAgo) === 1 ? "" : "s"} late`,
+  }));
+  const tabs = [
+    { id: "report", label: "Reports", items: of("report") },
+    { id: "plan", label: "Plans", items: of("plan") },
+    { id: "close", label: "Close-offs", items: closeOffs },
+    { id: "task", label: "Tasks", items: of("task") },
+  ];
+  const [tab, setTab] = useState(tabs.find((x) => x.items.length)?.id ?? "report");
+  const [all, setAll] = useState(false);
+  const items = tabs.find((x) => x.id === tab)?.items ?? [];
   const run = async (type: string, extra: Record<string, unknown> = {}) => {
     setBusy(type);
     const ok = await act({ type, therapistId: r.load.therapistId, ...extra });
@@ -435,59 +555,58 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
   return (
     <aside className="rounded-card border border-border bg-surface p-5 xl:sticky xl:top-[calc(var(--topbar-h)+16px)]">
       <div className="flex items-center gap-3">
-        <Initials name={r.name} size="lg" />
+        <Initials name={r.name} />
         <div>
-          <h2 className="text-h2 font-bold text-ink-900">{r.name}</h2>
+          <h2 className="text-section font-semibold text-ink-900">{r.name}</h2>
           <p className="text-small text-ink-500">
             {r.discipline} · {r.open} open item{r.open === 1 ? "" : "s"}
           </p>
         </div>
       </div>
-      {r.open === 0 && (
+      {r.open === 0 ? (
         <p className="mt-4 rounded-card bg-healthy-bg px-4 py-3 text-small font-semibold text-healthy">
           Nothing overdue.
         </p>
-      )}
-      {reports.length > 0 && (
+      ) : (
         <>
-          <p className="mt-4 label-caps text-ink-700">Reports</p>
-          <ul className="text-small">
-            {reports.map((x) => (
-              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
+          <div
+            role="group"
+            aria-label="Kind of work"
+            className="mt-4 flex rounded-control bg-sunken p-1"
+          >
+            {tabs.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={tab === x.id}
+                onClick={() => {
+                  setTab(x.id);
+                  setAll(false);
+                }}
+                className={cn(
+                  "h-8 flex-1 cursor-pointer rounded-control px-1 text-caption font-semibold whitespace-nowrap",
+                  tab === x.id ? "bg-surface text-ink-900 shadow-lift" : "text-ink-500",
+                )}
+              >
+                {x.label} {x.items.length}
+              </button>
             ))}
-          </ul>
-        </>
-      )}
-      {plans.length > 0 && (
-        <>
-          <p className="mt-4 border-t border-dashed border-border pt-4 label-caps text-ink-700">
-            Plans to review
-          </p>
-          <ul className="text-small">
-            {plans.map((x) => (
-              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
+          </div>
+          <ul className="mt-2 max-h-96 overflow-y-auto text-small">
+            {(all ? items : items.slice(0, SHOW)).map((x, i) => (
+              <LoadItem key={`${x.title}-${x.sub}-${i}`} {...x} />
             ))}
+            {!items.length && <li className="py-6 text-center text-ink-500">Nothing here.</li>}
           </ul>
-        </>
-      )}
-      {(late.length > 0 || tasks.length > 0) && (
-        <>
-          <p className="mt-4 border-t border-dashed border-border pt-4 label-caps text-ink-700">
-            Late close-offs and tasks
-          </p>
-          <ul className="text-small">
-            {late.length > 0 && (
-              <LoadItem
-                kind="task"
-                title={`${late.length} visit${late.length === 1 ? "" : "s"} not closed off`}
-                sub={`Oldest ${dayShort(addBusinessDays(0, -(late[0]?.bdAgo ?? 0)))} · ${late[0]?.patient ?? ""}`}
-                tag={`${daysLate(late[0]?.bdAgo ?? 0)} days`}
-              />
-            )}
-            {tasks.map((x) => (
-              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
-            ))}
-          </ul>
+          {items.length > SHOW && (
+            <button
+              type="button"
+              className="mt-1 cursor-pointer text-small font-semibold text-accent"
+              onClick={() => setAll((x) => !x)}
+            >
+              {all ? "Show fewer" : `Show all ${items.length}`}
+            </button>
+          )}
         </>
       )}
       <div className="mt-4 grid grid-cols-3 gap-2">

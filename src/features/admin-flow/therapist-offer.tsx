@@ -298,10 +298,12 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
                     ],
                   ]
                 : []),
-              ["Diagnosis", r.diagnosis],
+              ["Diagnosis", r.diagnosis || "Not given"],
               [
                 "Books visits",
-                `${r.bookingContact.name}, ${r.bookingContact.relation} · ${r.bookingContact.method}${r.bookingContact.best ? ` ${r.bookingContact.best}` : ""}`,
+                r.bookingContact.name
+                  ? `${r.bookingContact.name}, ${r.bookingContact.relation} · ${r.bookingContact.method}${r.bookingContact.best ? ` ${r.bookingContact.best}` : ""}`
+                  : "Not given. Ask when you call",
               ],
             ].map(([k, v]) => (
               <div key={k} className="flex gap-3 border-b border-border py-2.5">

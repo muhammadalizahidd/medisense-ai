@@ -346,7 +346,7 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
       group: "Patients",
       live: true,
       hrefs: [
-        "/care/intake",
+        { href: "/care/intake", label: "Intake & matching" },
         "/care",
         { href: "/care/oversight", label: "Clinical", icon: Stethoscope },
       ],
@@ -404,6 +404,10 @@ export type HubTab = { href: string; label: string };
  * page keeps its own address and permission; the tabs a person sees are the pages they may open.
  */
 export const hubs: Record<string, readonly HubTab[]> = {
+  "/care/intake": [
+    { href: "/care/intake", label: "Intake" },
+    { href: "/care/intake/matching", label: "Matching" },
+  ],
   "/care/operations": [
     { href: "/care/operations", label: "Needs you" },
     { href: "/care/operations/changes", label: "Change requests" },
@@ -680,6 +684,10 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   {
     prefix: "/care/policies",
     meta: { section: "Settings", page: "Policies", role: "Admin" },
+  },
+  {
+    prefix: "/care/intake/matching",
+    meta: { section: "Live care", page: "Matching", role: "Admin" },
   },
   {
     prefix: "/care/intake",

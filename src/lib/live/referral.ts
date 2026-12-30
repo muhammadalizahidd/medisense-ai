@@ -15,7 +15,6 @@ import {
 } from "./catalogue";
 import {
   addressSchema,
-  clinicalRules,
   clinicalSchema,
   contactSchema,
   emptyClinical,
@@ -91,63 +90,71 @@ export const referralSupportSchema = z.object({
   details: text(300),
 });
 
-export const referralSchema = z
-  .object({
-    submitter: z.object({
-      role: z.enum(submitterRoles),
-      name: required("your name", 120),
-      organisation: text(120),
-      email: optionalEmail,
-      phone,
-      authorityConfirmed: z.literal(true, "Confirm you're allowed to make this referral"),
-    }),
-    participant: z.object({
-      firstName: required("the participant's first name", 60),
-      lastName: required("the participant's last name", 60),
-      dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date of birth"),
-      email: optionalEmail,
-      phone,
-      address: homeAddressSchema,
-    }),
-    funding: fundingSchema,
-    supportCoordinator: z.object({ name: text(120), email: optionalEmail, phone }),
-    signatory: contactSchema,
-    booking: contactSchema.extend({
-      method: z.enum(contactMethods),
-      preferredTime: text(120),
-    }),
-    location: z.object({
-      type: z.enum(serviceLocations),
-      sameAsHome: z.boolean(),
-      address: addressSchema,
-      contactName: text(120),
-      contactEmail: optionalEmail,
-      contactPhone: phone,
-      contactNotes: text(300),
-    }),
-    clinical: clinicalSchema,
-    supports: z
-      .array(referralSupportSchema)
-      .min(1, "Choose at least one support")
-      .refine(
-        (list) => new Set(list.map((s) => s.support)).size === list.length,
-        "Each support can only be chosen once",
-      ),
-    goals: text(3000),
-    comments: text(3000),
-    consent: z.object({
-      privacy: z.literal(true, "Accept the privacy statement to send the referral"),
-      shareWithClinicians: z.literal(
-        true,
-        "Agree that we can share the referral with the clinicians involved",
-      ),
-    }),
-  })
-  .superRefine((r, ctx) => {
-    for (const { path, message } of referralRules(r)) {
+const referralFields = z.object({
+  submitter: z.object({
+    role: z.enum(submitterRoles),
+    name: required("your name", 120),
+    organisation: text(120),
+    email: optionalEmail,
+    phone,
+    authorityConfirmed: z.literal(true, "Confirm you're allowed to make this referral"),
+  }),
+  participant: z.object({
+    firstName: required("the patient's first name", 60),
+    lastName: required("the patient's last name", 60),
+    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date of birth"),
+    email: optionalEmail,
+    phone,
+    address: homeAddressSchema,
+  }),
+  funding: fundingSchema,
+  supportCoordinator: z.object({ name: text(120), email: optionalEmail, phone }),
+  signatory: contactSchema,
+  booking: contactSchema.extend({
+    method: z.enum(contactMethods),
+    preferredTime: text(120),
+  }),
+  location: z.object({
+    type: z.enum(serviceLocations),
+    sameAsHome: z.boolean(),
+    address: addressSchema,
+    contactName: text(120),
+    contactEmail: optionalEmail,
+    contactPhone: phone,
+    contactNotes: text(300),
+  }),
+  clinical: clinicalSchema,
+  supports: z
+    .array(referralSupportSchema)
+    .refine(
+      (list) => new Set(list.map((s) => s.support)).size === list.length,
+      "Each support can only be chosen once",
+    ),
+  goals: text(3000),
+  comments: text(3000),
+  consent: z.object({
+    privacy: z.literal(true, "Accept the privacy statement to send the referral"),
+    shareWithClinicians: z.literal(
+      true,
+      "Agree that we can share the referral with the clinicians involved",
+    ),
+  }),
+});
+
+const withRules = (rules: { managed: boolean }) =>
+  referralFields.superRefine((r, ctx) => {
+    for (const { path, message } of referralRules(r, rules)) {
       ctx.addIssue({ code: "custom", path, message });
     }
   });
+
+/**
+ * What Medisense's own referral form asks, with the same answers required and optional
+ * (form.jotform.com/241317443681455). The one difference is the patient's email, which is required.
+ */
+export const referralSchema = withRules({ managed: false });
+/** A family member managed from somebody else's account doesn't need an email of their own. */
+export const familyReferralSchema = withRules({ managed: true });
 
 export type ReferralInput = z.infer<typeof referralSchema>;
 export type ReferralSupportInput = z.infer<typeof referralSupportSchema>;
@@ -226,7 +233,7 @@ export function supportRules(
  * a refinement while any field in the object fails, and consent fails until the last step, so the
  * form calls this directly to check each step as it's left. The schema calls it for the server.
  */
-export function referralRules(r: ReferralInput): RuleIssue[] {
+export function referralRules(r: ReferralInput, { managed = false } = {}): RuleIssue[] {
   const out: RuleIssue[] = [];
   const issue = (path: (string | number)[], message: string) => out.push({ path, message });
   // The form checks unsaved text, which the schema hasn't trimmed yet.
@@ -234,18 +241,20 @@ export function referralRules(r: ReferralInput): RuleIssue[] {
   if (r.participant.dateOfBirth && r.participant.dateOfBirth < "1900-01-01") {
     issue(["participant", "dateOfBirth"], "Check the year of birth");
   }
-  out.push(...fundingRules(r.funding, ["funding"]));
-  if (
-    r.location.type !== "Telehealth" &&
-    !r.location.sameAsHome &&
-    blank(r.location.address.street)
-  ) {
-    issue(["location", "address", "street"], "Enter the address of the service location");
+  out.push(...fundingRules(r.funding, ["funding"], { periodsOptional: true }));
+  if (r.funding.source === "NDIS") {
+    if (!r.funding.fundingPeriods) {
+      issue(["funding", "fundingPeriods"], "Say whether the plan has funding periods");
+    }
+    if (r.funding.planType === "Plan Managed") {
+      if (blank(r.funding.planManagerCompany))
+        issue(["funding", "planManagerCompany"], "Enter the plan manager company");
+      if (blank(r.funding.planManagerEmail))
+        issue(["funding", "planManagerEmail"], "Enter the plan manager email");
+    }
   }
-  out.push(...clinicalRules(r.clinical, ["clinical"]));
-  out.push(...supportRules(r.supports, ["supports"]));
-  if (blank(r.participant.email) && blank(r.booking.email)) {
-    issue(["booking", "email"], "Give an email for the participant or the booking contact");
+  if (!managed && blank(r.participant.email)) {
+    issue(["participant", "email"], "Enter an email for the patient");
   }
   return out;
 }
@@ -302,7 +311,7 @@ export function supportLine(s: ReferralSupportInput) {
     s.support === "Nursing" && s.nursingType
       ? s.nursingType
       : s.frequency === "Other"
-        ? s.frequencyOther
+        ? s.frequencyOther || "Other"
         : s.frequency;
   return `${s.support} · ${how}`;
 }
@@ -365,7 +374,12 @@ export function emptyReferral(): ReferralInput {
       contactPhone: "",
       contactNotes: "",
     },
-    clinical: emptyClinical(),
+    // Nobody has answered the safety questions yet, and "No" must never be assumed.
+    clinical: {
+      ...emptyClinical(),
+      behaviours: "" as unknown as "No",
+      knownRisk: "" as unknown as "No",
+    },
     supports: [],
     goals: "",
     comments: "",
@@ -658,11 +672,12 @@ export function sampleReferral(): ReferralInput {
   const [suburb, postcode] = pick(suburbs);
   const street = `${between(2, 180)} ${pick(streets)}`;
   const child = age < 18;
-  const email = child ? "" : `${slug(first)}.${slug(last)}${digits(2)}@example.test`;
   const phone = child ? "" : mobile();
 
   const family = `${pick(adultNames)} ${last}`;
   const familyEmail = `${slug(family)}${digits(2)}@example.test`;
+  // Whoever looks after a child reads their email.
+  const email = child ? familyEmail : `${slug(first)}.${slug(last)}${digits(2)}@example.test`;
   const familyPhone = mobile();
   const familyRole = profile.funding === "Aged Care" ? "Other" : "Parent or guardian";
   const selfManaged = !child && profile.submitter === "Participant";
@@ -719,7 +734,7 @@ export function sampleReferral(): ReferralInput {
         ? `${now.getFullYear() + 1}-${pad(between(1, 12))}-${pad(between(1, 28))}`
         : "",
       planType,
-      fundingPeriods: ndis ? pick(["No", "No", "Unsure"] as const) : "",
+      fundingPeriods: ndis ? pick(["No", "No", "Yes"] as const) : "",
       periods: [],
       planManagerCompany: planManager,
       planManagerEmail: planManager ? `invoices@${slug(planManager)}.example.test` : "",

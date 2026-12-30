@@ -78,12 +78,15 @@ export function SupportPicker({
   onChange,
   errorFor,
   fixedOnly = false,
+  detailsOptional = false,
 }: {
   value: ReferralSupportInput[];
   onChange: (next: ReferralSupportInput[]) => void;
   errorFor: (path: string) => string | undefined;
   /** Leaves out "Other", which has no set therapy type; a referral decides who delivers it. */
   fixedOnly?: boolean;
+  /** The referral form asks for more about a support without insisting on it. */
+  detailsOptional?: boolean;
 }) {
   const indexOf = (s: Support) => value.findIndex((v) => v.support === s);
   const toggle = (s: Support) =>
@@ -179,7 +182,7 @@ export function SupportPicker({
                         {chosen.frequency === "Other" && s.name !== "Nursing" && (
                           <TextField
                             label="Describe how often"
-                            required
+                            required={!detailsOptional}
                             value={chosen.frequencyOther}
                             onChange={(v) => patch(s.name, { frequencyOther: v })}
                             error={errorFor(`supports.${i}.frequencyOther`)}
@@ -190,7 +193,7 @@ export function SupportPicker({
                           (s.name === "Nursing" && chosen.nursingType === "Other")) && (
                           <TextField
                             label={s.name === "Other" ? "Support needed" : "Nursing support needed"}
-                            required
+                            required={!detailsOptional}
                             value={chosen.details}
                             onChange={(v) => patch(s.name, { details: v })}
                             error={errorFor(`supports.${i}.details`)}

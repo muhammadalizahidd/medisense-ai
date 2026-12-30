@@ -46,7 +46,6 @@ import type {
 } from "@/lib/live/intake";
 import type { WorkspacePrefs } from "@/lib/live/workspace";
 import type { FamilyRelationship } from "@/lib/live/family-rules";
-import type { PatientReferralRequest } from "@/lib/live/patient-referral";
 import type {
   CompetencyStatus,
   CoverageInput,
@@ -853,8 +852,8 @@ export interface ReferralDoc {
   relationship?: FamilyRelationship;
   /** The declined request this one follows. */
   previousId?: ObjectId | null;
-  /** The answers as typed, so a declined request can be sent again without starting over. */
-  request?: { relationship: FamilyRelationship; risk: string; request: PatientReferralRequest };
+  /** Older requests asked for an emergency contact, which has no place of its own in `data`. */
+  request?: { request: { form: { emergencyName: string; emergencyMobile: string } } };
   history: { status: ReferralStatus; byName: string; note: string; at: Date }[];
   createdAt: Date;
   updatedAt: Date;

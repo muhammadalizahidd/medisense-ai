@@ -1,5 +1,5 @@
 import "server-only";
-import { buildChecks, disciplinesOf } from "@/lib/admin-flow/intake";
+import { buildChecks, disciplinesOf, YES_NO_DETAILS } from "@/lib/admin-flow/intake";
 import { dayFromIso } from "@/lib/admin-flow/time";
 import type { Channel, Program } from "@/lib/admin-flow/types";
 import { ageOn } from "@/lib/live/intake";
@@ -30,6 +30,41 @@ const PLACE: Record<string, string> = {
   "Other community location": "Other community place",
 };
 
+const SIGNER: Record<string, string> = {
+  Participant: "Participant",
+  "Parent or guardian": "Guardian or nominee",
+  "Plan nominee": "Guardian or nominee",
+  "CSO or OPG": "CSO or OPG",
+  "Support coordinator": "Support coordinator",
+  Other: "Other",
+};
+
+/** A Yes with nothing more, or an "I don't know", still reaches the clinical lead. */
+const reported = (answer: string, details: string) =>
+  answer === "No" ? "" : details.trim() || (answer === "Yes" ? YES_NO_DETAILS : "Not known");
+
+/** Where visits happen, in the intake form's own fields for that kind of place. */
+function placeFields({ location: l }: ReferralDoc["data"]) {
+  const address = l.sameAsHome
+    ? ""
+    : [l.address.street, l.address.suburb, l.address.postcode].filter(Boolean).join(", ");
+  if (l.type === "Telehealth") return {};
+  if (l.type === "Home" || l.type === "Clinic") return { homeAddress: address };
+  if (l.type === "School")
+    return {
+      schoolName: address,
+      schoolContact: [l.contactName, l.contactNotes].filter(Boolean).join(" · "),
+      schoolEmail: l.contactEmail,
+      schoolPhone: l.contactPhone,
+    };
+  return {
+    placeAddress: address,
+    placeContact: [l.contactName, l.contactPhone, l.contactEmail, l.contactNotes]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
+
 const BRISBANE = 10 * 3_600_000;
 const isoDay = (at: Date) => new Date(at.getTime() + BRISBANE).toISOString().slice(0, 10);
 const minuteOf = (at: Date) => {
@@ -45,7 +80,6 @@ export function flowActionFor(doc: ReferralDoc) {
   const age = ageOn(r.participant.dateOfBirth, isoDay(new Date()));
   const services = r.supports.map((s) => s.support);
   const disciplines = disciplinesOf(services);
-  const yes = (v: string) => v === "Yes";
   const ndis = program === "NDIS";
   const checks = buildChecks({
     program,
@@ -65,14 +99,9 @@ export function flowActionFor(doc: ReferralDoc) {
       ndis && r.funding.planType === "Plan Managed"
         ? !!r.funding.planManagerCompany.trim() && /@/.test(r.funding.planManagerEmail)
         : null,
-    contacts:
-      !!r.signatory.name.trim() &&
-      /@/.test(r.signatory.email) &&
-      !!r.booking.name.trim() &&
-      !!r.booking.phone.trim(),
-    locationAndSafety:
-      (!yes(r.clinical.behaviours) || !!r.clinical.behavioursDetails.trim()) &&
-      (!yes(r.clinical.knownRisk) || !!r.clinical.riskDetails.trim()),
+    email: doc.origin === "family" ? null : /@/.test(r.participant.email),
+    // The form can't be sent without answering both safety questions and choosing a place.
+    locationAndSafety: true,
     supports: services.length > 0,
     // Someone signed in to their own account agreed there, so nobody needs to chase it.
     consentSigned: !!doc.requestedBy && r.consent.privacy && r.consent.shareWithClinicians,
@@ -120,11 +149,19 @@ export function flowActionFor(doc: ReferralDoc) {
           "Fortnightly",
       })),
       places: PLACE[r.location.type] ?? "Home",
+      ...placeFields(r),
       urgency: "Routine",
+      scName: r.supportCoordinator.name,
+      scEmail: r.supportCoordinator.email,
+      scPhone: r.supportCoordinator.phone,
+      signWho: SIGNER[r.signatory.role],
       signName: r.signatory.name,
       signRole: r.signatory.role,
+      bookWho: SIGNER[r.booking.role],
       bookName: r.booking.name,
-      bookBy: r.booking.method,
+      bookBy: { Phone: "Phone call", SMS: "Text message", Email: "Email", Other: "Other" }[
+        r.booking.method
+      ],
       bookPhone: r.booking.phone,
       bookBest: r.booking.preferredTime,
       bookEmail: r.booking.email,
@@ -135,12 +172,17 @@ export function flowActionFor(doc: ReferralDoc) {
       planNumber: r.funding.ndisNumber,
       planEnd: (r.funding.planEndDate ?? "").split("-").reverse().join("/"),
       planType: r.funding.planType.replace("Managed", "managed"),
+      periods: r.funding.fundingPeriods === "Unsure" ? "" : r.funding.fundingPeriods,
+      periodDetails: r.funding.periods
+        .filter((p) => p.start || p.end)
+        .map((p) => [p.start, p.end].map((x) => x.split("-").reverse().join("/")).join(" to "))
+        .join(", "),
       pmCompany: r.funding.planManagerCompany,
       pmEmail: r.funding.planManagerEmail,
       supports: JSON.stringify(Object.fromEntries(r.supports.map((s) => [s.support, s.frequency]))),
-      behaviours: yes(r.clinical.behaviours) ? r.clinical.behavioursDetails : "",
-      risk: yes(r.clinical.knownRisk) ? r.clinical.riskDetails : "",
-      present: r.clinical.personPresent ? r.clinical.personPresentDetails || "Yes" : "",
+      behaviours: reported(r.clinical.behaviours, r.clinical.behavioursDetails),
+      risk: reported(r.clinical.knownRisk, r.clinical.riskDetails),
+      present: r.clinical.personPresent ? r.clinical.personPresentDetails || "Other" : "",
       goals: r.goals,
       comments: r.comments,
     },

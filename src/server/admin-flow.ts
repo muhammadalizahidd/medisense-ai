@@ -255,10 +255,12 @@ async function copyToLive(state: FlowState, action: FlowAction, byName: string, 
       )) as ReferralDoc;
     }
   };
-  if (action.type === "referral.assign") {
+  if (action.type === "referral.reviewed") {
+    // The person who asked for care sees "Being reviewed" once an admin has worked on it.
+    if (doc.owner) return;
     await referrals.updateOne(
       { _id: doc._id },
-      { $set: { owner: ref.owner === user.name ? { id: user._id, name: user.name } : doc.owner } },
+      { $set: { owner: { id: user._id, name: user.name } } },
     );
     if (doc.requestedBy) await publish([doc.requestedBy.userId], "care", {});
   } else if (action.type === "referral.decline") {
@@ -971,12 +973,16 @@ export async function actOnFlow(user: UserDoc, action: FlowAction, fromPortal = 
     const live: FlowAction =
       action.type === "referral.admit" && accepted && decided
         ? { type: "referral.decide", id: decided.id }
-        : action;
+        : action.type === "referral.add" && action.editId
+          ? { type: "referral.reviewed", id: action.editId }
+          : action.type === "referral.clinicalCheck"
+            ? { type: "referral.reviewed", id: action.id }
+            : action;
     if (
       live.type === "referral.decide" ||
       action.type === "referral.decline" ||
       action.type === "referral.told" ||
-      action.type === "referral.assign" ||
+      live.type === "referral.reviewed" ||
       action.type === "referral.askInfo" ||
       action.type === "referral.answer"
     ) {

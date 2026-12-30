@@ -369,7 +369,7 @@ export interface Referral {
   owner: string | null;
   checks: Check[];
   pills: Pill[];
-  /** "4 business days · no owner" */
+  /** "4 business days" */
   waitNote?: string;
   diagnosis: string;
   planLine?: string;

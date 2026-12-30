@@ -32,11 +32,13 @@ import {
   serviceLocations,
   submitterRoles,
   yesNoUnsure,
+  type ContactRole,
   type DocumentKind,
   type YesNoUnsure,
 } from "@/lib/live/catalogue";
 import {
   emptyReferral,
+  familyReferralSchema,
   sampleReferral,
   linkedContact,
   referralRules,
@@ -60,6 +62,13 @@ import {
   type ReferralPreset,
 } from "@/lib/live/referral-presets";
 import type { KnownPatient } from "@/lib/live/referral";
+import {
+  contactRoleOf,
+  referralFromCareRequest,
+  type CareRequestStart,
+} from "@/lib/live/care-request";
+import { familyRelationships } from "@/lib/live/family-rules";
+import { birthDate } from "@/lib/live/time";
 
 /** A step holds one or more sections of the form; each section owns part of the referral. */
 type Step = { id: string; title: string; caption: string; sections: string[]; paths: string[] };
@@ -116,6 +125,8 @@ type Props = {
   embedded?: boolean;
   /** A signed-in patient: their verified details start the form, and stay editable. */
   known?: KnownPatient | null;
+  /** A request from someone's own account, for themselves or a family member. */
+  start?: CareRequestStart | null;
 };
 
 /** Sets a value deep inside the form by its dotted path, without mutating the original. */
@@ -162,11 +173,16 @@ function readDraft(key: string): Draft | null {
   }
 }
 
-function ReferralFormBody({ embedded = false, known = null }: Props) {
+function ReferralFormBody({ embedded = false, known = null, start = null }: Props) {
+  const self = start?.kind === "self";
+  const family = start?.kind === "family";
+  const [relationship, setRelationship] = useState(start?.relationship ?? "Parent or guardian");
   const draftKey = `medisense-referral-draft-${known ? `app-${known.mrn}` : embedded ? "app" : "public"}`;
-  const [draft] = useState(() => readDraft(draftKey));
+  // Somebody else may use this device, so a request from an account leaves no draft behind.
+  const [draft] = useState(() => (start ? null : readDraft(draftKey)));
   const [form, setForm] = useState<ReferralInput>(() => {
     if (draft) return draft.form;
+    if (start) return start.referral;
     const blank = emptyReferral();
     if (known) {
       const name = `${known.firstName} ${known.lastName}`.trim();
@@ -208,7 +224,15 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
   });
   const [bookingSame, setBookingSame] = useState(() => sameContact(form.signatory, form.booking));
   /** What's checked and sent: linked contacts filled from the person they point to. */
-  const resolved = useMemo(() => resolveContacts(form, bookingSame), [form, bookingSame]);
+  const resolved = useMemo(() => {
+    const asked = start
+      ? referralFromCareRequest(
+          { for: start.kind, previousId: start.previousId, relationship, referral: form },
+          start.account,
+        )
+      : form;
+    return resolveContacts(asked, bookingSame);
+  }, [form, bookingSame, start, relationship]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Attached[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -225,13 +249,13 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
 
   // The draft (lifecycle status: Draft) is kept on this device until the referral is sent.
   useEffect(() => {
-    if (sent) return;
+    if (sent || start) return;
     const t = setTimeout(
       () => window.localStorage.setItem(draftKey, JSON.stringify({ form, step, v: 2 })),
       400,
     );
     return () => clearTimeout(t);
-  }, [form, step, draftKey, sent]);
+  }, [form, step, draftKey, sent, start]);
 
   const clearError = (path: string) =>
     setErrors((e) => {
@@ -243,8 +267,6 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
   const set = (path: string, value: unknown) => {
     setForm((f) => setIn(f, path, value));
     clearError(path);
-    // Any email given can satisfy "an email for the participant or the booking contact".
-    if (path.endsWith("email")) clearError("booking.email");
   };
   const goTo = (target: number) => {
     setStep(target);
@@ -254,9 +276,12 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
   const err = (path: string) => errors[path];
 
   function issuesFor(only?: string[]) {
-    const result = referralSchema.safeParse(resolved);
+    const result = (family ? familyReferralSchema : referralSchema).safeParse(resolved);
     const found: Record<string, string> = {};
-    const issues = [...(result.success ? [] : result.error.issues), ...referralRules(resolved)];
+    const issues = [
+      ...(result.success ? [] : result.error.issues),
+      ...referralRules(resolved, { managed: family }),
+    ];
     for (const issue of issues) {
       const key = issue.path.join(".");
       if (only && !only.includes(String(issue.path[0]))) continue;
@@ -345,18 +370,30 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
     setSubmitError(null);
     try {
       const body = new FormData();
-      body.set("referral", JSON.stringify(resolved));
+      body.set(
+        "referral",
+        JSON.stringify(
+          start
+            ? {
+                for: start.kind,
+                previousId: start.previousId,
+                relationship,
+                referral: resolved,
+              }
+            : resolved,
+        ),
+      );
       for (const f of files) {
         body.append("files", f.file);
         body.append("kinds", f.kind);
       }
-      const response = await fetch("/api/referrals", {
+      const response = await fetch(start ? "/api/me/care-requests" : "/api/referrals", {
         method: "POST",
         body,
       });
       const json = (await response.json()) as Sent & { error?: string };
       if (!response.ok) throw new Error(json.error ?? "The referral couldn't be sent.");
-      window.localStorage.removeItem(draftKey);
+      if (!start) window.localStorage.removeItem(draftKey);
       if (presetId) markPresetUsed(presetId);
       setSent(json);
       if (embedded) {
@@ -385,11 +422,19 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
   );
 
   if (sent) {
-    return <ReferralSent sent={sent} embedded={embedded} name={form.participant.firstName} />;
+    return (
+      <ReferralSent
+        sent={sent}
+        embedded={embedded}
+        name={self ? "" : form.participant.firstName}
+        request={!!start}
+      />
+    );
   }
 
   const current = steps[step]!;
-  const shows = (section: string) => current.sections.includes(section);
+  const shows = (section: string) =>
+    current.sections.includes(section) && !(section === "you" && start);
   const contactProps = { form, set, err, onEditParticipant: () => goTo(0) };
   /** Edit on the review: open that step, and come back to the review on Continue. */
   const editStep = (target: number) => {
@@ -512,39 +557,84 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
 
       {shows("participant") && (
         <>
-          <FormGroup title="Patient">
+          {family && (
+            <FormGroup
+              title="You and them"
+              description="You'll manage their visits and documents from your account."
+            >
+              <div className="md:col-span-2">
+                <Choice
+                  label="You are their"
+                  options={familyRelationships}
+                  value={relationship}
+                  onChange={(v) => {
+                    const role: ContactRole = contactRoleOf(v);
+                    setRelationship(v);
+                    // You sign and book for them until you say somebody else does.
+                    setForm((f) => ({
+                      ...f,
+                      signatory: isAccount(f.signatory, start)
+                        ? { ...f.signatory, role }
+                        : f.signatory,
+                      booking: isAccount(f.booking, start) ? { ...f.booking, role } : f.booking,
+                    }));
+                  }}
+                />
+              </div>
+            </FormGroup>
+          )}
+          <FormGroup title={self ? "About you" : family ? "Your family member" : "Patient"}>
+            {start?.fixed ? (
+              <p className="text-small text-ink-700 md:col-span-2">
+                For{" "}
+                <span className="font-semibold text-ink-900">
+                  {form.participant.firstName} {form.participant.lastName}
+                </span>
+                , born {birthDate(form.participant.dateOfBirth)}. These come from your record.
+              </p>
+            ) : (
+              <>
+                <TextField
+                  label="First name"
+                  required
+                  value={form.participant.firstName}
+                  onChange={(v) => set("participant.firstName", v)}
+                  error={err("participant.firstName")}
+                />
+                <TextField
+                  label="Last name"
+                  required
+                  value={form.participant.lastName}
+                  onChange={(v) => set("participant.lastName", v)}
+                  error={err("participant.lastName")}
+                />
+                <DateField
+                  label="Date of birth"
+                  required
+                  value={form.participant.dateOfBirth}
+                  onChange={(v) => set("participant.dateOfBirth", v)}
+                  error={err("participant.dateOfBirth")}
+                />
+                <span className="hidden md:block" />
+              </>
+            )}
+            {!self && (
+              <TextField
+                label={family ? "Their email" : "Patient email"}
+                required={!family}
+                type="email"
+                value={form.participant.email}
+                onChange={(v) => set("participant.email", v)}
+                error={err("participant.email")}
+                hint={
+                  family
+                    ? "Optional. With their own email they can sign in too. Without one, you manage everything."
+                    : "They sign in with this. For a child, use the email of the parent or carer who looks after their visits."
+                }
+              />
+            )}
             <TextField
-              label="First name"
-              required
-              value={form.participant.firstName}
-              onChange={(v) => set("participant.firstName", v)}
-              error={err("participant.firstName")}
-            />
-            <TextField
-              label="Last name"
-              required
-              value={form.participant.lastName}
-              onChange={(v) => set("participant.lastName", v)}
-              error={err("participant.lastName")}
-            />
-            <DateField
-              label="Date of birth"
-              required
-              value={form.participant.dateOfBirth}
-              onChange={(v) => set("participant.dateOfBirth", v)}
-              error={err("participant.dateOfBirth")}
-            />
-            <span className="hidden md:block" />
-            <TextField
-              label="Patient email"
-              type="email"
-              value={form.participant.email}
-              onChange={(v) => set("participant.email", v)}
-              error={err("participant.email")}
-              hint="Used for the patient app, if they'd like it"
-            />
-            <TextField
-              label="Patient phone"
+              label={self ? "Your phone" : family ? "Phone we should call" : "Patient phone"}
               type="tel"
               value={form.participant.phone}
               onChange={(v) => set("participant.phone", v)}
@@ -564,6 +654,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
       {shows("funding") && (
         <FormGroup title="How will services be funded?">
           <FundingFields
+            strict
             value={form.funding}
             planEnded={planEnded}
             set={(k, v) => set(`funding.${k}`, v)}
@@ -620,13 +711,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             title="Who signs the service agreement?"
             description="The person who can agree to services on the patient's behalf."
           >
-            <ContactFields
-              {...contactProps}
-              path="signatory"
-              emailError={
-                err("signatory.email") ?? (bookingSame ? err("booking.email") : undefined)
-              }
-            />
+            <ContactFields {...contactProps} path="signatory" emailError={err("signatory.email")} />
           </FormGroup>
           <FormGroup
             icon={Phone}
@@ -671,7 +756,8 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
           <div className="md:col-span-2">
             <Choice
               label="Preferred service location"
-              options={serviceLocations}
+              // Medisense visits people, so there's no clinic to choose.
+              options={serviceLocations.filter((l) => l !== "Clinic")}
               value={form.location.type}
               onChange={(v) => set("location.type", v)}
             />
@@ -691,7 +777,6 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               <div className="md:col-span-2">
                 <TextField
                   label="Street address"
-                  required
                   value={form.location.address.street}
                   onChange={(v) => set("location.address.street", v)}
                   error={err("location.address.street")}
@@ -750,6 +835,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             </p>
           )}
           <SupportPicker
+            detailsOptional
             value={form.supports}
             onChange={(v) => set("supports", v)}
             errorFor={err}
@@ -759,6 +845,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
 
       {shows("clinical") && (
         <ClinicalFields
+          strict
           value={form.clinical}
           set={(k, v) => set(`clinical.${k}`, v)}
           err={(k) => err(`clinical.${k}`)}
@@ -866,8 +953,13 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
                 </span>
                 {form.participant.address.suburb && `, ${form.participant.address.suburb}`}
               </ReviewRow>
-              <ReviewRow label="Referred by">
-                {form.submitter.name || "Not given"} ({form.submitter.role.toLowerCase()})
+              {!start && (
+                <ReviewRow label="Referred by">
+                  {form.submitter.name || "Not given"} ({form.submitter.role.toLowerCase()})
+                </ReviewRow>
+              )}
+              <ReviewRow label="Email">
+                {resolved.participant.email || "None: you manage their care"}
               </ReviewRow>
             </ReviewCard>
             <ReviewCard title="Funding" onEdit={() => editStep(1)}>
@@ -924,8 +1016,11 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               onChange={(v) => set("consent.shareWithClinicians", v)}
               error={err("consent.shareWithClinicians")}
             >
-              I agree that Medisense may share this referral with the clinicians involved in the
-              patient&apos;s care.
+              {self
+                ? "I agree to care, and to Medisense sharing my details with the clinicians involved."
+                : family
+                  ? "They agree to care, or I'm their guardian and agree for them, and Medisense may share their details with the clinicians involved."
+                  : "I agree that Medisense may share this referral with the clinicians involved in the patient's care."}
             </Tick>
           </div>
           {Object.keys(errors).length > 0 && (
@@ -968,12 +1063,14 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             <p className="label-caps text-accent">
               Step {step + 1} of {steps.length}
             </p>
-            {canFillSample && <SampleMenu compact onFill={fillSample} />}
+            {canFillSample && !start && <SampleMenu compact onFill={fillSample} />}
           </div>
           <h2 id="step-title" className="mt-1 type-display text-[26px] leading-[1.1]">
-            {current.title}
+            {start && step === 0 ? (self ? "About you" : "About them") : current.title}
           </h2>
-          <p className="mt-0.5 text-caption text-ink-500">{current.caption}</p>
+          <p className="mt-0.5 text-caption text-ink-500">
+            {start && step === 0 ? "Name, contact and address" : current.caption}
+          </p>
           <ol aria-label="Referral steps" className="mt-3 flex gap-1">
             {steps.map((s, i) => {
               const flagged = stepsWithErrors.has(i);
@@ -1017,7 +1114,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             disabled={busy}
             onClick={isLast ? submit : next}
           >
-            {isLast ? (busy ? "Sending…" : "Send referral") : "Continue"}
+            {isLast ? (busy ? "Sending…" : start ? "Send request" : "Send referral") : "Continue"}
             {!isLast && <ArrowRight className="size-4" aria-hidden="true" />}
           </Button>
         </footer>
@@ -1169,7 +1266,7 @@ function ContactFields({
               </p>
               <p className="mt-1 text-caption text-ink-500">
                 {fromParticipant
-                  ? "From the participant's details, so there's nothing more to enter here."
+                  ? "From the patient's details, so there's nothing more to enter here."
                   : "From the support coordinator's details above."}
               </p>
             </div>
@@ -1183,14 +1280,12 @@ function ContactFields({
               </button>
             )}
           </div>
-          {!linked.email.trim() && emailError && (
+          {!linked.email.trim() && emailError && !fromParticipant && (
             <TextField
-              label={fromParticipant ? "Patient's email" : "Coordinator's email"}
+              label="Coordinator's email"
               type="email"
               value={linked.email}
-              onChange={(v) =>
-                set(fromParticipant ? "participant.email" : "supportCoordinator.email", v)
-              }
+              onChange={(v) => set("supportCoordinator.email", v)}
               error={emailError}
             />
           )}
@@ -1256,7 +1351,22 @@ function ReviewRow({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embedded: boolean }) {
+/** True while a contact is still the person whose account this is. */
+const isAccount = (c: ReferralInput["signatory"], start: CareRequestStart | null) =>
+  !!start && c.name === start.account.name && c.email === start.account.email;
+
+function ReferralSent({
+  sent,
+  name,
+  embedded,
+  request,
+}: {
+  sent: Sent;
+  name: string;
+  embedded: boolean;
+  /** Sent from their own account, where they can follow it. */
+  request: boolean;
+}) {
   return (
     <div className={embedded ? "px-5 py-8" : "mx-auto max-w-160"}>
       <div
@@ -1267,18 +1377,20 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-healthy-bg text-healthy">
           <CheckCircle2 className="size-8" aria-hidden="true" />
         </span>
-        <h2 className="mt-4 type-display text-h1">Referral received</h2>
+        <h2 className="mt-4 type-display text-h1">
+          {request ? "Request sent" : "Referral received"}
+        </h2>
         <p className="mt-2 text-small text-ink-700">
-          Thank you. {name ? `${name}'s` : "The"} referral is with our intake team. Your reference
-          is
+          Thank you. {name ? `${name}'s` : request ? "Your" : "The"}{" "}
+          {request ? "request" : "referral"} is with our intake team. Your reference is
         </p>
         <p className="my-3 font-mono text-h1 tracking-widest">{sent.reference}</p>
         <div className="mt-5 rounded-card border border-border bg-sunken p-4 text-left text-small text-ink-700">
           <p className="font-semibold text-ink-900">What happens next</p>
           <p className="mt-1">
-            Our team reviews it and contacts {name || "the patient"} or their family. If we need
-            something else, we&apos;ll phone you. To keep their care private, progress isn&apos;t
-            shown online. Questions? Call us on 07 3000 4100 with the reference.
+            {request
+              ? "Our admin team reviews it first. Nothing is booked yet. You can follow it in My requests."
+              : `Our team reviews it and contacts ${name || "the patient"} or their family. If we need something else, we'll phone you. To keep their care private, progress isn't shown online. Questions? Call us on 07 3000 4100 with the reference.`}
           </p>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -1292,20 +1404,25 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
                 )
               }
             >
-              Back to the app
+              {request ? "Done" : "Back to the app"}
             </Button>
           ) : (
             <ButtonLink href="/login" variant="primary">
               Done
             </ButtonLink>
           )}
-          <Link
-            href="/refer"
-            className="self-center px-3 text-small font-semibold text-accent"
-            onClick={() => window.location.reload()}
-          >
-            Make another referral
-          </Link>
+          {!request && (
+            <Link
+              href="/refer"
+              className="self-center px-3 text-small font-semibold text-accent"
+              onClick={(e) => {
+                e.preventDefault();
+                window.location.reload();
+              }}
+            >
+              Make another referral
+            </Link>
+          )}
         </div>
       </div>
     </div>

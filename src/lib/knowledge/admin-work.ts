@@ -91,10 +91,10 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
       const c = referralCounts(s);
       return {
         title: "Referrals inbox",
-        summary: `${c.open} open referrals: ${c.review} to review (${c.reviewNoOwner} with no owner), ${c.info} waiting on information, ${c.ready} ready to match a therapist, ${c.waitlisted} waitlisted.`,
+        summary: `${c.open} open referrals: ${c.review} to review, ${c.info} waiting on information, ${c.ready} ready to match a therapist, ${c.waitlisted} waitlisted.`,
         items: openReferrals(s).map((r) => ({
           label: `${r.first} ${r.last} · ${r.program}`,
-          detail: `${r.stage.replace("-", " ")} · owner ${r.owner ?? "none"}`,
+          detail: `${r.stage.replace("-", " ")}`,
           href: `/care/intake?who=${r.id}`,
         })),
         source: "Referrals inbox",

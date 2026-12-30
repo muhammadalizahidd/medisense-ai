@@ -109,7 +109,8 @@ export function CareBoard() {
           ] as const
         ).map(({ id, ...m }) => ({
           ...m,
-          selected: filter === id,
+          // Showing everyone is where the page starts, not a filter somebody chose.
+          selected: id !== "all" && filter === id,
           // Clicking the chosen card again shows everyone.
           onSelect: () => setFilter(filter === id && id !== "all" ? "all" : id),
         }))}

@@ -7,7 +7,7 @@ import { useFlow } from "./use-flow";
 
 /**
  * Accepted referrals become patients with "Needs a therapist". The Patients page shows the same
- * people Intake counts as Ready to match, so the two numbers always agree.
+ * people Matching counts as Needs a therapist, so the two numbers always agree.
  */
 export function NeedTherapistStrip() {
   const { state } = useFlow();
@@ -25,7 +25,7 @@ export function NeedTherapistStrip() {
       </span>
       <span className="flex flex-wrap gap-x-3 gap-y-1 text-ink-700">
         {waiting.map((r) => (
-          <Link key={r.id} href={`/care/intake?who=${r.id}`} className="font-semibold">
+          <Link key={r.id} href={`/care/intake/matching?who=${r.id}`} className="font-semibold">
             {r.first} {r.last}
           </Link>
         ))}
@@ -42,10 +42,10 @@ export function NeedTherapistStrip() {
         </span>
       )}
       <Link
-        href="/care/intake?stage=ready"
+        href="/care/intake/matching"
         className="ml-auto inline-flex items-center gap-1 font-semibold"
       >
-        Open Intake
+        Open Matching
         <ArrowRight className="size-4" aria-hidden="true" />
       </Link>
     </section>

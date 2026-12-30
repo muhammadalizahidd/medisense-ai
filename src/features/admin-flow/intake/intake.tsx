@@ -3,30 +3,29 @@
 import {
   ArrowLeft,
   Check,
-  ChevronDown,
   CircleHelp,
   CircleX,
   FileText,
+  Link as LinkIcon,
   ListChecks,
   Mail,
+  MessageSquare,
   Phone,
   PhoneCall as Answered,
   Plus,
   ShieldAlert,
   ShieldCheck,
+  UserRoundSearch,
 } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
-import { cn } from "@/lib/cn";
 import { leadOf, nextAction, therapistOf, unmatched } from "@/lib/admin-flow/derive";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import { CHANNELS, type FlowState, type Referral } from "@/lib/admin-flow/types";
 import type { AcceptedLogin } from "@/lib/live/family-rules";
-import { PendingIntake } from "@/features/live/intake/pending-intake";
 import { ReferralDetail } from "@/features/live/referral-detail";
 import { useResource } from "@/lib/live/client";
 import type { PendingIntakeDto } from "@/lib/live/intake";
@@ -34,9 +33,10 @@ import { AddEmail } from "../add-email";
 import { PhoneCall } from "../phone-call";
 import { LoginDetails } from "../portal-access";
 import { RequestOrigin } from "../request-origin";
-import { TellThem, waitingToHear } from "../tell-them";
+import { TellThem } from "../tell-them";
 import { act } from "../use-flow";
 import { Empty, FlowHeader, FlowProgram, FlowScreen, Panel } from "../ui";
+import { Board } from "./board";
 import {
   AskInfo,
   ClinicalCheck,
@@ -44,14 +44,23 @@ import {
   Decided,
   DeclineReferral,
   RecordAnswer,
-  stageLabel,
   stageTone,
 } from "./decide";
 import { Duplicates } from "./duplicates";
 import { EmailDraft, EmailOriginal } from "./email";
 import { IntakeForm } from "./form";
-import { IntakeList, peopleIn, STAGES, StageTabs, type StageId } from "./list";
+import {
+  PATH,
+  PersonPicker,
+  spaceOf,
+  stageName,
+  STAGES,
+  START,
+  type Space,
+  type StageId,
+} from "./list";
 import { Match } from "./match";
+import { Menu } from "./menu";
 
 /** Changes the address without loading the page again; the search params follow it. */
 function go(patch: Record<string, string | null>, replace = false) {
@@ -66,248 +75,347 @@ const open = (who: string | null) =>
   go({ who, view: null, family: null, channel: null, for: null });
 
 /**
- * Everyone on their way to becoming a patient, on one page: the people waiting on the left, and
- * the form that adds, checks and approves them beside it.
+ * Two workspaces over the same people. Intake decides who becomes a patient; Matching finds a
+ * therapist for whoever was approved. Each opens on its counts and a list, and one person's case
+ * opens on its own.
  */
-export function Intake() {
+export function Intake({ space = "intake" }: { space?: Space }) {
   return (
     <FlowScreen>
-      {(state, actor) => <View state={state} me={actor.name} canCheck={!!actor.canTriage} />}
+      {(state, actor) => (
+        <View state={state} me={actor.name} canCheck={!!actor.canTriage} space={space} />
+      )}
     </FlowScreen>
   );
 }
 
-const isStage = (v: string | null): v is StageId => STAGES.some((s) => s.id === v);
-
-function View({ state, me, canCheck }: { state: FlowState; me: string; canCheck: boolean }) {
-  const params = useSearchParams();
-  const who = params.get("who");
-  const linked = params.get("stage");
-  const stage: StageId = isStage(linked)
-    ? linked
-    : linked === "declined" || linked === "matched"
-      ? "decided"
-      : "waiting";
-  const adding = params.get("add");
-  const dialog = adding === "call" || adding === "email" ? adding : null;
-  const pending = useResource<{ patients: PendingIntakeDto[] }>(
-    "/api/care/patients/intake",
-    (e) => e.type === "care",
-  );
-  const finishing = stage === "finish" && !who;
-  const setDialog = (add: "call" | "email" | null) => go({ add }, true);
-  // Where there's room for both, the first person is open beside the list.
-  const selected = who ?? peopleIn(state, stage)[0]?.id ?? null;
-  const r = state.referrals.find((x) => x.id === selected);
-  const email = state.intakeEmails?.find((e) => e.id === selected && e.status === "waiting");
-  const pane = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (who) pane.current?.scrollIntoView({ block: "nearest" });
-  }, [who]);
-  const saved = (id: string | null) => open(id);
-
-  return (
-    <div className="space-y-5">
-      <div className={cn(who && "max-lg:hidden")}>
-        <FlowHeader
-          title="Intake"
-          sub="Referrals, requests from accounts and people you add yourself. Approving someone makes them a patient."
-          actions={
-            <>
-              <MoreMenu onEmail={() => setDialog("email")} />
-              <Button onClick={() => setDialog("call")}>
-                <Phone className="size-4" aria-hidden="true" />
-                Log a phone call
-              </Button>
-              <Button variant="primary" onClick={() => open("new")}>
-                <Plus className="size-4" aria-hidden="true" />
-                Add patient
-              </Button>
-            </>
-          }
-        />
-      </div>
-      <div className={cn("space-y-4", who && "max-lg:hidden")}>
-        <TellThem referrals={waitingToHear(state)} />
-        <StageTabs
-          state={state}
-          stage={stage}
-          toFinish={pending.data?.patients.length}
-          onStage={(s) => go({ stage: s, who: null })}
-        />
-      </div>
-
-      {finishing && <PendingIntake />}
-      <div
-        className={cn(
-          "grid items-start gap-5 lg:grid-cols-[288px_minmax(0,1fr)]",
-          finishing && "hidden",
-        )}
-      >
-        <div className={cn(who && "max-lg:hidden")}>
-          <IntakeList
-            state={state}
-            stage={stage}
-            selected={who === "new" ? null : selected}
-            onPick={open}
-          />
-        </div>
-        <div
-          ref={pane}
-          className={cn(
-            "@container/person min-w-0 scroll-mt-[calc(var(--topbar-h)+16px)]",
-            !who && "max-lg:hidden",
-          )}
-        >
-          <button
-            type="button"
-            className="mb-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-small font-semibold text-accent lg:hidden"
-            onClick={() => open(null)}
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to the list
-          </button>
-          {who === "new" ? (
-            <NewPerson
-              // Another way of adding someone starts a fresh form.
-              key={params.toString()}
-              state={state}
-              me={me}
-              family={params.get("family")}
-              channel={params.get("channel")}
-              existing={params.get("for") === "existing"}
-              onSaved={saved}
-            />
-          ) : email ? (
-            <div
-              key={email.id}
-              className="grid items-start gap-5 @4xl/person:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
-            >
-              <EmailOriginal e={email} />
-              <div className="@container">
-                <EmailDraft state={state} e={email} onSaved={saved} />
-              </div>
-            </div>
-          ) : r ? (
-            params.get("view") === "record" && r.liveId ? (
-              <div className="space-y-4">
-                <Button onClick={() => go({ view: null })}>
-                  <ArrowLeft className="size-4" aria-hidden="true" />
-                  Back to {r.first}&apos;s form
-                </Button>
-                <ReferralDetail id={r.liveId} inbox={r.id} />
-              </div>
-            ) : (
-              <PersonView key={r.id} state={state} r={r} me={me} canCheck={canCheck} />
-            )
-          ) : (
-            <Empty>
-              {who
-                ? "This person isn't at intake any more. Someone may have joined them to another record."
-                : STAGES.find((s) => s.id === stage)?.empty}{" "}
-              <button
-                type="button"
-                className="cursor-pointer font-semibold text-accent"
-                onClick={() => open("new")}
-              >
-                Add a patient
-              </button>
-            </Empty>
-          )}
-        </div>
-      </div>
-      {dialog === "call" && <PhoneCall state={state} onClose={() => setDialog(null)} />}
-      {dialog === "email" && <AddEmail onClose={() => setDialog(null)} />}
-    </div>
-  );
-}
-
-function NewPerson({
+function View({
   state,
   me,
-  family,
-  channel,
-  existing,
-  onSaved,
+  canCheck,
+  space,
 }: {
   state: FlowState;
   me: string;
-  family: string | null;
-  channel: string | null;
-  existing: boolean;
-  onSaved: (id: string | null) => void;
+  canCheck: boolean;
+  space: Space;
 }) {
+  // Held here because approving moves the person on, and the password is only ever shown once.
+  const [login, setLogin] = useState<AcceptedLogin | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+  const who = params.get("who");
+  const linked = params.get("stage");
+  const stage: StageId =
+    STAGES.find((s) => s.id === linked && s.space === space)?.id ??
+    (linked === "decided" && space === "intake" ? "declined" : START[space]);
+  const adding = params.get("add");
+  const setDialog = (add: "call" | "email" | null) => go({ add }, true);
+  const pending = useResource<{ patients: PendingIntakeDto[] }>(
+    space === "intake" ? "/api/care/patients/intake" : null,
+    (e) => e.type === "care",
+  );
+  const r = state.referrals.find((x) => x.id === who);
+  const email = state.intakeEmails?.find((e) => e.id === who && e.status === "waiting");
+  const approved = (details: AcceptedLogin, id: string | null) => {
+    setLogin(details);
+    go({ who: id }, true);
+  };
+  const back = { label: `Back to ${space}`, onClick: () => open(null) };
+  const picker = who && (
+    <PersonPicker
+      state={state}
+      stage={stage}
+      selected={who}
+      onPick={(p) => {
+        const to = p.r ? spaceOf(p.r) : "intake";
+        if (to === space) open(p.id);
+        else router.push(`${PATH[to]}?who=${encodeURIComponent(p.id)}`);
+      }}
+    />
+  );
+
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-h2 font-bold text-ink-900">
-          {family ? "Add a family member" : "Add a patient"}
-        </h2>
-        <p className="mt-1 text-small text-ink-700">
-          They become a patient as soon as you add them. If a risk is reported, the clinical lead
-          checks it first.
-        </p>
-      </div>
-      <IntakeForm
-        state={state}
-        me={me}
-        family={family}
-        channel={CHANNELS.find((c) => c === channel) ?? null}
-        existing={existing}
-        onSaved={onSaved}
-        onCancel={() => open(null)}
-      />
-    </div>
+    <>
+      {!who ? (
+        <div className="space-y-5">
+          <FlowHeader
+            title={space === "intake" ? "Intake" : "Matching"}
+            sub={
+              space === "intake"
+                ? "Decide who becomes a patient."
+                : "Find a therapist for everyone approved."
+            }
+            actions={
+              space === "intake" && (
+                <>
+                  <Menu
+                    label="More"
+                    items={[
+                      { label: "Log a phone call", icon: Phone, onClick: () => setDialog("call") },
+                      {
+                        label: "Paste an email or fax",
+                        icon: Mail,
+                        onClick: () => setDialog("email"),
+                      },
+                      { label: "Copy the website form link", icon: LinkIcon, onClick: copyLink },
+                      {
+                        label: "Messages to referrers",
+                        icon: MessageSquare,
+                        onClick: () => router.push("/care/referrals/messages"),
+                      },
+                    ]}
+                    note="Referrals reach us by the website form, referrals@medisense.com.au, 07 3000 4100, fax 07 3000 4101 and My Aged Care."
+                  />
+                  <Button variant="primary" onClick={() => open("new")}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    Add patient
+                  </Button>
+                </>
+              )
+            }
+          />
+          <Board
+            state={state}
+            space={space}
+            stage={stage}
+            toFinish={pending.data?.patients.length}
+            onStage={(id) => go({ stage: id === START[space] ? null : id })}
+          />
+        </div>
+      ) : who === "new" && space === "intake" ? (
+        <div className="@container/person mx-auto w-full max-w-5xl space-y-5">
+          <CaseHeader
+            back={back}
+            title={params.get("family") ? "Add a family member" : "Add a patient"}
+          />
+          <IntakeForm
+            // Another way of adding someone starts a fresh form.
+            key={params.toString()}
+            state={state}
+            me={me}
+            family={params.get("family")}
+            channel={CHANNELS.find((c) => c === params.get("channel")) ?? null}
+            existing={params.get("for") === "existing"}
+            onSaved={open}
+            onLogin={approved}
+            onCancel={() => open(null)}
+          />
+        </div>
+      ) : email && space === "intake" ? (
+        <div key={email.id} className="@container/person space-y-5">
+          <CaseHeader back={back} title={`${email.via} to check`} actions={picker} />
+          <div className="grid items-start gap-5 @4xl/person:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <EmailOriginal e={email} />
+            <div className="@container">
+              <EmailDraft state={state} e={email} onSaved={open} />
+            </div>
+          </div>
+        </div>
+      ) : r && params.get("view") === "record" && r.liveId ? (
+        <div className="space-y-4">
+          <Button onClick={() => go({ view: null })}>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to {r.first}
+          </Button>
+          <ReferralDetail id={r.liveId} inbox={r.id} />
+        </div>
+      ) : r ? (
+        <div
+          key={r.id}
+          className={
+            space === "intake"
+              ? "@container/person mx-auto w-full max-w-5xl space-y-5"
+              : "@container/person space-y-5"
+          }
+        >
+          <PersonHeader r={r} back={back} picker={picker} />
+          {space === "matching" ? (
+            <MatchCase state={state} r={r} />
+          ) : (
+            <IntakeCase
+              state={state}
+              r={r}
+              me={me}
+              canCheck={canCheck}
+              onLogin={(details) => approved(details, r.id)}
+            />
+          )}
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <CaseHeader back={back} title="Not found" actions={picker} />
+          <Empty>
+            This person isn&apos;t here any more. Someone may have joined them to another record.
+          </Empty>
+        </div>
+      )}
+      {adding === "call" && <PhoneCall state={state} onClose={() => setDialog(null)} />}
+      {adding === "email" && <AddEmail onClose={() => setDialog(null)} />}
+      {login && <LoginDetails login={login} onClose={() => setLogin(null)} />}
+    </>
   );
 }
 
-function PersonView({
+function copyLink() {
+  const link = `${window.location.origin}/refer`;
+  void navigator.clipboard?.writeText(link);
+  toast("Website form link copied", { detail: link });
+}
+
+/** One person's page: a way back, who it is, and what can be done from here. */
+function CaseHeader({
+  back,
+  title,
+  tags,
+  meta,
+  actions,
+}: {
+  back: { label: string; onClick: () => void };
+  title: ReactNode;
+  tags?: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header>
+      <button
+        type="button"
+        onClick={back.onClick}
+        className="mb-2 inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-small font-semibold text-accent"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        {back.label}
+      </button>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+            {tags}
+          </div>
+          {meta && <p className="mt-1 text-small text-ink-700">{meta}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    </header>
+  );
+}
+
+function PersonHeader({
+  r,
+  back,
+  picker,
+}: {
+  r: Referral;
+  back: { label: string; onClick: () => void };
+  picker: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const next = r.stage === "needs-info" ? nextAction(r) : null;
+  return (
+    <CaseHeader
+      back={back}
+      title={`${r.first} ${r.last}`}
+      tags={
+        <>
+          <FlowProgram program={r.program} />
+          <Tag tone={stageTone[r.stage]}>{stageName(r)}</Tag>
+        </>
+      }
+      meta={
+        <>
+          {[
+            r.age ? `${r.age} yrs` : null,
+            r.suburb,
+            `${r.channel}, ${dayShort(r.receivedD)} ${clock(r.receivedMin)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}{" "}
+          · <span className="font-mono">{r.id}</span>
+        </>
+      }
+      actions={
+        <>
+          {(next === "Chase GP" || next === "Chase insurer") && (
+            <Button
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                await act({ type: "referral.chase", id: r.id });
+                setBusy(false);
+              }}
+            >
+              {next}
+            </Button>
+          )}
+          {r.liveId && <Button onClick={() => go({ view: "record" })}>Files and history</Button>}
+          {picker}
+        </>
+      }
+    />
+  );
+}
+
+/** Finding a therapist, for someone Intake has approved. */
+function MatchCase({ state, r }: { state: FlowState; r: Referral }) {
+  if (spaceOf(r) !== "matching")
+    return (
+      <Empty>
+        {r.first} hasn&apos;t been approved, so there is nobody to match yet.
+        <ButtonLink href={`${PATH.intake}?who=${r.id}`} className="mx-auto mt-4 w-fit">
+          Open in Intake
+        </ButtonLink>
+      </Empty>
+    );
+  const said = r.stage === "matched" && r.offer?.status === "accepted";
+  return (
+    <>
+      {said && (
+        <p className="flex items-center gap-2.5 rounded-card bg-healthy-bg px-4 py-3 text-small font-semibold text-healthy">
+          <Check className="size-4 flex-none" aria-hidden="true" />
+          {therapistOf(state, r.offer?.therapistId)?.name ?? "The therapist"} said yes.
+        </p>
+      )}
+      {!said && <Match key={`${r.id}-${unmatched(r).length}`} state={state} r={r} />}
+      <Panel
+        title="Their details"
+        aside={
+          <ButtonLink href={`${PATH.intake}?who=${r.id}`} size="sm">
+            See or correct
+          </ButtonLink>
+        }
+      >
+        <Facts r={r} />
+      </Panel>
+    </>
+  );
+}
+
+/** Checking and deciding on one person. Their own duplicate, risk and gaps show here only. */
+function IntakeCase({
   state,
   r,
   me,
   canCheck,
+  onLogin,
 }: {
   state: FlowState;
   r: Referral;
   me: string;
   canCheck: boolean;
+  onLogin: (login: AcceptedLogin) => void;
 }) {
   const [dialog, setDialog] = useState<"info" | "answer" | "decline" | null>(null);
+  // A decision for each service is its own short list; everything else is on the form.
   const [each, setEach] = useState(false);
-  const [login, setLogin] = useState<AcceptedLogin | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const undecided = r.stage === "needs-review" || r.stage === "needs-info";
   const open = undecided || r.stage === "waitlisted";
+  const approved = spaceOf(r) === "matching";
   const duplicate = r.pills.some((p) => p.label === "Possible duplicate");
   const risk = !!(r.behaviours || r.risk);
-  const matching = r.stage === "ready" || (r.stage === "matched" && r.offer?.status !== "accepted");
-  const next = undecided ? nextAction(r) : null;
-  const run = async (type: string) => {
-    setBusy(true);
-    await act({ type, id: r.id, owner: me });
-    setBusy(false);
-  };
   const checkIsWaiting = risk && !r.clinicalCheck;
-  const decide = (
-    <Panel
-      title="Decide each service"
-      aside={
-        <button
-          type="button"
-          className="cursor-pointer text-small font-semibold text-accent"
-          onClick={() => setEach(false)}
-        >
-          Back to the form
-        </button>
-      }
-    >
-      <div className="@container">
-        <Decide state={state} r={r} blocked={checkIsWaiting || duplicate} onAccepted={setLogin} />
-      </div>
-    </Panel>
-  );
-  const aside = (
+  const panels = (
     <>
       {r.documents.length > 0 && (
         <Panel title="Files">
@@ -339,20 +447,23 @@ function PersonView({
           </ul>
         </Panel>
       )}
-      <Panel title="Activity">
-        <ol className="space-y-3 text-small">
-          {[...r.activity].reverse().map((x, i) => (
-            <li key={i}>
-              <span className="block text-ink-900">{x.text}</span>
-              <span className="text-caption text-ink-500">
-                {x.d === 0 ? "Today" : dayShort(x.d)} · {clock(x.min)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Panel>
+      {r.activity.length > 0 && (
+        <Panel title="Activity">
+          <ol className="space-y-3 text-small">
+            {[...r.activity].reverse().map((x, i) => (
+              <li key={i}>
+                <span className="block text-ink-900">{x.text}</span>
+                <span className="text-caption text-ink-500">
+                  {x.d === 0 ? "Today" : dayShort(x.d)} · {clock(x.min)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      )}
     </>
   );
+  const aside = <div className="grid items-start gap-5 @3xl/person:grid-cols-2">{panels}</div>;
   const form = (
     <IntakeForm
       state={state}
@@ -366,94 +477,45 @@ function PersonView({
             : null
       }
       decisions={
-        open && (
-          <>
-            <Button
-              variant="danger"
-              className="border-border-strong"
-              onClick={() => setDialog("decline")}
-            >
-              <CircleX className="size-4" aria-hidden="true" />
-              Decline
-            </Button>
-            {undecided &&
-              (r.stage === "needs-info" ? (
-                <Button onClick={() => setDialog("answer")}>
-                  <Answered className="size-4" aria-hidden="true" />
-                  Record the answer
-                </Button>
-              ) : (
-                <Button onClick={() => setDialog("info")}>
-                  <CircleHelp className="size-4" aria-hidden="true" />
-                  Ask for info
-                </Button>
-              ))}
-            {r.services.length > 0 && (
-              <Button onClick={() => setEach(true)}>
-                <ListChecks className="size-4" aria-hidden="true" />
-                {r.services.length > 1 ? "Decide each service" : "Waitlist"}
-              </Button>
-            )}
-          </>
-        )
+        open
+          ? [
+              ...(r.stage === "needs-info"
+                ? [
+                    {
+                      label: "Record the answer",
+                      icon: Answered,
+                      onClick: () => setDialog("answer"),
+                    },
+                  ]
+                : undecided
+                  ? [{ label: "Ask for info", icon: CircleHelp, onClick: () => setDialog("info") }]
+                  : []),
+              ...(r.services.length > 0
+                ? [
+                    {
+                      label: r.services.length > 1 ? "Decide each service" : "Waitlist",
+                      icon: ListChecks,
+                      onClick: () => setEach(true),
+                    },
+                  ]
+                : []),
+              {
+                label: "Decline",
+                icon: CircleX,
+                danger: true,
+                onClick: () => setDialog("decline"),
+              },
+            ]
+          : undefined
       }
       aside={aside}
       onSaved={() => undefined}
+      onLogin={onLogin}
     />
   );
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-h2 font-bold text-ink-900">
-              {r.first} {r.last}
-            </h2>
-            <FlowProgram program={r.program} />
-            <Tag tone={stageTone[r.stage]}>
-              {r.stage === "ready"
-                ? "Needs a therapist"
-                : r.stage === "matched" && r.offer?.status !== "accepted"
-                  ? "With a therapist"
-                  : stageLabel[r.stage]}
-            </Tag>
-          </div>
-          <p className="mt-1 text-small text-ink-700">
-            {[
-              r.age ? `${r.age} yrs` : null,
-              r.suburb,
-              r.referrer.name && `from ${r.referrer.name}`,
-              `by ${r.channel.toLowerCase()} ${dayShort(r.receivedD)} ${clock(r.receivedMin)}`,
-              `owner ${r.owner ?? "none yet"}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}{" "}
-            · <span className="font-mono">{r.id}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {!r.owner && (
-            <Button loading={busy} onClick={() => void run("referral.assign")}>
-              Assign to me
-            </Button>
-          )}
-          {(next === "Chase GP" || next === "Chase insurer") && (
-            <Button loading={busy} onClick={() => void run("referral.chase")}>
-              {next}
-            </Button>
-          )}
-          {r.liveId && (
-            <Button variant="ghost" onClick={() => go({ view: "record" })}>
-              Files and history
-            </Button>
-          )}
-          {r.liveClientId && !open && (
-            <ButtonLink href={`/care/${r.liveClientId}`}>Open patient record</ButtonLink>
-          )}
-        </div>
-      </header>
-
+    <>
       {r.stage === "declined" && r.told?.state === "waiting" && <TellThem referrals={[r]} />}
       <RequestOrigin state={state} r={r} />
       {open && duplicate && (
@@ -467,54 +529,90 @@ function PersonView({
 
       {open ? (
         each ? (
-          <div className="grid items-start gap-5 @3xl/person:grid-cols-[minmax(0,1fr)_260px]">
-            {decide}
-            <div className="space-y-5">{aside}</div>
-          </div>
+          <>
+            <Panel
+              title="Decide each service"
+              aside={
+                <button
+                  type="button"
+                  className="cursor-pointer text-small font-semibold text-accent"
+                  onClick={() => setEach(false)}
+                >
+                  Back to the form
+                </button>
+              }
+            >
+              <div className="@container">
+                <Decide
+                  state={state}
+                  r={r}
+                  blocked={checkIsWaiting || duplicate}
+                  onAccepted={onLogin}
+                />
+              </div>
+            </Panel>
+            {aside}
+          </>
         ) : (
           form
         )
       ) : (
         <>
-          {r.stage === "matched" && r.offer?.status === "accepted" && (
-            <p className="flex items-center gap-2.5 rounded-card bg-healthy-bg px-4 py-3 text-small font-semibold text-healthy">
-              <Check className="size-4 flex-none" aria-hidden="true" />
-              {therapistOf(state, r.offer.therapistId)?.name ?? "The therapist"} said yes.
-            </p>
+          {approved && (
+            <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-border bg-surface p-5">
+              <div className="min-w-0 flex-1 basis-64">
+                <h2 className="text-section font-semibold text-ink-900">{r.first} is approved</h2>
+                <p className="mt-0.5 text-small text-ink-700">
+                  {r.stage === "ready"
+                    ? "Next, find them a therapist."
+                    : r.offer?.status === "accepted"
+                      ? `${therapistOf(state, r.offer.therapistId)?.name ?? "Their therapist"} said yes.`
+                      : `Offered to ${therapistOf(state, r.offer?.therapistId)?.name ?? "a therapist"}.`}
+                </p>
+              </div>
+              {r.liveClientId && (
+                <ButtonLink href={`/care/${r.liveClientId}`}>Open patient record</ButtonLink>
+              )}
+              <ButtonLink
+                href={`${PATH.matching}?who=${r.id}`}
+                variant={r.stage === "ready" ? "primary" : "secondary"}
+              >
+                <UserRoundSearch className="size-4" aria-hidden="true" />
+                {r.stage === "ready" ? "Match a therapist" : "Open in Matching"}
+              </ButtonLink>
+            </section>
           )}
-          {matching && <Match key={`${r.id}-${unmatched(r).length}`} state={state} r={r} />}
-          <div className="grid items-start gap-5 @3xl/person:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="grid items-start gap-5 @3xl/person:grid-cols-2">
             <div className="space-y-5">
               <Panel title="What was decided">
                 <Decided state={state} r={r} />
               </Panel>
-              <Panel
-                title="Their details"
-                aside={
-                  <button
-                    type="button"
-                    aria-expanded={sent}
-                    className="cursor-pointer text-small font-semibold text-accent"
-                    onClick={() => setSent((x) => !x)}
-                  >
-                    {sent ? "Hide" : "See or correct"}
-                  </button>
-                }
-              >
-                <Facts r={r} />
-              </Panel>
+              {!correcting && panels}
             </div>
-            {!sent && <div className="space-y-5">{aside}</div>}
+            <Panel
+              title="Their details"
+              aside={
+                <button
+                  type="button"
+                  aria-expanded={correcting}
+                  className="cursor-pointer text-small font-semibold text-accent"
+                  onClick={() => setCorrecting((x) => !x)}
+                >
+                  {correcting ? "Hide" : "See or correct"}
+                </button>
+              }
+            >
+              <Facts r={r} />
+            </Panel>
           </div>
-          {sent && form}
+          {correcting && form}
         </>
       )}
 
       {dialog === "info" && <AskInfo r={r} onClose={() => setDialog(null)} />}
       {dialog === "answer" && <RecordAnswer r={r} onClose={() => setDialog(null)} />}
       {dialog === "decline" && <DeclineReferral r={r} onClose={() => setDialog(null)} />}
-      {login && <LoginDetails login={login} onClose={() => setLogin(null)} />}
-    </div>
+    </>
   );
 }
 
@@ -527,7 +625,7 @@ function Facts({ r }: { r: Referral }) {
     ["Visits at", r.visitsAt],
     [
       "Books visits",
-      `${r.bookingContact.name || "Not given"} · ${r.bookingContact.phone || "no phone"}`,
+      [r.bookingContact.name, r.bookingContact.phone].filter(Boolean).join(" · ") || "Not given",
     ],
     ["Behaviours of concern", r.behaviours ?? "No"],
     ["Risk to therapist", r.risk ?? "No"],
@@ -571,69 +669,6 @@ function Clinical({ state, r, canCheck }: { state: FlowState; r: Referral; canCh
       {canCheck && (
         <div className="mt-4">
           <ClinicalCheck r={r} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MoreMenu({ onEmail }: { onEmail: () => void }) {
-  const [show, setShow] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!show) return;
-    const away = (e: Event) => {
-      if (
-        e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)
-      )
-        setShow(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", away);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", away);
-    };
-  }, [show]);
-  const row =
-    "flex min-h-10 w-full cursor-pointer items-center rounded-control px-3 text-left text-small text-ink-900 hover:bg-sunken hover:no-underline";
-  return (
-    <div className="relative" ref={box}>
-      <Button aria-expanded={show} onClick={() => setShow((x) => !x)}>
-        More
-        <ChevronDown className="size-4" aria-hidden="true" />
-      </Button>
-      {show && (
-        <div className="absolute top-full z-30 mt-1 w-72 rounded-card border border-border bg-surface p-1 shadow-overlay sm:right-0">
-          <button
-            type="button"
-            className={row}
-            onClick={() => {
-              setShow(false);
-              onEmail();
-            }}
-          >
-            Paste an email or fax
-          </button>
-          <button
-            type="button"
-            className={row}
-            onClick={() => {
-              setShow(false);
-              const link = `${window.location.origin}/refer`;
-              void navigator.clipboard?.writeText(link);
-              toast("Website form link copied", { detail: link });
-            }}
-          >
-            Copy the website form link
-          </button>
-          <Link href="/care/referrals/messages" className={row}>
-            Messages to referrers
-          </Link>
-          <div className="mt-1 border-t border-border px-3 py-2.5 text-caption leading-relaxed text-ink-500">
-            Referrals reach us by the website form, referrals@medisense.com.au, 07 3000 4100, fax 07
-            3000 4101 and My Aged Care.
-          </div>
         </div>
       )}
     </div>

@@ -1,26 +1,24 @@
 import "server-only";
 import { ObjectId } from "mongodb";
 import {
-  careRequestErrors,
   careRequestSchema,
+  contactRoleOf,
   isOpenRequest,
-  referralFromCareRequest,
+  parseCareRequest,
   requestStatus,
-  withAccount,
   type Account,
   type CareRequestDto,
   type CareRequestsDto,
   type CareRequestStart,
   type RequestKind,
 } from "@/lib/live/care-request";
-import { blankIntakeForm, formFunding } from "@/lib/live/intake-form";
-import { todayInput } from "@/lib/live/time";
+import { emptyReferral, type ReferralInput } from "@/lib/live/referral";
 import { collections } from "./db";
 import { managesFamily, mustBeMain, ownRecordId } from "./family";
 import { UserFacingError } from "./http";
 import { publish } from "./live";
 import type { ClientDoc, ReferralDoc, UserDoc } from "./models";
-import { answerInfo, submitReferral, withdrawReferral } from "./referrals";
+import { answerInfo, submitReferral, withdrawReferral, type IncomingFile } from "./referrals";
 
 /*
  * Requests made from a person's own account (docs/patient-access-plan.md, 4). An account reads and
@@ -108,75 +106,76 @@ export async function requestStart(
 ): Promise<CareRequestStart> {
   const own = await ownClient(user);
   const account = accountOf(user, own);
-  const form = blankIntakeForm();
-  const ndis: CareRequestStart["request"]["ndis"] = { number: "", planType: "", planEndDate: "" };
-  const referrer: CareRequestStart["request"]["referrer"] = {
-    role: "Participant",
-    name: account.name,
-    phone: account.phone,
-    email: account.email,
-    organisation: "",
-  };
+  const r = emptyReferral();
+  const address = own?.profile?.address;
+  // Family usually shares the home and the phone of whoever manages their care.
+  if (own || kind === "family") {
+    r.participant.phone = account.phone;
+    r.participant.address = {
+      street: address?.street ?? "",
+      suburb: address?.suburb ?? "",
+      state: "QLD",
+      postcode: address?.postcode ?? "",
+    };
+  }
+  let fixed = false;
+  if (kind === "self") {
+    const parts = (own?.name ?? user.name).trim().split(/\s+/);
+    Object.assign(r.participant, {
+      firstName: parts.slice(0, -1).join(" ") || (parts[0] ?? ""),
+      lastName: parts.length > 1 ? (parts.at(-1) ?? "") : "",
+      dateOfBirth: own?.dateOfBirth ?? user.dateOfBirth ?? "",
+      phone: account.phone,
+      email: account.email,
+    });
+    if (own) {
+      const f = own.fundingDetails;
+      r.funding.source = own.funding;
+      r.funding.ndisNumber = f?.ndisNumber ?? "";
+      r.funding.planEndDate = f?.planEndDate ?? "";
+      if (
+        f?.planType === "Plan Managed" ||
+        f?.planType === "Self-Managed" ||
+        f?.planType === "Agency Managed"
+      )
+        r.funding.planType = f.planType;
+      fixed = !!own.dateOfBirth && parts.length > 1;
+    }
+  } else {
+    const contact = {
+      role: contactRoleOf("Parent or guardian"),
+      name: account.name,
+      email: account.email,
+      phone: account.phone,
+    };
+    r.signatory = contact;
+    r.booking = { ...r.booking, ...contact };
+  }
   const start: CareRequestStart = {
     kind,
     previousId: null,
     relationship: "Parent or guardian",
-    risk: "",
-    request: { referrer, form, ndis },
-    fixed: false,
+    referral: r,
+    account,
+    fixed,
   };
-  const address = own?.profile?.address;
-  if (own || kind === "family") {
-    form.mobile = account.phone;
-    form.street = address?.street ?? "";
-    form.suburb = address?.suburb ?? "";
-    form.postcode = address?.postcode ?? "";
-  }
-  if (kind === "self") {
-    const parts = (own?.name ?? user.name).trim().split(/\s+/);
-    form.firstName = parts.slice(0, -1).join(" ") || (parts[0] ?? "");
-    form.lastName = parts.length > 1 ? (parts.at(-1) ?? "") : "";
-    form.dateOfBirth = own?.dateOfBirth ?? user.dateOfBirth ?? "";
-    form.mobile = account.phone;
-    form.email = account.email;
-    if (own) {
-      const f = own.fundingDetails;
-      form.funding = formFunding.find((x) => x === own.funding) ?? "";
-      ndis.number = f?.ndisNumber ?? "";
-      ndis.planEndDate = f?.planEndDate ?? "";
-      ndis.planType =
-        f?.planType === "Plan Managed" ||
-        f?.planType === "Self-Managed" ||
-        f?.planType === "Agency Managed"
-          ? f.planType
-          : "";
-      start.fixed = !!own.dateOfBirth && parts.length > 1;
-    }
-  }
   if (!previousId) return start;
   const before = await ownRequest(user, previousId);
-  if (!before.request || (before.origin === "family") !== (kind === "family")) return start;
-  const typed = before.request.request;
+  if ((before.origin === "family") !== (kind === "family")) return start;
+  const { firstName, lastName, dateOfBirth } = r.participant;
   return {
     ...start,
     previousId,
-    relationship: before.request.relationship,
-    risk: before.request.risk,
-    request: {
-      ...typed,
-      // Agreement is given again for each request.
-      form: {
-        ...typed.form,
-        consentCare: false,
-        consentShare: false,
-        ...(start.fixed
-          ? {
-              firstName: form.firstName,
-              lastName: form.lastName,
-              dateOfBirth: form.dateOfBirth,
-            }
-          : {}),
+    relationship: before.relationship ?? start.relationship,
+    referral: {
+      ...r,
+      ...before.data,
+      participant: {
+        ...before.data.participant,
+        ...(fixed ? { firstName, lastName, dateOfBirth } : {}),
       },
+      // Agreement is given again for each request.
+      consent: r.consent,
     },
   };
 }
@@ -201,25 +200,28 @@ async function oneAtATime<T>(user: UserDoc, run: () => Promise<T>) {
   }
 }
 
-export async function submitCareRequest(user: UserDoc, raw: unknown) {
+export async function submitCareRequest(user: UserDoc, raw: unknown, files: IncomingFile[] = []) {
   const sent = careRequestSchema.parse(raw);
+  const typed = (raw as { referral?: ReferralInput }).referral;
+  if (!typed?.participant) throw new UserFacingError("The request couldn't be read.");
   const own = await ownClient(user);
   const account = accountOf(user, own);
   if (sent.for === "family") await mustBeMain(user);
-  const today = todayInput();
   const start = own && sent.for === "self" ? await requestStart(user, "self", null) : null;
   // A patient asks for themselves: who they are comes from their record, not from the form.
   if (start?.fixed) {
-    const { firstName, lastName, dateOfBirth } = start.request.form;
-    Object.assign(sent.request.form, { firstName, lastName, dateOfBirth });
+    const { firstName, lastName, dateOfBirth } = start.referral.participant;
+    Object.assign(typed.participant, { firstName, lastName, dateOfBirth });
   }
-  const problem = Object.values(careRequestErrors(sent, account, today, new Date()))[0];
-  if (problem) throw new UserFacingError(problem);
+  const checked = parseCareRequest({ ...sent, referral: typed }, account);
+  if (!checked.success)
+    throw new UserFacingError(checked.error.issues[0]?.message ?? "Check your answers.");
+  const referral = checked.data;
 
   return oneAtATime(user, async () => {
     const rows = await mine(user);
     const open = rows.filter((r) => isOpenRequest(statusOf(r)));
-    const f = sent.request.form;
+    const f = referral.participant;
     const name = `${f.firstName} ${f.lastName}`;
     if (sent.for === "self") {
       if (open.some((r) => r.origin === "self"))
@@ -248,10 +250,9 @@ export async function submitCareRequest(user: UserDoc, raw: unknown) {
     if (before && (before.origin !== sent.for || !dto(before, rows).canRepeat))
       throw new UserFacingError("That request can't be sent again.", 409);
 
-    const kept = { ...sent, request: withAccount(sent, account) };
     const saved = await submitReferral(
-      referralFromCareRequest(sent, account, today),
-      [],
+      referral,
+      files,
       null,
       sent.for === "self" ? own : null,
       null,
@@ -260,7 +261,6 @@ export async function submitCareRequest(user: UserDoc, raw: unknown) {
         requestedBy: { userId: user._id, name: user.name, email: user.email },
         previousId: before?._id ?? null,
         ...(sent.for === "family" ? { relationship: sent.relationship } : {}),
-        request: { relationship: kept.relationship, risk: kept.risk, request: kept.request },
       },
     );
     // Every screen this person has open shows the new request.

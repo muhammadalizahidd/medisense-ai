@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Check,
   Clock,
   EyeOff,
   House,
@@ -95,7 +94,9 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
         : "";
   const [note, setNote] = useState(
     [
-      `${parent ? `${parent} ` : ""}${firstName(r.bookingContact.name)} prefers ${r.bookingContact.method === "text" ? "texts" : "calls"}${r.bookingContact.best ? ` ${r.bookingContact.best}` : ""}.`,
+      r.bookingContact.name
+        ? `${parent ? `${parent} ` : ""}${firstName(r.bookingContact.name)} prefers ${r.bookingContact.method === "text" ? "texts" : "calls"}${r.bookingContact.best ? ` ${r.bookingContact.best}` : ""}.`
+        : "",
       r.clinicalCheck
         ? `${firstName(r.clinicalCheck.by)}'s clinical check note is attached: ${r.present ? `${r.present.toLowerCase()} present` : "no one needs to be present"}${r.behaviours ? ", plan for leaving the room" : ""}.`
         : "",
@@ -147,7 +148,14 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
     [
       Smile,
       r.age < 18
-        ? `Paediatrics · ${(r.diagnosis.split(",")[0] ?? "").toLowerCase().replace("autism spectrum disorder", "autism")}`
+        ? [
+            "Paediatrics",
+            (r.diagnosis.split(",")[0] ?? "")
+              .toLowerCase()
+              .replace("autism spectrum disorder", "autism"),
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : r.diagnosis,
     ],
     ...(r.present ? [[Users, `${r.present} present`] as [LucideIcon, string]] : []),
@@ -168,7 +176,7 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
       .map(([reason, names]) =>
         names.length === 1
           ? `${names[0]} ${reason}`
-          : `${names[0]} and ${names.length - 1} other${names.length > 2 ? "s" : ""} ${reason.replace("doesn't", "don't")}`,
+          : `${names[0]} and ${names.length - 1} other${names.length > 2 ? "s" : ""} ${reason.replace("doesn't", "don't").replace(/^works/, "work")}`,
       )
       .join(" · ");
   })();
@@ -208,15 +216,17 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
         <div className="space-y-5">
           <Panel title={<Num n={1}>What {r.first} needs</Num>}>
             <div className="flex flex-wrap gap-2">
-              {needs.map(([Icon, text]) => (
-                <span
-                  key={text}
-                  className="inline-flex h-9 items-center gap-2 rounded-control border border-border px-3 text-small font-semibold text-ink-900"
-                >
-                  <Icon className="size-4 text-accent" aria-hidden="true" />
-                  {text}
-                </span>
-              ))}
+              {needs
+                .filter(([, text]) => text)
+                .map(([Icon, text]) => (
+                  <span
+                    key={text}
+                    className="inline-flex h-9 items-center gap-2 rounded-control border border-border px-3 text-small font-semibold text-ink-900"
+                  >
+                    <Icon className="size-4 text-accent" aria-hidden="true" />
+                    {text}
+                  </span>
+                ))}
             </div>
             {r.visitsAt.includes("School") && inSummerSchoolHolidays(times[0]?.d ?? 0) && (
               <p className="mt-4 flex gap-2.5 rounded-card bg-available-bg px-4 py-3 text-small font-medium text-available">
@@ -225,20 +235,10 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
                 visits start in Term 1.
               </p>
             )}
-            <p className="mt-5 border-t border-dashed border-border pt-4 label-caps text-ink-700">
-              Must have (therapists who miss any are hidden)
+            <p className="mt-4 text-small text-ink-700">
+              <span className="font-semibold text-ink-900">Every therapist below has:</span>{" "}
+              {musts.join(" · ")}
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {musts.map((m) => (
-                <span
-                  key={m}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-tag bg-healthy-bg px-2.5 text-caption font-semibold text-healthy"
-                >
-                  <Check className="size-3.5" aria-hidden="true" />
-                  {m}
-                </span>
-              ))}
-            </div>
           </Panel>
 
           <Panel
@@ -252,8 +252,7 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
             <div className="space-y-3">
               {shown.length === 0 && (
                 <p className="rounded-card border border-dashed border-border-strong p-6 text-center text-small text-ink-500">
-                  No {SHORT[discipline]} passes every must-have. Waitlist this service from the
-                  referral.
+                  No {SHORT[discipline]} passes every must-have. Check again when somebody has room.
                 </p>
               )}
               {shown.map((m, i) => (

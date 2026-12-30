@@ -1,76 +1,59 @@
 import { describe, expect, it } from "vitest";
 import {
-  careRequestErrors,
   isOpenRequest,
+  parseCareRequest,
   referralFromCareRequest,
   requestStatus,
-  withAccount,
   type CareRequest,
 } from "./care-request";
-import { blankIntakeForm } from "./intake-form";
 import { blankRegister, registerErrors } from "./register";
-import { referralSchema } from "./referral";
+import { complete } from "./referral-fixture";
 
 const today = "2026-12-24";
-const now = new Date("2026-12-24T00:00:00Z");
 const account = { name: "Pat Sample", email: "pat@example.test", phone: "0412 345 678" };
 
-const ask = (more: Partial<CareRequest> = {}, form = {}): CareRequest => ({
-  for: "family",
-  previousId: null,
-  relationship: "Parent or guardian",
-  risk: "",
-  ...more,
-  request: {
-    referrer: { role: "Participant", name: "", phone: "", email: "", organisation: "" },
-    ndis: { number: "", planType: "", planEndDate: "" },
-    form: {
-      ...blankIntakeForm(),
-      firstName: "Tess",
-      lastName: "Sample",
-      dateOfBirth: "2018-03-02",
-      mobile: "0412 345 678",
-      funding: "Private",
-      emergencyName: "Pat Sample",
-      emergencyMobile: "0412 345 678",
-      discipline: "Occupational Therapy",
-      setting: "home",
-      urgency: "routine",
-      reasonCode: "initial-assessment",
-      street: "1 Test Street",
-      suburb: "Chermside",
-      postcode: "4032",
-      consentCare: true,
-      consentShare: true,
-      ...form,
-    },
-  },
-});
+const ask = (more: Partial<CareRequest> = {}, email = ""): CareRequest => {
+  const r = complete();
+  return {
+    for: "family",
+    previousId: null,
+    relationship: "Parent or guardian",
+    referral: { ...r, participant: { ...r.participant, email } },
+    ...more,
+  };
+};
 
 describe("a request from an account", () => {
   it("is complete without an email for the family member", () => {
-    expect(careRequestErrors(ask(), account, today, now)).toEqual({});
-    const saved = referralSchema.parse(referralFromCareRequest(ask(), account, today));
-    expect(saved.participant.email).toBe("");
-    expect(saved.booking).toMatchObject({ name: "Pat Sample", email: "pat@example.test" });
-  });
-
-  it("drops the account's own email from the family member, in any letter case", () => {
-    const shared = ask({}, { email: "PAT@example.test" });
-    expect(withAccount(shared, account).form.email).toBe("");
-  });
-
-  it("uses the account's email for a person asking for themselves", () => {
-    const self = ask({ for: "self" }, { email: "typed@example.test", dateOfBirth: "1980-01-01" });
-    expect(withAccount(self, account)).toMatchObject({
-      form: { email: "pat@example.test" },
-      referrer: { role: "Participant", email: "pat@example.test" },
+    const saved = parseCareRequest(ask(), account);
+    expect(saved.success && saved.data).toMatchObject({
+      participant: { email: "" },
+      submitter: { role: "Parent or guardian", name: "Pat Sample", email: "pat@example.test" },
     });
   });
 
-  it("files a typed risk as a known risk, so the clinical lead checks it", () => {
-    const saved = referralFromCareRequest(ask({ risk: "Large dog" }), account, today);
-    expect(saved.clinical).toMatchObject({ knownRisk: "Yes", riskDetails: "Large dog" });
+  it("needs every answer the referral form insists on", () => {
+    const { referral } = ask();
+    referral.participant.address.street = "";
+    referral.funding.ndisNumber = "";
+    const result = parseCareRequest(ask({ referral }), account);
+    const paths = result.success ? [] : result.error.issues.map((i) => i.path.join("."));
+    expect(paths).toEqual(
+      expect.arrayContaining(["participant.address.street", "funding.ndisNumber"]),
+    );
+  });
+
+  it("drops the account email from the family member, in any letter case", () => {
+    const shared = referralFromCareRequest(ask({}, "PAT@example.test"), account);
+    expect(shared.participant.email).toBe("");
+  });
+
+  it("uses the account email for a person asking for themselves", () => {
+    const self = referralFromCareRequest(ask({ for: "self" }, "typed@example.test"), account);
+    expect(self).toMatchObject({
+      participant: { email: "pat@example.test" },
+      submitter: { role: "Participant", name: "Sam Example", email: "pat@example.test" },
+    });
   });
 
   it("says where it is in plain words", () => {

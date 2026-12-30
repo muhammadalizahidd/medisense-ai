@@ -62,7 +62,13 @@ function BackButton({ pathname }: { pathname: string }) {
  * Pages without the floating Ask: the assistant itself, chats (the send button sits at the bottom
  * right) and telehealth calls. The top bar field still opens Ask there.
  */
-const NO_FLOATING_ASK = ["/assistant", "/messages", "/care/messages", "/telehealth"];
+const NO_FLOATING_ASK = [
+  "/care/intake",
+  "/assistant",
+  "/messages",
+  "/care/messages",
+  "/telehealth",
+];
 
 export function TopBar() {
   const pathname = usePathname();

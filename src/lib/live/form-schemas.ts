@@ -78,9 +78,9 @@ export type FundingInput = z.infer<typeof fundingSchema>;
 
 export const clinicalSchema = z.object({
   diagnosis: text(500),
-  behaviours: z.enum(yesNoUnknown),
+  behaviours: z.enum(yesNoUnknown, "Answer yes or no"),
   behavioursDetails: text(1000),
-  knownRisk: z.enum(yesNoUnknown),
+  knownRisk: z.enum(yesNoUnknown, "Answer yes or no"),
   riskDetails: text(1000),
   personPresent: z.boolean(),
   personPresentDetails: text(300),
@@ -94,7 +94,12 @@ type Path = (string | number)[];
 const blank = (v: string) => v.trim() === "";
 
 /** Answers that depend on other funding answers, such as an NDIS number once NDIS is chosen. */
-export function fundingRules(f: FundingInput, at: Path): RuleIssue[] {
+export function fundingRules(
+  f: FundingInput,
+  at: Path,
+  /** The referral form asks for the period dates without insisting on them. */
+  { periodsOptional = false } = {},
+): RuleIssue[] {
   const out: RuleIssue[] = [];
   const issue = (path: Path, message: string) => out.push({ path: [...at, ...path], message });
   if (f.source !== "NDIS") return out;
@@ -102,10 +107,11 @@ export function fundingRules(f: FundingInput, at: Path): RuleIssue[] {
   if (!f.planEndDate) issue(["planEndDate"], "Enter the plan end date");
   if (!f.planType) issue(["planType"], "Choose the plan type");
   if (f.fundingPeriods === "Yes") {
-    if (!f.periods.length) issue(["periods"], "Add at least one funding period");
+    if (!f.periods.length && !periodsOptional)
+      issue(["periods"], "Add at least one funding period");
     f.periods.forEach((p, i) => {
-      if (!p.start) issue(["periods", i, "start"], "Enter the start date");
-      if (!p.end) issue(["periods", i, "end"], "Enter the end date");
+      if (!p.start && !periodsOptional) issue(["periods", i, "start"], "Enter the start date");
+      if (!p.end && !periodsOptional) issue(["periods", i, "end"], "Enter the end date");
       if (p.start && p.end && p.start > p.end) {
         issue(["periods", i, "end"], "The end date must be after the start date");
       }

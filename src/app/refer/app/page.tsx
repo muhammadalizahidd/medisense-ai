@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/features/live/bits";
-import { ReferPatientForm } from "@/features/live/intake/refer-patient-form";
+import { ReferralForm } from "@/features/live/referral-form";
 import type { KnownPatient } from "@/lib/live/referral";
 import { currentUser } from "@/server/auth";
 import { requestStart } from "@/server/care-requests";
@@ -55,9 +55,9 @@ async function AppForm({ searchParams }: { searchParams: Search }) {
     const start = await requestStart(user, kind, from ?? null).catch(() =>
       requestStart(user, kind, null),
     );
-    return <ReferPatientForm embedded start={start} />;
+    return <ReferralForm embedded start={start} />;
   }
-  return <ReferPatientForm embedded known={await knownPatient()} />;
+  return <ReferralForm embedded known={await knownPatient()} />;
 }
 
 /** The referral form as it appears inside the patient app: phone-first, no page chrome. */

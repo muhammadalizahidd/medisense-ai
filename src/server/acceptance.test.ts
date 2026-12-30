@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { referralFromCareRequest } from "@/lib/live/care-request";
-import { blankIntakeForm } from "@/lib/live/intake-form";
+import { complete } from "@/lib/live/referral-fixture";
 import type { FlowState, Patient, Referral } from "@/lib/admin-flow/types";
 import type { ClientDoc, PatientAccessDoc, ReferralDoc, UserDoc } from "./models";
 
@@ -309,15 +309,16 @@ describe("accepting a referral", () => {
 
   describe("asked for from an account", () => {
     const asked = (origin: "self" | "family", by: UserDoc) => {
-      const form = {
-        ...blankIntakeForm(),
-        firstName: "Tess",
-        lastName: "Sample",
-        dateOfBirth: "2018-03-02",
-        mobile: "0412 345 678",
-        funding: "Private" as const,
-        discipline: "Occupational Therapy" as const,
-        setting: "home" as const,
+      const r = complete();
+      const referral = {
+        ...r,
+        participant: {
+          ...r.participant,
+          firstName: "Tess",
+          lastName: "Sample",
+          dateOfBirth: "2018-03-02",
+          email: "",
+        },
       };
       const account = { name: by.name, email: by.email, phone: "" };
       const doc = {
@@ -329,19 +330,8 @@ describe("accepting a referral", () => {
         infoRequests: [],
         history: [],
         data: referralFromCareRequest(
-          {
-            for: origin,
-            previousId: null,
-            relationship: "Parent or guardian",
-            risk: "",
-            request: {
-              form,
-              referrer: { role: "Participant", name: "", phone: "", email: "", organisation: "" },
-              ndis: { number: "", planType: "", planEndDate: "" },
-            },
-          },
+          { for: origin, previousId: null, relationship: "Parent or guardian", referral },
           account,
-          "2026-12-24",
         ),
       };
       seed("referrals", doc);

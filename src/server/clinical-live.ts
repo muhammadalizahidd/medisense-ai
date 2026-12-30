@@ -1,6 +1,7 @@
 import "server-only";
 import { ObjectId } from "mongodb";
 import { dayFromIso, dayShort } from "@/lib/admin-flow/time";
+import { closeOffRows } from "@/lib/admin-flow/derive";
 import { loadScore, withPeople, type LivePerson } from "@/lib/admin-flow/caseloads";
 import type { ClinicalLoad, FlowState, Incident } from "@/lib/admin-flow/types";
 import { finalReport } from "@/lib/live/clinical-records";
@@ -292,9 +293,13 @@ export function withClinical(state: FlowState, live: Live | null): FlowState {
   if (!live) return state;
   const reminded = new Map(state.clinical.map((l) => [l.therapistId, l.reminded]));
   const known = new Set(state.incidents.map((i) => i.id));
+  // Late close-offs are counted here too, so a therapist with nothing else overdue still has a row.
+  const others = closeOffRows(state)
+    .filter((r) => r.late > 0 && !live.loads.some((l) => l.therapistId === r.therapist.id))
+    .map((r) => ({ therapistId: r.therapist.id, reports: 0, plans: 0, tasks: 0, items: [] }));
   return {
     ...withPeople(state, live.people),
-    clinical: live.loads
+    clinical: [...live.loads, ...others]
       .filter((l) => state.therapists.some((t) => t.id === l.therapistId))
       .map((l) => ({ ...l, reminded: reminded.get(l.therapistId) })),
     incidents: [
