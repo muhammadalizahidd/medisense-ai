@@ -23,7 +23,8 @@ import type { UserDoc } from "./models";
  * a record never reveals whether an MRN exists; staff see what matched and decide.
  */
 
-const OPEN = ["tentative", "booked"] as const;
+/** Visits a family sees: one a therapist has yet to accept isn't theirs to plan around. */
+const OPEN = ["booked"] as const;
 
 /** The account's own record, whichever patient it is looking at right now. */
 const ownRecord = (user: UserDoc) => user.homeClientId ?? user.clientId;
@@ -53,20 +54,38 @@ export function mustScope(user: UserDoc, part: AccessScope) {
 const ACTION_SCOPE: Record<string, AccessScope> = {
   confirm: "Appointments",
   change: "Appointments",
+  cancel: "Appointments",
+  pick: "Appointments",
+  "pick-none": "Appointments",
+  cover: "Appointments",
   booking: "Appointments",
+  "booking-withdraw": "Appointments",
+  contact: "Appointments",
+  address: "Appointments",
+  health: "Care plan",
   acknowledge: "Care plan",
   activity: "Care plan",
   questionnaire: "Care plan",
   clarify: "Care plan",
-  upload: "Documents",
   read: "Documents",
-  pay: "Payments",
-  dispute: "Payments",
 };
+
+/** What nobody does on another person's behalf, however much is shared. */
+const OWN_ONLY = ["reveal", "consent-withdraw"];
+
+/** The account that looks after someone: everything about their care is shared with it. */
+const managesAll = (user: UserDoc) =>
+  accessScopes.every((s) => (user.accessScope ?? []).includes(s));
 
 export function mustScopeAction(user: UserDoc, type: string) {
   if (!user.homeClientId) return;
+  if (
+    type === "update-reply" &&
+    (scopeAllows(user, "Appointments") || scopeAllows(user, "Care plan"))
+  )
+    return;
   const needed = ACTION_SCOPE[type];
+  if (!needed && managesAll(user) && !OWN_ONLY.includes(type)) return;
   if (!needed) {
     throw new UserFacingError("Only the patient can change this. Ask them, or the care team.", 404);
   }
@@ -77,14 +96,9 @@ export function mustScopeAction(user: UserDoc, type: string) {
 export function scopePortal(user: UserDoc, d: PortalDto): PortalDto {
   if (!user.homeClientId) return d;
   const has = (m: AccessScope) => scopeAllows(user, m);
-  const tabScope = (tab: string, kind: string): AccessScope | null =>
-    kind === "Invoice"
-      ? "Payments"
-      : tab === "visits"
-        ? "Appointments"
-        : tab === "care"
-          ? "Care plan"
-          : null;
+  const tabScope = (tab: string): AccessScope | null =>
+    tab === "visits" ? "Appointments" : tab === "care" ? "Care plan" : null;
+  const updates = d.updates.filter((x) => has(x.kind === "health" ? "Care plan" : "Appointments"));
   return {
     ...d,
     appointments:
@@ -94,14 +108,18 @@ export function scopePortal(user: UserDoc, d: PortalDto): PortalDto {
             .map((a) => (has("Telehealth") ? a : { ...a, telehealthJoinOpen: false }))
         : [],
     bookingRequests: has("Appointments") ? d.bookingRequests : [],
+    bookable: has("Appointments") ? d.bookable : [],
+    offers: has("Appointments") ? d.offers : [],
+    questions: has("Appointments") ? d.questions : [],
+    updates,
     plans: has("Care plan") ? d.plans : [],
     questionnaires: has("Care plan") ? d.questionnaires : [],
     documents: has("Documents") ? d.documents : [],
     uploads: has("Documents") ? d.uploads : [],
-    invoices: has("Payments") ? d.invoices : [],
     funding: has("Payments") ? d.funding : null,
     actions: d.actions.filter((a) => {
-      const m = tabScope(a.tab, a.kind);
+      if (a.kind === "Update") return updates.some((x) => x.status === "Question for you");
+      const m = tabScope(a.tab);
       return m ? has(m) : false;
     }),
     // Representatives and the request history are the patient's own business.
@@ -119,7 +137,6 @@ export function scopeHome(user: UserDoc, d: ClientHomeDto): ClientHomeDto {
     upcoming: has("Appointments") ? d.upcoming : [],
     toRate: has("Appointments") ? d.toRate : [],
     progress: has("Care plan") ? d.progress : { plans: [], reports: [] },
-    invoices: has("Payments") ? d.invoices : [],
     team: d.team.map((t) => (has("Messages") ? t : { ...t, conversationId: null })),
   };
 }
@@ -140,7 +157,16 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
     appointments
       .find(
         { clientId: { $in: ids }, status: { $in: [...OPEN] }, start: { $gte: new Date() } },
-        { projection: { clientId: 1, start: 1, discipline: 1, therapistId: 1 } },
+        {
+          projection: {
+            clientId: 1,
+            start: 1,
+            discipline: 1,
+            therapistId: 1,
+            modality: 1,
+            site: 1,
+          },
+        },
       )
       .sort({ start: 1 })
       .toArray(),
@@ -151,9 +177,11 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
   const patients: FamilyPatientDto[] = ids.flatMap((id) => {
     const record = records.find((r) => r._id.equals(id));
     if (!record) return [];
-    const theirs = visits.filter((v) => v.clientId.equals(id));
-    const next = theirs[0];
     const link = approved.find((l) => l.clientId?.equals(id));
+    const shared = own?.equals(id) || cleanScope(link?.scope ?? []).includes("Appointments");
+    const theirs = shared ? visits.filter((v) => v.clientId.equals(id)) : [];
+    const next = theirs[0];
+    const nameOf = (t: ObjectId) => staff.find((x) => x._id.equals(t))?.name ?? "";
     return [
       {
         clientId: id.toHexString(),
@@ -166,10 +194,17 @@ export async function familyOf(user: UserDoc): Promise<FamilyDto> {
           ? {
               start: next.start.toISOString(),
               discipline: next.discipline,
-              therapistName: staff.find((t) => t._id.equals(next.therapistId))?.name ?? "",
+              therapistName: nameOf(next.therapistId),
             }
           : null,
         upcoming: theirs.length,
+        visits: theirs.slice(0, 10).map((v) => ({
+          id: v._id.toHexString(),
+          start: v.start.toISOString(),
+          service: v.discipline,
+          clinician: nameOf(v.therapistId),
+          mode: v.modality === "Telehealth" ? "Telehealth" : (v.site?.location ?? "Home"),
+        })),
       },
     ];
   });
@@ -320,62 +355,6 @@ export async function withdrawLinkRequest(user: UserDoc, id: string) {
 }
 
 /** Choose which linked patient this session looks at; null goes back to the account's own record. */
-/**
- * Someone who referred another person from their own portal is linked to that person once the
- * referral is accepted: the patient joins their family list, and they can open the patient's
- * portal from it. Nothing happens when a link already exists or when the record is their own.
- */
-export async function linkReferredPatient(
-  userId: ObjectId,
-  clientId: ObjectId,
-  patientName: string,
-  by: { id: ObjectId; name: string },
-) {
-  const { patientAccess, users } = await collections();
-  const referrer = await users.findOne({ _id: userId });
-  if (!referrer || referrer.clientId?.equals(clientId)) return false;
-  // One level only: a family member who refers someone doesn't come to manage them.
-  if (!(await managesFamily(referrer))) return false;
-  const existing = await patientAccess.findOne({
-    userId,
-    clientId,
-    status: { $in: ["Pending", "Approved"] },
-  });
-  if (existing?.status === "Approved") return false;
-  if (existing) {
-    await patientAccess.updateOne(
-      { _id: existing._id },
-      {
-        $set: {
-          status: "Approved",
-          scope: [...accessScopes],
-          decidedBy: by,
-          decidedAt: new Date(),
-          reason: "Linked from the referral they made",
-        },
-      },
-    );
-  } else {
-    await patientAccess.insertOne({
-      _id: new ObjectId(),
-      userId,
-      clientId,
-      relationship: "Family member",
-      scope: [...accessScopes],
-      status: "Approved",
-      method: "Referral",
-      entered: { mrn: "", dob: "", patientName },
-      note: "",
-      requestedAt: new Date(),
-      decidedBy: by,
-      decidedAt: new Date(),
-      reason: "Linked from the referral they made",
-    });
-  }
-  clearCache();
-  return true;
-}
-
 export async function switchPatient(user: UserDoc, sessionId: string, clientId: string | null) {
   const { patientAccess, sessions } = await collections();
   const own = ownRecord(user);

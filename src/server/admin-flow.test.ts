@@ -67,6 +67,8 @@ const at = (iso: string) =>
 
 beforeEach(() => {
   vi.stubEnv("CONNECTION_STRING", "mongodb://test");
+  // These checks work on the starting records.
+  vi.stubEnv("SAMPLE_DATA", "on");
   db.doc = null;
   db.down = false;
   memory.__medisenseFlow = undefined;

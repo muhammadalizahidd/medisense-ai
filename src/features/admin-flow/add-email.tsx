@@ -53,7 +53,7 @@ export function AddEmail({ onClose }: { onClose: () => void }) {
         method: "POST",
         body: { ...form, via, files: sent },
       });
-      router.push(`/care/referrals/email?id=${encodeURIComponent(id)}`);
+      router.push(`/care/intake?who=${encodeURIComponent(id)}`);
       onClose();
     } catch (error) {
       toast(error instanceof Error ? error.message : "That didn't work", { tone: "error" });

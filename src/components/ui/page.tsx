@@ -10,7 +10,7 @@ export function PageContainer({ children }: { children: ReactNode }) {
 
 /**
  * The page header, in two variants only.
- * - compact (default): working pages. Eyebrow, a 32px title, one meta line, actions on the right.
+ * - compact (default): working pages. A bold title, one line under it, actions on the right.
  * - landing (`display`): dashboards and greetings. A flat surface panel with the display title.
  * No gradients, photos or tinted banners.
  */
@@ -32,27 +32,17 @@ export function PageHeader({
   align?: "end" | "center";
 }) {
   if (!display) {
-    // Compact: one row with the title and actions. The breadcrumb already names the section, so
-    // a text eyebrow is dropped; explanatory sentences are dropped too (kept for screen readers).
-    // Short facts (an MRN line) and links (a back button) stay.
-    const sentence = typeof description === "string" && description.trim().endsWith(".");
+    // Compact: a back link, the title and one line of facts. The breadcrumb already names the
+    // section, so a text eyebrow is dropped.
     return (
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {leading}
-          {typeof eyebrow !== "string" && eyebrow && (
-            <>
-              <div className="flex-none">{eyebrow}</div>
-              <span aria-hidden="true" className="h-5 w-px bg-border-strong" />
-            </>
-          )}
-          <h1 className="type-display text-h2 leading-tight text-ink-900">{title}</h1>
-          {description &&
-            (sentence ? (
-              <p className="sr-only">{description}</p>
-            ) : (
-              <div className="min-w-0 text-small text-ink-500">{description}</div>
-            ))}
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          {typeof eyebrow !== "string" && eyebrow && <div className="mb-2">{eyebrow}</div>}
+          <div className="flex flex-wrap items-center gap-3">
+            {leading}
+            <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+          </div>
+          {description && <div className="mt-1 text-body text-ink-700">{description}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>

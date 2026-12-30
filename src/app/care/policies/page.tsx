@@ -5,7 +5,7 @@ import { PolicyLibrary } from "@/features/ask/policy-library";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Policy library · Medisense" };
+export const metadata: Metadata = { title: "Policies · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/policies", "admin"))) return <OfflinePage />;

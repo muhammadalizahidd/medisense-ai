@@ -5,7 +5,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { DailyAudit } from "@/features/ops-audit/daily-audit";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Daily operations report · Medisense" };
+export const metadata: Metadata = { title: "Daily audit · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/daily-audit", "admin"))) return <OfflinePage />;

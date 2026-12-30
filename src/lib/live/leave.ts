@@ -89,8 +89,6 @@ export type LeaveImpactDto = {
   hours: number;
   /** Booked or held visits on those days, which need another clinician or a new time. */
   visits: { id: string; when: string; patient: string }[];
-  /** Regular caseload visits from the practice system on those days. */
-  caseloadVisits: number;
   /** Colleagues in the same discipline and region away on any of the same days. */
   teamAway: { name: string; from: string; to: string; status: "Approved" | "Pending" }[];
   shortNotice: boolean;

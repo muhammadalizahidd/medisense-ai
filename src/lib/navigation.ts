@@ -50,6 +50,7 @@ import {
   BookMarked,
   ClipboardCheck,
   Shuffle,
+  Settings,
   type LucideIcon,
   BotMessageSquare,
   Sun,
@@ -101,19 +102,19 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/schedule", label: "Scheduling", icon: CalendarRange, roles: [L, A] },
       {
         href: "/care/schedule/resources",
-        label: "Resources and leave",
+        label: "Rooms and leave",
         icon: CalendarOff,
         roles: [L, A],
       },
       { href: "/care/schedule/reminders", label: "Reminders", icon: BellRing, roles: [L, A] },
       {
         href: "/care/schedule/exceptions",
-        label: "Exceptions and audit",
+        label: "Clashes and history",
         icon: Flag,
         roles: [L, A],
       },
-      { href: "/care/funding", label: "Funding and agreements", icon: Landmark, roles: [L, A] },
-      { href: "/care/billing", label: "Billing and finance", icon: Receipt, roles: [L, A] },
+      { href: "/care/funding", label: "Plans and agreements", icon: Landmark, roles: [L, A] },
+      { href: "/care/billing", label: "Billing and payments", icon: Receipt, roles: [L, A] },
       { href: "/care/hr", label: "People and HR", icon: IdCard, roles: [L, A] },
       { href: "/care/hr/timesheets", label: "Timesheets", icon: Timer, roles: [L, A] },
       { href: "/care/hr/pay", label: "Pay rates", icon: Wallet, roles: [L, A] },
@@ -121,25 +122,25 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       { href: "/care/audits", label: "Live check", icon: ClipboardCheck, roles: [L, A] },
       {
         href: "/care/system-stats",
-        label: "System stats audit",
+        label: "System stats",
         icon: ChartPie,
         roles: [L, A],
       },
       {
         href: "/care/system-audit",
-        label: "System comparison",
+        label: "Compare dates",
         icon: ChartColumnBig,
         roles: [L, A],
       },
       {
         href: "/care/referrals/automation",
-        label: "Referral automation",
+        label: "Intake rules",
         icon: Shuffle,
         roles: [L, A],
       },
-      { href: "/care/policies", label: "Policy library", icon: BookMarked, roles: [L, A] },
+      { href: "/care/policies", label: "Policies", icon: BookMarked, roles: [L, A] },
       { href: "/care/records", label: "Clinical records", icon: FileText, roles: [L, A] },
-      { href: "/care/referrals", label: "Referrals", icon: Inbox, roles: [L, A] },
+      { href: "/care/intake", label: "Intake", icon: Inbox, roles: [L, A] },
       { href: "/care/oversight", label: "Clinical oversight", icon: ShieldCheck, roles: [L, A] },
       { href: "/care/assessments", label: "Assessments", icon: ClipboardList, roles: [L, A] },
       { href: "/care/plans", label: "Treatment plans", icon: Target, roles: [L, A] },
@@ -151,7 +152,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       },
       { href: "/care/documentation", label: "Documentation", icon: FileSignature, roles: [L, A] },
       { href: "/care/progress", label: "Progress and reports", icon: TrendingUp, roles: [L, A] },
-      { href: "/care/coordination", label: "Care coordination", icon: Workflow, roles: [L, A] },
+      { href: "/care/coordination", label: "Tasks", icon: Workflow, roles: [L, A] },
       { href: "/therapist/records", label: "Clinical work", icon: FileText, roles: [C] },
       { href: "/therapist/assessments", label: "Assessments", icon: ClipboardList, roles: [C] },
       { href: "/therapist/plans", label: "Treatment plans", icon: Target, roles: [C] },
@@ -204,7 +205,7 @@ export const navigation: { group: string; items: NavItem[] }[] = [
       },
       { href: "/care/ai-agent", label: "Work agent", icon: BotMessageSquare, roles: [L, A] },
       { href: "/care/ai-oversight", label: "AI oversight", icon: BotMessageSquare, roles: [L, A] },
-      { href: "/care/users", label: "User control", icon: UserCog, roles: [A] },
+      { href: "/care/users", label: "Users and roles", icon: UserCog, roles: [A] },
       { href: "/therapist/home", label: "Today", icon: Sun, roles: [C] },
       { href: "/therapist/patients", label: "Patients", icon: Contact, roles: [C] },
       { href: "/therapist/workspace", label: "My workspace", icon: Briefcase, roles: [C] },
@@ -330,83 +331,47 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     { group: "Mobile apps", hrefs: ["/mobile/family"] },
   ],
   Admin: [
-    // Four headings, so the menu reads as a short list of jobs. The Dashboard comes first: it is
-    // every admin's home.
+    // Eleven places, in the order of the working day. Each opens a section whose pages are tabs
+    // across its top (`hubs` below).
     {
-      // The everyday work, in the order of the approved admin designs; the top bar shows these.
       group: "Home",
       live: true,
       hrefs: [
         "/admin/home",
-        "/care/messages",
         { href: "/care/operations", label: "Work & approvals" },
-        "/care/referrals",
+        "/care/messages",
+      ],
+    },
+    {
+      group: "Patients",
+      live: true,
+      hrefs: [
+        "/care/intake",
         "/care",
-        "/care/oversight",
-        "/care/records",
-        "/care/therapists",
-        "/care/hr",
+        { href: "/care/oversight", label: "Clinical", icon: Stethoscope },
+      ],
+    },
+    {
+      group: "Team",
+      live: true,
+      hrefs: [
         { href: "/care/schedule", label: "Calendar", icon: CalendarDays },
+        { href: "/care/therapists", label: "Therapists", icon: UsersRound },
+      ],
+    },
+    {
+      group: "Business",
+      live: true,
+      hrefs: [
         { href: "/care/funding", label: "Funding & billing", icon: Wallet },
         { href: "/care/reports", label: "Reports" },
       ],
     },
     {
-      group: "Care",
-      live: true,
-      hrefs: ["/care/assessments", "/care/plans", "/care/progress", "/care/coordination"],
-    },
-    {
-      // Each part of sessions and notes is its own page.
-      group: "Sessions and notes",
-      live: true,
-      hrefs: [
-        { href: "/care/sessions", label: "Sessions" },
-        { href: "/care/documentation", label: "Clinical notes" },
-        "/telehealth/recordings",
-      ],
-    },
-    {
-      // Each part of scheduling is its own page.
-      group: "Scheduling",
-      live: true,
-      hrefs: [
-        "/care/schedule/resources",
-        "/care/schedule/reminders",
-        "/care/schedule/exceptions",
-        "/care/referrals/automation",
-      ],
-    },
-    {
-      group: "Finance and HR",
-      live: true,
-      hrefs: ["/care/billing", "/care/hr/timesheets", "/care/hr/pay"],
-    },
-    {
-      // Analytics first, then one page per group of system reports.
-      group: "Reports",
-      live: true,
-      hrefs: [
-        "/care/reports/system/types",
-        "/care/reports/system/therapy",
-        "/care/reports/system/patients",
-        "/care/reports/system/therapists",
-        "/care/reports/system/visits",
-        "/care/reports/sample",
-      ],
-    },
-    {
-      // The audits and the settings sit at the foot of the menu, apart from the everyday work.
-      group: "Operations and audits",
-      live: true,
-      bottom: true,
-      hrefs: ["/care/system-stats", "/care/system-audit", "/care/audits"],
-    },
-    {
       group: "Settings",
       live: true,
       bottom: true,
-      hrefs: ["/care/ai-oversight", "/care/policies", "/care/users"],
+      hrefs: [{ href: "/care/users", label: "Settings", icon: Settings }],
     },
     // The mobile apps sit in the header (AppLinks in top-bar.tsx), not in this menu.
     { group: "Admin", hrefs: ["/intake", "/forms"] },
@@ -431,6 +396,90 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
     { group: "Clinical", hrefs: ["/patients", "/schedule", "/telehealth"] },
   ],
 };
+
+export type HubTab = { href: string; label: string };
+
+/**
+ * The sections of the admin menu that hold more than one page, by the address the menu lists. Each
+ * page keeps its own address and permission; the tabs a person sees are the pages they may open.
+ */
+export const hubs: Record<string, readonly HubTab[]> = {
+  "/care/operations": [
+    { href: "/care/operations", label: "Needs you" },
+    { href: "/care/operations/changes", label: "Change requests" },
+    { href: "/care/operations/missed", label: "Cancelled and missed" },
+    { href: "/care/operations/close-off", label: "Close off" },
+    { href: "/care/patient-requests", label: "Patient requests" },
+    { href: "/care/operations/app-requests", label: "Detail changes" },
+    { href: "/care/coordination", label: "Tasks" },
+    { href: "/care/operations/failed-texts", label: "Failed texts" },
+  ],
+  "/care/oversight": [
+    { href: "/care/oversight", label: "Oversight" },
+    { href: "/care/records", label: "Records" },
+    { href: "/care/sessions", label: "Sessions" },
+    { href: "/care/documentation", label: "Clinical notes" },
+    { href: "/telehealth/recordings", label: "Recordings" },
+  ],
+  "/care/schedule": [
+    { href: "/care/schedule", label: "Calendar" },
+    { href: "/care/schedule/resources", label: "Rooms and leave" },
+    { href: "/care/schedule/reminders", label: "Reminders" },
+    { href: "/care/schedule/exceptions", label: "Clashes and history" },
+  ],
+  "/care/therapists": [
+    { href: "/care/therapists", label: "Team" },
+    { href: "/care/hr", label: "Leave, hours and checks" },
+    { href: "/care/hr/timesheets", label: "Timesheets" },
+    { href: "/care/hr/pay", label: "Pay rates" },
+  ],
+  "/care/funding": [
+    { href: "/care/funding", label: "Plans and agreements" },
+    { href: "/care/billing", label: "Billing and payments" },
+  ],
+  "/care/reports": [
+    { href: "/care/reports", label: "Overview" },
+    { href: "/care/reports/system/types", label: "Appointment types" },
+    { href: "/care/reports/system/therapy", label: "Therapy services" },
+    { href: "/care/reports/system/patients", label: "Patients" },
+    { href: "/care/reports/system/therapists", label: "Therapists" },
+    { href: "/care/reports/system/visits", label: "Visits" },
+    { href: "/care/reports/sample", label: "Blank report" },
+    { href: "/care/audits", label: "Live check" },
+    { href: "/care/system-stats", label: "System stats" },
+    { href: "/care/system-audit", label: "Compare dates" },
+    { href: "/care/daily-audit", label: "Daily audit" },
+  ],
+  "/care/users": [
+    { href: "/care/users", label: "Users and roles" },
+    { href: "/care/policies", label: "Policies" },
+    { href: "/care/referrals/messages", label: "Message templates" },
+    { href: "/care/referrals/automation", label: "Intake rules" },
+    { href: "/care/ai-oversight", label: "AI oversight" },
+    { href: "/care/ai-agent", label: "Work agent" },
+  ],
+};
+
+/** The section a page belongs to: the closest tab wins, so a record lights the list it came from. */
+export function hubOf(pathname: string): string | null {
+  let best: { hub: string; length: number } | null = null;
+  for (const [hub, tabs] of Object.entries(hubs))
+    for (const { href } of tabs)
+      if (under(pathname, href) && href.length > (best?.length ?? 0))
+        best = { hub, length: href.length };
+  return best?.hub ?? null;
+}
+
+/** The section's tabs this person may open. */
+export const hubTabs = (hub: string, access?: PageAccess | null) =>
+  (hubs[hub] ?? []).filter((t) => canOpenPage(t.href, access));
+
+/** What is waiting behind a menu entry: its own count, or everything behind its section's tabs. */
+export function alertsFor(alerts: Record<string, number>, href: string) {
+  const hub = hubOf(href);
+  if (!hub || !href.startsWith("/care")) return alerts[href] ?? 0;
+  return (hubs[hub] ?? []).reduce((n, t) => n + (alerts[t.href] ?? 0), 0);
+}
 
 /**
  * The sidebar for one role, with that person's main work first and split into sections. When a
@@ -483,10 +532,36 @@ export function navigationFor(
       .filter((g) => !liveOnly || g.live)
       .map((g) => ({
         ...g,
-        items: g.items.filter((i) => canOpenPage(i.href, scoped) && !mergedAway(i.href)),
+        items: g.items.flatMap((i) => {
+          if (role === "Admin" && hubs[i.href]) {
+            // The entry opens the first of the section's pages this person may see.
+            const first = hubTabs(i.href, scoped)[0];
+            return first ? [{ ...i, href: first.href }] : [];
+          }
+          return canOpenPage(i.href, scoped) && !mergedAway(i.href) ? [i] : [];
+        }),
       }))
       .filter((g) => g.items.length > 0)
   );
+}
+
+/**
+ * Every admin page a person may open, one group per section, for places with no tabs across the
+ * top: the staff phone app and the menu preview in Users and roles.
+ */
+export function adminPagesFor(access?: PageAccess | null) {
+  const everyday: NavItem[] = [];
+  const groups: { group: string; items: NavItem[] }[] = [{ group: "Everyday", items: everyday }];
+  for (const item of navigationFor("Admin", access, { liveOnly: true }).flatMap((g) => g.items)) {
+    const hub = hubOf(item.href);
+    if (!hub) everyday.push(item);
+    else
+      groups.push({
+        group: item.label,
+        items: hubTabs(hub, access).map((t) => ({ ...item, href: t.href, label: t.label })),
+      });
+  }
+  return groups.filter((g) => g.items.length > 0);
 }
 
 /** Admin pages that now live as a tab of another page, and the page they live in. */
@@ -494,7 +569,6 @@ export const mergedInto: Record<string, string> = {
   "/care/assessments": "/care/records",
   "/care/plans": "/care/records",
   "/care/progress": "/care/records",
-  "/care/coordination": "/care/operations",
   "/care/hr/leave": "/care/hr",
   "/therapist/assessments": "/therapist/records",
   "/therapist/plans": "/therapist/records",
@@ -521,15 +595,15 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/funding/agreements/",
-    meta: { section: "Funding and agreements", page: "Service agreement", role: "Admin" },
+    meta: { section: "Plans and agreements", page: "Service agreement", role: "Admin" },
   },
   {
     prefix: "/care/funding/",
-    meta: { section: "Funding and agreements", page: "Participant funding", role: "Admin" },
+    meta: { section: "Plans and agreements", page: "Patient funding", role: "Admin" },
   },
   {
     prefix: "/care/funding",
-    meta: { section: "Live care", page: "Funding and agreements", role: "Admin" },
+    meta: { section: "Live care", page: "Plans and agreements", role: "Admin" },
   },
   {
     prefix: "/care/billing/",
@@ -537,7 +611,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/billing",
-    meta: { section: "Live care", page: "Billing and finance", role: "Admin" },
+    meta: { section: "Live care", page: "Billing and payments", role: "Admin" },
   },
   {
     prefix: "/care/reports/sample",
@@ -569,7 +643,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/users",
-    meta: { section: "Administration", page: "User control", role: "Admin" },
+    meta: { section: "Administration", page: "Users and roles", role: "Admin" },
   },
   {
     prefix: "/care/audits",
@@ -589,11 +663,11 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/system-stats",
-    meta: { section: "Operations and audits", page: "System stats audit", role: "Admin" },
+    meta: { section: "Operations and audits", page: "System stats", role: "Admin" },
   },
   {
     prefix: "/care/system-audit",
-    meta: { section: "Operations and audits", page: "System comparison", role: "Admin" },
+    meta: { section: "Operations and audits", page: "Compare dates", role: "Admin" },
   },
   {
     prefix: "/care/daily-audit/settings",
@@ -605,11 +679,15 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/policies",
-    meta: { section: "Settings", page: "Policy library", role: "Admin" },
+    meta: { section: "Settings", page: "Policies", role: "Admin" },
+  },
+  {
+    prefix: "/care/intake",
+    meta: { section: "Live care", page: "Intake", role: "Admin" },
   },
   {
     prefix: "/care/referrals/automation",
-    meta: { section: "Scheduling", page: "Referral automation", role: "Admin" },
+    meta: { section: "Scheduling", page: "Intake rules", role: "Admin" },
   },
   {
     prefix: "/care/ai-oversight",
@@ -617,11 +695,11 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/coordination/",
-    meta: { section: "Care coordination", page: "Task", role: "Admin" },
+    meta: { section: "Tasks", page: "Task", role: "Admin" },
   },
   {
     prefix: "/care/coordination",
-    meta: { section: "Live care", page: "Care coordination", role: "Admin" },
+    meta: { section: "Live care", page: "Tasks", role: "Admin" },
   },
   {
     prefix: "/therapist/coordination/",
@@ -781,7 +859,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/schedule/resources",
-    meta: { section: "Scheduling", page: "Resources and leave", role: "Admin" },
+    meta: { section: "Scheduling", page: "Rooms and leave", role: "Admin" },
   },
   {
     prefix: "/care/schedule/reminders",
@@ -789,7 +867,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/schedule/exceptions",
-    meta: { section: "Scheduling", page: "Exceptions and audit", role: "Admin" },
+    meta: { section: "Scheduling", page: "Clashes and history", role: "Admin" },
   },
   {
     prefix: "/care/schedule",
@@ -803,7 +881,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   { prefix: "/profile", meta: { section: "Live care", page: "My profile", role: "Clinician" } },
   {
     prefix: "/care/new",
-    meta: { section: "Patients", page: "Enter a referral", role: "Admin" },
+    meta: { section: "Live care", page: "Intake", role: "Admin" },
   },
   {
     prefix: "/care/referrals/",
@@ -811,7 +889,15 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/referrals",
-    meta: { section: "Live care", page: "Referrals and intake", role: "Admin" },
+    meta: { section: "Live care", page: "Intake", role: "Admin" },
+  },
+  {
+    prefix: "/care/oversight",
+    meta: { section: "Live care", page: "Clinical oversight", role: "Admin" },
+  },
+  {
+    prefix: "/care/patient-requests",
+    meta: { section: "Scheduling", page: "Patient requests", role: "Admin" },
   },
   { prefix: "/care/messages", meta: { section: "Live care", page: "Messages", role: "Admin" } },
   { prefix: "/care/", meta: { section: "Patients", page: "Patient", role: "Admin" } },
@@ -919,6 +1005,10 @@ const under = (pathname: string, prefix: string) =>
 
 export function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
+  // Every page of an admin section lights its one entry.
+  const hub = hubOf(href);
+  if (hub) return hubOf(pathname) === hub;
+  if (href.startsWith("/care") && hubOf(pathname)) return false;
   // A page inside a tab lights up the page that holds it.
   if (Object.entries(mergedInto).some(([from, to]) => to === href && under(pathname, from))) {
     return true;

@@ -167,7 +167,7 @@ function Calendar({ state }: { state: FlowState }) {
             {holidays.map((h) => dayShort(h.d)).join(", ")}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => setView("closures")}>
             Opening hours and closures
           </Button>
@@ -315,7 +315,7 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
   const co = closeOffTotals(state);
   const rf = referralCounts(state);
   return (
-    <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <StageCard
         icon={Clock}
         label={d === 0 ? "Visits today" : `Visits ${dayShort(d)}`}
@@ -325,7 +325,7 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
       />
       <StageCard
         icon={Pencil}
-        label="Not closed off yet"
+        label="Not closed off"
         value={stats.notClosed.length}
         sub={
           stats.notClosed
@@ -347,7 +347,7 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
       />
       <StageCard
         icon={AlertTriangle}
-        label="Cancelled and did not attend"
+        label="Cancelled, missed"
         value={ms.needYou}
         sub="need you"
         tone="over"
@@ -355,7 +355,7 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
       />
       <StageCard
         icon={Pencil}
-        label="Visits to close off"
+        label="Late close-offs"
         value={co.late}
         sub="late, all therapists"
         tone="watch"
@@ -367,7 +367,7 @@ function CountCards({ state, d, area }: { state: FlowState; d: number; area: str
         value={rf.ready}
         sub="Referrals"
         tone="healthy"
-        href="/care/referrals"
+        href="/care/intake"
       />
     </div>
   );

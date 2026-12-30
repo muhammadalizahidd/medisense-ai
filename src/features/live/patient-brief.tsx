@@ -132,7 +132,7 @@ export function PatientBrief({
             tone="orange"
             title="Referral and services"
             subtitle={referral ? referral.reference : "All referrals"}
-            onClick={() => go(referral ? `/care/referrals/${referral.id}` : "/care/referrals")}
+            onClick={() => go(referral ? `/care/referrals/${referral.id}` : "/care/intake")}
           />
         </AppList>
       </AppSection>

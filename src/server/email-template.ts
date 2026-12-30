@@ -122,74 +122,52 @@ export function signInCodeEmail(firstName: string, code: string, seconds: number
 
 /**
  * A referral was accepted. The participant (or their booking contact) hears what was accepted and
- * what happens next; someone who referred them from their own portal hears only that it was
- * accepted, nothing about the participant's care.
+ * what happens next. Whoever referred them hears nothing from here.
  */
 export function referralAcceptedEmail({
   firstName,
   reference,
   services,
-  referredName,
   recipient,
 }: {
   firstName: string;
   reference: string;
   services: string[];
-  /** Set when writing to the person who made the referral for someone else. */
-  referredName?: string;
   recipient: string;
 }) {
   const name = escapeHtml(firstName || "there");
   const p = (text: string, extra = "") =>
     `<p style="margin:0;font-size:15px;line-height:1.65;color:${C.body};${extra}">${text}</p>`;
-  const forOther = Boolean(referredName);
-  const heading = forOther ? "Your referral was accepted" : "Your referral is accepted";
-  const lead = forOther
-    ? `Hi ${name}, the referral you made for ${escapeHtml(referredName ?? "")} has been accepted. Medisense will contact them directly to arrange their care.`
-    : `Hi ${name}, good news: Medisense has accepted your referral. We&rsquo;re matching you with a therapist and will be in touch to book your first visit.`;
-  const list =
-    !forOther && services.length
-      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px">
+  const lead = `Hi ${name}, good news: Medisense has accepted your referral. We&rsquo;re matching you with a therapist and will be in touch to book your first visit.`;
+  const list = services.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px">
       <tr><td style="background:${C.well};border:1px solid ${C.hairline};border-radius:10px;padding:18px 22px">
         <p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${C.muted}">Accepted</p>
         ${services.map((x) => `<p style="margin:0;font-size:15px;line-height:1.7;font-weight:600;color:${C.ink}">${escapeHtml(x)}</p>`).join("")}
       </td></tr>
     </table>`
-      : "";
+    : "";
   const body = `
     <p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:${C.muted}">Referral ${escapeHtml(reference)}</p>
-    <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.01em;color:${C.ink}">${heading}</h1>
+    <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.01em;color:${C.ink}">Your referral is accepted</h1>
     ${p(lead)}
     ${list}
-    ${
-      forOther
-        ? p(
-            "You can follow its progress under Referrals in your patient portal.",
-            "font-size:13px;color:" + C.muted + ";margin-top:16px",
-          )
-        : p(
-            `Sign in to your patient portal with this email address to see your visits, care plan and messages: <a href="${appUrl()}/login" style="color:${C.link};text-decoration:none;font-weight:600">Open Medisense</a>.`,
-            "font-size:13px;margin-top:16px",
-          )
-    }`;
+    ${p(
+      `Sign in to your patient portal with this email address to see your visits, care plan and messages: <a href="${appUrl()}/login" style="color:${C.link};text-decoration:none;font-weight:600">Open Medisense</a>.`,
+      "font-size:13px;margin-top:16px",
+    )}`;
   const text = [
     `Hi ${firstName || "there"},`,
     "",
-    forOther
-      ? `The referral you made for ${referredName} (${reference}) has been accepted. Medisense will contact them directly.`
-      : `Medisense has accepted your referral ${reference}. We're matching you with a therapist and will be in touch to book your first visit.`,
-    ...(!forOther && services.length ? ["", "Accepted:", ...services.map((x) => `- ${x}`)] : []),
+    `Medisense has accepted your referral ${reference}. We're matching you with a therapist and will be in touch to book your first visit.`,
+    ...(services.length ? ["", "Accepted:", ...services.map((x) => `- ${x}`)] : []),
     "",
     `Medisense Therapy Care · ${appUrl()}`,
   ].join("\n");
   return {
-    subject: forOther
-      ? `Your referral for ${referredName} was accepted`
-      : `Your Medisense referral is accepted (${reference})`,
+    subject: `Your Medisense referral is accepted (${reference})`,
     html: layout({
-      preheader: forOther
-        ? `Your referral for ${referredName} was accepted.`
-        : "Your referral is accepted.",
+      preheader: "Your referral is accepted.",
       body,
       recipient,
     }),
@@ -222,68 +200,6 @@ export function referralMessageEmail({
     subject,
     text: `${body}\n\nMedisense Therapy Care · ${appUrl()}`,
     html: layout({ preheader: escapeHtml(subject), body: parts + seen, recipient }),
-    attachments: [logoAttachment()],
-  };
-}
-
-/**
- * Medisense needs more details before it can go on with a referral. Sent to whoever made the
- * referral and the participant's contact, with the list of what's needed and where to answer.
- */
-export function referralInfoRequestEmail({
-  firstName,
-  reference,
-  participantName,
-  items,
-  message,
-  recipient,
-}: {
-  firstName: string;
-  reference: string;
-  participantName: string;
-  items: string[];
-  message: string;
-  recipient: string;
-}) {
-  const name = escapeHtml(firstName || "there");
-  const p = (text: string, extra = "") =>
-    `<p style="margin:0;font-size:15px;line-height:1.65;color:${C.body};${extra}">${text}</p>`;
-  const list = items.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 8px">
-      <tr><td style="background:${C.well};border:1px solid ${C.hairline};border-radius:10px;padding:18px 22px">
-        <p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${C.muted}">What we need</p>
-        ${items.map((x) => `<p style="margin:0;font-size:15px;line-height:1.7;font-weight:600;color:${C.ink}">&bull; ${escapeHtml(x)}</p>`).join("")}
-      </td></tr>
-    </table>`
-    : "";
-  const note = message.trim()
-    ? p(`&ldquo;${escapeHtml(message.trim())}&rdquo;`, "margin-top:14px;font-style:italic")
-    : "";
-  const body = `
-    <p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:${C.muted}">Referral ${escapeHtml(reference)}</p>
-    <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.01em;color:${C.ink}">We need a few more details</h1>
-    ${p(`Hi ${name}, thanks for the referral for ${escapeHtml(participantName)}. Before we can go on, we need the details below.`)}
-    ${list}
-    ${note}
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px"><tr><td style="border-radius:8px;background:${C.link}">
-      <a href="${appUrl()}/login" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Open Medisense</a>
-    </td></tr></table>
-    ${p("Sign in with this email address and open <strong>Referrals</strong> to send the details. You can also use the private tracking link you got when you sent the referral, or call us on weekdays.", "font-size:13px;margin-top:12px")}`;
-  const text = [
-    `Hi ${firstName || "there"},`,
-    "",
-    `Thanks for the referral for ${participantName} (${reference}). Before we can go on, we need:`,
-    ...items.map((x) => `- ${x}`),
-    ...(message.trim() ? ["", message.trim()] : []),
-    "",
-    `Sign in at ${appUrl()}/login with this email address and open Referrals to send the details, or use your private tracking link.`,
-    "",
-    `Medisense Therapy Care · ${appUrl()}`,
-  ].join("\n");
-  return {
-    subject: `Medisense needs a few details for referral ${reference}`,
-    html: layout({ preheader: "We need a few more details for your referral.", body, recipient }),
-    text,
     attachments: [logoAttachment()],
   };
 }

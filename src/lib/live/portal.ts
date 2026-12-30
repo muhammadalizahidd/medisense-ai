@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cancelReasons } from "./catalogue";
 
 /* Modules 18–22: the patient's own view. Only clinician-approved, released content appears here. */
 
@@ -18,14 +19,10 @@ export const accessibilityOptions = [
   "Support person",
   "Other",
 ] as const;
-export const bookingModes = [
-  "Home",
-  "School",
-  "Daycare",
-  "Day Program",
-  "Other community location",
-  "Telehealth",
-] as const;
+export const bookingPlaces = ["Home", "School", "Community", "Telehealth"] as const;
+export const bookingDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as const;
+export const bookingTimes = ["Any time", "Morning", "Afternoon"] as const;
+export const changeKinds = ["time", "telehealth", "location", "therapist"] as const;
 export const activityStatuses = ["Completed", "Partially Completed", "Skipped", "Unable"] as const;
 export const uploadTypes = [
   "application/pdf",
@@ -40,7 +37,8 @@ export const docCategories = [
   "Consent",
   "Other",
 ] as const;
-export const MAX_UPLOAD = 10 * 1024 * 1024;
+/** Kept under what the web host accepts in one request. */
+export const MAX_UPLOAD = 4 * 1024 * 1024;
 
 export type PortalAppointment = {
   id: string;
@@ -50,12 +48,19 @@ export type PortalAppointment = {
   service: string;
   clinician: string;
   mode: string;
-  status: "Upcoming" | "Completed" | "Cancelled";
+  status: "Upcoming" | "Completed" | "Missed" | "Cancelled";
   detail: string;
   confirmed: boolean;
   telehealthJoinOpen: boolean;
   prep: string[];
-  changeRequest: { type: string; reason: string; status: string; at: string } | null;
+  /** A change they asked for. Admin answers it; a declined one carries the reason. */
+  changeRequest: {
+    type: string;
+    reason: string;
+    status: "Asked" | "Times offered" | "Declined";
+    answer: string;
+    at: string;
+  } | null;
   events: { at: string; actor: string; action: string; reason: string }[];
 };
 
@@ -97,9 +102,7 @@ export type PortalDto = {
     pronouns: string;
     dob: string;
     email: string;
-    emailVerified: boolean;
     phone: string;
-    phoneVerified: boolean;
     address: string;
     postal: string;
     postalSameAsHome: boolean;
@@ -126,22 +129,6 @@ export type PortalDto = {
     verified: boolean;
     manager: string;
   } | null;
-  referrals: {
-    ref: string;
-    /** Made by this person for someone else: that person's name. Progress only, no actions. */
-    forOther: string | null;
-    /** The referred person's record, once accepted: the referrer can open it from their family. */
-    clientId: string | null;
-    submitted: string;
-    status: string;
-    services: { name: string; status: string }[];
-    actionNeeded: string;
-    question: string;
-    /** What Medisense asked for, item by item. */
-    asked: string[];
-    canWithdraw: boolean;
-    timeline: { status: string; at: string; note: string }[];
-  }[];
   careTeam: { service: string; clinician: string; status: string }[];
   representatives: {
     name: string;
@@ -164,10 +151,36 @@ export type PortalDto = {
   bookingRequests: {
     id: string;
     service: string;
-    mode: string;
-    window: string;
-    purpose: string;
-    status: string;
+    clinician: string;
+    place: string;
+    when: string;
+    note: string;
+    status: "Requested" | "Booked" | "Declined" | "Withdrawn";
+    /** When it was booked for, or why it wasn't. */
+    answer: string;
+    at: string;
+  }[];
+  /** Services a new visit can be asked for now. */
+  bookable: { needId: string; service: string; clinician: string }[];
+  /** New times the team offered for a visit, waiting for a choice. */
+  offers: {
+    id: string;
+    service: string;
+    clinician: string;
+    now: string;
+    options: { index: number; start: string }[];
+  }[];
+  /** "Is another therapist OK?" while the usual one is away. */
+  questions: { visitId: string; start: string; usual: string; cover: string }[];
+  /** Changes to details, checked by the team before anything is updated. */
+  updates: {
+    id: string;
+    kind: "health" | "contact" | "address";
+    label: string;
+    text: string;
+    status: "Being checked" | "Question for you" | "Approved" | "Declined";
+    question: string;
+    reason: string;
     at: string;
   }[];
   plans: PortalPlan[];
@@ -185,22 +198,10 @@ export type PortalDto = {
     date: string;
     version: string;
     unread: boolean;
-    href: string | null;
+    /** What was shared, ready to read; empty when there is nothing to open. */
+    parts: { title: string; text: string }[];
   }[];
   uploads: { name: string; category: string; status: string; at: string }[];
-  invoices: {
-    id: string;
-    number: string;
-    status: string;
-    total: number;
-    paid: number;
-    due: number;
-    issuedAt: string | null;
-    payment: string | null;
-    payer: string;
-    lines: { date: string; description: string; amount: number }[];
-    disputed: string | null;
-  }[];
   consents: {
     key: string;
     label: string;
@@ -213,6 +214,22 @@ export type PortalDto = {
   actions: { kind: string; title: string; detail: string; tab: string }[];
   activity: { at: string; text: string }[];
 };
+
+/**
+ * How far a goal has moved. The percentage is only known when the start, now and goal are all
+ * numbers: a bar for "help from one person" would invent progress.
+ */
+export function goalProgress(g: { baseline: string; current: string; target: string }): {
+  moved: boolean;
+  percent: number | null;
+} {
+  const number = (v: string) => (/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
+  const [from, now, to] = [number(g.baseline), number(g.current), number(g.target)] as const;
+  if (from === null || now === null || to === null || from === to)
+    return { moved: Boolean(g.current) && g.current !== g.baseline, percent: null };
+  const percent = Math.round(Math.min(1, Math.max(0, (now - from) / (to - from))) * 100);
+  return { moved: percent > 0, percent };
+}
 
 /* ------------------------------------------------------------------ actions */
 
@@ -235,11 +252,21 @@ export const portalActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("contact"),
-    field: z.enum(["Email", "Mobile phone"]),
+    field: z.enum(["phone", "email"]),
     to: t(120).min(3),
   }),
-  z.object({ type: z.literal("verify"), field: z.enum(["Email", "Mobile phone"]), code: t(6) }),
-  z.object({ type: z.literal("medical"), text: t(1000).min(5, "Describe what should change") }),
+  z.object({
+    type: z.literal("address"),
+    street: t(120).min(3, "Enter the street address"),
+    suburb: t(60).min(2, "Enter the suburb"),
+    postcode: z.string().regex(/^4\d{3}$/, "Enter a Queensland postcode"),
+  }),
+  z.object({ type: z.literal("health"), text: t(600).min(5, "Tell us what changed") }),
+  z.object({
+    type: z.literal("update-reply"),
+    id: t(60),
+    text: t(600).min(1, "Write an answer"),
+  }),
   z.object({ type: z.literal("withdraw"), id: t(60) }),
   z.object({
     type: z.literal("prefs"),
@@ -253,23 +280,31 @@ export const portalActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reveal"), confirm: z.literal(true) }),
   z.object({
     type: z.literal("booking"),
-    service: t(80).min(2),
-    mode: z.enum(bookingModes),
-    window: t(120).min(2, "Say when suits you"),
-    purpose: t(300),
-    address: t(200),
-    siteContact: t(160),
-    otherLocation: t(200),
-    device: t(120),
+    needId: t(60).min(1, "Choose a service"),
+    place: z.enum(bookingPlaces),
+    days: z.array(z.enum(bookingDays)).max(5),
+    time: z.enum(bookingTimes),
+    note: t(400),
   }),
+  z.object({ type: z.literal("booking-withdraw"), id: t(60) }),
   z.object({ type: z.literal("confirm"), appointmentId: t(40) }),
   z.object({
     type: z.literal("change"),
-    appointmentId: t(40),
-    kind: z.enum(["Change", "Cancel"]),
-    reason: t(400).min(3, "Tell us why"),
-    acknowledge: z.boolean(),
+    appointmentId: t(60),
+    kind: z.enum(changeKinds),
+    reason: t(400).min(3, "Tell us what would suit you"),
   }),
+  z.object({
+    type: z.literal("cancel"),
+    appointmentId: t(60),
+    reason: z.enum(cancelReasons),
+    note: t(300),
+    /** They read that this counts as a late cancellation. */
+    lateOk: z.boolean(),
+  }),
+  z.object({ type: z.literal("pick"), id: t(60), option: z.number().int().min(0).max(20) }),
+  z.object({ type: z.literal("pick-none"), id: t(60), text: t(300) }),
+  z.object({ type: z.literal("cover"), visitId: t(60), agreed: z.boolean() }),
   z.object({ type: z.literal("acknowledge"), planId: t(40), version: z.number().int().min(1) }),
   z.object({
     type: z.literal("activity"),
@@ -289,36 +324,11 @@ export const portalActionSchema = z.discriminatedUnion("type", [
     planId: t(40),
     text: t(800).min(5, "Write your question"),
   }),
-  z.object({
-    type: z.literal("upload"),
-    name: t(160).min(1),
-    mime: t(120),
-    size: z.number().int().min(1),
-    category: z.enum(docCategories),
-    consent: z.boolean(),
-  }),
-  z.object({ type: z.literal("pay"), invoiceId: t(40), method: z.enum(["Card", "Bank transfer"]) }),
   z.object({ type: z.literal("read"), id: t(80) }),
-  z.object({
-    type: z.literal("dispute"),
-    invoiceId: t(40),
-    reason: t(500).min(5, "Tell us what looks wrong"),
-  }),
   z.object({
     type: z.literal("consent-withdraw"),
     key: t(40),
     reason: t(300),
-  }),
-  z.object({
-    type: z.literal("referral-answer"),
-    ref: t(60),
-    text: t(3000),
-    file: t(160),
-  }),
-  z.object({
-    type: z.literal("referral-withdraw"),
-    ref: t(60),
-    reason: t(300).min(3, "Tell us why"),
   }),
 ]);
 export type PortalAction = z.infer<typeof portalActionSchema>;

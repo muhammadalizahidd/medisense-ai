@@ -4,28 +4,14 @@ import { FileText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {} from "@/components/ui/page";
-import {} from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { api } from "@/lib/live/client";
-import {} from "@/lib/permissions/pages";
 import { relativeTime, shortDate, slotLabel } from "@/lib/live/time";
 import type { AssignmentDto, DocumentDto, NeedDto } from "@/lib/live/types";
 import { EmptyNote, needLabel, needTone, Panel, Skeleton } from "./bits";
-import {} from "./care-sheets";
-import {} from "./clinical-panel";
 import { MatchPicker } from "./match-picker";
 import { CloseService, type Act } from "./participant-profile";
-import {} from "./patient-brief";
-import {} from "./patient-history";
-import {} from "./visit-list";
 import { statusTone, type AssessRow } from "@/lib/live/assess";
-import {} from "@/components/ui/sheet";
-import {} from "./patient-actions";
-import {} from "./quick-book";
-import {} from "./intake/clinical-review-panel";
-import {} from "./intake/add-service-sheet";
-import {} from "./intake/pending-intake";
 
 export function NeedPanel({
   clientId,

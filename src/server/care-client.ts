@@ -1,6 +1,6 @@
 import "server-only";
 import type { ClientHomeDto } from "@/lib/live/types";
-import { patientInvoices } from "./billing";
+import { openCareChat } from "./care-chat";
 import { patientProgress } from "./clinical";
 import { collections } from "./db";
 import { appointmentDto, nameMap, needDtos, seriesLookup } from "./dto";
@@ -11,12 +11,11 @@ export async function clientHome(user: UserDoc): Promise<ClientHomeDto> {
   const db = await collections();
   const client = user.clientId ? await db.clients.findOne({ _id: user.clientId }) : null;
   if (!client) throw new UserFacingError("No patient record is linked to this account.", 404);
-  const [team, visits, conversations, progress, invoices] = await Promise.all([
+  const [team, visits, conversations, progress] = await Promise.all([
     db.therapists.find({}, { projection: { name: 1 } }).toArray(),
     db.appointments.find({ clientId: client._id }).sort({ start: 1 }).toArray(),
     db.conversations.find({ clientId: client._id }).toArray(),
     patientProgress(client._id),
-    patientInvoices(client._id),
   ]);
   const names = nameMap(team);
   const series = seriesLookup(visits);
@@ -27,6 +26,13 @@ export async function clientHome(user: UserDoc): Promise<ClientHomeDto> {
   const chatByTherapist = new Map(
     conversations.map((c) => [c.therapistId.toHexString(), c._id.toHexString()]),
   );
+  // Someone matched before chats opened on their own gets theirs now, so they can always write.
+  for (const n of client.discharged ? [] : client.needs) {
+    const id = n.status === "assigned" ? n.therapistId : null;
+    if (!id || chatByTherapist.has(id.toHexString())) continue;
+    const chat = await openCareChat(client, id);
+    if (chat) chatByTherapist.set(id.toHexString(), chat.toHexString());
+  }
   const toRate = visits
     .filter(
       (v) => v.status === "completed" && !v.feedback && v.start.getTime() >= now - 30 * 86_400_000,
@@ -63,7 +69,6 @@ export async function clientHome(user: UserDoc): Promise<ClientHomeDto> {
     ),
     upcoming: upcoming.map((v) => appointmentDto(v, nameMap([client]), names, series, "patient")),
     progress,
-    invoices,
     dischargeAdvice: client.discharged?.advice || null,
   };
 }

@@ -21,11 +21,10 @@ import { cached } from "./cache";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
-import { hash, isAway, isSlotFree } from "./matching";
+import { isAway, isSlotFree } from "./matching";
 import type { AppointmentDoc, ClientDoc, ReferralDoc, UserDoc } from "./models";
 import { orgSettings, setAssignmentMode } from "./settings";
 import { ensureStaff, staffBlocks } from "./staff";
-import { caseloadVisits } from "./matching";
 import { previewSeries, recordOutcome } from "./visits";
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -95,24 +94,9 @@ function reminders(a: AppointmentDoc, client: ClientDoc | undefined, now: number
   return triggers
     .filter(([, due]) => due >= confirmedAt - 1000)
     .map(([trigger, due]) => {
-      const resent = a.resent?.filter((r) => r.trigger === trigger).at(-1);
-      let status: ReminderStatus;
-      let note = "";
-      if (!allowed) {
-        status = "Suppressed";
-        note = "No contact may be messaged";
-      } else if (due > now) {
-        status = "Queued";
-      } else if (resent) {
-        status = "Delivered";
-        note = `Resent by ${resent.byName}`;
-      } else if (hash(`${a.ref}:${trigger}`) < 0.12) {
-        status = "Failed";
-        note =
-          channel === "SMS" ? "Number not reachable (simulated)" : "Mailbox bounced (simulated)";
-      } else {
-        status = due < now - 2 * HOUR ? "Delivered" : "Sent";
-      }
+      // No text or email service sends these yet, so one whose time has passed was not sent.
+      const status: ReminderStatus = !allowed ? "Suppressed" : due > now ? "Queued" : "Not sent";
+      const note = allowed ? "" : "No contact may be messaged";
       return { trigger, channel, due: new Date(due).toISOString(), status, note };
     });
 }
@@ -661,18 +645,8 @@ export async function scheduleAction(
       result.link = `/appointment/${token}`;
       break;
     }
-    case "resend": {
-      await appointments.updateOne(
-        { _id: id },
-        { $push: { resent: { trigger: action.trigger, at: new Date(), byName: admin.name } } },
-      );
-      await audit(
-        admin,
-        `Resent the "${action.trigger}" reminder for ${visit.ref ?? "a visit"} (simulated)`,
-        visit.clientId,
-      );
-      break;
-    }
+    case "resend":
+      throw new UserFacingError("No text or email service is connected yet, so nothing was sent.");
     case "move": {
       if (visit.status !== "booked" && visit.status !== "tentative") {
         throw new UserFacingError("Only an upcoming visit can be moved.", 409);
@@ -971,7 +945,6 @@ export type ResourceDay = {
   working: number;
   leave: string | null;
   booked: number;
-  existing: number;
   visits: number;
 };
 
@@ -998,7 +971,6 @@ export async function resourceWeek(monday: Date) {
     for (let i = 0; i < 5; i += 1) {
       const dayStart = new Date(monday.getTime() + i * 86_400_000);
       const key = new Date(dayStart.getTime() + 10 * HOUR).toISOString().slice(0, 10);
-      const dayKey = brisbaneDay(new Date(dayStart.getTime() + 10 * HOUR));
       const w = t.weekly.find((x) => x.weekday === i + 1);
       const off = (t.timeOff ?? []).find((o) => o.from <= key && key <= o.to);
       const mine = visits.filter(
@@ -1007,14 +979,11 @@ export async function resourceWeek(monday: Date) {
           v.start >= dayStart &&
           v.start < new Date(dayStart.getTime() + 86_400_000),
       );
-      const existing =
-        w && !off ? caseloadVisits(t, dayKey).reduce((n, v) => n + (v.end - v.start), 0) : 0;
       days.push({
         date: key,
         working: w ? w.end - w.start : 0,
         leave: off ? off.reason : null,
         booked: mine.reduce((n, v) => n + (v.end.getTime() - v.start.getTime()) / 60_000, 0),
-        existing,
         visits: mine.length,
       });
     }

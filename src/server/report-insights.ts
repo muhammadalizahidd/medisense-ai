@@ -63,7 +63,7 @@ export function computeInsights(l: LoadedFacts): Found[] {
         threshold: `More than ${T.referralSpike}× the prior 4-week weekly average, and at least ${T.referralSpikeMin}`,
         rule: "Referral backlog spike",
         suggestion: "Review intake staffing and the queue order for the coming week.",
-        href: "/care/referrals",
+        href: "/care/intake",
         owner: "Intake team",
       });
   }

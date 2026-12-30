@@ -64,7 +64,7 @@ export function AppointmentLink({ token }: { token: string }) {
     { icon: a.mode === "Video visit" ? MonitorPlay : MapPin, label: a.mode, value: a.place },
   ];
   return (
-    <div className="max-w-160 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+    <div className="max-w-160 overflow-hidden rounded-card border border-border bg-surface">
       <div className="flex items-start gap-4 border-b border-border p-6">
         <span className="flex size-12 flex-none items-center justify-center rounded-full bg-accent-tint text-accent ring-8 ring-accent-tint/40">
           <CalendarCheck className="size-5.5" aria-hidden="true" />

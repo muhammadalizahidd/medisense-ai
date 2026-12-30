@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { ObjectId } from "mongodb";
 import type { Category, Status } from "@/lib/live/coord";
 import { restrictedDisciplines } from "@/lib/live/records";
@@ -35,6 +36,7 @@ async function seedOnce() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m17Seed" })) return;
+  if (!loadsSamples()) return;
   const col = await taskCol();
   const rand = rng(1717);
   const pick = <T>(l: readonly T[]) => l[Math.floor(rand() * l.length)] as T;

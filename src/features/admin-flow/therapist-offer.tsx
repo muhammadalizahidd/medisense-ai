@@ -17,7 +17,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass, Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
-import { firstName, matchFor, therapistOf } from "@/lib/admin-flow/derive";
+import { firstName, matchFor, serviceToMatch, therapistOf } from "@/lib/admin-flow/derive";
 import {
   clock,
   clockRange,
@@ -91,8 +91,8 @@ export function TherapistFlowBand({ showAccepted = true }: { showAccepted?: bool
               <b>
                 New patient offer: {r.first} {r.last}, {r.age}
               </b>{" "}
-              · {r.services.find((s) => s.decision === "accept")?.discipline ?? ""} · {r.suburb} ·
-              please answer by{" "}
+              · {r.offer?.discipline ?? serviceToMatch(r)?.discipline ?? ""} · {r.suburb} · please
+              answer by{" "}
               <b>
                 {dayShort(r.offer?.answerByD ?? 0)}, {clock(r.offer?.answerByMin ?? 0)}
               </b>
@@ -116,8 +116,8 @@ export function TherapistFlowBand({ showAccepted = true }: { showAccepted?: bool
                     {r.first} {r.last}
                   </b>{" "}
                   is in My patients · first visit{" "}
-                  {v ? `${dayShort(v.d)} ${clock(v.start)}` : "to be booked"} ·{" "}
-                  {r.bookingContact.name} was texted your name and the time.
+                  {v ? `${dayShort(v.d)} ${clock(v.start)}` : "to be booked"} · {r.first}&apos;s
+                  account shows your name and the time.
                 </p>
               </section>
             );
@@ -131,7 +131,8 @@ export function TherapistFlowBand({ showAccepted = true }: { showAccepted?: bool
 function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onClose: () => void }) {
   const o = must(r.offer, "offer");
   const slot = o.times[o.chosen] ?? must(o.times[0], "offer time");
-  const service = r.services.find((s) => s.decision === "accept") ?? must(r.services[0], "service");
+  const service = must(serviceToMatch(r), "service");
+  const length = o.length ?? 90;
   const me = therapistOf(state, o.therapistId);
   const match = me
     ? matchFor(state, r, service.discipline).shown.find((m) => m.therapist.id === me.id)
@@ -144,7 +145,7 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
       v.status !== "cancelled",
   );
   const clash = sameDay.find(
-    (v) => slot.start < v.start + v.length + 15 && v.start < slot.start + 90 + 15,
+    (v) => slot.start < v.start + v.length + 15 && v.start < slot.start + length + 15,
   );
   const lastBefore = sameDay
     .filter((v) => v.start < slot.start)
@@ -175,8 +176,8 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
       }
       description={
         <>
-          From Jo Marsh, admin · {o.sentD === 0 ? "today" : dayShort(o.sentD)} {clock(o.sentMin)} ·
-          please answer by{" "}
+          {o.sentBy ? `From ${o.sentBy}` : "From the office"} ·{" "}
+          {o.sentD === 0 ? "today" : dayShort(o.sentD)} {clock(o.sentMin)} · please answer by{" "}
           <b>
             {dayShort(o.answerByD)}, {clock(o.answerByMin)}
           </b>
@@ -255,8 +256,8 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
         ) : (
           <div className="w-full">
             <p className="mb-3 text-small text-ink-700">
-              When you accept, the visit is booked, {r.first} appears in My patients and{" "}
-              {firstName(r.bookingContact.name)} gets a text with your name and the time.
+              When you accept, the visit is booked, {r.first} appears in My patients, and their
+              account shows your name and the time.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setMode("decline")}>Decline</Button>
@@ -287,7 +288,7 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
               ["Service", `${SERVICE_NAME[service.discipline]} · ${service.freq.toLowerCase()}`],
               [
                 "Where",
-                `Home, ${r.address.replace(/ \d{4}$/, "").replace(" Street", " St")}${match ? ` · ${match.minutes} min from your base` : ""}`,
+                `${o.place ?? "Home"}${(o.place ?? "Home") === "Home" ? `, ${r.address.replace(/ \d{4}$/, "").replace(" Street", " St")}` : ""}${match?.covers ? ` · ${r.suburb} is in your area` : ""}`,
               ],
               ...(r.visitsAt.includes("School")
                 ? [
@@ -363,10 +364,12 @@ function OfferSheet({ state, r, onClose }: { state: FlowState; r: Referral; onCl
             First visit
           </p>
           <p className="mt-2 text-section font-semibold text-ink-900">
-            Assessment · {dayShort(slot.d)} · {clockRange(slot.start, 90)}
+            {o.visitType ?? "Assessment"} · {dayShort(slot.d)} · {clockRange(slot.start, length)}
           </p>
           <p className="text-ink-500">
-            Home · {r.address.replace(/ \d{4}$/, "").replace(" Street", " St")}
+            {(o.place ?? "Home") === "Home"
+              ? `Home · ${r.address.replace(/ \d{4}$/, "").replace(" Street", " St")}`
+              : o.place}
           </p>
           {clash ? (
             <p className="mt-2 font-semibold text-over">

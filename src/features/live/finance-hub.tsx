@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page";
+import { StageCard } from "@/components/ui/stage-card";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
@@ -88,7 +89,7 @@ type Group = "overview" | "queue" | "billing" | "money" | "reports";
 const groupOf = (v: FinanceTab): Group => groups.find((g) => g.views.includes(v))?.id ?? "overview";
 const viewLabel = (v: FinanceTab) => views.find((x) => x.id === v)?.label ?? v;
 
-/** Module 07: billing and financial management. Claims and payments are simulated (AC-39). */
+/** Module 07: billing and financial management. Claims and payments are recorded by staff: no NDIA or bank connection (AC-39). */
 export function FinanceHub() {
   const { data, error, loading, reload } = useResource<{ hub: FinanceHubDto }>(
     "/api/care/billing",
@@ -145,7 +146,7 @@ export function FinanceHub() {
     <>
       <PageHeader
         eyebrow="Live care"
-        title="Billing and finance"
+        title="Billing and payments"
         description="Bill finished visits, follow invoices and claims, and match payments"
         actions={
           <div className="flex items-center gap-3">
@@ -159,7 +160,7 @@ export function FinanceHub() {
                 : hub.can.officer
                   ? "Finance Officer"
                   : "View only"}{" "}
-              · claims and payments are simulated
+              · no NDIA or bank connection yet
             </span>
             <LiveBadge />
           </div>
@@ -281,7 +282,7 @@ function FilterBar({
           value={f.search}
           onChange={(e) => setF({ search: e.target.value })}
           aria-label="Search finance"
-          placeholder="Search number, participant, payer"
+          placeholder="Search number, patient, payer"
           className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
         />
       </label>
@@ -509,7 +510,7 @@ function Overview({
     ...hub.claims.map((c) => ({
       at: c.history[0]?.at ?? c.createdAt,
       text: `${c.ref} ${c.status.toLowerCase()}`,
-      sub: `${c.participant} · ${aud(c.total)} (simulated claim)`,
+      sub: `${c.participant} · ${aud(c.total)} claim`,
     })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -560,40 +561,18 @@ function Overview({
   return (
     <>
       <section
-        className="grid gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift sm:grid-cols-2 xl:grid-cols-6"
+        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
         aria-label="Finance figures"
       >
         {kpis.map((k) => (
-          <button
+          <StageCard
             key={k.label}
-            type="button"
+            label={k.label}
+            value={k.value}
+            sub={k.sub}
+            tone={"tone" in k && (k.tone === "over" || k.tone === "watch") ? k.tone : "neutral"}
             onClick={k.onClick}
-            className="group flex cursor-pointer flex-col gap-1 bg-surface px-5 py-4 text-left transition-colors hover:bg-canvas"
-          >
-            <span className="flex items-center justify-between gap-2">
-              <KpiLabel
-                label={k.label}
-                tone={"tone" in k && (k.tone === "over" || k.tone === "watch") ? k.tone : undefined}
-              />
-              <ArrowUpRight
-                className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100"
-                aria-hidden="true"
-              />
-            </span>
-            <span
-              className={cn(
-                "type-display text-h2 leading-tight",
-                "tone" in k && k.tone === "over"
-                  ? "text-over"
-                  : "tone" in k && k.tone === "watch"
-                    ? "text-watch"
-                    : "text-ink-900",
-              )}
-            >
-              {k.value}
-            </span>
-            <span className="text-caption text-ink-500">{k.sub}</span>
-          </button>
+          />
         ))}
       </section>
 
@@ -835,7 +814,7 @@ function Overview({
         <FCard
           icon={Users}
           title="Largest open balances"
-          sub="By participant"
+          sub="By patient"
           className={cn("xl:col-span-5", panel)}
           flush
         >
@@ -1049,7 +1028,7 @@ function Reports({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
         }
       >
         <table className="w-full text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
+          <thead className="border-b border-border bg-sunken label-caps">
             <tr>
               <th className={th}>{group}</th>
               <th className={cn(th, "text-right")}>Invoiced</th>

@@ -11,32 +11,32 @@ import {
   Target,
   Users,
 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
+import { inputClass } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 import {
   closeOffRows,
   daysLate,
   firstName,
-  oversightCounts,
+  leadOf,
   openIncidents,
+  oversightCounts,
   therapistOf,
 } from "@/lib/admin-flow/derive";
 import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
-import {
-  CLINICAL_LEAD,
-  type ClinicalLoad,
-  type FlowState,
-  type Incident,
-} from "@/lib/admin-flow/types";
+import { type ClinicalLoad, type FlowState, type Incident } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
 import { Footnote, FlowScreen, Initials, StageCard, td, th } from "./ui";
 
 export function ClinicalOversight() {
-  return <FlowScreen>{(state) => <Oversight state={state} />}</FlowScreen>;
+  return (
+    <FlowScreen>
+      {(state, actor) => <Oversight state={state} canDecide={!!actor.canTriage} />}
+    </FlowScreen>
+  );
 }
 
 interface Row {
@@ -100,7 +100,7 @@ function Num({ n, tone }: { n: number; tone: "over" | "watch" }) {
   );
 }
 
-function Oversight({ state }: { state: FlowState }) {
+function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean }) {
   const c = oversightCounts(state);
   const rows = rowsFor(state);
   const [sel, setSel] = useState(rows[0]?.load.therapistId ?? "");
@@ -176,16 +176,16 @@ function Oversight({ state }: { state: FlowState }) {
           </header>
           <ul className="divide-y divide-border">
             {incidents.map((i) => (
-              <IncidentRow key={i.id} state={state} i={i} />
+              <IncidentRow key={i.id} state={state} i={i} canDecide={canDecide} />
             ))}
           </ul>
         </section>
       )}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-180 border-collapse text-small">
+            <table className="w-full min-w-140 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Therapist</th>
@@ -237,7 +237,7 @@ function Oversight({ state }: { state: FlowState }) {
                       <td className={td}>
                         <span
                           className={cn(
-                            "rounded-tag px-2.5 py-1 text-caption font-semibold whitespace-nowrap",
+                            "rounded-tag px-2.5 py-1 text-caption font-semibold",
                             r.status.cls,
                           )}
                         >
@@ -247,6 +247,13 @@ function Oversight({ state }: { state: FlowState }) {
                     </tr>
                   );
                 })}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-ink-500">
+                      No therapist has overdue clinical work.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -254,29 +261,6 @@ function Oversight({ state }: { state: FlowState }) {
             left={`${rows.length} of ${state.therapists.length} therapists shown · sorted by most overdue`}
             right={`Totals: ${totals.reports} reports · ${totals.plans} plans · ${totals.late} close-offs · ${totals.tasks} tasks`}
           />
-          <div className="grid gap-3 md:grid-cols-3">
-            <p className="rounded-card border border-dashed border-border-strong px-4 py-3 text-small text-ink-700">
-              <b className="block text-ink-900">Falls and injuries</b>are incident reports, not
-              tasks
-            </p>
-            <p className="rounded-card border border-dashed border-border-strong px-4 py-3 text-small text-ink-700">
-              <b className="block text-ink-900">Booking and referral tasks</b>live in{" "}
-              <Link className="text-accent" href="/care/operations">
-                Work &amp; approvals
-              </Link>{" "}
-              and the{" "}
-              <Link className="text-accent" href="/care/referrals">
-                Referrals inbox
-              </Link>
-            </p>
-            <p className="rounded-card border border-dashed border-border-strong px-4 py-3 text-small text-ink-700">
-              <b className="block text-ink-900">Late visits</b>link to{" "}
-              <Link className="text-accent" href="/care/operations/close-off">
-                Visits to close off
-              </Link>{" "}
-              · same numbers
-            </p>
-          </div>
         </div>
         {selected && <Detail key={selected.load.therapistId} state={state} r={selected} />}
       </div>
@@ -284,9 +268,18 @@ function Oversight({ state }: { state: FlowState }) {
   );
 }
 
-function IncidentRow({ state, i }: { state: FlowState; i: Incident }) {
+function IncidentRow({
+  state,
+  i,
+  canDecide,
+}: {
+  state: FlowState;
+  i: Incident;
+  canDecide: boolean;
+}) {
   const t = therapistOf(state, i.therapistId);
   const [busy, setBusy] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   const unsure = i.reportable === "unsure" && i.status === "open";
   return (
     <li className="grid items-center gap-4 px-5 py-4 text-small lg:grid-cols-[1fr_1.4fr_1fr_1fr_auto]">
@@ -326,7 +319,11 @@ function IncidentRow({ state, i }: { state: FlowState; i: Incident }) {
           {i.openDays} day{i.openDays === 1 ? "" : "s"} open
         </span>
       </span>
-      {i.status === "escalated" ? (
+      {canDecide ? (
+        <Button variant="primary" onClick={() => setDeciding(true)}>
+          {i.reportable === "yes" ? "NDIS notified" : "Decide"}
+        </Button>
+      ) : i.status === "escalated" ? (
         <span className="rounded-tag bg-sunken px-2.5 py-1 text-caption font-semibold text-ink-700">
           Escalated
         </span>
@@ -343,7 +340,74 @@ function IncidentRow({ state, i }: { state: FlowState; i: Incident }) {
           {unsure ? "Escalate" : "Remind"}
         </Button>
       )}
+      {deciding && <DecideIncident i={i} onClose={() => setDeciding(false)} />}
     </li>
+  );
+}
+
+/** The clinical lead's decision on an incident, or the record that the NDIS was notified. */
+function DecideIncident({ i, onClose }: { i: Incident; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const notified = i.reportable === "yes";
+  const ndis = i.program === "NDIS" || i.program === "Early Childhood";
+  const send = async (key: string, action: { type: string } & Record<string, unknown>) => {
+    setBusy(key);
+    const ok = await act({ ...action, id: i.id, note: note.trim() });
+    setBusy(null);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      title={
+        notified ? "Record the NDIS notification" : `Decide on ${firstName(i.patient)}'s incident`
+      }
+      description={i.title}
+      size="sm"
+      onRequestClose={onClose}
+      footer={
+        notified ? (
+          <Button
+            variant="primary"
+            disabled={!note.trim()}
+            loading={busy === "sent"}
+            onClick={() => void send("sent", { type: "incident.notified" })}
+          >
+            Record and close
+          </Button>
+        ) : (
+          <>
+            <Button
+              disabled={!note.trim()}
+              loading={busy === "no"}
+              onClick={() => void send("no", { type: "incident.decide", reportable: "no" })}
+            >
+              {ndis ? "Not reportable, close" : "Reviewed, close"}
+            </Button>
+            {ndis && (
+              <Button
+                variant="danger-solid"
+                disabled={!note.trim()}
+                loading={busy === "yes"}
+                onClick={() => void send("yes", { type: "incident.decide", reportable: "yes" })}
+              >
+                NDIS reportable
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      <label className="block text-caption font-semibold text-ink-700">
+        {notified ? "Reference and who notified them (required)" : "Reason (required)"}
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          rows={3}
+          className={cn(inputClass, "mt-1 h-auto py-2")}
+        />
+      </label>
+    </Dialog>
   );
 }
 
@@ -389,7 +453,7 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
           <p className="mt-4 label-caps text-ink-700">Reports</p>
           <ul className="text-small">
             {reports.map((x) => (
-              <LoadItem key={x.title} {...x} />
+              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
             ))}
           </ul>
         </>
@@ -401,7 +465,7 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
           </p>
           <ul className="text-small">
             {plans.map((x) => (
-              <LoadItem key={x.title} {...x} />
+              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
             ))}
           </ul>
         </>
@@ -421,17 +485,10 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
               />
             )}
             {tasks.map((x) => (
-              <LoadItem key={x.title} {...x} />
+              <LoadItem key={`${x.title}-${x.sub}`} {...x} />
             ))}
           </ul>
         </>
-      )}
-      {r.open > 0 && r.load.items.length === 0 && (
-        <p className="mt-4 text-small text-ink-500">
-          {r.load.reports} report{r.load.reports === 1 ? "" : "s"}, {r.load.plans} plan
-          {r.load.plans === 1 ? "" : "s"} and {r.load.tasks} task{r.load.tasks === 1 ? "" : "s"}{" "}
-          overdue. Item names show in {firstName(r.name)}&apos;s own task list.
-        </p>
       )}
       <div className="mt-4 grid grid-cols-3 gap-2">
         <Button onClick={() => setReassign(true)} disabled={r.load.tasks === 0}>
@@ -452,7 +509,7 @@ function Detail({ state, r }: { state: FlowState; r: Row }) {
       </div>
       <p className="mt-3 rounded-card bg-sunken px-4 py-3 text-small text-ink-700">
         Read only. Admin can&apos;t open notes or mark clinical work done. Escalations go to{" "}
-        {CLINICAL_LEAD}, clinical lead.
+        {leadOf(state)}, clinical lead.
       </p>
       {reassign && (
         <Dialog

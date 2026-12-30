@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { templatesFor, type Outcome } from "@/lib/live/assess";
@@ -145,6 +146,7 @@ export async function ensureAssessSeed() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m12Seed" })) return;
+  if (!loadsSamples()) return;
   const col = db.db.collection<AssessExtDoc>("assessExt");
   const counter = db.db.collection<{ _id: string; seq: number }>("counters");
   const ref = async () =>

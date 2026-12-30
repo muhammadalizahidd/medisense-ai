@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/premium";
 import { photoFor, type PhotoKind } from "@/lib/avatars";
 import { useNow } from "@/lib/live/client";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
+import { StageCard } from "@/components/ui/stage-card";
 import { cn } from "@/lib/cn";
 
 /* ------------------------------------------------------------ Brisbane time */
@@ -333,28 +334,13 @@ export type Kpi = { label: string; value: string; sub: string; tone?: "watch" | 
 
 export function KpiCards({ items, bare = false }: { items: Kpi[]; bare?: boolean }) {
   const cards = items.map((k) => (
-    <div
+    <StageCard
       key={k.label}
-      className={cn(
-        "rounded-card border px-4 py-3.5",
-        k.tone === "watch"
-          ? "border-watch-dot/25 bg-watch-bg"
-          : k.tone === "over"
-            ? "border-over-dot/25 bg-over-bg"
-            : "border-border bg-surface",
-      )}
-    >
-      <p className="label-caps text-ink-700">{k.label}</p>
-      <p
-        className={cn(
-          "mt-1 text-h2 leading-tight font-bold tracking-tight",
-          k.tone === "watch" ? "text-watch" : k.tone === "over" ? "text-over" : "text-ink-900",
-        )}
-      >
-        {k.value}
-      </p>
-      <p className="mt-0.5 text-small text-ink-500">{k.sub}</p>
-    </div>
+      label={k.label}
+      value={k.value}
+      sub={k.sub}
+      tone={k.tone ?? "neutral"}
+    />
   ));
   // `bare` hands the cards to a grid of the caller's own (a page with five figures, say).
   return bare ? (

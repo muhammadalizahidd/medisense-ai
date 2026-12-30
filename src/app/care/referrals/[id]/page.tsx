@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageContainer, PageLoading } from "@/components/ui/page";
-import { FlowReferralDetail } from "@/features/admin-flow/referral-detail";
 import { OfflinePage } from "@/features/live/offline-page";
 import { ReferralDetail } from "@/features/live/referral-detail";
 import { inboxRefFor } from "@/server/admin-flow";
@@ -18,16 +17,16 @@ type Props = {
 async function ReferralPageContent({ params, searchParams }: Props) {
   const { id } = await params;
   if (!(await requirePageUser(`/care/referrals/${id}`, "admin"))) return <OfflinePage />;
-  const inbox = /^[a-f\d]{24}$/.test(id) ? await inboxRefFor(id) : null;
-  // Older links and notifications open the inbox's page. ?record=1 asks for the website copy.
-  if (inbox && !(await searchParams).record) redirect(`/care/referrals/${inbox}`);
+  const who = /^[a-f\d]{24}$/.test(id) ? await inboxRefFor(id) : id;
+  // Links and notifications open the person at Intake. ?record=1 asks for their files and history.
+  if (who)
+    redirect(
+      `/care/intake?who=${encodeURIComponent(who)}${(await searchParams).record ? "&view=record" : ""}`,
+    );
   return (
     <PageContainer>
-      {/^REF-/.test(id) ? (
-        <FlowReferralDetail id={id} />
-      ) : (
-        <ReferralDetail id={id} inbox={inbox ?? undefined} />
-      )}
+      {/* A website referral from before Intake, which has no entry there. */}
+      <ReferralDetail id={id} />
     </PageContainer>
   );
 }

@@ -104,7 +104,7 @@ export function CoordHub({
       {!embedded && (
         <PageHeader
           eyebrow="Live care"
-          title={base === "/therapist/coordination" ? "Tasks" : "Care coordination"}
+          title="Tasks"
           description="Tasks, handovers, referrals, supervision and requests, each with an owner and a due date"
           actions={
             <div className="flex items-center gap-2">
@@ -171,7 +171,7 @@ export function CoordHub({
 
       <TabPanel id="work" value={tab}>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
             <Segmented<Scope>
               label="Scope"
               value={scope}
@@ -215,7 +215,7 @@ export function CoordHub({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 aria-label="Search tasks"
-                placeholder="Task ID, title or participant"
+                placeholder="Task ID, title or patient"
                 className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
               />
               {q && (
@@ -235,7 +235,7 @@ export function CoordHub({
               <thead className={tableHead}>
                 <tr>
                   <th className={th}>Task</th>
-                  <th className={th}>Participant</th>
+                  <th className={th}>Patient</th>
                   <th className={th}>Owner</th>
                   <th className={th}>Source</th>
                   <th className={th}>Priority</th>
@@ -354,7 +354,7 @@ export function CoordHub({
           ))}
           {!data.team.length && (
             <p className="rounded-card border border-dashed border-border-strong px-6 py-12 text-center text-small text-ink-500 md:col-span-2 xl:col-span-3">
-              Care teams appear for the participants you treat.
+              Care teams appear for the patients you treat.
             </p>
           )}
         </div>
@@ -366,7 +366,7 @@ export function CoordHub({
             <thead className={tableHead}>
               <tr>
                 <th className={th}>Waiting for review</th>
-                <th className={th}>Participant</th>
+                <th className={th}>Patient</th>
                 <th className={th}>Owner</th>
                 <th className={th}>Due</th>
               </tr>
@@ -565,9 +565,9 @@ export function NewTask({
               ))}
             </Select>
           </Field>
-          <Field label="Participant">
+          <Field label="Patient">
             <Select
-              aria-label="Participant"
+              aria-label="Patient"
               value={v.clientId}
               onChange={(e) => {
                 const x = options.participants.find((y) => y.clientId === e.target.value);
@@ -579,7 +579,7 @@ export function NewTask({
                   {x.name}
                 </option>
               ))}
-              <option value="">No participant (general task)</option>
+              <option value="">No patient (general task)</option>
             </Select>
           </Field>
           <Field label="Course of care">

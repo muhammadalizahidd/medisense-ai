@@ -757,7 +757,7 @@ export function Capture({
       <nav
         aria-label="Sections"
         hidden={Boolean(focus)}
-        className="overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:col-span-3"
+        className="overflow-hidden rounded-card border border-border bg-surface xl:col-span-3"
       >
         <ul className="max-h-[680px] divide-y divide-border overflow-y-auto">
           {included.map((x) => (
@@ -2013,7 +2013,7 @@ export function Approval({
       <FCard
         icon={Users}
         title="Release"
-        sub="Only authorised recipients; the participant app shows only what's released"
+        sub="Only authorised recipients; the patient app shows only what's released"
         className="xl:col-span-5"
       >
         <p className="text-small text-ink-900">

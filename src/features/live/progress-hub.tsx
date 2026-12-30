@@ -87,7 +87,7 @@ export function ProgressHub({
         value={q}
         onChange={(e) => setQ(e.target.value)}
         aria-label="Search progress"
-        placeholder="Participant, MRN, service or RPT reference"
+        placeholder="Patient, MRN, service or RPT reference"
         className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
       />
       {q && (
@@ -198,7 +198,7 @@ export function ProgressHub({
 
       <TabPanel id="episodes" value={tab}>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
             <div className="w-48">
               <Select
                 aria-label="Course of care state"
@@ -231,7 +231,7 @@ export function ProgressHub({
             <table className="w-full text-left text-small">
               <thead className={tableHead}>
                 <tr>
-                  <th className={th}>Participant</th>
+                  <th className={th}>Patient</th>
                   <th className={th}>Service</th>
                   <th className={th}>Goals</th>
                   <th className={th}>Progress</th>
@@ -299,7 +299,7 @@ export function ProgressHub({
 
       <TabPanel id="reports" value={tab}>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+          <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
             <div className="w-48">
               <Select
                 aria-label="Report status"
@@ -356,7 +356,7 @@ function ReportTable({ rows, base }: { rows: ReportRow[]; base: string }) {
         <thead className={tableHead}>
           <tr>
             <th className={th}>Report</th>
-            <th className={th}>Participant</th>
+            <th className={th}>Patient</th>
             <th className={th}>Author</th>
             <th className={th}>Purpose</th>
             <th className={th}>Due</th>

@@ -615,77 +615,6 @@ function planDto(
   };
 }
 
-/**
- * The prototype's document "scan": a stable sample set per document, built around what the record
- * already holds so the values look consistent. Nothing is read from the file.
- */
-function sampleScan(
-  plan: FundingPlanDoc,
-  evidenceId: string,
-  byName: string,
-): NonNullable<FundingPlanDoc["evidence"][number]["scan"]> {
-  let seed = 0;
-  for (const ch of evidenceId) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  const next = () => {
-    seed = (seed * 1103515245 + 12345) >>> 0;
-    return seed / 4294967296;
-  };
-  // A plan document carries a proper 9-digit NDIS number, whatever was typed on the referral.
-  const ndisNumber =
-    [plan.ndisNumber, plan.reported.ndisNumber].find((n) => /^\d{9}$/.test(n)) ??
-    `43${String(Math.floor(next() * 1e7)).padStart(7, "0")}`;
-  const end =
-    plan.end && plan.end > "2000-01-01" && (!plan.start || plan.start <= plan.end)
-      ? plan.end
-      : new Date(Date.now() + (120 + Math.floor(next() * 210)) * 86_400_000)
-          .toISOString()
-          .slice(0, 10);
-  const endDate = new Date(`${end}T00:00:00Z`);
-  const start =
-    plan.start ||
-    new Date(
-      Date.UTC(endDate.getUTCFullYear() - 1, endDate.getUTCMonth(), endDate.getUTCDate() + 1),
-    )
-      .toISOString()
-      .slice(0, 10);
-  const management =
-    (["Plan Managed", "Self-Managed", "Agency Managed"] as const).find(
-      (m) => m === (plan.management || plan.reported.management),
-    ) ?? "Plan Managed";
-  const withPeriods =
-    plan.fundingPeriods === "Yes" ? true : plan.fundingPeriods === "No" ? false : next() > 0.45;
-  const mid = new Date((Date.parse(start) + Date.parse(end)) / 2).toISOString().slice(0, 10);
-  const dayAfter = new Date(Date.parse(mid) + 86_400_000).toISOString().slice(0, 10);
-  const names = plan.budgets.length
-    ? plan.budgets.map((b) => ({ name: b.name, management: b.management }))
-    : [{ name: "Capacity Building: Improved Daily Living", management: management as Management }];
-  if (next() > 0.5) names.push({ name: "Core: Consumables", management: management as Management });
-  return {
-    at: new Date(),
-    byName,
-    ndisNumber,
-    start,
-    end,
-    management,
-    fundingPeriods: withPeriods ? "Yes" : "No",
-    periods: withPeriods
-      ? plan.periods.length
-        ? plan.periods.map((p) => ({ start: p.start, end: p.end }))
-        : [
-            { start, end: mid },
-            { start: dayAfter, end },
-          ]
-      : [],
-    budgets: names.map((n) => ({
-      ...n,
-      management: n.management === "Unknown" ? (management as Management) : n.management,
-      amount: Math.round((6000 + next() * 18000) / 10) * 10,
-    })),
-    confidence: Math.round((0.86 + next() * 0.12) * 100) / 100,
-    applied: null,
-  };
-}
-
 /** Workflow step 1 (AT-01): a draft from the referral, every value labelled participant-reported. */
 export async function planFromReferral(
   r: ReferralDoc,
@@ -984,12 +913,6 @@ export const planActionSchema = z.discriminatedUnion("type", [
     note: z.string().trim().max(500).default(""),
   }),
   z.object({ type: z.literal("budget-save"), budget: budgetInputSchema }),
-  z.object({ type: z.literal("scan"), evidenceId: z.string().max(60) }),
-  z.object({
-    type: z.literal("apply-scan"),
-    evidenceId: z.string().max(60),
-    budgets: z.boolean().default(true),
-  }),
   z.object({
     type: z.literal("budget-remove"),
     budgetId: z.string().max(60),
@@ -1201,123 +1124,6 @@ export async function planAction(user: UserDoc, planId: ObjectId, action: PlanAc
       );
       break;
     }
-    case "scan": {
-      mustEdit(user);
-      const ev = plan.evidence.find((e) => e.id === action.evidenceId);
-      if (!ev) throw new UserFacingError("Evidence not found.", 404);
-      if (ev.status === "Superseded") throw new UserFacingError("Scan the current version.", 409);
-      set.evidence = plan.evidence.map((e) =>
-        e.id === ev.id ? { ...e, scan: sampleScan(plan, ev.id, user.name) } : e,
-      );
-      log.push(
-        entry(user, `Document read: ${ev.name} v${ev.version}`, {
-          reason: "Simulated scan: sample values",
-        }),
-      );
-      break;
-    }
-    case "apply-scan": {
-      mustEdit(user);
-      const ev = plan.evidence.find((e) => e.id === action.evidenceId);
-      if (!ev?.scan) throw new UserFacingError("Scan the document first.", 409);
-      const v = ev.scan;
-      const from = `Read from ${ev.name} v${ev.version} (simulated scan)`;
-      const touched: { key: PlanFieldKey; label: string; before: string; after: string }[] = [
-        {
-          key: "ndisNumber" as const,
-          label: "NDIS number",
-          before: plan.ndisNumber,
-          after: v.ndisNumber,
-        },
-        { key: "start" as const, label: "Plan start", before: plan.start, after: v.start },
-        { key: "end" as const, label: "Plan end", before: plan.end, after: v.end },
-        {
-          key: "management" as const,
-          label: "Plan management",
-          before: plan.management,
-          after: v.management,
-        },
-        {
-          key: "fundingPeriods" as const,
-          label: "Funding periods",
-          before: plan.fundingPeriods,
-          after: v.fundingPeriods,
-        },
-      ].filter((t) => t.before !== t.after || t.key === "fundingPeriods");
-      Object.assign(set, {
-        ndisNumber: v.ndisNumber,
-        start: v.start,
-        end: v.end,
-        management: v.management,
-        fundingPeriods: v.fundingPeriods,
-        periods: v.periods.map((p) => ({
-          id: randomUUID(),
-          start: p.start,
-          end: p.end,
-          note: "From the plan document",
-        })),
-      });
-      // Applied values are recorded, not verified: Finance still checks each one (section 4).
-      const fields = { ...plan.fields };
-      for (const t of touched) {
-        fields[t.key] = {
-          state: "Participant-reported",
-          source: "NDIA document",
-          note: from,
-          byName: user.name,
-          at: now,
-        };
-      }
-      set.fields = fields;
-      if (action.budgets) {
-        const budgets = [...plan.budgets];
-        for (const sb of v.budgets) {
-          const match = budgets.find((b) => b.name === sb.name);
-          if (match) match.reportedTotal = sb.amount;
-          else {
-            budgets.push({
-              id: randomUUID(),
-              name: sb.name,
-              priceItemId: "",
-              management: sb.management,
-              payerId: null,
-              periodId: "",
-              reportedTotal: sb.amount,
-              verified: null,
-              eligibility: "Unknown",
-              eligibilityNote: "",
-              eligibilityBy: null,
-              sharing: "",
-              alertThreshold: 80,
-              travelAllowed: false,
-              travelNote: "",
-            });
-          }
-        }
-        set.budgets = budgets;
-      }
-      set.evidence = plan.evidence.map((e) =>
-        e.id === ev.id && e.scan
-          ? { ...e, scan: { ...e.scan, applied: { byName: user.name, at: now } } }
-          : e,
-      );
-      for (const t of touched)
-        log.push(
-          entry(user, `${t.label} set from the document`, {
-            from: t.before || "blank",
-            to: t.after,
-            reason: from,
-          }),
-        );
-      if (action.budgets)
-        log.push(
-          entry(user, `Budget amounts recorded from the document (reported, not verified)`, {
-            to: v.budgets.map((b) => `${b.name} ${aud(b.amount)}`).join("; "),
-            reason: from,
-          }),
-        );
-      break;
-    }
     case "budget-save": {
       mustEdit(user);
       const input = action.budget;
@@ -1504,7 +1310,7 @@ export async function planAction(user: UserDoc, planId: ObjectId, action: PlanAc
       log.push(
         entry(user, `Requested information from ${action.to}`, {
           to: action.items.join("; "),
-          reason: "Secure upload link open for 14 days (delivery simulated)",
+          reason: "Secure upload link open for 14 days; pass it on by hand",
         }),
       );
       break;
@@ -1638,96 +1444,11 @@ export async function uploadEvidence(
       reason: `Category: ${category}. Source: ${source}`,
     },
   );
-  // A plan document fills the plan's details when it's uploaded. Prototype: the values come from
-  // the record's own data (a stable sample set per document); the file itself is not read.
-  const fill: Partial<FundingPlanDoc> = {};
-  const extra: FundingHistoryEntry[] = [];
-  const effective = old?.category ?? category;
-  if (effective === "NDIS plan excerpt" || effective === "Funding period schedule") {
-    const v = sampleScan(plan, evidence[evidence.length - 1]!.id, user.name);
-    const from = `Recorded from ${file.name.slice(0, 80)}`;
-    const changes: [PlanFieldKey, string, string, string][] = [
-      ["ndisNumber", "NDIS number", plan.ndisNumber, v.ndisNumber],
-      ["start", "Plan start", plan.start, v.start],
-      ["end", "Plan end", plan.end, v.end],
-      ["management", "Plan management", plan.management, v.management],
-      ["fundingPeriods", "Funding periods", plan.fundingPeriods, v.fundingPeriods],
-    ];
-    const fields = { ...plan.fields };
-    for (const [key, label, before, after] of changes) {
-      if (before === after) continue;
-      fields[key] = {
-        state: "Participant-reported",
-        source: "NDIA document",
-        note: from,
-        byName: user.name,
-        at: now,
-      };
-      extra.push(
-        entry(user, `${label} recorded from the plan document`, {
-          from: before || "blank",
-          to: after,
-          reason: from,
-        }),
-      );
-    }
-    const budgets = plan.budgets.map((b) => ({ ...b }));
-    const added: string[] = [];
-    for (const sb of v.budgets) {
-      const match = budgets.find((b) => b.name === sb.name);
-      if (match) {
-        if (match.reportedTotal === null) {
-          match.reportedTotal = sb.amount;
-          added.push(`${sb.name} ${aud(sb.amount)}`);
-        }
-      } else {
-        budgets.push({
-          id: randomUUID(),
-          name: sb.name,
-          priceItemId: "",
-          management: sb.management,
-          payerId: null,
-          periodId: "",
-          reportedTotal: sb.amount,
-          verified: null,
-          eligibility: "Unknown",
-          eligibilityNote: "",
-          eligibilityBy: null,
-          sharing: "",
-          alertThreshold: 80,
-          travelAllowed: false,
-          travelNote: "",
-        });
-        added.push(`${sb.name} ${aud(sb.amount)}`);
-      }
-    }
-    Object.assign(fill, {
-      ndisNumber: v.ndisNumber,
-      start: v.start,
-      end: v.end,
-      management: v.management,
-      fundingPeriods: v.fundingPeriods,
-      periods: v.periods.map((pp, i) => ({
-        id: plan.periods[i]?.id ?? randomUUID(),
-        start: pp.start,
-        end: pp.end,
-        note: plan.periods[i]?.note ?? "",
-      })),
-      fields,
-      budgets,
-    });
-    if (added.length) {
-      extra.push(
-        entry(user, "Budget amounts recorded from the plan document (reported, not verified)", {
-          to: added.join("; "),
-          reason: from,
-        }),
-      );
-    }
-  }
+  // Uploading only files the document. Its values are typed in from it by a person, because a
+  // guessed NDIS number, date or budget would look like the plan's own.
   await db.fundingPlans.updateOne(
     { _id: plan._id },
-    { $set: { evidence, ...fill, updatedAt: now }, $push: { history: { $each: [log, ...extra] } } },
+    { $set: { evidence, updatedAt: now }, $push: { history: log } },
   );
   await audit(user, `Funding ${plan.ref}: ${log.action}`, plan.clientId);
   await changed(plan.clientId);

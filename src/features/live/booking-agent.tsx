@@ -663,7 +663,7 @@ export function BookingAgent({
             className={cn(
               "flex min-w-0 flex-1 items-center gap-1.5",
               dock &&
-                "rounded-full border border-border-strong bg-surface p-1.5 pl-4 shadow-lift focus-within:border-accent-fill",
+                "rounded-full border border-border-strong bg-surface p-1.5 pl-4 focus-within:border-accent-fill",
               page &&
                 "rounded-card border border-border-strong bg-surface p-1.5 pl-3 transition-colors focus-within:border-accent-fill",
             )}

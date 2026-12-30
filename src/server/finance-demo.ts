@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { ObjectId } from "mongodb";
 import { supportInfo } from "@/lib/live/catalogue";
 import { addDaysIso, lineMoney, round2, type FundingPath } from "@/lib/live/finance";
@@ -30,6 +31,7 @@ export async function seedFinanceDemo() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: SEEDED })) return;
+  if (!loadsSamples()) return;
   await flags.insertOne({ _id: SEEDED, at: new Date() });
 
   const clients = (

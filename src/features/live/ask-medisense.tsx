@@ -63,7 +63,7 @@ export function AskMedisenseScreen({
                 void send(text.trim());
                 setText("");
               }}
-              className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-5 shadow-lift focus-within:outline-2 focus-within:outline-accent"
+              className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-5 focus-within:outline-2 focus-within:outline-accent"
             >
               <input
                 aria-label="Message"
@@ -133,7 +133,7 @@ export function AskMedisenseScreen({
                   </span>
                 </div>
               ) : (
-                <article className="rounded-card bg-surface p-4 shadow-lift">
+                <article className="rounded-card bg-surface p-4">
                   <p className="flex items-center gap-1 text-caption font-bold text-accent">
                     <Glyph icon="ask" size={14} />
                     Medisense AI

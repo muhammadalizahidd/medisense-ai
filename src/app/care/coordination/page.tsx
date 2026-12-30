@@ -5,7 +5,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { CoordHub } from "@/features/live/coord-hub";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Care coordination · Medisense" };
+export const metadata: Metadata = { title: "Tasks · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/coordination", "admin"))) return <OfflinePage />;

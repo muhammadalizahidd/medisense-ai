@@ -159,30 +159,28 @@ export async function dischargePatient(
 
 export const patientProfileSchema = z
   .object({
-    phone: z.string().trim().max(30).nullable(),
     emergencyContact: z
       .object({
-        name: z.string().trim().min(2).max(80),
-        relationship: z.string().trim().min(2).max(40),
-        phone: z.string().trim().min(6).max(30),
+        name: z.string().trim().min(2, "Enter their name").max(80),
+        relationship: z.string().trim().min(2, "Enter how they know the patient").max(40),
+        phone: z.string().trim().min(6, "Enter their phone number").max(30),
       })
       .nullable(),
   })
   .strict();
 
-/** The patient keeps their own phone number and emergency contact up to date from the app. */
+/** The patient keeps their emergency contact up to date. Their own number is checked by admin first. */
 export async function savePatientProfile(
   user: UserDoc,
   input: z.infer<typeof patientProfileSchema>,
 ) {
-  const { clients, users } = await collections();
+  const { clients } = await collections();
   if (!user.clientId)
     throw new UserFacingError("No patient record is linked to this account.", 404);
   await clients.updateOne(
     { _id: user.clientId },
-    { $set: { phone: input.phone || null, emergencyContact: input.emergencyContact } },
+    { $set: { emergencyContact: input.emergencyContact } },
   );
-  await users.updateOne({ _id: user._id }, { $set: { phone: input.phone || null } });
-  await audit(user, "Updated their contact details", user.clientId);
+  await audit(user, "Updated the emergency contact", user.clientId);
   await publish(await adminIds(), "care", { clientId: user.clientId.toHexString() });
 }

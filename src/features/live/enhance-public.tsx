@@ -63,12 +63,12 @@ export function CheckinByLink({ token }: { token: string }) {
     return (
       <Card className="max-w-140">
         <p className="mb-3 text-small text-ink-700">
-          To keep this private, enter the participant&apos;s date of birth. Nothing about the visit
+          To keep this private, enter the patient&apos;s date of birth. Nothing about the visit
           shows until it matches.
         </p>
         <label className="flex flex-col gap-1">
           <span className="text-caption font-semibold text-ink-700">
-            Participant&apos;s date of birth
+            Patient&apos;s date of birth
           </span>
           <DateInput
             max={todayInput()}
@@ -254,7 +254,6 @@ export function AiOversight() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <p className="label-caps text-ink-500">Live care</p>
         <h1 className="type-display text-h1 text-ink-900">AI oversight</h1>
         <p className="mt-1 max-w-180 text-small text-ink-700">
           {ai

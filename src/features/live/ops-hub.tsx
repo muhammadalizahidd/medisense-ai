@@ -167,7 +167,7 @@ export function OperationsHub() {
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-full sm:w-auto">
-              <DemoNote>Messages and deliveries simulated</DemoNote>
+              <DemoNote>No text or email service connected</DemoNote>
             </span>
             <Button
               size="sm"
@@ -440,7 +440,7 @@ function Overview({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-44">
           <Select
             aria-label="Team"
@@ -497,7 +497,7 @@ function Overview({
 
       <section
         aria-label="Work pulse"
-        className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:grid-cols-12"
+        className="grid overflow-hidden rounded-card border border-border bg-surface xl:grid-cols-12"
       >
         <div className="flex items-center gap-6 border-b border-border p-6 xl:col-span-4 xl:border-r xl:border-b-0">
           <Ring
@@ -829,7 +829,7 @@ function Reports({ hub }: { hub: OpsHubDto }) {
     {
       label: "Notification failure rate",
       value: rate(failed.length, queued.length).label,
-      def: `Failed simulated sends / queued sends · ${rate(failed.length, queued.length).of}`,
+      def: `Failed sends / queued sends · ${rate(failed.length, queued.length).of}`,
     },
     {
       label: "Rule error count",
@@ -854,7 +854,7 @@ function Reports({ hub }: { hub: OpsHubDto }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-44">
           <Select
             aria-label="Reporting period"
@@ -881,8 +881,7 @@ function Reports({ hub }: { hub: OpsHubDto }) {
           </Select>
         </div>
         <span className="ml-auto flex items-center gap-2 text-caption text-ink-500">
-          <DemoNote>Demo data</DemoNote> Percentages show their denominator; N/A where there is
-          nothing to divide by.
+          Percentages show their denominator; N/A where there is nothing to divide by.
         </span>
       </div>
       <section

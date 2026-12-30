@@ -178,8 +178,8 @@ export function queueMessage(
   const filled = fillMessage(s, key, r, options.items);
   const text = options.text?.trim() || filled.text;
   const to = r.referrer.email?.trim() ?? "";
-  // The website referral's own email carries its tracking link, so it isn't sent twice.
-  const tracked = !!r.liveId && (key === "info" || key === "accepted");
+  // Accepting a website referral writes to the patient itself, so it isn't sent twice.
+  const tracked = !!r.liveId && key === "accepted";
   const message: SentMessage = {
     id: `MSG-${crypto.randomUUID()}`,
     key,

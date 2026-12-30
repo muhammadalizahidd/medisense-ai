@@ -490,10 +490,10 @@ export function VisitSheet({
                 required
                 value={attendees}
                 onChange={setAttendees}
-                placeholder="Participant and parent (Jordan)"
+                placeholder="Patient and parent (Jordan)"
               />
               <Tick checked={safe} onChange={setSafe}>
-                I have confirmed the participant and location, and it is safe to continue
+                I have confirmed the patient and location, and it is safe to continue
               </Tick>
               {!safe && (
                 <p className="flex gap-2 text-small text-over">

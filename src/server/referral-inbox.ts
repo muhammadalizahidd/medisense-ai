@@ -91,7 +91,10 @@ async function wordsIn(name: string, mime: string, data: Buffer) {
   }
 }
 
-async function keepFiles(emailId: string, input: EmailInput["files"]): Promise<IntakeFile[]> {
+export async function keepFiles(
+  emailId: string,
+  input: EmailInput["files"],
+): Promise<IntakeFile[]> {
   const kept: IntakeFile[] = [];
   const col = await files();
   for (const f of input) {
@@ -129,7 +132,11 @@ export async function intakeFile(id: string) {
 }
 
 /** Attachments follow the patient once there is a patient record. */
-export async function carryIntakeFiles(emailId: string | undefined, clientId: ObjectId) {
+export async function carryIntakeFiles(
+  emailId: string | undefined,
+  clientId: ObjectId,
+  from = "Referral email",
+) {
   if (!emailId) return;
   const { documents } = await collections();
   for (const f of await (await files()).find({ emailId }).toArray()) {
@@ -145,7 +152,7 @@ export async function carryIntakeFiles(emailId: string | undefined, clientId: Ob
           mime: f.mime,
           size: f.size,
           data: f.data,
-          uploadedBy: "Referral email",
+          uploadedBy: from,
           at: f.at,
         },
       },

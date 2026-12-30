@@ -3,6 +3,7 @@
 import { Clock, MapPin, ShieldCheck, Stethoscope } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { leadOf } from "@/lib/admin-flow/derive";
 import {
   checksSummary,
   newPatients,
@@ -12,13 +13,7 @@ import {
   weekLoad,
   weekOn,
 } from "@/lib/admin-flow/people";
-import {
-  CLINICAL_LEAD,
-  PRACTITIONER,
-  SERVICE_NAME,
-  type FlowState,
-  type Therapist,
-} from "@/lib/admin-flow/types";
+import { PRACTITIONER, SERVICE_NAME, type FlowState, type Therapist } from "@/lib/admin-flow/types";
 import { Initials } from "../ui";
 import { Tag, toneText, type Tone } from "./bits";
 import { plainDate, statusLook } from "./therapist-list";
@@ -109,7 +104,7 @@ export function ProfileCard({
     ...(admin ? [{ icon: Stethoscope, text: PRACTITIONER[t.discipline] }] : []),
     { icon: MapPin, text: `${regionLabel(t.area)} · starts from ${t.base}` },
     { icon: Clock, text: `${weekDaysLabel(week)} · ${weekHours(week)} h a week` },
-    { icon: ShieldCheck, text: `Clinical lead: ${CLINICAL_LEAD}` },
+    { icon: ShieldCheck, text: `Clinical lead: ${leadOf(state)}` },
   ];
   return (
     <section

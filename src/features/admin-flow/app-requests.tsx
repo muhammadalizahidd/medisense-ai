@@ -20,7 +20,6 @@ import { cn } from "@/lib/cn";
 import { firstName, openAppRequests, therapistOf } from "@/lib/admin-flow/derive";
 import { businessDaysBetween, clock, dayShort } from "@/lib/admin-flow/time";
 import type { AppRequest, FlowState } from "@/lib/admin-flow/types";
-import { WorkCrumb } from "./change-requests";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, td, th } from "./ui";
 
@@ -81,7 +80,6 @@ function List({ state }: { state: FlowState }) {
   const declined = 1 + done.filter((r) => r.status === "declined").length;
   return (
     <div className="space-y-5">
-      <WorkCrumb page="Patient app requests" />
       <header>
         <h1 className="text-h1-compact font-bold text-ink-900">Patient app requests</h1>
         <p className="mt-1 text-body text-ink-700">
@@ -103,10 +101,10 @@ function List({ state }: { state: FlowState }) {
           Health info: admin checks, therapist must read it before the next visit
         </span>
       </div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-200 border-collapse text-small">
+            <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Patient</th>
@@ -217,6 +215,18 @@ function Detail({ state, r }: { state: FlowState; r: AppRequest }) {
       <blockquote className="mt-3 rounded-card border-l-4 border-border-strong bg-sunken px-4 py-3 text-body text-ink-900">
         &ldquo;{r.words}&rdquo;
       </blockquote>
+      {r.question && (
+        <dl className="mt-3 space-y-2 rounded-card border border-border px-4 py-3 text-small">
+          <div>
+            <dt className="text-ink-500">We asked</dt>
+            <dd className="text-ink-900">{r.question}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-500">{from} answered</dt>
+            <dd className="font-semibold text-ink-900">{r.reply ?? "No answer yet"}</dd>
+          </div>
+        </dl>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-3 text-small">
         <div className="rounded-card border border-border px-3 py-2.5">
           <p className="text-ink-500">{r.now.label}</p>
@@ -304,7 +314,7 @@ function Detail({ state, r }: { state: FlowState; r: AppRequest }) {
             ? r.kind === "health"
               ? `Approved and sent to ${tFirst}`
               : "Approved. The record is updated."
-            : "Declined. The family was told why."}
+            : `Declined. The family was told why.${r.reason ? ` ${r.reason}` : ""}`}
         </p>
       )}
       {dialog && (

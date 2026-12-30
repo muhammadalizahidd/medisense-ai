@@ -5,7 +5,7 @@ import { FinanceHub } from "@/features/live/finance-hub";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Billing and finance · Medisense" };
+export const metadata: Metadata = { title: "Billing and payments · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/billing", "admin"))) return <OfflinePage />;

@@ -2,7 +2,6 @@
 
 import {
   ArrowLeft,
-  ArrowRight,
   Building2,
   Globe,
   Mail,
@@ -20,6 +19,8 @@ import { cn } from "@/lib/cn";
 import type { Actor } from "@/lib/admin-flow/actions";
 import type { Channel, FlowState, Pill, Program } from "@/lib/admin-flow/types";
 import { useFlow } from "./use-flow";
+
+export { StageCard, type CardTone } from "@/components/ui/stage-card";
 
 /** Loads the shared workflow, then draws the screen; a skeleton first and Retry on failure. */
 export function FlowScreen({
@@ -68,7 +69,7 @@ export function FlowHeader({
 }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-80">
         {back && (
           <Link
             href={back.href}
@@ -87,79 +88,6 @@ export function FlowHeader({
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
-}
-
-export type CardTone = "available" | "watch" | "healthy" | "over" | "neutral";
-
-const topRule: Record<CardTone, string> = {
-  available: "border-t-available-dot",
-  watch: "border-t-watch-dot",
-  healthy: "border-t-healthy-dot",
-  over: "border-t-over-dot",
-  neutral: "border-t-ink-400",
-};
-const figure: Record<CardTone, string> = {
-  available: "text-available",
-  watch: "text-watch",
-  healthy: "text-healthy",
-  over: "text-over",
-  neutral: "text-ink-700",
-};
-
-/** A count card with a coloured top edge. Clicking it filters the list beneath. */
-export function StageCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  tone,
-  active,
-  onClick,
-  href,
-}: {
-  icon?: LucideIcon;
-  label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  tone: CardTone;
-  active?: boolean;
-  onClick?: () => void;
-  href?: string;
-}) {
-  const body = (
-    <>
-      <span className="flex items-center gap-2 text-body font-semibold text-ink-900">
-        {Icon && <Icon className={cn("size-4 flex-none", figure[tone])} aria-hidden="true" />}
-        <span className="flex-1 truncate">{label}</span>
-        {(onClick || href) && (
-          <ArrowRight className="size-4 flex-none text-ink-500" aria-hidden="true" />
-        )}
-      </span>
-      <span className={cn("mt-1 block text-h2 leading-tight font-bold", figure[tone])}>
-        {value}
-      </span>
-      {sub && <span className="mt-0.5 block text-small text-ink-500">{sub}</span>}
-    </>
-  );
-  const cls = cn(
-    "block rounded-card border border-t-4 bg-surface px-4 pt-3 pb-3.5 text-left transition-shadow duration-(--duration-fast)",
-    topRule[tone],
-    active ? "border-x-accent border-b-accent shadow-focus" : "border-x-border border-b-border",
-    (onClick || href) && "cursor-pointer hover:shadow-lift",
-  );
-  if (href)
-    return (
-      <Link href={href} className={cn(cls, "hover:no-underline")}>
-        {body}
-      </Link>
-    );
-  if (onClick)
-    return (
-      <button type="button" aria-pressed={active} onClick={onClick} className={cls}>
-        {body}
-      </button>
-    );
-  return <div className={cls}>{body}</div>;
 }
 
 /** Initials in an ink circle, for owners and therapists. */
@@ -330,8 +258,8 @@ export function GroupRow({
 }
 
 export const th =
-  "px-5 py-3 text-left label-caps font-semibold text-ink-500 whitespace-nowrap bg-sunken";
-export const td = "px-5 py-4 align-middle";
+  "px-4 py-3 text-left label-caps font-semibold text-ink-500 whitespace-nowrap bg-sunken";
+export const td = "px-4 py-4 align-middle";
 
 /** The small print under a list: what is shown and the rule behind it. */
 export function Footnote({ left, right }: { left: ReactNode; right?: ReactNode }) {

@@ -198,7 +198,7 @@ export function StaffIdentity({
     },
   ];
   return (
-    <section className="mb-6 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+    <section className="mb-6 overflow-hidden rounded-card border border-border bg-surface">
       <div className="flex flex-wrap items-start gap-5 p-6">
         <div className="relative flex-none">
           <PhotoEdit
@@ -404,7 +404,7 @@ export function CredentialsTab({
   const [adding, setAdding] = useState(false);
   const [reviewing, setReviewing] = useState<StaffCredentialDto | null>(null);
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div>
           <h3 className="text-section font-semibold">Registration and checks</h3>
@@ -566,7 +566,7 @@ function CredentialSheet({
           value={c.evidence}
           onChange={(v) => set("evidence", v)}
           placeholder="certificate.pdf"
-          hint="In the demo, name the file; nothing is uploaded."
+          hint="The name of the file and where it is kept. Files aren't uploaded here."
         />
         <Tick checked={c.required} onChange={(v) => set("required", v)}>
           Required for bookings: missing, unverified or expired blocks new patients
@@ -649,7 +649,7 @@ export function EligibilityTab({
     ["Therapy and treatment", s.competencies.filter((c) => c.kind === "treatment")],
   ];
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="border-b border-border px-5 py-3.5">
         <h3 className="text-section font-semibold">Service eligibility</h3>
         <p className="text-caption text-ink-500">
@@ -778,7 +778,7 @@ export function CapacityTab({ s, busy, act }: { s: StaffRecordDto; busy: boolean
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
       {s.affected.length > 0 && (
-        <section className="rounded-card border border-over/30 bg-surface shadow-lift xl:col-span-2">
+        <section className="rounded-card border border-over/30 bg-surface xl:col-span-2">
           <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
             <div>
               <h3 className="text-section font-semibold text-over">
@@ -818,7 +818,7 @@ export function CapacityTab({ s, busy, act }: { s: StaffRecordDto; busy: boolean
           </ul>
         </section>
       )}
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <div>
             <h3 className="text-section font-semibold">Capacity this week</h3>
@@ -877,7 +877,7 @@ export function CapacityTab({ s, busy, act }: { s: StaffRecordDto; busy: boolean
           {cap.utilisation}%. Workload is not a measure of clinical risk.
         </p>
       </section>
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <h3 className="text-section font-semibold">Coverage and travel</h3>
           <Button size="sm" variant="soft" onClick={() => setEditing(true)}>
@@ -1062,7 +1062,7 @@ export function StaffDetailsTab({
   const [editing, setEditing] = useState(false);
   const p = s.profile;
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <h3 className="text-section font-semibold">Staff profile</h3>
         <Button size="sm" variant="soft" onClick={() => setEditing(true)}>
@@ -1342,7 +1342,7 @@ function ProfileSheet({
 
 export function StaffActivity({ s }: { s: StaffRecordDto }) {
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="border-b border-border px-5 py-3.5">
         <h3 className="text-section font-semibold">Staff activity and audit</h3>
       </header>

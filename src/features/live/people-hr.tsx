@@ -83,7 +83,6 @@ export function PeopleHr({
         <div className="flex flex-col gap-5">
           <ComplianceHero summary={s} />
           <MetricBand
-            size="stat-sm"
             label="Credential figures"
             metrics={[
               {
@@ -334,7 +333,7 @@ function Register({ rows: all }: { rows: CredentialRowDto[] }) {
     );
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <span className="mr-1 label-caps text-ink-500">Filter</span>
         <div className="w-44 flex-none">
           <Select
@@ -393,13 +392,13 @@ function Register({ rows: all }: { rows: CredentialRowDto[] }) {
           <EmptyNote title="No credentials match.">Try another filter or search.</EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3 font-medium">Clinician</th>
-                <th className="px-4 py-3 font-medium">Credential</th>
-                <th className="px-4 py-3 font-medium">Number</th>
-                <th className="px-4 py-3 font-medium">Expiry</th>
-                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-5 py-3">Clinician</th>
+                <th className="px-4 py-3">Credential</th>
+                <th className="px-4 py-3">Number</th>
+                <th className="px-4 py-3">Expiry</th>
+                <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

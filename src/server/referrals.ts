@@ -23,29 +23,21 @@ import {
   canMove,
   completenessGaps,
   frequencyFor,
-  isFinal,
   referralMoves,
   needsRiskReview,
   referralSchema,
-  statusForSubmitter,
   supportLine,
   type ReferralInput,
   type ReferralStatus,
 } from "@/lib/live/referral";
 import { renderTemplate, templates } from "@/lib/live/operations";
-import type {
-  FirstVisitDto,
-  PublicReferralDto,
-  ReferralDetailDto,
-  ReferralSummaryDto,
-} from "@/lib/live/types";
+import type { FirstVisitDto, ReferralDetailDto, ReferralSummaryDto } from "@/lib/live/types";
 import { brisbaneDay, shortDate, timeOfDay } from "@/lib/live/time";
 import { collections } from "./db";
 import type * as AdminFlow from "./admin-flow";
 import { findPatientDuplicates } from "./duplicates";
-import { referralAcceptedEmail, referralInfoRequestEmail } from "./email-template";
+import { referralAcceptedEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
-import { linkReferredPatient } from "./family";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
 import { UserFacingError } from "./http";
@@ -289,10 +281,6 @@ export async function submitReferral(
   return {
     id: _id.toHexString(),
     reference: doc.reference,
-    trackingToken: token,
-    /** The MRN: the family signs in to the patient app with it. */
-    appCode: mrn,
-    appEmail: (input.participant.email || input.booking.email).toLowerCase(),
   };
 }
 
@@ -305,89 +293,20 @@ async function toFlow(run: (flow: typeof AdminFlow) => Promise<void>) {
   }
 }
 
-async function byToken(token: string) {
-  const { referrals } = await collections();
-  const referral = await referrals.findOne({ trackingHash: sha256(token) });
-  if (!referral) throw new UserFacingError("This tracking link isn't valid.", 404);
-  return referral;
-}
-
-/** What the tracking link shows: the status and anything asked for, never the referral's content. */
-export async function trackReferral(token: string): Promise<PublicReferralDto> {
-  return publicView(await byToken(token));
-}
-
-function publicView(r: ReferralDoc): PublicReferralDto {
-  const open = r.infoRequests.find((q) => !q.answeredAt);
-  return {
-    reference: r.reference,
-    status: r.status,
-    statusText: statusForSubmitter[r.status],
-    submittedAt: r.createdAt.toISOString(),
-    updatedAt: r.updatedAt.toISOString(),
-    participantInitials: `${r.data.participant.firstName[0] ?? ""}${r.data.participant.lastName[0] ?? ""}`,
-    openRequest: open
-      ? { id: open.id, items: open.items, message: open.message, at: open.at.toISOString() }
-      : null,
-    canWithdraw: !isFinal(r.status) && r.status !== "Accepted",
-  };
-}
-
-/**
- * Medisense asked for more details: email whoever made the referral and the participant's contact
- * (each address once), and put it in the bell of anyone among them with a portal account.
- */
-export async function tellInfoNeeded(r: ReferralDoc, items: string[], message: string) {
-  const d = r.data;
-  const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
-  const { users } = await collections();
-  const sender = r.requestedBy ?? r.referredBy;
-  const referrer = sender
-    ? await users.findOne({ _id: sender.userId }, { projection: { email: 1, name: 1 } })
-    : null;
-  const people = [
-    { email: d.submitter.email, name: d.submitter.name },
-    { email: referrer?.email ?? "", name: referrer?.name ?? "" },
-    { email: d.participant.email, name: participant },
-    { email: d.booking?.email ?? "", name: d.booking?.name ?? "" },
-  ];
-  const seen = new Set<string>();
-  const to = people.filter((x) => {
-    const e = x.email?.trim().toLowerCase();
-    if (!e || seen.has(e)) return false;
-    seen.add(e);
-    return true;
-  });
-  if (mailConfigured()) {
-    for (const x of to) {
-      const mail = referralInfoRequestEmail({
-        firstName: x.name.split(" ")[0] ?? "",
-        reference: r.reference,
-        participantName: participant,
-        items,
-        message,
-        recipient: x.email.trim(),
-      });
-      await sendMail(x.email.trim(), mail.subject, mail.text, mail.html, mail.attachments);
-    }
-  }
-  const accounts = await users
-    .find({ role: "client", email: { $in: [...seen] } }, { projection: { _id: 1 } })
-    .toArray();
-  const ids = [...accounts.map((u) => u._id), ...(sender ? [sender.userId] : [])];
-  const unique = ids.filter((id, i) => ids.findIndex((x) => x.equals(id)) === i);
-  await notify(unique, {
-    title: `Referral ${r.reference} needs more details`,
-    body: items.length ? items.join(", ") : message,
-    href: "/patient/referrals",
+/** Puts a question in the bell of the person who asked for therapy from their own account. */
+export async function tellInfoNeeded(r: ReferralDoc, message: string) {
+  if (!r.requestedBy) return;
+  await notify([r.requestedBy.userId], {
+    title: "We need one more thing for your request",
+    body: message,
+    href: "/patient/requests",
   });
 }
 
-/** Emails for an accepted referral: the participant's side, and a referrer with a portal account. */
+/** The email the person hears with when their referral is accepted. */
 export async function emailAccepted(r: ReferralDoc, services: string[]) {
   if (!mailConfigured()) return;
   const d = r.data;
-  const participant = `${d.participant.firstName} ${d.participant.lastName}`.trim();
   const to = (d.participant.email || d.booking?.email || "").trim();
   if (to) {
     const first = d.participant.email
@@ -400,24 +319,6 @@ export async function emailAccepted(r: ReferralDoc, services: string[]) {
       recipient: to,
     });
     await sendMail(to, mail.subject, mail.text, mail.html, mail.attachments);
-  }
-  if (r.referredBy) {
-    const { users } = await collections();
-    const referrer = await users.findOne(
-      { _id: r.referredBy.userId },
-      { projection: { email: 1, name: 1 } },
-    );
-    const email = referrer?.email?.trim();
-    if (email && email.toLowerCase() !== to.toLowerCase()) {
-      const mail = referralAcceptedEmail({
-        firstName: (referrer?.name ?? "").split(" ")[0] ?? "",
-        reference: r.reference,
-        services: [],
-        referredName: participant,
-        recipient: email,
-      });
-      await sendMail(email, mail.subject, mail.text, mail.html, mail.attachments);
-    }
   }
 }
 
@@ -471,18 +372,6 @@ export async function setStatus(
 }
 
 /** The submitter answers a request for information through their secure link. */
-export async function answerInfoRequest(token: string, answer: string, files: IncomingFile[]) {
-  await answerInfo(await byToken(token), answer, files);
-}
-
-/** A signed-in patient's own referral, found by its reference and their MRN. */
-export async function patientReferral(mrn: string, reference: string) {
-  const { referrals } = await collections();
-  const referral = await referrals.findOne({ reference, mrn });
-  if (!referral) throw new UserFacingError("Referral not found.", 404);
-  return referral;
-}
-
 export async function answerInfo(referral: ReferralDoc, answer: string, files: IncomingFile[]) {
   const open = referral.infoRequests.find((q) => !q.answeredAt);
   if (!open || referral.status !== "Needs Information") {
@@ -534,10 +423,6 @@ export async function answerInfo(referral: ReferralDoc, answer: string, files: I
     title: `Information received for ${referral.reference}`,
     body: "The request for information has been answered.",
   });
-}
-
-export async function withdrawByToken(token: string) {
-  await withdrawReferral(await byToken(token), "Withdrawn by the submitter");
 }
 
 export async function withdrawReferral(referral: ReferralDoc, reason: string) {
@@ -953,11 +838,10 @@ export async function referralAction(admin: UserDoc, id: ObjectId, action: Refer
       // Tell them, or the referral just waits. A failed email never undoes the request.
       await tellInfoNeeded(
         r,
-        action.items.map((i) => i.label),
-        action.message,
+        [action.items.map((i) => i.label).join(", "), action.message].filter(Boolean).join(". "),
       ).catch((e: unknown) =>
         serverLog(
-          `Referral info request email failed: ${e instanceof Error ? e.message : String(e)}`,
+          `Telling them about a referral question failed: ${e instanceof Error ? e.message : String(e)}`,
         ),
       );
       break;
@@ -1424,17 +1308,6 @@ async function accept(
     });
   }
   await publish(await adminIds(), "care", { clientId: clientId.toHexString() });
-  // Whoever referred them from their own portal gets them on their family list.
-  if (r.referredBy) {
-    await linkReferredPatient(
-      r.referredBy.userId,
-      clientId,
-      `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim(),
-      { id: admin._id, name: admin.name },
-    ).catch((e: unknown) =>
-      serverLog(`Referral family link failed: ${e instanceof Error ? e.message : String(e)}`),
-    );
-  }
   result.clientId = clientId.toHexString();
   return result;
 }
@@ -1624,24 +1497,4 @@ export async function aiReferralReview(id: ObjectId) {
       throw new UserFacingError(`AI isn't available: ${error.message}`, 409);
     throw new UserFacingError("The AI answer couldn't be read. Try again.", 409);
   }
-}
-
-/**
- * The app code before acceptance: with the email from the referral, it shows the referral's
- * progress in the patient app. Nothing personal is shown, as with the tracking link.
- */
-export async function referralByCode(email: string, code: string) {
-  const { referrals } = await collections();
-  const hash = sha256(code.trim().toUpperCase());
-  const e = email.trim().toLowerCase();
-  const r = await referrals.findOne({
-    "access.codeHash": hash,
-    "access.expiresAt": { $gt: new Date() },
-    $or: [
-      { "data.participant.email": e },
-      { "data.booking.email": e },
-      { "data.submitter.email": e },
-    ],
-  });
-  return r ? publicView(r) : null;
 }

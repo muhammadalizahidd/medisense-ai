@@ -248,13 +248,13 @@ function AppLinks() {
           key={a.href}
           href={a.href}
           title={`Open the ${a.label}`}
-          className="group flex h-8 items-center gap-1.5 rounded-full bg-surface pr-3 pl-1 text-caption font-semibold text-ink-900 shadow-lift ring-1 ring-border transition-all duration-(--duration-fast) hover:-translate-y-px hover:text-accent hover:no-underline hover:ring-accent/50 active:scale-[0.98]"
+          className="group flex h-8 items-center gap-1.5 rounded-full bg-surface px-1 text-caption font-semibold text-ink-900 shadow-lift ring-1 ring-border transition-all duration-(--duration-fast) hover:-translate-y-px hover:text-accent hover:no-underline hover:ring-accent/50 active:scale-[0.98] 2xl:pr-3"
         >
           <span className="grid size-6 place-items-center rounded-full bg-accent-fill text-on-accent transition-transform group-hover:scale-105">
             <a.icon className="size-3.5" aria-hidden="true" />
           </span>
-          <span className="hidden xl:inline">{a.short}</span>
-          <span className="sr-only xl:hidden">{a.label}</span>
+          <span className="hidden 2xl:inline">{a.short}</span>
+          <span className="sr-only 2xl:hidden">{a.label}</span>
         </Link>
       ))}
     </nav>

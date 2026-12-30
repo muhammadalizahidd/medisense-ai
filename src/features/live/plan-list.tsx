@@ -116,7 +116,7 @@ export function PlanList({
           },
         ]}
       />
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-52">
           <Select
             aria-label="State"
@@ -149,7 +149,7 @@ export function PlanList({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search plans"
-            placeholder="TP reference, participant, MRN or service"
+            placeholder="TP reference, patient, MRN or service"
             className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
           />
           {q && (
@@ -169,7 +169,7 @@ export function PlanList({
           <thead className={tableHead}>
             <tr>
               <th className={th}>Plan</th>
-              <th className={th}>Participant</th>
+              <th className={th}>Patient</th>
               <th className={th}>Clinician</th>
               <th className={th}>Goals</th>
               <th className={th}>Review</th>

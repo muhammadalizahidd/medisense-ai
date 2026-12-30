@@ -83,7 +83,7 @@ export function ClinicalWork() {
           size="lg"
           fluid
         >
-          <BookVisitPanel startWith="existing" onDone={() => setBooking(false)} />
+          <BookVisitPanel onDone={() => setBooking(false)} />
         </Sheet>
       )}
     </>

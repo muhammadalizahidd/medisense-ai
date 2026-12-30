@@ -8,10 +8,13 @@ import {
   duration,
   isHoliday,
   isWeekend,
+  mondayOf,
   nowMin,
   OPEN_MIN,
+  weekdayName,
 } from "./time";
 import { must } from "./time";
+import { visitKey } from "./visit-key";
 import {
   hrCounts,
   isChildVisit,
@@ -25,7 +28,8 @@ import {
   regionOfSuburb,
 } from "./people";
 import {
-  ME,
+  ADMINS,
+  CLINICAL_LEAD,
   SERVICE_NAME,
   type ChangeRequest,
   type Discipline,
@@ -42,6 +46,27 @@ export const therapistOf = (s: FlowState, id: string | null | undefined) =>
 export const patientOf = (s: FlowState, id: string | null | undefined) =>
   s.patients.find((p) => p.id === id);
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
+
+/** The office's admins and its clinical lead, from the staff accounts. */
+export const adminsOf = (s: FlowState): readonly string[] =>
+  s.team?.admins.length ? s.team.admins : ADMINS;
+export const leadOf = (s: FlowState) => s.team?.lead || CLINICAL_LEAD;
+
+/** Accepted services nobody has said yes to. Referrals from before this was kept have none marked. */
+export const unmatched = (r: Referral) =>
+  r.services.filter((x) => x.decision === "accept" && !x.therapistId);
+/** The service being offered now, or the next one to offer. */
+export const serviceToMatch = (r: Referral) =>
+  r.services.find((x) => x.discipline === r.offer?.discipline && !x.therapistId) ??
+  unmatched(r)[0] ??
+  r.services.find((x) => x.decision === "accept") ??
+  r.services[0];
+/** The first place on the referral that a visit can be booked at. */
+export const firstPlace = (r: Referral): Place => {
+  const asked = r.visitsAt.split(" and ").map((x) => x.trim())[0] ?? "";
+  if (asked === "Home" || asked === "School" || asked === "Telehealth") return asked;
+  return asked ? "Community" : "Home";
+};
 
 /** The one action a referral row offers. */
 export function nextAction(r: Referral) {
@@ -203,7 +228,8 @@ export function changeCounts(s: FlowState) {
   return {
     new: s.changes.filter((c) => c.status === "new").length,
     waiting: s.changes.filter((c) => c.status === "waiting").length,
-    doneWeek: 9 + s.changes.filter((c) => c.status === "done" || c.status === "declined").length,
+    bookings: (s.bookingRequests ?? []).filter((b) => b.status === "new").length,
+    doneWeek: s.changes.filter((c) => c.doneD !== undefined && c.doneD >= mondayOf(0)).length,
   };
 }
 
@@ -265,6 +291,10 @@ export type NeedsItem = {
   rank: number;
 };
 
+/** Booked here, but the therapist's own schedule already has something at that time. */
+export const isClash = (v: Visit) =>
+  !v.liveId && v.status === "booked" && v.d >= 0 && !!v.clash && v.clash === visitKey(v);
+
 /** Items from every queue that are due today, overdue or have no owner, most urgent first. */
 export function needsYouToday(s: FlowState): NeedsItem[] {
   const items: NeedsItem[] = [];
@@ -277,11 +307,11 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       tone: "over",
       patient: i.patient,
       title: "NDIS reportable? Decision needed",
-      sub: `${i.title.split(" · ")[0]} ${i.title.split(" · ")[1] ?? ""} · with Neil Hensley`,
+      sub: `${i.title.split(" · ")[0]} ${i.title.split(" · ")[1] ?? ""} · with ${leadOf(s)}`,
       badge: { label: `${i.openDays} days open`, tone: "over" },
       action: "Escalate",
       href: "/care/oversight",
-      owner: ME,
+      owner: null,
       rank: 0,
     });
   }
@@ -299,7 +329,7 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
         ? { label: `Since ${dayShort(e.receivedD)}`, tone: "over" }
         : { label: `New ${clock(e.receivedMin)}`, tone: "available" },
       action: "Check",
-      href: `/care/referrals/email?id=${encodeURIComponent(e.id)}`,
+      href: `/care/intake?who=${encodeURIComponent(e.id)}`,
       owner: null,
       rank: late ? 1 : 5,
     });
@@ -333,7 +363,7 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
           ? { label: `${wait} business day${wait === 1 ? "" : "s"}`, tone: "over" }
           : { label: `New ${clock(r.receivedMin)}`, tone: "available" },
       action: "Assign to me",
-      href: `/care/referrals/${r.id}`,
+      href: `/care/intake?who=${r.id}`,
       owner: null,
       rank: wait >= 1 ? 1 : 6,
     });
@@ -352,8 +382,26 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
         : { label: `New ${clock(c.receivedMin)}`, tone: "available" },
       action: "Open",
       href: `/care/operations/changes?id=${c.id}`,
-      owner: c.from.via.includes("Sam") ? "Sam Rivera" : ME,
+      owner: null,
       rank: dueToday ? 2 : 5,
+    });
+  }
+  for (const b of (s.bookingRequests ?? []).filter((x) => x.status === "new")) {
+    const late = businessDaysBetween(b.receivedD, 0) >= 1;
+    items.push({
+      id: b.id,
+      kind: "Change request",
+      tone: "available",
+      patient: b.patient,
+      title: `Asked for a ${b.discipline} visit`,
+      sub: `${b.from.name} · patient portal`,
+      badge: late
+        ? { label: "Due today", tone: "watch" }
+        : { label: `New ${clock(b.receivedMin)}`, tone: "available" },
+      action: "Open",
+      href: `/care/operations/changes?show=bookings&id=${b.id}`,
+      owner: null,
+      rank: late ? 2 : 5,
     });
   }
   for (const m of s.missed.filter((x) => x.status === "new")) {
@@ -370,7 +418,7 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       badge: { label: `New ${clock(m.whenMin ?? 9 * 60)}`, tone: "available" },
       action: m.next.title,
       href: `/care/operations/missed?id=${m.id}`,
-      owner: "Sam Rivera",
+      owner: null,
       rank: 4,
     });
   }
@@ -387,9 +435,24 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
       sub: `Answer by ${dayShort(o.answerByD)} ${clock(o.answerByMin)}`,
       badge: { label: "Waiting", tone: "watch" },
       action: "Open",
-      href: `/care/referrals/${r.id}/match`,
-      owner: ME,
+      href: `/care/intake?who=${r.id}`,
+      owner: r.owner,
       rank: 7,
+    });
+  }
+  for (const v of s.visits.filter(isClash)) {
+    items.push({
+      id: `${v.id}-clash`,
+      kind: "Visit clash",
+      tone: "over",
+      patient: v.patient,
+      title: "Another visit holds this time",
+      sub: `${therapistOf(s, v.therapistId)?.name ?? "Therapist"} · ${dayShort(v.d)} ${clock(v.start)}`,
+      badge: { label: v.d <= 1 ? "Due today" : "To move", tone: v.d <= 1 ? "over" : "watch" },
+      action: "Open",
+      href: `/care/schedule?visit=${v.id}`,
+      owner: null,
+      rank: v.d <= 1 ? 1 : 3,
     });
   }
   return items.sort((a, b) => a.rank - b.rank);
@@ -398,51 +461,70 @@ export function needsYouToday(s: FlowState): NeedsItem[] {
 /* Matching: must-haves hide a therapist; the rest are ranked by travel and room. */
 export type MatchResult = {
   therapist: Therapist;
-  minutes: number;
-  km: number;
+  /** The suburb is one they already go to, not only in their region. */
+  covers: boolean;
   firstFree: { d: number; start: number } | null;
   then: string;
 };
 
-export function matchFor(s: FlowState, r: Referral, discipline: Discipline) {
+const freqWords = (r: Referral, d: Discipline) => {
+  const freq = r.services.find((x) => x.discipline === d)?.freq.toLowerCase() ?? "";
+  return ["weekly", "fortnightly", "monthly"].includes(freq) ? freq : "more visits";
+};
+
+/** An assessment, which is what a first visit usually is. */
+export const FIRST_VISIT_MIN = 90;
+
+/** Children are seen after school; anyone else from the start of the day. */
+export const freeFrom = (r: Referral) => (r.age < 18 ? 15 : 9) * 60;
+
+export function matchFor(
+  s: FlowState,
+  r: Referral,
+  discipline: Discipline,
+  visit: { place?: Place; length?: number } = {},
+) {
+  const place = visit.place ?? firstPlace(r);
   const child = r.age < 18;
   const same = s.therapists.filter((t) => t.discipline === discipline);
   const hidden: { therapist: Therapist; reason: string }[] = [];
   const shown: MatchResult[] = [];
   for (const t of same) {
     let reason: string | null = null;
-    const blocked = personBlock(t, { program: r.program, child, place: "Home", d: 1 });
+    const blocked = personBlock(t, { program: r.program, child, place, d: 1 });
     if (blocked) reason = blocked;
     else if (t.status === "paused") reason = "not taking new patients";
     else if (child && !t.children) reason = "doesn't work with children";
     else if (t.area !== regionOfSuburb(r.suburb)) reason = `works in ${regionLabel(t.area)}`;
     else if (!t.programs.includes(r.program)) reason = `doesn't deliver ${r.program}`;
-    else if (t.room <= 0) reason = "no room for a new client";
+    else if (t.room <= 0) reason = "no room for a new patient";
     if (reason) {
       hidden.push({ therapist: t, reason });
       continue;
     }
-    const seed = [...t.id].reduce((n, ch) => n + ch.charCodeAt(0), 0);
-    const minutes = t.covers.includes(r.suburb) ? 12 + (seed % 4) * 3 : 18 + (seed % 5) * 2;
-    const km = Math.round(minutes * 0.6);
-    const firstFree = firstFreeAfter(s, t.id, 15 * 60, 90);
+    const firstFree = firstFreeAfter(s, t.id, freeFrom(r), visit.length ?? FIRST_VISIT_MIN);
     shown.push({
       therapist: t,
-      minutes,
-      km,
+      covers: t.covers.includes(r.suburb),
       firstFree,
-      then: firstFree ? `then every 2nd ${dayShort(firstFree.d).slice(0, 3)}` : "",
+      then: firstFree ? `then ${freqWords(r, discipline)} on ${weekdayName(firstFree.d)}` : "",
     });
   }
-  shown.sort((a, b) => a.minutes - b.minutes || b.therapist.room - a.therapist.room);
+  shown.sort((a, b) => Number(b.covers) - Number(a.covers) || b.therapist.room - a.therapist.room);
   return { shown, hidden, total: same.length };
 }
 
-/** The first working day from tomorrow where a therapist is free at or after `from` for `length`. */
-export function firstFreeAfter(s: FlowState, therapistId: string, from: number, length: number) {
+/** The first working day from `fromD` where a therapist is free at or after `from` for `length`. */
+export function firstFreeAfter(
+  s: FlowState,
+  therapistId: string,
+  from: number,
+  length: number,
+  fromD = 1,
+) {
   const t = therapistOf(s, therapistId);
   if (!t) return null;
-  for (let d = 1; d < 40; d += 1) {
+  for (let d = fromD; d < fromD + 39; d += 1) {
     if (isWeekend(d) || isHoliday(d)) continue;
     const day = visitsOn(s, d).filter(
       (v) => v.therapistId === therapistId && v.status !== "cancelled",
@@ -598,7 +680,7 @@ export function bookingChecks(s: FlowState, b: BookingInput): BookingCheck[] {
       id: "travel",
       label: "Travel fits",
       ok: gapIn >= travelIn && gapOut >= travelOut,
-      sub: `${travelIn} min in${after ? `, ${travelOut} min to the next visit` : ""}`,
+      sub: `Allows ${travelIn} min in${after ? `, ${travelOut} min to the next visit` : ""}`,
     },
     {
       id: "hours",
@@ -646,7 +728,7 @@ export function bookingChecks(s: FlowState, b: BookingInput): BookingCheck[] {
 export function notOffered(s: FlowState, b: BookingInput) {
   const patient = patientOf(s, b.patientId);
   const chosen = therapistOf(s, b.therapistId);
-  const discipline = patient?.discipline ?? chosen?.discipline;
+  const discipline = chosen?.discipline ?? patient?.discipline;
   const child = isChildVisit(s, { patientId: b.patientId, program: patient?.program });
   const area = regionOfSuburb(patient?.suburb);
   return s.therapists.flatMap((t) => {

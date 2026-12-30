@@ -5,7 +5,7 @@ import { FundingOverview } from "@/features/live/funding-overview";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Funding and agreements · Medisense" };
+export const metadata: Metadata = { title: "Plans and agreements · Medisense" };
 
 async function FundingContent() {
   if (!(await requirePageUser("/care/funding", "admin"))) return <OfflinePage />;

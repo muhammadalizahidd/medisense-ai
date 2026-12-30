@@ -15,7 +15,6 @@ import {
 import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
 import { nextAptRef } from "./apt-ref";
 import { collections } from "./db";
-import { linkReferredPatient } from "./family";
 import { UserFacingError } from "./http";
 import {
   accountEmailFor,
@@ -468,14 +467,6 @@ export async function acceptFromIntake(
   );
   // Visits held while this referral was reviewed are confirmed, or sent to the clinician to accept.
   await releaseHeldVisits(r._id, admin);
-  if (r.referredBy) {
-    await linkReferredPatient(r.referredBy.userId, clientId, fullName(data), {
-      id: admin._id,
-      name: admin.name,
-    }).catch((e: unknown) =>
-      serverLog(`Referral family link failed: ${e instanceof Error ? e.message : String(e)}`),
-    );
-  }
   await tellAccepted(admin, {
     reference: r.reference,
     clientId,

@@ -125,7 +125,7 @@ export function RecordList({
         onChange={setDiscipline}
         noun="patient"
       />
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         {therapist && (
           <div
             className="flex rounded-control border border-border-strong p-0.5"

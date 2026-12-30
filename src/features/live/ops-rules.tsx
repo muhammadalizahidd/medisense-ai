@@ -53,7 +53,7 @@ export function RulesTab({ hub }: { hub: OpsHubDto }) {
   const rows = hub.rules.filter((r) => !status || r.status === status);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         {["", "Active", "Paused", "Draft", "Archived"].map((s) => (
           <button
             key={s || "all"}
@@ -156,7 +156,7 @@ export function RunLogTab({ hub, onDone }: { hub: OpsHubDto; onDone: () => void 
     .slice(0, 30);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-60">
           <Select
             aria-label="Rule"

@@ -18,6 +18,9 @@ export const accessScopes = [
 ] as const;
 export type AccessScope = (typeof accessScopes)[number];
 
+/** What a part is called on screen. The portal shows funding, never payments, so it says so. */
+export const scopeLabel = (s: string) => (s === "Payments" ? "Funding" : s);
+
 export const linkRequestSchema = z.object({
   mrn: z
     .string()
@@ -50,6 +53,8 @@ export type FamilyPatientDto = {
   active: boolean;
   nextVisit: { start: string; discipline: string; therapistName: string } | null;
   upcoming: number;
+  /** Their next visits, for the list of everyone. Empty when visits aren't shared. */
+  visits: { id: string; start: string; service: string; clinician: string; mode: string }[];
 };
 
 export type FamilyDto = {

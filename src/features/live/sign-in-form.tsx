@@ -6,7 +6,7 @@ import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "re
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { api, sessionChanged } from "@/lib/live/client";
-import type { PublicReferralDto, SessionUser } from "@/lib/live/types";
+import type { SessionUser } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
 import { EmailCodeForm } from "./email-code-form";
 import { PASSWORD_MIN } from "@/lib/live/password";
@@ -51,7 +51,6 @@ const inputBare =
 /** Staff sign in with email and password; patients and families with their MRN. */
 export function SignInForm({
   onSignedIn,
-  onPending,
   initialMode = "sign-in",
   initialEmail = "",
   initialCode = "",
@@ -63,8 +62,6 @@ export function SignInForm({
   onWhoChange,
 }: {
   onSignedIn: (user: SessionUser) => void;
-  /** A referral code whose referral isn't accepted yet: show its progress instead. */
-  onPending?: (referral: PublicReferralDto, credentials: { email: string; code: string }) => void;
   initialMode?: Mode;
   initialEmail?: string;
   initialCode?: string;
@@ -116,18 +113,12 @@ export function SignInForm({
     }
     setBusy(true);
     try {
-      const result = await api<{
-        user?: SessionUser;
-        pending?: boolean;
-        referral?: PublicReferralDto;
-      }>(activating ? "/api/auth/activate" : "/api/auth/login", {
-        body: activating ? { email, code } : { email, password },
-      });
-      if (result.pending && result.referral) {
-        onPending?.(result.referral, { email, code });
-        setBusy(false);
-        return;
-      }
+      const result = await api<{ user?: SessionUser }>(
+        activating ? "/api/auth/activate" : "/api/auth/login",
+        {
+          body: activating ? { email, code } : { email, password },
+        },
+      );
       sessionChanged();
       if (result.user?.mustChangePassword) {
         setPending(result.user);
@@ -327,6 +318,10 @@ export function SignInForm({
             New to Medisense?{" "}
             <Link href="/register" className="si-link">
               Create an account
+            </Link>{" "}
+            or{" "}
+            <Link href="/guest" className="si-link">
+              continue as a guest
             </Link>
           </p>
         )}
@@ -359,8 +354,8 @@ export function SignInForm({
       )}
       {activating && (
         <p className="rounded-control bg-accent-tint px-3 py-2 text-caption text-ink-700">
-          Enter the email address the referral uses and your medical record number (MRN). Before the
-          referral is accepted this shows its progress; after that it opens your app.
+          Enter the email address the referral uses and your medical record number (MRN). It opens
+          your app once the referral is accepted.
         </p>
       )}
       <IconField id="email" label="Email" icon={<Mail className="size-4" />}>

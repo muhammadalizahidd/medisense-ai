@@ -87,7 +87,6 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
         className={cn("flex flex-wrap items-end justify-between gap-4", embedded && "sr-only")}
       >
         <div>
-          <p className="label-caps text-ink-500">Live care · AI work agent</p>
           <h1 className="type-display text-h1 text-ink-900">Work agent</h1>
           <p className="mt-1 max-w-180 text-small text-ink-700">
             Ask about intake, allocation, scheduling, funding, billing or today&apos;s priorities.
@@ -106,7 +105,7 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
           <div className="flex-1">
             <p className="text-section text-ink-900">Today&apos;s operations briefing</p>
             <p className="text-caption text-ink-500">
-              Ordered by the daily operations SOP · counts link to the records
+              Most urgent first. Each count opens its records.
             </p>
           </div>
           <Button variant="secondary" size="sm" onClick={() => ask("Give me today's briefing")}>
@@ -196,7 +195,7 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
                 ))}
               </div>
             )}
-            <div className="flex items-center gap-2 rounded-card border border-border-strong bg-surface p-1.5 pl-3 shadow-lift focus-within:border-accent-fill">
+            <div className="flex items-center gap-2 rounded-card border border-border-strong bg-surface p-1.5 pl-3 focus-within:border-accent-fill">
               <label htmlFor="agent-q" className="sr-only">
                 Ask the work agent
               </label>
@@ -255,14 +254,10 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
                       className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-140 hover:bg-sunken disabled:opacity-60"
                     >
                       <IconBadge icon={look.icon} tone={look.tone} size={30} />
-                      <span className="w-9 flex-none font-mono text-caption text-ink-500">
-                        {f.no}
-                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-small font-semibold text-ink-900">
                           {f.title}
                         </span>
-                        <span className="block text-caption text-ink-500">{f.module}</span>
                       </span>
                     </button>
                   </li>

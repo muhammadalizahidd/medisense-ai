@@ -7,7 +7,7 @@ import {
   nowMin,
   yearOf,
 } from "./time";
-import type { FlowState, Visit } from "./types";
+import type { CloseOffItem, FlowState, Referral, Visit } from "./types";
 
 const DAY_KEY = /^(d|[a-z][A-Za-z]*D)$/;
 
@@ -26,6 +26,17 @@ function shift<T>(value: T, by: number): T {
 /** The close-off queue entry for a visit whose day ended without one. */
 export const closeOffId = (visitId: string) => `CO-${visitId}`;
 
+/** What is left to finish on a past visit nobody closed off. */
+export const closeOffFor = (v: Visit): CloseOffItem => ({
+  id: closeOffId(v.id),
+  therapistId: v.therapistId,
+  patient: v.patient,
+  bdAgo: businessDaysBetween(v.d, 0),
+  type: v.type,
+  place: v.place,
+  startedNotEnded: v.startedMin !== undefined,
+});
+
 /** The state under today's day 0. Nothing is reset except the counts of one day, week or month. */
 function toToday(state: FlowState, by: number): FlowState {
   const next = shift(state, by);
@@ -43,19 +54,56 @@ function toToday(state: FlowState, by: number): FlowState {
   const waiting = new Set(next.closeOff.map((c) => c.id));
   for (const v of next.visits) {
     if (v.example || v.d >= 0 || v.status !== "booked" || v.closedOff) continue;
-    const id = closeOffId(v.id);
-    if (waiting.has(id)) continue;
-    next.closeOff.push({
-      id,
-      therapistId: v.therapistId,
-      patient: v.patient,
-      bdAgo: businessDaysBetween(v.d, 0),
-      type: v.type,
-      place: v.place,
-      startedNotEnded: v.startedMin !== undefined,
-    });
+    if (!waiting.has(closeOffId(v.id))) next.closeOff.push(closeOffFor(v));
   }
+  chase(next, passed);
   return next;
+}
+
+/** Business days past the visit when a close-off is late, and when the clinical lead is told. */
+const LATE_AFTER = 2;
+const LEAD_AFTER = 7;
+
+/** Once a visit is late its therapist is reminded; after five more business days the lead is told. */
+function chase(s: FlowState, passed: number) {
+  const crossed = (bdAgo: number, line: number) => bdAgo > line && bdAgo - passed <= line;
+  const say = (id: string, to: string, title: string, body: string) => {
+    if (!s.notices.some((n) => n.id === id))
+      s.notices.unshift({ id, to, title, body, d: 0, min: nowMin() });
+  };
+  const day = flowDay();
+  for (const t of s.therapists) {
+    const theirs = s.closeOff.filter((c) => c.therapistId === t.id);
+    const late = theirs.filter((c) => crossed(c.bdAgo, LATE_AFTER));
+    if (late.length) {
+      const what = `${late.length} visit${late.length === 1 ? "" : "s"} late`;
+      s.reminders.push({
+        therapistId: t.id,
+        text: "Automatic reminder",
+        sub: what,
+        d: 0,
+        by: "auto",
+      });
+      say(
+        `N-late-${t.id}-${day}`,
+        t.id,
+        "Visits to close off",
+        `${what}: ${late.map((c) => c.patient).join(", ")}.`,
+      );
+    }
+    const old = theirs.filter((c) => crossed(c.bdAgo, LEAD_AFTER - 1));
+    if (old.length) {
+      const what = `${old.length} visit${old.length === 1 ? "" : "s"} 5 or more business days late`;
+      s.reminders.push({
+        therapistId: t.id,
+        text: "Clinical lead told",
+        sub: what,
+        d: 0,
+        by: "lead",
+      });
+      say(`N-lead-${t.id}-${day}`, "lead", `${t.name}: visits not closed off`, `${what}.`);
+    }
+  }
 }
 
 /** An example visit as it stands now, or the same object when nothing changed. */
@@ -66,13 +114,50 @@ function played(v: Visit): Visit {
   return v;
 }
 
+/** An offer nobody answered in time goes back to admin, and the time held for it is let go. */
+function lapse(s: FlowState): FlowState {
+  const late = (r: Referral) =>
+    r.offer?.status === "waiting" &&
+    (r.offer.answerByD < 0 || (r.offer.answerByD === 0 && r.offer.answerByMin <= nowMin()));
+  if (!s.referrals.some(late)) return s;
+  const next = structuredClone(s);
+  for (const r of next.referrals.filter(late)) {
+    const o = r.offer;
+    if (!o) continue;
+    const t = next.therapists.find((x) => x.id === o.therapistId);
+    next.visits = next.visits.filter((v) => v.id !== o.visitId);
+    r.pastOffers = [
+      { therapistId: o.therapistId, outcome: "no-answer", sentD: o.sentD, endedD: 0 },
+      ...(r.pastOffers ?? []),
+    ];
+    r.offer = undefined;
+    r.stage = "ready";
+    const pt = next.patients.find((p) => p.id === r.patientId);
+    if (pt?.status === "offered") pt.status = "needs-therapist";
+    const text = `${t?.name ?? "The therapist"} didn't answer the offer. Back with admin.`;
+    r.activity.push({ text, d: 0, min: nowMin() });
+    // The same id wherever this runs, so the notice is never there twice.
+    const id = `N-lapsed-${r.id}-${o.visitId ?? o.therapistId}`;
+    if (!next.notices.some((n) => n.id === id))
+      next.notices.unshift({
+        id,
+        to: "admin",
+        title: "Offer not answered",
+        body: `${r.first} ${r.last}: ${text}`,
+        d: 0,
+        min: nowMin(),
+      });
+  }
+  return next;
+}
+
 /**
  * The saved state as it stands at this moment: moved to today, with the example visits up to date.
  * Returns the same object when there is nothing to change.
  */
 export function rollForward(state: FlowState): FlowState {
   const by = state.seededFor ? dayFromIso(state.seededFor) : 0;
-  const today = by === 0 ? state : toToday(state, by);
+  const today = lapse(by === 0 ? state : toToday(state, by));
   const visits = today.visits.map(played);
   return visits.every((v, i) => v === today.visits[i]) ? today : { ...today, visits };
 }

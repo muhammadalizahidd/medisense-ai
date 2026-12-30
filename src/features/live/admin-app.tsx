@@ -45,7 +45,7 @@ import { useNow, useResource, useSession } from "@/lib/live/client";
 import type { ScheduleBoardDto, ScheduleEventDto } from "@/lib/live/scheduling";
 import { greetingAt, timeOfDay } from "@/lib/live/time";
 import type { ConversationDto, SessionUser, DemoAccount } from "@/lib/live/types";
-import { navigationFor } from "@/lib/navigation";
+import { adminPagesFor } from "@/lib/navigation";
 import { AgentAnswer, agentCall } from "./agent-ui";
 import { BookingAgent } from "./booking-agent";
 import { ChatOverlay } from "./chat-overlay";
@@ -208,7 +208,7 @@ function quickBook(ctx: Ctx) {
   ctx.open(
     <AppSheet size="large" title="Book a Visit" onClose={ctx.close}>
       <div data-admin-book>
-        <BookVisitPanel mode="add" />
+        <BookVisitPanel mode="book" />
       </div>
     </AppSheet>,
   );
@@ -600,7 +600,7 @@ function ScheduleTab({ ctx }: { ctx: Ctx }) {
           <div aria-hidden="true" className="h-16" />
         </div>
       </AppPage>
-      <CornerAction label="Book someone new" onClick={() => quickBook(ctx)} />
+      <CornerAction label="Book a visit" onClick={() => quickBook(ctx)} />
     </>
   );
 }
@@ -1072,20 +1072,14 @@ function OpsChat() {
 
 /* One colour and icon per portal group. The live group names come first; the older names stay. */
 const sectionTone: Record<string, BadgeTone> = {
-  Home: "accent",
-  Care: "blue",
-  "Sessions and notes": "teal",
-  "Finance and HR": "green",
+  Everyday: "accent",
+  "Work & approvals": "orange",
+  Clinical: "teal",
+  Calendar: "violet",
+  Therapists: "blue",
+  "Funding & billing": "green",
   Reports: "orange",
   Settings: "indigo",
-  Patients: "blue",
-  Therapists: "teal",
-  Scheduling: "violet",
-  Finance: "green",
-  "Operations and AI": "orange",
-  Administration: "indigo",
-  Apps: "ink",
-  Account: "ink",
 };
 
 const sectionIcon: Record<string, IconRef> = {
@@ -1175,9 +1169,7 @@ function MessagesTab({ ctx }: { ctx: Ctx }) {
 
 function WorkTab({ ctx }: { ctx: Ctx }) {
   const [query, setQuery] = useState("");
-  const all = navigationFor("Admin", pageAccessFor(ctx.user)).filter(
-    (g) => g.live && g.group !== "Account" && g.group !== "Apps",
-  );
+  const all = adminPagesFor(pageAccessFor(ctx.user));
   const count = all.reduce((n, g) => n + g.items.length, 0);
   const q = query.trim().toLowerCase();
   const sections = all
@@ -1211,9 +1203,9 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
             <AppRow
               icon="newPatient"
               tone="accent"
-              title="Book someone new"
-              subtitle="A name and phone are enough"
-              onClick={() => quickBook(ctx)}
+              title="Add a Patient"
+              subtitle="Opens the intake form"
+              onClick={() => ctx.web("Intake", "/care/intake?who=new")}
             />
           </AppList>
         )}
@@ -1250,9 +1242,7 @@ function WorkTab({ ctx }: { ctx: Ctx }) {
 /* ------------------------------------------------------------------ me */
 
 function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
-  const sections = navigationFor("Admin", pageAccessFor(ctx.user)).filter(
-    (g) => g.live && g.group !== "Account",
-  );
+  const sections = adminPagesFor(pageAccessFor(ctx.user));
   const pages = sections.reduce((n, g) => n + g.items.length, 0);
   const superAdmin = ctx.user.staffRoles.includes("Super Admin");
   return (
@@ -1306,8 +1296,8 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
             <AppRow
               icon="shield"
               tone="indigo"
-              title="User control"
-              onClick={() => ctx.web("User control", "/care/users")}
+              title="Users and roles"
+              onClick={() => ctx.web("Users and roles", "/care/users")}
             />
           )}
         </AppList>
@@ -1344,8 +1334,8 @@ function MeTab({ ctx, onSignedOut }: { ctx: Ctx; onSignedOut: () => void }) {
         <p className="text-small text-ink-500">
           Menus follow your responsibilities.{" "}
           {superAdmin
-            ? "You manage everyone's in User control."
-            : "A Super Admin changes them in User control."}
+            ? "You manage everyone's in Users and roles."
+            : "A Super Admin changes them in Users and roles."}
         </p>
       </AppSection>
     </AppPage>

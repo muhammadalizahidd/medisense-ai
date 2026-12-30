@@ -61,7 +61,7 @@ import { todayInput } from "@/lib/live/time";
 type Data = { overview: FundingOverviewDto };
 
 const tabs = [
-  { id: "participants", label: "Participants" },
+  { id: "participants", label: "Patients" },
   { id: "alerts", label: "Alerts", alert: true },
   { id: "agreements", label: "Service agreements" },
   { id: "payers", label: "Payer directory" },
@@ -95,11 +95,11 @@ export function FundingOverview() {
     <>
       <PageHeader
         eyebrow="Live care"
-        title="Funding and agreements"
+        title="Plans and agreements"
         actions={
           <div className="flex items-center gap-3">
             <span className="hidden text-caption text-ink-500 lg:inline">
-              Verification and claims are simulated: no NDIA connection
+              No NDIA connection yet: staff check plans and send claims
             </span>
             <LiveBadge />
           </div>
@@ -108,7 +108,7 @@ export function FundingOverview() {
       <MetricBand
         label="Funding summary"
         metrics={[
-          { label: "Participants with a plan", value: o.counts.plans },
+          { label: "Patients with a plan", value: o.counts.plans },
           {
             label: "Plan evidence verified",
             value: o.counts.verified,
@@ -188,13 +188,13 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
   const filtering = Boolean(query || management || evidence || booking);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <label className="flex h-9 w-72 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
           <Search className="size-4 text-ink-500" aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search participants"
+            aria-label="Search patients"
             placeholder="Search name, MRN or plan"
             className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
           />
@@ -259,9 +259,7 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
       <TableFrame>
         {rows.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6">
-            <EmptyNote
-              title={o.rows.length ? "No participants match." : "No NDIS participants yet."}
-            >
+            <EmptyNote title={o.rows.length ? "No patients match." : "No NDIS patients yet."}>
               {o.rows.length
                 ? "Try another filter."
                 : "Accepting an NDIS referral creates its funding draft."}
@@ -269,9 +267,9 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
           </div>
         ) : (
           <table className="w-full min-w-[980px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Participant</th>
+                <th className={th}>Patient</th>
                 <th className={th}>Plan and management</th>
                 <th className={th}>Plan ends</th>
                 <th className={th}>Evidence</th>
@@ -318,7 +316,7 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
                             : "text-ink-500",
                         )}
                       >
-                        {r.end ? relativeDays(r.daysToEnd) : "Participant to confirm"}
+                        {r.end ? relativeDays(r.daysToEnd) : "Patient to confirm"}
                       </span>
                     </td>
                     <td className={td}>
@@ -542,7 +540,7 @@ function AgreementsTab({ o }: { o: FundingOverviewDto }) {
   const rows = o.agreements.filter((a) => !status || a.status === status);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-52 flex-none">
           <Select
             aria-label="Agreement status"
@@ -568,7 +566,7 @@ function AgreementsTab({ o }: { o: FundingOverviewDto }) {
           </Select>
         </div>
         <span className="text-caption text-ink-500">
-          New agreements start from a participant&apos;s funding record.
+          New agreements start from a patient&apos;s funding record.
         </span>
         <span className="ml-auto text-caption text-ink-500">
           Showing {rows.length} of {o.agreements.length}
@@ -578,15 +576,15 @@ function AgreementsTab({ o }: { o: FundingOverviewDto }) {
         {rows.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6">
             <EmptyNote title="No service agreements yet.">
-              Open a participant and choose New agreement.
+              Open a patient and choose New agreement.
             </EmptyNote>
           </div>
         ) : (
           <table className="w-full min-w-[920px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Agreement</th>
-                <th className={th}>Participant</th>
+                <th className={th}>Patient</th>
                 <th className={th}>Signatory</th>
                 <th className={th}>Period</th>
                 <th className={cn(th, "text-right")}>Estimate</th>
@@ -676,7 +674,7 @@ export function PayersTab({
   const rows = o.payers.filter((p) => !kind || p.kind === kind);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-56 flex-none">
           <Select
             aria-label="Payer type"
@@ -708,7 +706,7 @@ export function PayersTab({
           </div>
         ) : (
           <table className="w-full min-w-[980px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Payer</th>
                 <th className={th}>Type</th>
@@ -947,13 +945,13 @@ export function PayerSheet({
         {p.kind === "Self-managed payer" && (
           <>
             <div className="flex flex-col gap-1">
-              <span className="text-caption font-semibold text-ink-700">Participant</span>
+              <span className="text-caption font-semibold text-ink-700">Patient</span>
               <Select
-                aria-label="Participant"
+                aria-label="Patient"
                 value={p.clientId}
                 onChange={(e) => set("clientId", e.target.value)}
               >
-                <option value="">Choose the participant</option>
+                <option value="">Choose the patient</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -966,7 +964,7 @@ export function PayerSheet({
               value={p.authority}
               onChange={(v) => set("authority", v)}
               error={errors.authority}
-              placeholder="For example: participant, or plan nominee (verified)"
+              placeholder="For example: patient, or plan nominee (verified)"
               required
             />
           </>
@@ -1076,7 +1074,7 @@ function PayerActionSheet({
         {kind === "verify" && (
           <p className="rounded-control bg-canvas px-3 py-2.5 text-small text-ink-700">
             Confirm {payer.email || "the contact"} belongs to {payer.name} and may receive invoices
-            for these participants.
+            for these patients.
           </p>
         )}
         {kind === "inactivate" && (
@@ -1164,7 +1162,7 @@ function CatalogueTab({
       </div>
       <TableFrame>
         <table className="w-full min-w-[1080px] text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
+          <thead className="border-b border-border bg-sunken label-caps">
             <tr>
               <th className={th}>Support item</th>
               <th className={th}>Unit</th>
@@ -1516,7 +1514,7 @@ function PolicyTab({
           />
           <div className="md:col-span-2">
             <Choice
-              label="When a participant declines a non-mandatory agreement"
+              label="When a patient declines a non-mandatory agreement"
               options={
                 [
                   "Proceed with documented verbal agreement",
@@ -1535,7 +1533,7 @@ function PolicyTab({
             "Price limits apply to plan- and agency-managed supports; self-managed lines are not held to them.",
             "Agreements over the review amount, above a price limit, or changing a price need a second person to approve.",
             "Written agreements are compulsory for SDA accommodation providers. Medisense assesses SDA housing; it doesn't provide SDA.",
-            "Claims and e-signatures are simulated. Nothing is sent to the NDIA.",
+            "Nothing is sent to the NDIA from here. Staff send claims in the NDIA portal.",
           ].map((t) => (
             <li key={t} className="flex gap-2.5">
               <Check className="mt-0.5 size-4 flex-none text-accent" aria-hidden="true" />

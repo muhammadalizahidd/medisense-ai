@@ -173,7 +173,7 @@ function TaskView({ d, reload, back }: { d: Detail; reload: () => void; back: st
                 ["Due", `${when(t.dueAt)} (${dueIn(t.dueAt, now)})`],
                 ["SLA", t.sla],
                 ["Created", when(t.createdAt)],
-                ["Participant", t.participant ?? "—"],
+                ["Patient", t.participant ?? "—"],
                 ["Service", t.service ?? "—"],
                 ["Location", t.locationType ?? "—"],
               ].map(([k, v]) => (
@@ -258,7 +258,7 @@ function TaskView({ d, reload, back }: { d: Detail; reload: () => void; back: st
               icon={StickyNote}
               title="Linked messages and approvals"
               flush
-              action={<DemoNote>Simulated delivery</DemoNote>}
+              action={<DemoNote>No service connected</DemoNote>}
             >
               <ul className="divide-y divide-border">
                 {d.messages.map((m) => (
@@ -457,7 +457,7 @@ function Attachments({
     <FCard
       icon={Paperclip}
       title="Attachments"
-      sub="PDF, images, Word or text up to 10 MB · file contents aren't stored in this demo"
+      sub="Records the name and size of a file kept elsewhere; the file itself isn't stored"
     >
       <ul className="flex flex-col gap-1.5 text-small">
         {t.attachments.length === 0 && <li className="text-ink-500">None.</li>}

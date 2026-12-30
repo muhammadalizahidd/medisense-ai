@@ -17,7 +17,6 @@ import {
   RefreshCcw,
   Share2,
   ShieldAlert,
-  Square,
   TriangleAlert,
   UserCheck,
   X,
@@ -44,6 +43,7 @@ import {
   type DocSection,
   type TranscriptSeg,
 } from "@/lib/live/docs";
+import { useDictation } from "@/features/case-notes/use-dictation";
 import { cn } from "@/lib/cn";
 import { timeOfDay } from "@/lib/live/time";
 import { ErrorNote, LiveBadge, Skeleton } from "./bits";
@@ -405,9 +405,10 @@ function SupervisorReview({ post }: { post: Post }) {
 function Capture({ p, post }: { p: DocFull; post: Post }) {
   const ai = useAiEnabled();
   const [text, setText] = useState(p.observations);
-  const [rec, setRec] = useState<"idle" | "recording" | "paused">("idle");
+  const [phrases, setPhrases] = useState<{ at: number; text: string }[]>([]);
   const [secs, setSecs] = useState(0);
-  const [denied, setDenied] = useState(false);
+  const mic = useDictation((said) => setPhrases((list) => [...list, { at: secs, text: said }]));
+  const rec = mic.listening ? "recording" : secs || phrases.length ? "paused" : "idle";
   const can = p.canEdit;
   useEffect(() => {
     if (rec !== "recording") return;
@@ -446,16 +447,12 @@ function Capture({ p, post }: { p: DocFull; post: Post }) {
           icon={Mic}
           title="Dictation"
           sub="Dictate observations only; this is not a recording of the visit"
-          action={<Tag tone="outline">Simulated</Tag>}
         >
-          {denied ? (
-            <div className="rounded-control border border-watch bg-watch-bg p-3 text-small">
-              <strong>Microphone blocked.</strong> Allow the microphone in your browser&apos;s site
-              settings, or type your observations instead.
-              <Button className="mt-2" size="sm" variant="ghost" onClick={() => setDenied(false)}>
-                Try again
-              </Button>
-            </div>
+          {!mic.supported ? (
+            <p className="text-small text-ink-700">
+              This browser can&apos;t turn speech into text. Use Chrome or Edge, or type your
+              observations.
+            </p>
           ) : (
             <div className="flex flex-col items-center gap-4 py-2">
               <div
@@ -480,60 +477,64 @@ function Capture({ p, post }: { p: DocFull; post: Post }) {
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {rec === "idle" && (
-                  <Button variant="primary" disabled={!can} onClick={() => setRec("recording")}>
+                  <Button variant="primary" disabled={!can} onClick={mic.start}>
                     <Mic className="size-4" aria-hidden="true" /> Start
                   </Button>
                 )}
                 {rec === "recording" && (
-                  <Button onClick={() => setRec("paused")}>
+                  <Button onClick={mic.stop}>
                     <Pause className="size-4" aria-hidden="true" /> Pause
                   </Button>
                 )}
                 {rec === "paused" && (
-                  <Button onClick={() => setRec("recording")}>
+                  <Button onClick={mic.start}>
                     <Play className="size-4" aria-hidden="true" /> Resume
                   </Button>
                 )}
-                {rec !== "idle" && (
+                {rec === "paused" && phrases.length > 0 && (
                   <Button
                     variant="primary"
                     onClick={async () => {
-                      setRec("idle");
-                      await post(
+                      const saved = await post(
                         {
                           type: "dictation",
-                          seconds: Math.max(secs, 20),
+                          phrases,
+                          seconds: Math.max(secs, 1),
                           language: "English (Australia)",
                         },
-                        "Dictation transcribed",
-                        "Check uncertain words in the Transcript tab",
+                        "Dictation added",
+                        "Read it through in the Transcript tab",
                       );
+                      if (!saved) return;
                       setSecs(0);
+                      setPhrases([]);
                     }}
                   >
-                    <Square className="size-4" aria-hidden="true" /> Stop and transcribe
+                    <Check className="size-4" aria-hidden="true" /> Add to transcript
                   </Button>
                 )}
-                {rec !== "idle" && (
+                {rec === "paused" && (
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      setRec("idle");
                       setSecs(0);
+                      setPhrases([]);
                     }}
                   >
-                    Delete capture
+                    Discard
                   </Button>
                 )}
               </div>
-              {rec === "idle" && can && (
-                <button
-                  type="button"
-                  className="cursor-pointer text-caption text-ink-500 underline"
-                  onClick={() => setDenied(true)}
-                >
-                  Microphone not working?
-                </button>
+              {(phrases.length > 0 || mic.interim) && (
+                <p className="w-full rounded-control bg-sunken p-3 text-small text-ink-900">
+                  {phrases.map((x) => x.text).join(". ")}{" "}
+                  <span className="text-ink-500">{mic.interim}</span>
+                </p>
+              )}
+              {mic.error && (
+                <p role="alert" className="text-caption text-over">
+                  {mic.error}
+                </p>
               )}
               <p className="text-caption text-ink-500">
                 Language: {p.dictation.language} · {mmss(p.dictation.seconds)} dictated so far
@@ -689,7 +690,7 @@ function Transcript({ p, post }: { p: DocFull; post: Post }) {
       >
         <ul className="flex flex-col gap-2 text-small text-ink-700">
           <li>Uncertain words are highlighted and must be corrected or confirmed.</li>
-          <li>Label each speaker: clinician, participant, carer or unknown.</li>
+          <li>Label each speaker: clinician, patient, carer or unknown.</li>
           <li>Corrections keep the original for the reviewer.</li>
           <li>Redact anything that shouldn&apos;t be kept.</li>
         </ul>
@@ -900,7 +901,7 @@ function Draft({
                     post({ type: "consent", which: "ai", state: "Granted" }, "AI consent recorded")
                   }
                 >
-                  Participant consented to AI processing
+                  Patient consented to AI processing
                 </Button>
               </div>
             </AiOnly>

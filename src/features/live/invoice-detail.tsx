@@ -146,7 +146,7 @@ function Loaded({
         title={<span className="font-mono">{inv.number}</span>}
         actions={<LiveBadge />}
       />
-      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-5 px-6 py-5">
           <span className="flex size-12 items-center justify-center rounded-card bg-accent-tint text-accent">
             <FileText className="size-6" strokeWidth={1.5} aria-hidden="true" />
@@ -265,7 +265,7 @@ function Loaded({
             <FCard
               icon={Calculator}
               title="Lines and arithmetic"
-              sub="Totals are calculated, never typed (AC-13). Services by name only; no clinical notes."
+              sub="Totals are calculated, never typed. Services by name only; no clinical notes."
               flush
             >
               <div className="overflow-x-auto">
@@ -367,8 +367,8 @@ function Loaded({
               title="Bill to and terms"
               sub={
                 draft
-                  ? "Saved drafts keep every field (AC-20)"
-                  : "Fixed once issued; corrections go through a credit note (AC-21)"
+                  ? "Saved drafts keep every field"
+                  : "Fixed once issued; corrections go through a credit note"
               }
             >
               <div className="grid gap-4 md:grid-cols-2">
@@ -544,7 +544,7 @@ function Loaded({
             <FCard
               icon={Mail}
               title="Communication history"
-              sub="Every send, reminder and download is kept (AC-37). Delivery is simulated."
+              sub="Every send, reminder and download is kept. No email service is connected, so send the invoice yourself."
               flush
             >
               <ul className="divide-y divide-border">
@@ -698,7 +698,11 @@ function Loaded({
                     disabled={busy || inv.blockers.length > 0}
                     title={inv.blockers.length ? "Resolve the blockers first" : undefined}
                     onClick={() =>
-                      act({ type: "issue" }, "Invoice issued", "Delivery is simulated.")
+                      act(
+                        { type: "issue" },
+                        "Invoice issued",
+                        "Download it and send it: no email service is connected.",
+                      )
                     }
                   >
                     Issue invoice
@@ -708,7 +712,7 @@ function Loaded({
                   <Button
                     variant="secondary"
                     disabled={busy}
-                    onClick={() => act({ type: "resend", note: "" }, "Re-sent (simulated)")}
+                    onClick={() => act({ type: "resend", note: "" }, "Recorded as re-sent")}
                   >
                     Resend
                   </Button>
@@ -717,7 +721,7 @@ function Loaded({
                   <Button
                     variant="soft"
                     disabled={busy}
-                    onClick={() => act({ type: "remind" }, "Reminder sent (simulated)")}
+                    onClick={() => act({ type: "remind" }, "Reminder recorded")}
                   >
                     Send overdue reminder
                   </Button>
@@ -824,7 +828,7 @@ function SourceLines({ lines }: { lines: BillableDto[] }) {
     <FCard
       icon={FileText}
       title="Source lines"
-      sub="Each charge comes from one verified delivery record (AC-01)"
+      sub="Each charge comes from one verified delivery record"
       flush
     >
       <ul className="divide-y divide-border">

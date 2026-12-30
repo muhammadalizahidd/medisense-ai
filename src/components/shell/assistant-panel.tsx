@@ -37,7 +37,6 @@ import { PenNib } from "@/components/ai/provenance";
 import { Caption } from "@/components/ui/card";
 import type { KeyStatus } from "@/lib/ai/engine";
 import { BookingAgent } from "@/features/live/booking-agent";
-import { AddPatientForm } from "@/features/live/intake/add-patient-form";
 import { BookForTabs, type BookFor } from "@/features/live/quick-book";
 import { api, useSession } from "@/lib/live/client";
 import { relativeTime } from "@/lib/live/time";
@@ -480,7 +479,7 @@ export function AssistantPanel({
                 {admin && bookFor === "new" ? (
                   <div className="min-h-0 flex-1 overflow-y-auto px-8 py-5">
                     <div className="mx-auto w-full max-w-6xl">
-                      <AddPatientForm mode="add" />
+                      <AddInIntake />
                     </div>
                   </div>
                 ) : (
@@ -496,7 +495,7 @@ export function AssistantPanel({
                   </div>
                 )}
                 {admin && bookFor === "new" ? (
-                  <AddPatientForm mode="add" />
+                  <AddInIntake />
                 ) : (
                   <BookingAgent key={handoff?.n ?? 0} initialText={handoff?.text ?? ""} />
                 )}
@@ -1508,5 +1507,22 @@ function BookingRail({
         </p>
       </section>
     </nav>
+  );
+}
+
+/** Someone new is added on the one intake page, not from the assistant. */
+function AddInIntake() {
+  return (
+    <div className="rounded-card border border-dashed border-border-strong p-6 text-center">
+      <p className="text-body text-ink-700">
+        Someone new is added at Intake first. Once they are a patient, book their visits here.
+      </p>
+      <Link
+        href="/care/intake?who=new"
+        className="mt-3 inline-flex min-h-10 items-center text-small font-semibold text-accent"
+      >
+        Add a patient at Intake
+      </Link>
+    </div>
   );
 }

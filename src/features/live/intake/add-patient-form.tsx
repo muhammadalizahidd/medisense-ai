@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarCheck2, Check, ShieldAlert, UserRound, UserRoundPlus } from "lucide-react";
+import Link from "next/link";
+import { CalendarCheck2, Check, ShieldAlert, UserRoundPlus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { RuleMark } from "@/components/ai/provenance";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -132,7 +133,6 @@ type Prefill = {
  */
 export function AddPatientForm({
   mode: openedAs,
-  startWith = "existing",
   patient: given,
   scope = "admin",
   prefill,
@@ -143,8 +143,6 @@ export function AddPatientForm({
 }: {
   /** `add`: a new patient, with an optional visit. `book`: a visit, for someone new or known. */
   mode: IntakeMode;
-  /** When booking, which tab opens first. */
-  startWith?: "new" | "existing";
   /** Opened from a patient's record: book for them straight away. */
   patient?: { id: string; name: string; mrn: string | null };
   /** A clinician booking for their own patient uses their own routes and sees only themselves. */
@@ -168,9 +166,10 @@ export function AddPatientForm({
   const paths = PATHS[scope];
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [mode, setMode] = useState<"new" | "existing">(
-    given || scope === "therapist" ? "existing" : intent === "book" ? startWith : "new",
+    given || scope === "therapist" || intent === "book" ? "existing" : "new",
   );
-  const modeTabs = intent === "book" && !given && scope === "admin";
+  // Nobody becomes a patient by being booked: someone new is approved at Intake first.
+  const pointToIntake = intent === "book" && !given && scope === "admin";
   const [bookNow, setBookNow] = useState(intent === "book");
   const book = intent === "book" || bookNow;
   const [patient, setPatient] = useState<PatientMatchDto | null>(null);
@@ -491,36 +490,14 @@ export function AddPatientForm({
           }))}
         />
         <div className="flex min-w-0 flex-col gap-5">
-          {modeTabs && (
-            <div
-              role="tablist"
-              aria-label="Who the visit is for"
-              className="grid grid-cols-2 gap-1 rounded-card border border-border bg-sunken p-1"
-            >
-              {(
-                [
-                  ["new", "New patient", UserRoundPlus],
-                  ["existing", "Existing patient", UserRound],
-                ] as const
-              ).map(([id, label, Icon]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === id}
-                  onClick={() => setMode(id)}
-                  className={cn(
-                    "flex cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-small font-semibold transition-colors duration-140",
-                    mode === id
-                      ? "bg-surface text-ink-900 ring-1 ring-border"
-                      : "text-ink-500 hover:text-ink-900",
-                  )}
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  {label}
-                </button>
-              ))}
-            </div>
+          {pointToIntake && (
+            <p className="text-small text-ink-500">
+              Someone new?{" "}
+              <Link href="/care/intake?who=new" className="font-semibold text-accent">
+                Add them at Intake first
+              </Link>
+              .
+            </p>
           )}
 
           {!existing && freeTests.length > 0 && (

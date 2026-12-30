@@ -253,10 +253,7 @@ export function PatientHistory({
         </section>
       )}
 
-      <section
-        aria-label="Timeline"
-        className="rounded-card border border-border bg-surface shadow-lift"
-      >
+      <section aria-label="Timeline" className="rounded-card border border-border bg-surface">
         <div className="flex flex-col gap-3 border-b border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="type-display text-h2">Timeline</h2>
@@ -409,7 +406,7 @@ export function PatientHistory({
 function ReferralCard({ referral: r }: { referral: ParticipantProfileDto["referrals"][number] }) {
   const [open, setOpen] = useState(false);
   return (
-    <article className="overflow-hidden rounded-card border border-border bg-surface shadow-lift transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-accent/40 hover:shadow-overlay">
+    <article className="overflow-hidden rounded-card border border-border bg-surface transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-accent/40 hover:shadow-overlay">
       <div className="grid divide-y divide-border lg:grid-cols-[minmax(240px,300px)_1fr_minmax(260px,340px)] lg:divide-x lg:divide-y-0">
         <div className="flex flex-col gap-3 p-5">
           <div className="flex items-center justify-between gap-2">

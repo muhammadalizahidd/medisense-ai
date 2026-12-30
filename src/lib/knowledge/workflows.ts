@@ -129,14 +129,14 @@ export const workflowGuides: WorkflowGuide[] = [
         {
           label: "Send a referral",
           detail:
-            "Public form at /refer, with an NDIS plan, FCA and OT, and Unknown risk. Keep the tracking link.",
+            "Public form at /refer, with an NDIS plan, FCA and OT, and Unknown risk. Keep the reference.",
           href: "/refer",
         },
         {
           label: "Intake (Jo)",
           detail:
-            "Review with AI, request information, then the referrer answers on the tracking link.",
-          href: "/care/referrals",
+            "Review with AI, request information, then phone the referrer and record the answer.",
+          href: "/care/intake",
         },
         { label: "Triage (Neil)", detail: "Accept with a risk plan and a precaution." },
         {

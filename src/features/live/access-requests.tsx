@@ -8,7 +8,12 @@ import { Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, useResource } from "@/lib/live/client";
-import { accessScopes, type AccessRequestDto, type AccessScope } from "@/lib/live/family";
+import {
+  accessScopes,
+  scopeLabel,
+  type AccessRequestDto,
+  type AccessScope,
+} from "@/lib/live/family";
 import { cn } from "@/lib/cn";
 import { relativeTime, birthDate } from "@/lib/live/time";
 import { ErrorNote, Skeleton } from "./bits";
@@ -75,7 +80,7 @@ export function FamilyAccessRequests() {
   }
 
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
         <span className="grid size-9 place-items-center rounded-control bg-accent-tint text-accent">
           <Users className="size-4.5" aria-hidden="true" />
@@ -284,7 +289,9 @@ export function FamilyAccessRequests() {
                       className="mt-0.5 size-4 accent-(--color-accent)"
                     />
                     <span>
-                      <span className="block text-small font-semibold text-ink-900">{s}</span>
+                      <span className="block text-small font-semibold text-ink-900">
+                        {scopeLabel(s)}
+                      </span>
                       <span className="block text-caption text-ink-500">{SCOPE_HELP[s]}</span>
                     </span>
                   </label>

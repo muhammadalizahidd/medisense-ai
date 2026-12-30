@@ -7,7 +7,7 @@ import { isSuperAdmin } from "@/lib/permissions/can";
 import { requirePageUser } from "@/server/page-auth";
 import { heldPermissions } from "@/server/permissions";
 
-export const metadata: Metadata = { title: "User control · Medisense" };
+export const metadata: Metadata = { title: "Users and roles · Medisense" };
 
 async function PageContent() {
   const user = await requirePageUser("/care/users", "admin");

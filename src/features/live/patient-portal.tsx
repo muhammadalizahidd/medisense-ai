@@ -3,6 +3,24 @@
 import { CheckinButton, PatientCareAi } from "./enhance-patient";
 import { AppFamilyView } from "./app-family";
 import { MyRequests, RequestButtons, useCareRequests, type OpenRequest } from "./care-requests";
+import {
+  CalendarButton,
+  CancelVisitForm,
+  ChangeVisitForm,
+  CoverQuestion,
+  OfferedTimes,
+  sendPortal,
+  UpdateForm,
+  UpdateList,
+  updateTitle,
+  UploadForm,
+  VisitRequestForm,
+  VisitRequests,
+  type Run,
+  type UpdateKind,
+} from "./portal-forms";
+import { DocumentText } from "./portal-documents-web";
+import { visitStatus } from "./portal-kit";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -35,18 +53,15 @@ import {
   type BadgeTone,
 } from "@/features/mobile/ui";
 import { api, ApiError, useNow, useResource } from "@/lib/live/client";
-import { money } from "@/lib/live/clinical";
+import type { FamilyDto } from "@/lib/live/family";
 import type { AppointmentDto } from "@/lib/live/types";
 import {
   accessibilityOptions,
   activityStatuses,
-  bookingModes,
+  bookingPlaces,
   contactChannels,
   contactTimes,
-  docCategories,
-  MAX_UPLOAD,
   pronounOptions,
-  uploadTypes,
   type PortalAppointment,
   type PortalDto,
   type PortalPlan,
@@ -72,6 +87,18 @@ export function usePortal(enabled = true) {
 }
 
 type Portal = ReturnType<typeof usePortal>;
+
+const runner =
+  (portal: Portal): Run =>
+  (action) =>
+    sendPortal(action, portal.reload);
+
+/** The family member being looked at, or null on the reader's own record. */
+function useViewedPerson() {
+  const family = useResource<FamilyDto>("/api/me/patients", (e) => e.type === "care");
+  const viewing = family.data?.patients.find((p) => p.active);
+  return viewing && viewing.relationship !== "Self" ? viewing.name : null;
+}
 
 async function send(portal: Portal, body: Record<string, unknown>, done?: string) {
   try {
@@ -143,24 +170,23 @@ function Loading() {
 /* ------------------------------------------------------------------ home (Module 18) */
 
 const actionTone: Record<string, BadgeTone> = {
-  Referral: kindTone.referral,
+  Times: kindTone.visit,
+  Question: kindTone.visit,
+  Update: "ink",
   Plan: kindTone.plan,
-  Visit: kindTone.visit,
-  Invoice: kindTone.money,
   "Check-in": kindTone.task,
 };
 
 const actionIcon: Record<string, IconName> = {
-  Referral: "referral",
+  Times: "change",
+  Question: "visits",
+  Update: "me",
   Plan: "plan",
-  Visit: "confirmed",
-  Invoice: "invoice",
   "Check-in": "task",
 };
 
-/** Where an action leads. Referrals and invoices open their own part of the Me tab. */
-const target = (a: PortalDto["actions"][number]) =>
-  a.kind === "Referral" ? "me/referrals" : a.kind === "Invoice" ? "me/payments" : a.tab;
+/** Where an action leads. A question about their details opens Profile, where it is answered. */
+const target = (a: PortalDto["actions"][number]) => (a.tab === "me" ? "me/profile" : a.tab);
 
 /** Three at-a-glance tiles on the home screen. */
 export function PortalTiles({ onTab }: { onTab: (tab: string) => void }) {
@@ -168,7 +194,7 @@ export function PortalTiles({ onTab }: { onTab: (tab: string) => void }) {
   if (!d) return null;
   const upcoming = d.appointments.filter((a) => a.status === "Upcoming").length;
   const unread = d.documents.filter((x) => x.unread).length;
-  const due = d.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0);
+  const asked = d.bookingRequests.filter((b) => b.status === "Requested").length;
   const tiles: {
     key: string;
     label: string;
@@ -196,17 +222,12 @@ export function PortalTiles({ onTab }: { onTab: (tab: string) => void }) {
       open: () => onTab("me/documents"),
     },
     {
-      key: "pay",
-      label: `${money(due)} to pay`,
-      icon: "wallet",
+      key: "requests",
+      label: asked ? `Ask for care, ${asked} visits asked for` : "Ask for care",
+      icon: "careTeam",
       tint: "text-accent",
-      body: (
-        <>
-          {money(due)}
-          <span className="-mt-1.5 block text-small font-medium text-ink-500">To pay</span>
-        </>
-      ),
-      open: () => onTab("me/payments"),
+      body: "Ask for care",
+      open: () => onTab("me/requests"),
     },
   ];
   // The mock-up's tiles: a bare icon over its label, three across.
@@ -287,13 +308,7 @@ export function PortalForYou({
           tone={r.tone}
           title={r.title}
           titleLines={2}
-          subtitle={
-            /^[A-Z]{2,4}-/.test(r.detail) ? (
-              <span className="font-mono text-caption">{r.detail}</span>
-            ) : (
-              r.detail
-            )
-          }
+          subtitle={r.detail}
           onClick={() => {
             after?.();
             r.open();
@@ -336,8 +351,49 @@ export function PortalForYou({
 
 type VisitView = "Upcoming" | "Past" | "Requests";
 
+type Doing = "change" | "cancel";
+
+/** Changing or cancelling one visit, opened from the visit or from the home screen. */
+function VisitChangeSheet({
+  portal,
+  a,
+  start,
+  onClose,
+}: {
+  portal: Portal;
+  a: PortalAppointment;
+  start: Doing;
+  onClose: () => void;
+}) {
+  const [doing, setDoing] = useState<Doing>(start);
+  const who = useViewedPerson();
+  const run = runner(portal);
+  const waiting = !!a.changeRequest && a.changeRequest.status !== "Declined";
+  return (
+    <AppSheet
+      size="large"
+      title={doing === "cancel" ? "Cancel This Visit?" : "Ask to Change This Visit"}
+      onClose={onClose}
+    >
+      {doing === "cancel" ? (
+        <CancelVisitForm
+          a={a}
+          who={who}
+          run={run}
+          onDone={onClose}
+          onChangeInstead={waiting ? undefined : () => setDoing("change")}
+        />
+      ) : (
+        <ChangeVisitForm a={a} who={who} run={run} onDone={onClose} />
+      )}
+    </AppSheet>
+  );
+}
+
 export function PortalVisits() {
   const portal = usePortal();
+  const who = useViewedPerson();
+  const run = runner(portal);
   const now = useNow();
   const [view, setView] = useState<VisitView>("Upcoming");
   const [open, setOpen] = useState<string | null>(null);
@@ -391,12 +447,23 @@ export function PortalVisits() {
             { id: "Past", label: "Past" },
             {
               id: "Requests",
-              label: d?.bookingRequests.length
-                ? `Requests (${d.bookingRequests.length})`
-                : "Requests",
+              label: withCount(
+                "Asked For",
+                d?.bookingRequests.filter((b) => b.status === "Requested").length,
+              ),
             },
           ]}
         />
+        {d && d.offers.length + d.questions.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {d.offers.map((o) => (
+              <OfferedTimes key={o.id} offer={o} run={run} />
+            ))}
+            {d.questions.map((q) => (
+              <CoverQuestion key={q.visitId} q={q} run={run} />
+            ))}
+          </div>
+        )}
         {!d ? (
           <Loading />
         ) : view === "Requests" ? (
@@ -410,25 +477,15 @@ export function PortalVisits() {
                 </Button>
               }
             >
-              Ask for a visit and Scheduling will offer you a time.
+              Ask for a visit and our team will book a time that suits you.
             </AppEmpty>
           ) : (
             <div className="flex flex-col gap-2">
-              <AppList>
-                {d.bookingRequests.map((b) => (
-                  <AppRow
-                    key={b.id}
-                    icon="book"
-                    title={`${b.service} · ${b.mode}`}
-                    titleLines={2}
-                    subtitle={`${b.window} · sent ${shortDate(b.at)}`}
-                    subtitleLines={2}
-                    status={<Tag tone="watch">{b.status}</Tag>}
-                  />
-                ))}
-              </AppList>
+              <div className={cn(cardSurface, "overflow-hidden")}>
+                <VisitRequests d={d} run={run} />
+              </div>
               <p className="text-small text-ink-500">
-                A request isn&apos;t a booking. Scheduling confirms the time with you.
+                A request isn&apos;t a booking. Our team answers within 1 business day.
               </p>
             </div>
           )
@@ -484,7 +541,18 @@ export function PortalVisits() {
         </button>
       </div>
       {visit && <VisitScreen portal={portal} a={visit} onClose={() => setOpen(null)} />}
-      {booking && d && <BookingSheet portal={portal} d={d} onClose={() => setBooking(false)} />}
+      {booking && d && (
+        <AppSheet size="large" title="Request a Visit" onClose={() => setBooking(false)}>
+          {d.bookable.length === 0 ? (
+            <p className="text-app-body text-ink-700">
+              You can ask for a visit once a therapist is matched to {who ?? "you"}. If you need a
+              new service, open Me, then Ask for Care.
+            </p>
+          ) : (
+            <VisitRequestForm d={d} who={who} run={run} onDone={() => setBooking(false)} />
+          )}
+        </AppSheet>
+      )}
     </>
   );
 }
@@ -563,18 +631,8 @@ const whereFor = (a: PortalAppointment) =>
 
 /** The one status a visit shows, with its time, as in the mock-up's rows. */
 function VisitChip({ a }: { a: PortalAppointment }) {
-  const time = `${timeOfDay(a.start)}–${timeOfDay(a.end)}`;
-  if (a.changeRequest?.status === "Pending")
-    return <Tag tone="available">{`${a.changeRequest.type} requested · ${time}`}</Tag>;
-  if (a.status !== "Upcoming")
-    return (
-      <Tag tone={a.status === "Cancelled" ? "over" : "healthy"}>{`${a.status} · ${time}`}</Tag>
-    );
-  return (
-    <Tag tone={a.confirmed ? "healthy" : "watch"}>
-      {`${a.confirmed ? "Confirmed" : "Booked"} · ${time}`}
-    </Tag>
-  );
+  const [label, tone] = visitStatus(a);
+  return <Tag tone={tone}>{`${label} · ${timeOfDay(a.start)}–${timeOfDay(a.end)}`}</Tag>;
 }
 
 /** A heading with its date or count, then one card of visits. */
@@ -638,9 +696,7 @@ function VisitScreen({
   a: PortalAppointment;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"view" | "Change" | "Cancel">("view");
-  const [reason, setReason] = useState("");
-  const [ack, setAck] = useState(false);
+  const [doing, setDoing] = useState<Doing | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [room, setRoom] = useState<string | null>(null);
@@ -659,7 +715,8 @@ function VisitScreen({
     setBusy(false);
   };
   const upcoming = a.status === "Upcoming";
-  const pending = a.changeRequest?.status === "Pending";
+  const waiting = !!a.changeRequest && a.changeRequest.status !== "Declined";
+  const [status, tone] = visitStatus(a);
   if (room)
     return (
       <AppWebView title={`Video visit · ${a.service}`} href={room} onClose={() => setRoom(null)} />
@@ -677,19 +734,18 @@ function VisitScreen({
               <div className="flex justify-center gap-6">
                 <button
                   type="button"
-                  disabled={pending}
-                  onClick={() => setMode("Change")}
+                  disabled={waiting}
+                  onClick={() => setDoing("change")}
                   className="h-11 cursor-pointer px-3 text-app-body font-bold text-accent disabled:cursor-default disabled:opacity-45"
                 >
                   Change
                 </button>
                 <button
                   type="button"
-                  disabled={pending}
-                  onClick={() => setMode("Cancel")}
-                  className="h-11 cursor-pointer px-3 text-app-body font-bold text-over disabled:cursor-default disabled:opacity-45"
+                  onClick={() => setDoing("cancel")}
+                  className="h-11 cursor-pointer px-3 text-app-body font-bold text-over"
                 >
-                  Cancel
+                  Cancel visit
                 </button>
               </div>
               {a.telehealthJoinOpen ? (
@@ -700,19 +756,6 @@ function VisitScreen({
                   onClick={openRoom}
                 >
                   <Glyph icon="video" size={18} /> Join
-                </Button>
-              ) : !a.confirmed ? (
-                <Button
-                  variant="primary"
-                  className="h-13! w-full rounded-full!"
-                  loading={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    await send(portal, { type: "confirm", appointmentId: a.id });
-                    setBusy(false);
-                  }}
-                >
-                  <Glyph icon="confirmed" size={18} /> I&apos;ll be there
                 </Button>
               ) : null}
             </div>
@@ -731,17 +774,7 @@ function VisitScreen({
               >
                 {a.service}
               </span>
-              {pending && a.changeRequest ? (
-                <Tag tone="available">{a.changeRequest.type} requested</Tag>
-              ) : (
-                <Tag
-                  tone={
-                    a.confirmed && upcoming ? "healthy" : upcoming ? "watch" : toneFor(a.status)
-                  }
-                >
-                  {a.confirmed && upcoming ? "Confirmed by you" : upcoming ? "Booked" : a.status}
-                </Tag>
-              )}
+              <Tag tone={tone}>{status}</Tag>
             </div>
           </div>
         </div>
@@ -774,12 +807,23 @@ function VisitScreen({
               ],
             ]}
           />
-          {pending && a.changeRequest && (
-            <p className="rounded-card bg-watch-bg px-4 py-3 text-small text-ink-900">
-              {a.changeRequest.type} requested {shortDate(a.changeRequest.at)}. The visit stays
-              booked until Scheduling replies.
-            </p>
+          {a.changeRequest && (
+            <div className="rounded-card bg-sunken px-4 py-3 text-small text-ink-900">
+              <p className="font-semibold">
+                {a.changeRequest.status === "Declined"
+                  ? "We couldn't make this change"
+                  : a.changeRequest.status === "Times offered"
+                    ? "We've offered new times. Pick one at the top of Visits."
+                    : "You asked to change this visit. It stays booked until our team answers."}
+              </p>
+              <p className="text-ink-700">
+                {a.changeRequest.status === "Declined" && a.changeRequest.answer
+                  ? a.changeRequest.answer
+                  : a.changeRequest.reason}
+              </p>
+            </div>
           )}
+          {upcoming && <CalendarButton a={a} className="self-start max-md:h-11" />}
           {upcoming && <CheckinButton appointmentId={a.id} />}
           {upcoming && a.mode === "Telehealth" && (
             <Button variant="soft" className="rounded-full!" loading={busy} onClick={openRoom}>
@@ -840,189 +884,10 @@ function VisitScreen({
           </ol>
         </section>
       </AppScreen>
-      {mode !== "view" && (
-        <AppSheet
-          size="large"
-          title={mode === "Cancel" ? "Ask to cancel" : "Ask to change"}
-          onClose={() => setMode("view")}
-          footer={
-            <>
-              <Button className="flex-1" onClick={() => setMode("view")}>
-                Back
-              </Button>
-              <Button
-                variant="primary"
-                className="flex-1"
-                loading={busy}
-                disabled={reason.trim().length < 3 || (mode === "Cancel" && !ack)}
-                onClick={async () => {
-                  setBusy(true);
-                  const ok = await send(portal, {
-                    type: "change",
-                    appointmentId: a.id,
-                    kind: mode,
-                    reason,
-                    acknowledge: ack,
-                  });
-                  setBusy(false);
-                  if (ok) setMode("view");
-                }}
-              >
-                <Glyph icon="send" size={18} /> Send request
-              </Button>
-            </>
-          }
-        >
-          <p className="mb-3 text-app-body text-ink-700">
-            {mode === "Cancel"
-              ? "Your visit stays booked until Scheduling confirms the cancellation."
-              : "Tell us what would suit better. Scheduling offers a new time; nothing moves until you agree."}
-          </p>
-          <Label text={mode === "Cancel" ? "Why do you need to cancel?" : "What should change?"}>
-            <textarea
-              className={cn(field, "min-h-24")}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </Label>
-          {mode === "Cancel" && (
-            <label className="flex items-start gap-3 rounded-control border border-border-strong p-3 text-app-body">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={ack}
-                onChange={(e) => setAck(e.target.checked)}
-              />
-              <span>
-                I understand cancellations with less than 48 hours&apos; notice may be charged under
-                my service agreement.
-              </span>
-            </label>
-          )}
-        </AppSheet>
+      {doing && (
+        <VisitChangeSheet portal={portal} a={a} start={doing} onClose={() => setDoing(null)} />
       )}
     </>
-  );
-}
-
-function BookingSheet({
-  portal,
-  d,
-  onClose,
-}: {
-  portal: Portal;
-  d: PortalDto;
-  onClose: () => void;
-}) {
-  const services = [...new Set(d.careTeam.map((c) => c.service))];
-  const [service, setService] = useState(services[0] ?? "");
-  const [mode, setMode] = useState<(typeof bookingModes)[number]>(
-    (bookingModes as readonly string[]).includes(d.profile.preferredLocation)
-      ? (d.profile.preferredLocation as (typeof bookingModes)[number])
-      : "Home",
-  );
-  const [window, setWindow] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [address, setAddress] = useState(d.profile.address);
-  const [siteContact, setSiteContact] = useState("");
-  const [otherLocation, setOther] = useState("");
-  const [device, setDevice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const site = ["School", "Daycare", "Day Program"].includes(mode);
-  return (
-    <AppScreen
-      title="Request a Visit"
-      alwaysTitle
-      header={<span className="block h-1" />}
-      onClose={onClose}
-      footer={
-        <Button
-          variant="primary"
-          className="flex-1"
-          loading={busy}
-          disabled={!service || window.trim().length < 2}
-          onClick={async () => {
-            setBusy(true);
-            const ok = await send(portal, {
-              type: "booking",
-              service,
-              mode,
-              window,
-              purpose,
-              address,
-              siteContact,
-              otherLocation,
-              device,
-            });
-            setBusy(false);
-            if (ok) onClose();
-          }}
-        >
-          <Glyph icon="send" size={18} /> Send request
-        </Button>
-      }
-    >
-      <AppChips
-        className="mb-3"
-        label="Service"
-        options={services.length ? services : ["Therapy"]}
-        value={service}
-        onChange={setService}
-      />
-      <AppChips
-        className="mb-3"
-        label="Where"
-        options={bookingModes}
-        value={mode}
-        onChange={setMode}
-      />
-      <Label text="When suits you?" hint="For example: weekday mornings, after 3 pm, not Fridays">
-        <input className={field} value={window} onChange={(e) => setWindow(e.target.value)} />
-      </Label>
-      {mode !== "Telehealth" && mode !== "Other community location" && (
-        <Label text="Address">
-          <input className={field} value={address} onChange={(e) => setAddress(e.target.value)} />
-        </Label>
-      )}
-      {site && (
-        <Label text="Site contact" hint="Name and phone of the teacher or coordinator">
-          <input
-            className={field}
-            value={siteContact}
-            onChange={(e) => setSiteContact(e.target.value)}
-          />
-        </Label>
-      )}
-      {mode === "Other community location" && (
-        <Label text="Describe the location">
-          <input
-            className={field}
-            value={otherLocation}
-            onChange={(e) => setOther(e.target.value)}
-          />
-        </Label>
-      )}
-      {mode === "Telehealth" && (
-        <Label text="Which device will you use?">
-          <input
-            className={field}
-            value={device}
-            onChange={(e) => setDevice(e.target.value)}
-            placeholder="Laptop, tablet or phone"
-          />
-        </Label>
-      )}
-      <Label text="What is the visit for? (optional)">
-        <textarea
-          className={cn(field, "min-h-20")}
-          value={purpose}
-          onChange={(e) => setPurpose(e.target.value)}
-        />
-      </Label>
-      <p className="text-caption text-ink-500">
-        This is a request. Scheduling checks therapist availability and confirms a time with you.
-      </p>
-    </AppScreen>
   );
 }
 
@@ -1524,43 +1389,28 @@ function CheckIn({ portal, q }: { portal: Portal; q: PortalDto["questionnaires"]
 
 /* ------------------------------------------------------------------ me (Modules 18, 19, 22) */
 
-export type MeView =
-  "profile" | "family" | "funding" | "documents" | "payments" | "requests" | "referrals";
+export type MeView = "profile" | "family" | "funding" | "documents" | "requests";
 
 const meScreens: { id: MeView; title: string; icon: IconName; tone: BadgeTone }[] = [
   { id: "profile", title: "Profile", icon: "me", tone: "ink" },
   { id: "family", title: "My Family", icon: "family", tone: "violet" },
   { id: "funding", title: "Funding and Team", icon: "wallet", tone: kindTone.money },
   { id: "documents", title: "Documents", icon: "document", tone: kindTone.document },
-  { id: "payments", title: "Payments", icon: "money", tone: kindTone.money },
   { id: "requests", title: "Ask for Care", icon: "careTeam", tone: "accent" },
-  { id: "referrals", title: "Referrals", icon: "referral", tone: kindTone.referral },
 ];
 
 /** What is waiting in each part of Me, shown on its menu row. */
 function waitingIn(d: PortalDto, view: MeView) {
-  if (view === "profile") return d.requests.filter((r) => r.status === "Pending").length;
+  if (view === "profile") return d.updates.filter((u) => u.status === "Question for you").length;
   if (view === "documents") return d.documents.filter((x) => x.unread).length;
-  if (view === "payments")
-    return d.invoices.filter((i) => i.due > 0 && i.status !== "Payment processing").length;
-  if (view === "referrals") return d.referrals.filter((r) => r.actionNeeded).length;
   return 0;
 }
 
-/** The mock-up's labelled badge on a Me row: "1 pending", "2 new", or the count. */
+/** The mock-up's labelled badge on a Me row: "1 question" or "2 new". */
 function MeBadge({ view, count }: { view: MeView; count: number }) {
-  const label =
-    view === "profile" ? `${count} pending` : view === "documents" ? `${count} new` : `${count}`;
-  if (view === "referrals" || view === "payments") return <Tag tone="watch">{label}</Tag>;
-  return (
-    <span
-      data-tag
-      className="inline-flex h-5.5 items-center rounded-tag bg-available-bg px-2 text-caption leading-none font-semibold text-available"
-    >
-      {label}
-      <span className="sr-only"> waiting</span>
-    </span>
-  );
+  if (view === "profile")
+    return <Tag tone="watch">{`${count} ${count === 1 ? "question" : "questions"}`}</Tag>;
+  return <Tag tone="available">{`${count} new`}</Tag>;
 }
 
 export function PortalMe({
@@ -1578,8 +1428,6 @@ export function PortalMe({
   const [view, setView] = useState<MeView | null>(initialView ?? null);
   const d = portal.data;
   const screen = meScreens.find((s) => s.id === view);
-  const due =
-    d?.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0) ?? 0;
   return (
     <>
       <div className="px-4 pt-3 pb-5">
@@ -1618,13 +1466,7 @@ export function PortalMe({
                 icon={s.icon}
                 tone={s.tone}
                 title={s.title}
-                meta={
-                  s.id === "payments" && due > 0 ? (
-                    <span className="font-bold text-ink-900">{money(due)}</span>
-                  ) : waiting ? (
-                    <MeBadge view={s.id} count={waiting} />
-                  ) : undefined
-                }
+                meta={waiting ? <MeBadge view={s.id} count={waiting} /> : undefined}
                 onClick={() => setView(s.id)}
               />
             );
@@ -1644,12 +1486,8 @@ export function PortalMe({
             <RequestsView onRequest={onRequest} />
           ) : view === "funding" ? (
             <FundingView portal={portal} d={d} />
-          ) : view === "documents" ? (
-            <DocumentsView portal={portal} d={d} />
-          ) : view === "payments" ? (
-            <PaymentsView portal={portal} d={d} />
           ) : (
-            <ReferralsView portal={portal} d={d} />
+            <DocumentsView portal={portal} d={d} />
           )}
         </AppScreen>
       )}
@@ -1672,8 +1510,10 @@ function RequestsView({ onRequest }: { onRequest: (ask: OpenRequest) => void }) 
 
 function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const [sheet, setSheet] = useState<
-    null | "details" | "identity" | "contact" | "medical" | "prefs"
+    null | "details" | "identity" | "contact" | "prefs" | UpdateKind
   >(null);
+  const who = useViewedPerson();
+  const run = runner(portal);
   const p = d.profile;
   return (
     <>
@@ -1712,26 +1552,11 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
           rows={[
             [
               "Email",
-              <span key="e" className="flex items-center justify-end gap-1.5 break-all">
+              <span key="e" className="break-all">
                 {p.email}
-                {p.emailVerified && (
-                  <span className="flex" role="img" aria-label="Verified">
-                    <Glyph icon="shield" size={16} className="text-healthy" />
-                  </span>
-                )}
               </span>,
             ],
-            [
-              "Mobile",
-              <span key="m" className="flex items-center justify-end gap-1.5">
-                {p.phone || "Not recorded"}
-                {p.phoneVerified && p.phone && (
-                  <span className="flex" role="img" aria-label="Verified">
-                    <Glyph icon="shield" size={16} className="text-healthy" />
-                  </span>
-                )}
-              </span>,
-            ],
+            ["Mobile", p.phone || "Not recorded"],
             [
               "Emergency contact",
               p.emergency
@@ -1760,56 +1585,68 @@ function ProfileView({ portal, d }: { portal: Portal; d: PortalDto }) {
           ]}
         />
       </AppSection>
-      <AppCard
-        title="My requests"
+      <AppSection
+        title="Changes I Sent"
         action={
-          <Button size="sm" variant="ghost" onClick={() => setSheet("medical")}>
-            Health record correction
+          <Button size="sm" variant="ghost" onClick={() => setSheet("health")}>
+            Tell us about a health change
           </Button>
         }
       >
-        {d.requests.length === 0 ? (
-          <p className="text-small text-ink-700">
-            Changes to your legal name, date of birth or health record are reviewed by our team.
+        {d.updates.length === 0 && d.requests.length === 0 ? (
+          <Note>
+            Our team checks changes to your contact details, legal name, date of birth and health.
             They appear here.
-          </p>
+          </Note>
         ) : (
-          <ul className="divide-y divide-border">
-            {d.requests.map((r) => (
-              <li key={r.id} className="py-2.5 first:pt-0 last:pb-0">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-small font-semibold text-ink-900">{r.field}</p>
-                  <Tag tone={toneFor(r.status)}>{r.status}</Tag>
-                </div>
-                <p className="mt-0.5 text-caption text-ink-700">{auDate(r.to)}</p>
-                {r.kind === "Medical record" && (
-                  <p className="text-caption text-ink-500 italic">
-                    Reported by you · not verified until your clinician reviews it
-                  </p>
-                )}
-                <p className="text-caption text-ink-500">
-                  {shortDate(r.at)}
-                  {r.reason ? ` · ${r.reason}` : ""}
-                </p>
-                {r.status === "Pending" && (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    className="mt-1 -ml-3"
-                    onClick={() => send(portal, { type: "withdraw", id: r.id })}
-                  >
-                    Withdraw
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className={cn(cardSurface, "overflow-hidden")}>
+            <UpdateList updates={d.updates} run={run} />
+            {d.requests.length > 0 && (
+              <ul className="divide-y divide-border border-t border-border first:border-t-0">
+                {d.requests.map((r) => (
+                  <li key={r.id} className="px-5 py-4 text-small">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-body font-semibold text-ink-900">{r.field}</p>
+                      <Tag tone={toneFor(r.status)}>{r.status}</Tag>
+                    </div>
+                    <p className="text-ink-700">{auDate(r.to)}</p>
+                    <p className="text-ink-500">
+                      {shortDate(r.at)}
+                      {r.reason ? ` · ${r.reason}` : ""}
+                    </p>
+                    {r.status === "Pending" && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        className="mt-1 -ml-3 max-md:h-11"
+                        onClick={() => send(portal, { type: "withdraw", id: r.id })}
+                      >
+                        Withdraw
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
-      </AppCard>
+      </AppSection>
       {sheet === "details" && <DetailsSheet portal={portal} d={d} onClose={() => setSheet(null)} />}
       {sheet === "identity" && <IdentitySheet portal={portal} onClose={() => setSheet(null)} />}
-      {sheet === "contact" && <ContactSheet portal={portal} d={d} onClose={() => setSheet(null)} />}
-      {sheet === "medical" && <MedicalSheet portal={portal} onClose={() => setSheet(null)} />}
+      {sheet === "contact" && (
+        <AppSheet title="Change Contact Details" onClose={() => setSheet(null)}>
+          <AppList>
+            {(["phone", "email", "address"] as const).map((k) => (
+              <AppRow key={k} title={updateTitle[k]} onClick={() => setSheet(k)} />
+            ))}
+          </AppList>
+        </AppSheet>
+      )}
+      {(sheet === "phone" || sheet === "email" || sheet === "address" || sheet === "health") && (
+        <AppSheet size="large" title={updateTitle[sheet]} onClose={() => setSheet(null)}>
+          <UpdateForm kind={sheet} who={who} run={run} onDone={() => setSheet(null)} />
+        </AppSheet>
+      )}
       {sheet === "prefs" && <PrefsSheet portal={portal} d={d} onClose={() => setSheet(null)} />}
     </>
   );
@@ -1912,10 +1749,10 @@ function DetailsSheet({
       <AppChips
         className="mb-3"
         label="Preferred visit location"
-        options={bookingModes}
+        options={bookingPlaces}
         value={
-          (bookingModes as readonly string[]).includes(loc)
-            ? (loc as (typeof bookingModes)[number])
+          (bookingPlaces as readonly string[]).includes(loc)
+            ? (loc as (typeof bookingPlaces)[number])
             : ""
         }
         onChange={setLoc}
@@ -2009,104 +1846,6 @@ function DobField({ value, onChange }: { value: string; onChange: (v: string) =>
         })}
       </div>
     </div>
-  );
-}
-
-function ContactSheet({
-  portal,
-  d,
-  onClose,
-}: {
-  portal: Portal;
-  d: PortalDto;
-  onClose: () => void;
-}) {
-  const [f, setF] = useState<"Email" | "Mobile phone">("Mobile phone");
-  const [to, setTo] = useState("");
-  const [sent, setSent] = useState(false);
-  const [code, setCode] = useState("");
-  return (
-    <SaveSheet
-      title="Change contact details"
-      label={sent ? "Verify" : "Send code"}
-      onClose={onClose}
-      disabled={sent ? code.length !== 6 : to.trim().length < 3}
-      onSave={async () => {
-        if (!sent) {
-          const ok = await send(portal, { type: "contact", field: f, to });
-          if (ok) setSent(true);
-          return false;
-        }
-        return send(portal, { type: "verify", field: f, code });
-      }}
-    >
-      {!sent ? (
-        <>
-          <AppChips
-            className="mb-3"
-            label="Which one?"
-            options={["Mobile phone", "Email"] as const}
-            value={f}
-            onChange={setF}
-          />
-          <Label
-            text={`New ${f.toLowerCase()}`}
-            hint={`Current: ${f === "Email" ? d.profile.email : d.profile.phone || "none"}`}
-          >
-            <input
-              className={field}
-              inputMode={f === "Email" ? "email" : "tel"}
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Label>
-        </>
-      ) : (
-        <>
-          <p className="mb-3 text-small text-ink-700">
-            We sent a 6-digit code to <strong>{to}</strong>. Your {f.toLowerCase()} changes once
-            it&apos;s verified.
-          </p>
-          <Label text="Verification code" hint="In this demo the code is 246810.">
-            <input
-              className={cn(field, "font-mono tracking-[0.3em]")}
-              inputMode="numeric"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            />
-          </Label>
-        </>
-      )}
-    </SaveSheet>
-  );
-}
-
-function MedicalSheet({ portal, onClose }: { portal: Portal; onClose: () => void }) {
-  const [text, setText] = useState("");
-  return (
-    <SaveSheet
-      title="Correct my health information"
-      label="Send to my clinician"
-      onClose={onClose}
-      disabled={text.trim().length < 5}
-      onSave={() => send(portal, { type: "medical", text })}
-    >
-      <Label
-        text="What is wrong, and what should it say?"
-        hint="For example: an allergy, medicine or condition that's out of date"
-      >
-        <textarea
-          className={cn(field, "min-h-28")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </Label>
-      <p className="text-caption text-ink-500">
-        Your clinician reviews health-record changes. If they disagree, your request is kept with
-        your record.
-      </p>
-    </SaveSheet>
   );
 }
 
@@ -2383,6 +2122,7 @@ function FundingView({ portal, d }: { portal: Portal; d: PortalDto }) {
 
 function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
   const [upload, setUpload] = useState(false);
+  const who = useViewedPerson();
   const [open, setOpen] = useState<PortalDto["documents"][number] | null>(null);
   return (
     <>
@@ -2429,7 +2169,7 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
         {d.uploads.length === 0 ? (
           <Note>
             Upload your NDIS plan, a referral or a previous assessment. PDF, JPG, PNG or Word, up to
-            10 MB.
+            4 MB.
           </Note>
         ) : (
           <AppList>
@@ -2440,13 +2180,23 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
                 tone={kindTone.document}
                 title={u.name}
                 subtitle={`${u.category} · ${shortDate(u.at)}`}
-                status={<Tag tone="watch">In review</Tag>}
+                status={<Tag tone={toneFor(u.status)}>{u.status}</Tag>}
               />
             ))}
           </AppList>
         )}
       </AppSection>
-      {upload && <UploadSheet portal={portal} onClose={() => setUpload(false)} />}
+      {upload && (
+        <AppSheet size="large" title="Send a Document" onClose={() => setUpload(false)}>
+          <UploadForm
+            who={who}
+            onDone={() => {
+              setUpload(false);
+              portal.reload();
+            }}
+          />
+        </AppSheet>
+      )}
       {open && (
         <AppSheet title={open.title} onClose={() => setOpen(null)}>
           <AppFacts
@@ -2456,6 +2206,11 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
               ["Shared", shortDate(open.date)],
             ]}
           />
+          {open.parts.length > 0 && (
+            <div className="mt-4">
+              <DocumentText parts={open.parts} />
+            </div>
+          )}
           <p className="mt-3 text-small text-ink-700">
             This is the version your clinician released to you. If something looks wrong, ask a
             question from My care or request a health-record correction.
@@ -2463,463 +2218,5 @@ function DocumentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
         </AppSheet>
       )}
     </>
-  );
-}
-
-function UploadSheet({ portal, onClose }: { portal: Portal; onClose: () => void }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [category, setCategory] = useState<(typeof docCategories)[number]>("NDIS Plan");
-  const [consent, setConsent] = useState(false);
-  const bad =
-    file && (!(uploadTypes as readonly string[]).includes(file.type) || file.size > MAX_UPLOAD);
-  return (
-    <SaveSheet
-      title="Upload a document"
-      label="Upload"
-      onClose={onClose}
-      disabled={!file || Boolean(bad) || !consent}
-      onSave={() =>
-        file
-          ? send(portal, {
-              type: "upload",
-              name: file.name,
-              mime: file.type,
-              size: file.size,
-              category,
-              consent,
-            })
-          : Promise.resolve(false)
-      }
-    >
-      <Label text="File" hint="PDF, JPG, PNG or Word, up to 10 MB">
-        <input
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png,.docx"
-          className={field}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      </Label>
-      {bad && (
-        <p className="-mt-2 mb-3 text-caption text-over">
-          That file type or size isn&apos;t accepted.
-        </p>
-      )}
-      <AppChips
-        className="mb-3"
-        label="What is it?"
-        options={docCategories}
-        value={category}
-        onChange={setCategory}
-      />
-      <label className="flex items-start gap-2.5 rounded-control border border-border-strong p-3 text-small">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-        />
-        I&apos;m happy for Medisense to keep this document with my record.
-      </label>
-    </SaveSheet>
-  );
-}
-
-function PaymentsView({ portal, d }: { portal: Portal; d: PortalDto }) {
-  const [paying, setPaying] = useState<PortalDto["invoices"][number] | null>(null);
-  const [open, setOpen] = useState<PortalDto["invoices"][number] | null>(null);
-  const due = d.invoices.reduce((s, i) => s + (i.status === "Payment processing" ? 0 : i.due), 0);
-  const paid = d.invoices.reduce((s, i) => s + i.paid, 0);
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3">
-        {(
-          [
-            ["Balance due", money(due)],
-            ["Paid to date", money(paid)],
-          ] as const
-        ).map(([k, v]) => (
-          <div key={k} className="rounded-card border border-border/60 bg-surface p-4 shadow-lift">
-            <p className="text-caption text-ink-500">{k}</p>
-            <p className="mt-1 text-section font-semibold">{v}</p>
-          </div>
-        ))}
-      </div>
-      <AppSection title="Invoices">
-        {d.invoices.length === 0 ? (
-          <Note>
-            Invoices for self-funded or self-managed services appear here. NDIA-managed claims
-            don&apos;t.
-          </Note>
-        ) : (
-          <AppList>
-            {d.invoices.map((i) => (
-              <AppRow
-                key={i.id}
-                icon="invoice"
-                tone={kindTone.money}
-                title={<span className="font-mono">{i.number}</span>}
-                subtitle={`${i.issuedAt ? shortDate(i.issuedAt) : "Not issued"} · ${money(i.total)}${i.payment ? ` · ${i.payment}` : ""}`}
-                subtitleLines={2}
-                status={
-                  <Tag tone={i.due > 0 && i.status === "Issued" ? "watch" : toneFor(i.status)}>
-                    {i.due > 0 && ["Issued", "Part-Paid"].includes(i.status)
-                      ? `Due ${money(i.due)}`
-                      : i.status}
-                  </Tag>
-                }
-                onClick={() => setOpen(i)}
-              />
-            ))}
-          </AppList>
-        )}
-      </AppSection>
-      {paying && <PaySheet portal={portal} inv={paying} onClose={() => setPaying(null)} />}
-      {open && !paying && (
-        <InvoiceSheet
-          portal={portal}
-          inv={d.invoices.find((x) => x.id === open.id) ?? open}
-          onPay={() => setPaying(open)}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </>
-  );
-}
-
-function InvoiceSheet({
-  portal,
-  inv,
-  onPay,
-  onClose,
-}: {
-  portal: Portal;
-  inv: PortalDto["invoices"][number];
-  onPay: () => void;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState(false);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const payable = inv.due > 0 && ["Issued", "Part-Paid"].includes(inv.status);
-  return (
-    <AppSheet
-      title={`Invoice ${inv.number}`}
-      onClose={onClose}
-      footer={
-        query ? (
-          <>
-            <Button className="flex-1" onClick={() => setQuery(false)}>
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1"
-              loading={busy}
-              disabled={reason.trim().length < 5}
-              onClick={async () => {
-                setBusy(true);
-                const ok = await send(portal, { type: "dispute", invoiceId: inv.id, reason });
-                setBusy(false);
-                if (ok) setQuery(false);
-              }}
-            >
-              <Glyph icon="send" size={18} /> Send to Finance
-            </Button>
-          </>
-        ) : (
-          <>
-            {payable && (
-              <Button variant="primary" className="flex-1" onClick={onPay}>
-                <Glyph icon="card" size={18} /> Pay {money(inv.due)}
-              </Button>
-            )}
-            {!inv.disputed && (
-              <Button className="flex-1" onClick={() => setQuery(true)}>
-                Something looks wrong
-              </Button>
-            )}
-          </>
-        )
-      }
-    >
-      {query ? (
-        <Label
-          text="What looks wrong?"
-          hint="Finance replies by your preferred channel. Your invoice stays as issued until they do."
-        >
-          <textarea
-            className={cn(field, "min-h-24")}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Label>
-      ) : (
-        <>
-          <AppFacts
-            rows={[
-              [
-                "Status",
-                <Tag key="s" tone={toneFor(inv.status)}>
-                  {inv.status}
-                </Tag>,
-              ],
-              ["Billed to", inv.payer],
-              ["Issued", inv.issuedAt ? shortDate(inv.issuedAt) : "Not issued"],
-            ]}
-          />
-          <SubHeading>Services</SubHeading>
-          <ul className="divide-y divide-border rounded-control border border-border px-3">
-            {inv.lines.map((l, k) => (
-              <li key={k} className="flex items-start justify-between gap-3 py-2.5 text-small">
-                <span className="min-w-0">
-                  <span className="block text-ink-900">{l.description}</span>
-                  <span className="text-caption text-ink-500">{shortDate(l.date)}</span>
-                </span>
-                <span className="flex-none font-medium tabular-nums">{money(l.amount)}</span>
-              </li>
-            ))}
-          </ul>
-          <dl className="mt-3 flex flex-col gap-1 text-small">
-            {(
-              [
-                ["Total", money(inv.total)],
-                ["Paid", money(inv.paid)],
-                ["Balance", money(inv.due)],
-              ] as const
-            ).map(([k, v]) => (
-              <div
-                key={k}
-                className={cn(
-                  "flex justify-between",
-                  k === "Balance" && "border-t border-border pt-2 font-semibold",
-                )}
-              >
-                <dt className="text-ink-700">{k}</dt>
-                <dd className="tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {inv.payment && (
-            <p className="mt-3 rounded-control bg-healthy-bg px-3 py-2 text-caption text-healthy">
-              Receipt: {inv.payment} (simulated). Your balance updates once the payment clears.
-            </p>
-          )}
-          {inv.disputed && (
-            <p className="mt-3 rounded-control bg-watch-bg px-3 py-2 text-caption text-watch">
-              Query raised {inv.disputed}
-            </p>
-          )}
-        </>
-      )}
-    </AppSheet>
-  );
-}
-
-function PaySheet({
-  portal,
-  inv,
-  onClose,
-}: {
-  portal: Portal;
-  inv: PortalDto["invoices"][number];
-  onClose: () => void;
-}) {
-  const [method, setMethod] = useState<"Card" | "Bank transfer">("Card");
-  return (
-    <SaveSheet
-      title={`Pay ${inv.number}`}
-      label={`Pay ${money(inv.due)}`}
-      onClose={onClose}
-      onSave={() => send(portal, { type: "pay", invoiceId: inv.id, method })}
-    >
-      <AppFacts
-        rows={[
-          ["Invoice total", money(inv.total)],
-          ["Already paid", money(inv.paid)],
-          ["Due now", money(inv.due)],
-        ]}
-      />
-      <div className="mt-3">
-        <AppChips
-          className="mb-3"
-          label="Pay by"
-          options={["Card", "Bank transfer"] as const}
-          value={method}
-          onChange={setMethod}
-        />
-      </div>
-      <p className="flex items-center gap-1.5 text-caption text-ink-500">
-        <Glyph icon="card" size={16} /> Payment is simulated in this demo. Card details are never
-        stored by Medisense.
-      </p>
-    </SaveSheet>
-  );
-}
-
-function ReferralsView({ portal, d }: { portal: Portal; d: PortalDto }) {
-  const [answering, setAnswering] = useState<string | null>(null);
-  const [withdrawing, setWithdrawing] = useState<string | null>(null);
-  if (d.referrals.length === 0)
-    return (
-      <AppEmpty icon="task" title="No referrals on file" compact>
-        Referrals made with your MRN appear here with their progress.
-      </AppEmpty>
-    );
-  return (
-    <>
-      {d.referrals.map((r) => (
-        <AppCard key={r.ref} title={r.services.map((x) => x.name).join(", ") || "Referral"}>
-          <div className="-mt-1 mb-2">
-            <Tag tone={toneFor(r.status)}>{r.status}</Tag>
-          </div>
-          <p className="-mt-1 mb-3 text-caption text-ink-500">
-            <span className="font-mono break-all text-ink-700">{r.ref}</span> · sent{" "}
-            {shortDate(r.submitted)}
-          </p>
-          {r.forOther && (
-            <p className="mb-3 rounded-control bg-available-bg px-3 py-2.5 text-caption text-available">
-              <strong>For {r.forOther}.</strong> You referred them. They manage their own care and
-              sign in themselves; you can follow the progress here.
-            </p>
-          )}
-          {r.actionNeeded && (
-            <div className="mb-3 rounded-control bg-watch-bg px-3 py-2.5 text-caption text-watch">
-              <p className="font-semibold">{r.actionNeeded}</p>
-              {r.question && <p className="mt-1 text-ink-700">&ldquo;{r.question}&rdquo;</p>}
-              <Button
-                size="sm"
-                variant="primary"
-                className="mt-2"
-                onClick={() => setAnswering(r.ref)}
-              >
-                <Glyph icon="send" size={16} /> Send information
-              </Button>
-            </div>
-          )}
-          <ul className="divide-y divide-border">
-            {r.services.map((x) => (
-              <li
-                key={x.name}
-                className="flex items-center justify-between gap-2 py-2 text-small first:pt-0 last:pb-0"
-              >
-                <span className="text-ink-900">{x.name}</span>
-                <Tag tone={toneFor(x.status)}>{x.status}</Tag>
-              </li>
-            ))}
-          </ul>
-          {r.timeline.length > 0 && (
-            <>
-              <SubHeading>Progress</SubHeading>
-              <ol className="relative ml-2 border-l border-border pl-4">
-                {r.timeline.map((t, i) => (
-                  <li key={i} className="relative pb-2.5 last:pb-0">
-                    <i
-                      aria-hidden="true"
-                      className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-surface bg-accent"
-                    />
-                    <p className="text-small font-semibold text-ink-900">{t.status}</p>
-                    <p className="text-caption text-ink-500">{shortDate(t.at)}</p>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
-          {r.canWithdraw && (
-            <Button
-              size="sm"
-              variant="danger"
-              className="mt-3 -ml-3"
-              onClick={() => setWithdrawing(r.ref)}
-            >
-              Withdraw this referral
-            </Button>
-          )}
-        </AppCard>
-      ))}
-      {answering && (
-        <AnswerSheet portal={portal} refNo={answering} onClose={() => setAnswering(null)} />
-      )}
-      {withdrawing && (
-        <WithdrawSheet portal={portal} refNo={withdrawing} onClose={() => setWithdrawing(null)} />
-      )}
-    </>
-  );
-}
-
-function AnswerSheet({
-  portal,
-  refNo,
-  onClose,
-}: {
-  portal: Portal;
-  refNo: string;
-  onClose: () => void;
-}) {
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const bad =
-    file && (!(uploadTypes as readonly string[]).includes(file.type) || file.size > MAX_UPLOAD);
-  return (
-    <SaveSheet
-      title="Send information"
-      label="Send to our team"
-      onClose={onClose}
-      disabled={(!text.trim() && !file) || Boolean(bad)}
-      onSave={() =>
-        send(portal, { type: "referral-answer", ref: refNo, text, file: file?.name ?? "" })
-      }
-    >
-      <Label text="Your answer">
-        <textarea
-          className={cn(field, "min-h-24")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </Label>
-      <Label text="Attach a document (optional)" hint="PDF, JPG, PNG or Word, up to 10 MB">
-        <input
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png,.docx"
-          className={field}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      </Label>
-      {bad && (
-        <p className="-mt-2 mb-3 text-caption text-over">
-          That file type or size isn&apos;t accepted. Your answer is kept.
-        </p>
-      )}
-      <p className="text-caption text-ink-500">
-        Your referral goes back to our team for review once you send this.
-      </p>
-    </SaveSheet>
-  );
-}
-
-function WithdrawSheet({
-  portal,
-  refNo,
-  onClose,
-}: {
-  portal: Portal;
-  refNo: string;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState("");
-  return (
-    <SaveSheet
-      title="Withdraw this referral?"
-      label="Withdraw referral"
-      onClose={onClose}
-      disabled={reason.trim().length < 3}
-      onSave={() => send(portal, { type: "referral-withdraw", ref: refNo, reason })}
-    >
-      <p className="mb-3 text-small text-ink-700">
-        We&apos;ll stop work on {refNo}. You can make a new referral at any time.
-      </p>
-      <Label text="Why are you withdrawing it?">
-        <input className={field} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Label>
-    </SaveSheet>
   );
 }

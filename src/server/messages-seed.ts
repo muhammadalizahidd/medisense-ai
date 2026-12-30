@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { Binary, ObjectId } from "mongodb";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -24,6 +25,7 @@ type Line = {
  * added once. Real patients' chats that already hold messages are left as they are.
  */
 export async function ensureMessagesSeed(user: UserDoc) {
+  if (!loadsSamples()) return;
   if (user.email !== "sarah.thompson@medisense.test" || !user.therapistId) return;
   await once(FLAG, () => addChats(user, user.therapistId!));
   await once(`${FLAG}-request`, () => addChangeRequest(user.therapistId!));

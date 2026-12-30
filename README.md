@@ -28,6 +28,8 @@ Open http://localhost:3000. The demo is designed for a 1440 × 900 desktop windo
 | `/my-day`                         | Sarah's day, in visit order          |
 | `/sessions/oliver-grant`          | AI session note: dictate and approve |
 | `/sessions/oliver-grant/prepared` | What AI prepared from the note       |
+| `/admin/home`                     | Admin dashboard (live)               |
+| `/care/intake`                    | Every patient and referral in (live) |
 | `/admin-queue`                    | Admin work queue and exceptions      |
 | `/since-yesterday`                | What rules did overnight             |
 | `/before-after`                   | What changed, why, and audit links   |

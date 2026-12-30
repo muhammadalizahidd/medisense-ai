@@ -15,6 +15,7 @@ import {
   type PaymentDto,
   type StatementLineDto,
 } from "@/lib/live/finance";
+import { readBankCsv } from "@/lib/live/bank-csv";
 import { collections } from "./db";
 import {
   backfillBillables,
@@ -79,7 +80,7 @@ export async function recordPayment(user: UserDoc, input: z.infer<typeof payment
     recon: "Unmatched",
     refunded: 0,
     history: [
-      ev(user, `Recorded ${aud(input.amount)} by ${input.method} (simulated: no money moved)`),
+      ev(user, `Recorded ${aud(input.amount)} by ${input.method}`),
       ...(dup
         ? [ev("Duplicate check", `Reference also used on ${dup.ref}: check before allocating`)]
         : []),
@@ -251,58 +252,39 @@ export async function reversePayment(user: UserDoc, id: ObjectId, reason: string
 
 /* ------------------------------------------------------------------ reconciliation (section 9) */
 
-/** Mock statement import: one line per unmatched payment, plus two the books don't know yet. */
-export async function importStatement(user: UserDoc) {
+/**
+ * Adds the deposits in a bank's CSV export. A line already imported is skipped, so uploading an
+ * overlapping statement never doubles it; two equal deposits on one day in the same file both count.
+ */
+export async function importStatement(user: UserDoc, csv: string) {
   mustOfficer(user);
+  const { rows, skipped, error } = readBankCsv(csv);
+  if (error) throw new UserFacingError(error);
   const db = await collections();
-  const payments = await db.payments.find({ status: { $ne: "Reversed" } }).toArray();
-  const lines = await db.statement.find().toArray();
-  const known = new Set(lines.map((l) => l.reference));
+  const key = (l: { date: string; amount: number; description: string }) =>
+    `${l.date}|${l.amount.toFixed(2)}|${l.description}`;
+  const have = new Map<string, number>();
+  for (const l of await db.statement.find().toArray())
+    have.set(key(l), (have.get(key(l)) ?? 0) + 1);
   const now = new Date();
-  const adds = payments
-    .filter((p) => !known.has(p.reference))
-    .map((p) => ({
+  const adds = rows
+    .filter((r) => {
+      const left = have.get(key(r)) ?? 0;
+      if (left) have.set(key(r), left - 1);
+      return !left;
+    })
+    .map((r) => ({
+      ...r,
       _id: new ObjectId(),
-      date: p.receivedOn,
-      amount: p.amount,
-      reference: p.reference,
-      description: `DIRECT CREDIT ${p.payer.toUpperCase().slice(0, 24)} ${p.reference}`,
       status: "Unmatched" as const,
       paymentId: null,
       reviewedBy: null,
       importedAt: now,
     }));
-  // An unknown receipt the size of an open invoice balance (scenario S08), and a repeated reference.
-  const open = await db.invoices
-    .find({ status: { $in: ["Issued", "Part-Paid"] } })
-    .limit(5)
-    .toArray();
-  const target = open.map((i) => ({ i, b: invoiceTotals(i).balance })).find((x) => x.b > 0);
-  const stamp = String(Date.now()).slice(-5);
-  if (target) {
-    adds.push({
-      _id: new ObjectId(),
-      date: todayKey(),
-      amount: target.b,
-      reference: `DC${stamp}`,
-      description: `DIRECT CREDIT ${target.i.number.replace("-", "")} PAYMENT`,
-      status: "Unmatched",
-      paymentId: null,
-      reviewedBy: null,
-      importedAt: now,
-    });
-  }
-  if (adds.length) {
-    adds.push({
-      ...adds[0]!,
-      _id: new ObjectId(),
-      description: `${adds[0]!.description} (repeat)`,
-    });
-  }
   if (adds.length) await db.statement.insertMany(adds);
-  await audit(user, `Finance: imported ${adds.length} mock statement line(s)`, null);
+  await audit(user, `Finance: imported ${adds.length} bank statement line(s)`, null);
   await financeChanged();
-  return { imported: adds.length };
+  return { imported: adds.length, already: rows.length - adds.length, skipped };
 }
 
 export const reconActionSchema = z.discriminatedUnion("type", [
@@ -653,12 +635,12 @@ export async function adjustmentAction(
             $push: {
               history: ev(
                 user,
-                `${a.ref} refund ${aud(a.amount)} approved: recorded as pending (simulated; no money moved)`,
+                `${a.ref} refund ${aud(a.amount)} approved: recorded as pending until it is paid from the bank`,
               ),
             },
           },
         );
-        note = `Refund of ${aud(a.amount)} recorded against ${p.ref} (simulated)`;
+        note = `Refund of ${aud(a.amount)} recorded against ${p.ref}`;
       } else if (a.type === "Debit note") {
         const inv = a.invoiceId ? await db.invoices.findOne({ _id: a.invoiceId }) : null;
         const source = inv?.lines.find((l) => l.billableId)?.billableId;

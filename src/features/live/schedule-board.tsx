@@ -13,7 +13,6 @@ import {
   Link2,
   MapPin,
   MonitorPlay,
-  Send,
   ShieldAlert,
   UserRound,
   X,
@@ -88,9 +87,9 @@ export type ScheduleSection = "calendar" | "resources" | "reminders" | "exceptio
 
 const SECTION_TITLE: Record<ScheduleSection, string> = {
   calendar: "Scheduling calendar",
-  resources: "Resources and leave",
+  resources: "Rooms and leave",
   reminders: "Reminders",
-  exceptions: "Exceptions and audit",
+  exceptions: "Clashes and history",
 };
 
 const statusTone: Record<
@@ -332,11 +331,7 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
         <ResourcesPanel monday={monday} onWeek={(dir) => setAnchor((a) => a + dir * 7 * DAY)} />
       )}
       {section === "reminders" &&
-        (board ? (
-          <RemindersPanel board={board} onChanged={reload} />
-        ) : (
-          <Skeleton className="h-96" />
-        ))}
+        (board ? <RemindersPanel board={board} /> : <Skeleton className="h-96" />)}
       {section === "exceptions" &&
         (board ? (
           <ExceptionsPanel board={board} monday={monday} onOpen={setOpen} />
@@ -896,7 +891,7 @@ function AppointmentSheet({
                 onChange={(ev) => setBy(ev.target.value as typeof by)}
               >
                 <option value="medisense">Medisense cancelled (never charged)</option>
-                <option value="client">The participant cancelled (notice rules apply)</option>
+                <option value="client">The patient cancelled (notice rules apply)</option>
               </Select>
               <p className="text-caption text-ink-700">
                 It leaves the itinerary; the history stays on record.
@@ -1063,7 +1058,9 @@ function AppointmentSheet({
             <section className="overflow-hidden rounded-card border border-border bg-surface">
               <h4 className="flex items-center gap-1.5 border-b border-border px-4 py-3 text-small font-semibold text-ink-900">
                 <BellRing className="size-4 text-ink-500" aria-hidden="true" /> Reminders
-                <span className="ml-auto text-caption font-normal text-ink-500">Simulated</span>
+                <span className="ml-auto text-caption font-normal text-ink-500">
+                  No service connected
+                </span>
               </h4>
               <ul className="divide-y divide-border">
                 {e.reminders.map((r) => (
@@ -1082,37 +1079,7 @@ function AppointmentSheet({
                         {r.note && ` · ${r.note}`}
                       </span>
                     </span>
-                    <Tag
-                      tone={
-                        r.status === "Failed"
-                          ? "over"
-                          : r.status === "Queued"
-                            ? "outline"
-                            : r.status === "Suppressed"
-                              ? "neutral"
-                              : "healthy"
-                      }
-                    >
-                      {r.status}
-                    </Tag>
-                    {r.status === "Failed" && (
-                      <Button
-                        size="sm"
-                        variant="soft"
-                        disabled={busy}
-                        onClick={() =>
-                          run(
-                            () =>
-                              api(`/api/care/schedule/${e.id}`, {
-                                body: { type: "resend", trigger: r.trigger },
-                              }),
-                            "Reminder resent",
-                          )
-                        }
-                      >
-                        <Send className="size-3.5" aria-hidden="true" /> Resend
-                      </Button>
-                    )}
+                    <Tag tone={r.status === "Queued" ? "outline" : "neutral"}>{r.status}</Tag>
                   </li>
                 ))}
               </ul>
@@ -1200,7 +1167,7 @@ function MoveSheet({
                 toast("Visit moved", {
                   tone: "success",
                   detail:
-                    "The participant and clinician were notified; the original is kept in history.",
+                    "The patient and clinician were notified; the original is kept in history.",
                 });
                 onDone();
               } catch (err) {

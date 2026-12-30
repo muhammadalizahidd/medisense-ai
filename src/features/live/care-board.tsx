@@ -1,22 +1,19 @@
 "use client";
 
-import { CalendarPlus, ChevronRight, FileText, Landmark, Plus, Search } from "lucide-react";
+import { CalendarPlus, ChevronRight, FileText, Landmark, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { ButtonLink } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
-import { PageHeader } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
-import { relativeTime } from "@/lib/live/time";
 import type { ClientStage, ClientSummaryDto, ReferralSummaryDto } from "@/lib/live/types";
 import { participantStatuses } from "@/lib/live/participant";
 import { useRowLink } from "@/components/ui/row-link";
 import { TableFrame } from "@/components/ui/table-frame";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
-import { EmptyNote, ErrorNote, LiveBadge, needTone, Skeleton, StageTag } from "./bits";
+import { EmptyNote, ErrorNote, needTone, Skeleton, StageTag } from "./bits";
 import { statusTone } from "./participant-profile";
 import { AssessmentCell, PlanCell, usePatientWork } from "./patient-actions";
 import { BookVisitPanel } from "./quick-book";
@@ -25,12 +22,7 @@ import { Sheet } from "@/components/ui/sheet";
 /** The figure cards double as the filter: a stage, patients added this week, or everyone. */
 type Filter = "all" | ClientStage | "week";
 
-export function CareBoard({
-  embedded = false,
-}: {
-  /** Inside the Patients page, which brings its own title. */
-  embedded?: boolean;
-} = {}) {
+export function CareBoard() {
   const { data, error, loading, reload } = useResource<{ clients: ClientSummaryDto[] }>(
     "/api/care/clients",
     (event) => event.type === "care",
@@ -38,9 +30,6 @@ export function CareBoard({
   const referrals = useResource<{ referrals: ReferralSummaryDto[] }>(
     "/api/care/referrals",
     (event) => event.type === "care",
-  );
-  const waiting = (referrals.data?.referrals ?? []).filter(
-    (r) => r.status === "Under Admin Review" || r.status === "Submitted",
   );
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -94,42 +83,7 @@ export function CareBoard({
 
   return (
     <>
-      {!embedded && (
-        <PageHeader
-          eyebrow="Live care"
-          title="Patients"
-          description="Accepted referrals become patients with one service request per support. Choose a therapist for each by availability and follow the request until it's accepted."
-          actions={
-            <div className="flex items-center gap-3">
-              <LiveBadge />
-              {waiting.length > 0 && (
-                <Link
-                  href="/care/referrals"
-                  title={
-                    waiting[0]
-                      ? `Latest: ${waiting[0].name}, ${relativeTime(waiting[0].createdAt)}`
-                      : undefined
-                  }
-                  className="group inline-flex h-10 items-center gap-2 rounded-control border border-accent bg-accent-tint px-3.5 text-small font-semibold text-accent transition-all duration-(--duration-fast) hover:-translate-y-px hover:bg-accent-fill hover:text-on-accent hover:no-underline active:scale-95"
-                >
-                  <span className="relative flex size-2">
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent-fill opacity-60 group-hover:bg-on-accent motion-reduce:animate-none" />
-                    <span className="relative inline-flex size-2 rounded-full bg-accent-fill group-hover:bg-on-accent" />
-                  </span>
-                  {waiting.length} new referral{waiting.length === 1 ? "" : "s"} to review →
-                </Link>
-              )}
-              <ButtonLink href="/care/referrals" variant="primary">
-                <Plus className="size-4" aria-hidden="true" />
-                New referral
-              </ButtonLink>
-            </div>
-          }
-        />
-      )}
-
       <MetricBand
-        size="stat-sm"
         label="Onboarding figures"
         metrics={(
           [
@@ -161,7 +115,7 @@ export function CareBoard({
         }))}
       />
 
-      <div className="mt-4 mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="mt-4 mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-small font-semibold text-ink-900">
             {filter === "all" ? "All patients" : filter === "week" ? "Added this week" : filter}
@@ -183,7 +137,7 @@ export function CareBoard({
           </span>
           <div className="w-40 flex-none">
             <Select
-              aria-label="Participant status"
+              aria-label="Patient status"
               className="h-9"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
@@ -305,20 +259,20 @@ export function CareBoard({
               {clients.length ? (
                 "Try another filter or search."
               ) : (
-                <Link href="/care/referrals">Accept a referral to add the first patient</Link>
+                <Link href="/care/intake">Accept a referral to add the first patient</Link>
               )}
             </EmptyNote>
           </div>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-200">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-3 py-3 font-medium">Patient</th>
-                <th className="px-3 py-3 font-medium">Therapies</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 font-medium">Assessment</th>
-                <th className="px-3 py-3 font-medium">Treatment plan</th>
-                <th className="px-3 py-3 text-right font-medium">Actions</th>
+                <th className="px-3 py-3">Patient</th>
+                <th className="px-3 py-3">Therapies</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Assessment</th>
+                <th className="px-3 py-3">Treatment plan</th>
+                <th className="px-3 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

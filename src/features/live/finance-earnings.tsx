@@ -77,7 +77,7 @@ export function TherapistEarnings({ f }: { f: Filters }) {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-small">
-            <thead className="border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Therapist</th>
                 <th className={th}>Pay method</th>

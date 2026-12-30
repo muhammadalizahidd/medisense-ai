@@ -900,7 +900,7 @@ export const metrics: MetricDef[] = [
     definition:
       "Count of referral IDs submitted in the period. Saved drafts are never stored as referrals, so they can't be counted.",
     limit: "One referral asking for two supports counts once here.",
-    drill: { module: "Referrals and intake", href: "/care/referrals" },
+    drill: { module: "Referrals and intake", href: "/care/intake" },
     compute: (f, from, to) =>
       count(f.referrals.filter((r) => inRange(r.submittedAt, from, to)).length),
   },
@@ -912,7 +912,7 @@ export const metrics: MetricDef[] = [
     basis: "Submitted",
     definition: "Count of supports asked for on referrals submitted in the period.",
     limit: "Can exceed the referral count: one referral can ask for several supports.",
-    drill: { module: "Referrals and intake", href: "/care/referrals" },
+    drill: { module: "Referrals and intake", href: "/care/intake" },
     compute: (f, from, to) =>
       count(
         f.referrals
@@ -930,7 +930,7 @@ export const metrics: MetricDef[] = [
     definition:
       "Referrals submitted in the period that are now Accepted, divided by all referrals submitted in the period, × 100. Withdrawn referrals are excluded from the cohort.",
     limit: "Cohort is set by submission date; later decisions update it.",
-    drill: { module: "Referrals and intake", href: "/care/referrals" },
+    drill: { module: "Referrals and intake", href: "/care/intake" },
     compute: (f, from, to) => {
       const cohort = f.referrals.filter(
         (r) => inRange(r.submittedAt, from, to) && r.status !== "Withdrawn",
@@ -951,7 +951,7 @@ export const metrics: MetricDef[] = [
     definition:
       "Median of accepted time minus submitted time, in calendar hours, for referrals accepted in the period.",
     limit: "Unresolved referrals are excluded; the sample count is shown.",
-    drill: { module: "Referrals and intake", href: "/care/referrals" },
+    drill: { module: "Referrals and intake", href: "/care/intake" },
     compute: (f, from, to) => {
       const xs = f.referrals
         .filter((r) => r.acceptedAt && inRange(r.acceptedAt, from, to))
@@ -974,7 +974,7 @@ export const metrics: MetricDef[] = [
     better: "down",
     definition: "Referrals whose current status is Needs Information.",
     limit: "Current status; history is not replayed.",
-    drill: { module: "Referrals and intake", href: "/care/referrals" },
+    drill: { module: "Referrals and intake", href: "/care/intake" },
     compute: (f) => count(f.referrals.filter((r) => r.status === "Needs Information").length),
   },
   {
@@ -1336,7 +1336,7 @@ export const metrics: MetricDef[] = [
     snapshot: true,
     definition: "Invoices in Draft or Pending Approval (review required).",
     limit: "Not revenue until issued (AT-24).",
-    drill: { module: "Billing and finance", href: "/care/billing?tab=invoices" },
+    drill: { module: "Billing and payments", href: "/care/billing?tab=invoices" },
     compute: (f) =>
       count(
         f.invoices.filter((i) => ["Draft", "Pending Approval", "Approved"].includes(i.status))
@@ -1353,7 +1353,7 @@ export const metrics: MetricDef[] = [
     definition:
       "Sum of issued invoice totals in the period, minus credits issued against them (net). Gross is shown alongside.",
     limit: "Not cash collected. Drafts are excluded.",
-    drill: { module: "Billing and finance", href: "/care/billing?tab=invoices" },
+    drill: { module: "Billing and payments", href: "/care/billing?tab=invoices" },
     compute: (f, from, to) => {
       const inv = f.invoices.filter(
         (i) => ISSUED.includes(i.status) && inRange(i.issuedAt, from, to),
@@ -1377,7 +1377,7 @@ export const metrics: MetricDef[] = [
     better: "up",
     definition: "Sum of confirmed payments on their receipt date in the period, less refunds.",
     limit: "Not equal to billed revenue; counted on payment date, not visit date (AT-25).",
-    drill: { module: "Billing and finance", href: "/care/billing?tab=payments" },
+    drill: { module: "Billing and payments", href: "/care/billing?tab=payments" },
     compute: (f, from, to) =>
       count(
         money(
@@ -1396,7 +1396,7 @@ export const metrics: MetricDef[] = [
     snapshot: true,
     definition: "Sum of issued invoice balances not fully settled on the snapshot date.",
     limit: "Includes overdue and not yet due.",
-    drill: { module: "Billing and finance", href: "/care/billing?tab=invoices" },
+    drill: { module: "Billing and payments", href: "/care/billing?tab=invoices" },
     compute: (f) =>
       count(
         money(
@@ -1416,7 +1416,7 @@ export const metrics: MetricDef[] = [
     better: "down",
     definition: "Sum of unpaid issued balances whose due date is before the snapshot date.",
     limit: "Ageing buckets 1–30, 31–60, 61–90, 90+ days from the snapshot date (AT-27).",
-    drill: { module: "Billing and finance", href: "/care/billing?tab=invoices" },
+    drill: { module: "Billing and payments", href: "/care/billing?tab=invoices" },
     compute: (f, _from, to, ctx) => {
       const end = snapEnd(to, ctx);
       return count(

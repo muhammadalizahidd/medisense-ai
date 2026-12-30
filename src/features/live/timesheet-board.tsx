@@ -126,7 +126,6 @@ export function TimesheetBoard({
             {loading && <span className="text-caption text-ink-500">Updating…</span>}
           </div>
           <MetricBand
-            size="stat-sm"
             label="Timesheet figures"
             metrics={[
               {
@@ -246,15 +245,15 @@ export function DayTable({
   return (
     <TableFrame>
       <table className="table-stack w-full text-left text-small md:min-w-240">
-        <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+        <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
           <tr>
-            <th className="px-4 py-2.5 font-medium">Day</th>
-            <th className="px-4 py-2.5 font-medium">Rostered</th>
-            <th className="px-4 py-2.5 font-medium">Visits</th>
-            <th className="px-4 py-2.5 text-right font-medium">With patients</th>
-            <th className="px-4 py-2.5 text-right font-medium">Travel</th>
-            <th className="px-4 py-2.5 text-right font-medium">Hours worked</th>
-            {edit && <th className="px-4 py-2.5 font-medium">Change</th>}
+            <th className="px-4 py-2.5">Day</th>
+            <th className="px-4 py-2.5">Rostered</th>
+            <th className="px-4 py-2.5">Visits</th>
+            <th className="px-4 py-2.5 text-right">With patients</th>
+            <th className="px-4 py-2.5 text-right">Travel</th>
+            <th className="px-4 py-2.5 text-right">Hours worked</th>
+            {edit && <th className="px-4 py-2.5">Change</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -648,7 +647,7 @@ function Team({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <Segmented
           label="Status"
           value={filter}
@@ -683,17 +682,17 @@ function Team({
           <EmptyNote title="No timesheets match.">Try another status or search.</EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3 font-medium">Clinician</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 text-right font-medium">Rostered</th>
-                <th className="px-4 py-3 text-right font-medium">Worked</th>
-                <th className="px-4 py-3 text-right font-medium">Overtime</th>
-                <th className="px-4 py-3 text-right font-medium">Leave</th>
-                <th className="px-4 py-3 font-medium">Visits</th>
-                <th className="px-4 py-3 font-medium">Checks</th>
-                <th className="px-4 py-3 font-medium">
+                <th className="px-5 py-3">Clinician</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Rostered</th>
+                <th className="px-4 py-3 text-right">Worked</th>
+                <th className="px-4 py-3 text-right">Overtime</th>
+                <th className="px-4 py-3 text-right">Leave</th>
+                <th className="px-4 py-3">Visits</th>
+                <th className="px-4 py-3">Checks</th>
+                <th className="px-4 py-3">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
@@ -896,15 +895,15 @@ function Payroll({ rows, week }: { rows: TimesheetDto[]; week: TimesheetWeekDto 
           </EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3 font-medium">Clinician</th>
-                <th className="px-4 py-3 font-medium">Timesheet</th>
-                <th className="px-4 py-3 text-right font-medium">Ordinary</th>
-                <th className="px-4 py-3 text-right font-medium">Overtime</th>
-                <th className="px-4 py-3 text-right font-medium">Leave</th>
-                <th className="px-4 py-3 text-right font-medium">Paid hours</th>
-                <th className="px-4 py-3 font-medium">Approved</th>
+                <th className="px-5 py-3">Clinician</th>
+                <th className="px-4 py-3">Timesheet</th>
+                <th className="px-4 py-3 text-right">Ordinary</th>
+                <th className="px-4 py-3 text-right">Overtime</th>
+                <th className="px-4 py-3 text-right">Leave</th>
+                <th className="px-4 py-3 text-right">Paid hours</th>
+                <th className="px-4 py-3">Approved</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -968,14 +967,14 @@ function History({ rows }: { rows: TimesheetBoardDto["history"] }) {
   return (
     <TableFrame>
       <table className="table-stack w-full text-left text-small md:min-w-240">
-        <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+        <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
           <tr>
-            <th className="px-5 py-3 font-medium">Timesheet</th>
-            <th className="px-4 py-3 font-medium">Clinician</th>
-            <th className="px-4 py-3 font-medium">Week</th>
-            <th className="px-4 py-3 text-right font-medium">Hours</th>
-            <th className="px-4 py-3 font-medium">Decision</th>
-            <th className="px-4 py-3 font-medium">By</th>
+            <th className="px-5 py-3">Timesheet</th>
+            <th className="px-4 py-3">Clinician</th>
+            <th className="px-4 py-3">Week</th>
+            <th className="px-4 py-3 text-right">Hours</th>
+            <th className="px-4 py-3">Decision</th>
+            <th className="px-4 py-3">By</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">

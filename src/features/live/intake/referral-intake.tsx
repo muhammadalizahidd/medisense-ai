@@ -62,7 +62,7 @@ import {
   ReferralDocuments,
   RequestInfoSheet,
 } from "../referral-detail";
-import { ReferralStatusTag } from "../referral-queue";
+import { ReferralStatusTag } from "../referral-status";
 import { Group, Pills, onSections, setPath, type Sections } from "./form-parts";
 import {
   blankVisit,
@@ -689,8 +689,8 @@ function Loaded({
                 checked={funding.consentRecorded}
                 onChange={(consentRecorded) => setFunding((f) => ({ ...f, consentRecorded }))}
               >
-                The participant (or their authorised representative) has consented to the services
-                and to information sharing with the care team.
+                The patient (or their authorised representative) has consented to the services and
+                to information sharing with the care team.
               </Tick>
               <TextArea
                 label="Notes"

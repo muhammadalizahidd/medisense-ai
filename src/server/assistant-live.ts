@@ -126,7 +126,7 @@ async function overview(user: UserDoc): Promise<Result> {
     items.unshift({
       label: "Referrals by status",
       detail: referrals.map((r) => `${r._id}: ${r.n}`).join(", "),
-      href: "/care/referrals",
+      href: "/care/intake",
     });
   if (invoices.length)
     items.push({
@@ -353,14 +353,14 @@ async function myWork(user: UserDoc): Promise<Result> {
       }),
     ]);
     items.push(
-      { label: "Referrals in intake review", detail: String(intake), href: "/care/referrals" },
-      { label: "Waiting on submitters", detail: String(info), href: "/care/referrals" },
+      { label: "Referrals in intake review", detail: String(intake), href: "/care/intake" },
+      { label: "Waiting on submitters", detail: String(info), href: "/care/intake" },
       {
         label: `Clinical triage${isLead(user) ? " (yours to decide)" : " (for a Clinical Lead)"}`,
         detail: String(triage),
-        href: "/care/referrals",
+        href: "/care/intake",
       },
-      { label: "Funding and consent to record", detail: String(funding), href: "/care/referrals" },
+      { label: "Funding and consent to record", detail: String(funding), href: "/care/intake" },
       {
         label: "Patients with a service awaiting a clinician",
         detail: String(unmatched),
@@ -673,7 +673,7 @@ async function fundingList(user: UserDoc, input: Record<string, unknown>): Promi
       });
   }
   return {
-    summary: `Funding: ${o.counts.plans} participants with a plan, ${o.counts.verified} with verified evidence, ${o.counts.expiring} plans ending soon, ${o.counts.awaitingSignature} agreements awaiting signature, ${o.counts.blocked} with booking blocked, ${o.counts.alerts} open alerts. NDIA checks and signatures are simulated.`,
+    summary: `Funding: ${o.counts.plans} patients with a plan, ${o.counts.verified} with verified evidence, ${o.counts.expiring} plans ending soon, ${o.counts.awaitingSignature} agreements awaiting signature, ${o.counts.blocked} with booking blocked, ${o.counts.alerts} open alerts. The NDIA is not connected.`,
     items,
   };
 }
@@ -725,7 +725,7 @@ async function financeList(user: UserDoc, input: Record<string, unknown>): Promi
     for (const c of h.claims.filter((x) => x.status !== "Closed"))
       items.push({
         label: `Claim ${c.ref} · ${c.participant} · ${c.status}`,
-        detail: `${money2(c.total)}; remitted ${money2(c.paid)}${c.outcome ? `; NDIA response: ${c.outcome.note}` : ""}${c.checks.length ? `; checks: ${c.checks.join("; ")}` : ""} (simulated)`,
+        detail: `${money2(c.total)}; remitted ${money2(c.paid)}${c.outcome ? `; NDIA response: ${c.outcome.note}` : ""}${c.checks.length ? `; checks: ${c.checks.join("; ")}` : ""}`,
         href: "/care/billing?tab=claims",
       });
   if (want("payments"))
@@ -767,7 +767,7 @@ async function financeList(user: UserDoc, input: Record<string, unknown>): Promi
     .filter((i) => i.issuedAt && i.status !== "Voided")
     .reduce((s, i) => s + i.total, 0);
   return {
-    summary: `Billing now: outstanding ${money2(open.reduce((s, i) => s + i.balance, 0))} on ${open.length} invoices; overdue ${money2(overdue.reduce((s, i) => s + i.balance, 0))} on ${overdue.length}; unbilled ${money2(unbilled)} on ${queue.filter((b) => b.status !== "Held").length} lines (${queue.filter((b) => b.status === "Held").length} held); ${h.claims.filter((c) => c.status === "Rejected").length} rejected claims; ${money2(h.payments.reduce((s, p) => s + (p.status === "Reversed" ? 0 : p.unapplied), 0))} unapplied money; ${h.statement.filter((l) => l.status === "Unmatched" || l.status === "Suggested").length} bank lines to match; ${h.adjustments.filter((a) => ["Requested", "Reviewed"].includes(a.status)).length} adjustments awaiting a Finance Manager; invoiced revenue ${money2(revenue)}. ${h.can.manager ? "You can approve as Finance Manager." : h.can.officer ? "You're a Finance Officer: approvals go to a Finance Manager." : "You can view billing but not change it."} Claims and payments are simulated.`,
+    summary: `Billing now: outstanding ${money2(open.reduce((s, i) => s + i.balance, 0))} on ${open.length} invoices; overdue ${money2(overdue.reduce((s, i) => s + i.balance, 0))} on ${overdue.length}; unbilled ${money2(unbilled)} on ${queue.filter((b) => b.status !== "Held").length} lines (${queue.filter((b) => b.status === "Held").length} held); ${h.claims.filter((c) => c.status === "Rejected").length} rejected claims; ${money2(h.payments.reduce((s, p) => s + (p.status === "Reversed" ? 0 : p.unapplied), 0))} unapplied money; ${h.statement.filter((l) => l.status === "Unmatched" || l.status === "Suggested").length} bank lines to match; ${h.adjustments.filter((a) => ["Requested", "Reviewed"].includes(a.status)).length} adjustments awaiting a Finance Manager; invoiced revenue ${money2(revenue)}. ${h.can.manager ? "You can approve as Finance Manager." : h.can.officer ? "You're a Finance Officer: approvals go to a Finance Manager." : "You can view billing but not change it."} Claims are submitted in the NDIA portal, and payments are recorded by hand.`,
     items,
   };
 }
@@ -1464,7 +1464,7 @@ async function operationsList(user: UserDoc, input: Record<string, unknown>): Pr
       : focus === "messages"
         ? messages.map((m) => ({
             label: `${m.ref} ${m.subject}`,
-            detail: `${m.state} (simulated) · ${m.channel} to ${m.recipient}${m.reason ? ` · ${m.reason}` : ""}`,
+            detail: `${m.state} · ${m.channel} to ${m.recipient}${m.reason ? ` · ${m.reason}` : ""}`,
             href: "/care/operations?tab=automation&section=messages",
           }))
         : focus === "rules"
@@ -1482,7 +1482,7 @@ async function operationsList(user: UserDoc, input: Record<string, unknown>): Pr
                   : [...escalated, ...overdue.filter((t) => t.status !== "Escalated")]
             ).map(taskItem);
   return {
-    summary: `${tasks.length} open operational task(s) you can see (${byTeam}); ${overdue.length} overdue, ${escalated.length} escalated, ${mine.length} assigned to you; ${approvals.length} approval(s) pending; ${messages.filter((m) => m.state === "Failed").length} failed simulated message(s).`,
+    summary: `${tasks.length} open operational task(s) you can see (${byTeam}); ${overdue.length} overdue, ${escalated.length} escalated, ${mine.length} assigned to you; ${approvals.length} approval(s) pending; ${messages.filter((m) => m.state === "Failed").length} failed message(s).`,
     items,
     note: "Rules route work, AI only suggests, people decide. Clinically restricted tasks are shown only to the Clinical Lead and the assignee.",
   };

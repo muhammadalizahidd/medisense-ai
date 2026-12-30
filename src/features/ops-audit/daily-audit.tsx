@@ -61,7 +61,7 @@ const VIEWS: { id: View; label: string; icon: LucideIcon; href: string }[] = [
 
 const TITLE: Record<View, { title: string; line: string }> = {
   summary: {
-    title: "Daily operations report",
+    title: "Daily audit",
     line: "Every morning Medisense reviews yesterday: what happened, what changed and what needs doing.",
   },
   areas: {
@@ -256,7 +256,6 @@ function ReportHeader({
             size="lg"
           />
           <div className="min-w-0">
-            <p className="label-caps text-ink-500">Operations and audits</p>
             <h1 className="mt-1 type-display text-h2 leading-tight text-ink-900">{t.title}</h1>
             <p className="mt-1 max-w-3xl text-small text-ink-700">{t.line}</p>
           </div>

@@ -176,7 +176,7 @@ export function formFrom(
     referrerPhone: a.referrerPhone.trim(),
     owner: extra.owner,
     checks: [
-      { label: "Participant and date of birth", ok: !gap.has("first") && !gap.has("dob") },
+      { label: "Patient and date of birth", ok: !gap.has("first") && !gap.has("dob") },
       { label: "Address", ok: !gap.has("street") && !gap.has("suburb") },
       { label: "No duplicate found", ok: true },
       isProgram(a.program)

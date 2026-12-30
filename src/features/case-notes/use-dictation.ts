@@ -28,8 +28,7 @@ function recognitionConstructor(): RecognitionConstructor | null {
 const noSubscription = () => () => {};
 
 const errorMessages: Record<string, string> = {
-  "not-allowed":
-    "Microphone access was blocked. Allow it in the browser, or use the sample dictation.",
+  "not-allowed": "Microphone access was blocked. Allow it in the browser, or type instead.",
   "no-speech": "No speech was heard. Try again closer to the microphone.",
   network: "The browser's speech service could not be reached.",
 };

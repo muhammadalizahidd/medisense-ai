@@ -408,19 +408,11 @@ export const guides: Record<string, PageGuide> = {
     "Patients onboarded and ready to book.",
   ),
   "/care/new": g(
-    "Enter a referral",
-    "Record a referral received by phone, email or fax.",
-    [
-      "Enter the participant, referrer and requested services",
-      "Attach documents",
-      "Submit to the intake queue",
-    ],
-    [
-      "Enter who the referral is for and who sent it.",
-      "Add each requested service.",
-      "Submit; intake triages it next.",
-    ],
-    "A complete referral in the intake queue.",
+    "Intake",
+    "The older address for adding someone, which now opens Intake.",
+    ["Open Intake at the same place"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake, where this is done now.",
   ),
   "/care/[clientId]": g(
     "Patient record",
@@ -433,35 +425,36 @@ export const guides: Record<string, PageGuide> = {
     ["Check the summary and alerts.", "Open the tab you need.", "Save changes; each is audited."],
     "An accurate, current patient record.",
   ),
+  "/care/intake": g(
+    "Intake",
+    "Everyone on their way to becoming a patient on one page: check a referral or request, add someone yourself, approve them and choose a therapist.",
+    [
+      "Find anyone by name, number or phone, and filter by how they came",
+      "Correct their details, answer a possible duplicate and see the clinical check",
+      "Approve, ask for information, waitlist or decline, and offer them to a therapist",
+      "Add someone new, a family member, or a new service for an existing patient",
+    ],
+    [
+      "Pick someone from the list, or press Add patient.",
+      "Check the form; the checks beside it show what is missing.",
+      "Choose a therapist if you want to, then press Approve.",
+      "Pass on the sign-in details shown to you once.",
+    ],
+    "Every person with a recorded decision, and approved ones on record with a therapist asked.",
+  ),
   "/care/referrals": g(
-    "Referrals and intake",
-    "Every referral and request in one inbox: check it, accept or decline it, then match a therapist.",
-    [
-      "Filter by status, urgency and service",
-      "See where each one came from, including requests from patients' accounts",
-      "See duplicates and missing information",
-    ],
-    [
-      "Start with urgent referrals.",
-      "Open each one and check the details.",
-      "Accept, decline or request information.",
-    ],
-    "Every referral with a recorded decision, and the person told.",
+    "Referrals",
+    "The older address of the referrals list, which now opens Intake.",
+    ["Open Intake"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake with the same list.",
   ),
   "/care/referrals/[id]": g(
-    "Referral",
-    "One referral: details, checks and the decision for each service.",
-    [
-      "Check details and documents",
-      "See the Clinical Lead's check when a risk is reported",
-      "Accept, decline or request more information",
-    ],
-    [
-      "Review the referral and documents.",
-      "If a risk is reported, wait for the Clinical Lead's check.",
-      "Accept and pass on the sign-in, or decline with a reason.",
-    ],
-    "A decided referral. Accepted ones are real patients, ready to match.",
+    "Website referral",
+    "A website referral's own record: its documents, requests and history. Decisions are made at Intake.",
+    ["See uploaded documents", "Read what was asked and answered", "See the full history"],
+    ["Open the documents.", "Read the history.", "Go back to the person at Intake."],
+    "You know exactly what was sent and what happened since.",
   ),
   "/therapist": g(
     "My new patients",
@@ -599,7 +592,7 @@ export const guides: Record<string, PageGuide> = {
     "Everyone is one message away, without leaving the system.",
   ),
   "/care/schedule/resources": g(
-    "Resources and leave",
+    "Rooms and leave",
     "Each clinician's week: rostered hours, what is booked, what is free, and leave.",
     ["See free and booked hours by day", "Add leave for a clinician", "Filter by therapy type"],
     ["Pick the week.", "Find the clinician.", "Add leave or check free time."],
@@ -613,7 +606,7 @@ export const guides: Record<string, PageGuide> = {
     "Every patient reminded before their visit.",
   ),
   "/care/schedule/exceptions": g(
-    "Scheduling exceptions and audit",
+    "Clashes and history",
     "Clashes, leave conflicts, blocked bookings and change requests, with the booking history.",
     ["Open each exception", "Move or cancel the visit", "Read the audit trail"],
     ["Open the exception.", "Resolve it.", "Check the audit trail."],
@@ -663,7 +656,7 @@ export const guides: Record<string, PageGuide> = {
     "An incident recorded and sent for review the same day.",
   ),
   "/care/funding": g(
-    "Funding and agreements",
+    "Plans and agreements",
     "Participants' NDIS plans, budgets, service agreements and readiness to book.",
     [
       "Filter by management type, evidence and readiness",
@@ -692,7 +685,7 @@ export const guides: Record<string, PageGuide> = {
     "A signed agreement that allows booking.",
   ),
   "/care/billing": g(
-    "Billing and finance",
+    "Billing and payments",
     "Bill finished visits, follow invoices and claims, and match payments.",
     [
       "To bill: check each finished visit and prepare invoices",
@@ -725,8 +718,9 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/care/operations/changes": g(
     "Change requests",
-    "Requests from families, therapists and schools to move, change or cancel a booked visit, answered by admin within 1 business day.",
+    "Requests from families, therapists and schools to move, change or cancel a booked visit, and new visits patients asked for, answered by admin within 1 business day.",
     [
+      "Book a visit a patient asked for, or decline with a reason",
       "Offer times or book one straight away",
       "Confirm a cancellation",
       "Log a request that came by phone",
@@ -810,34 +804,18 @@ export const guides: Record<string, PageGuide> = {
     "Overdue clinical work moving, with the clinical lead told when it matters.",
   ),
   "/care/referrals/new": g(
-    "Add a referral",
-    "The nine-section referral form for a referral that arrived by phone, email, fax or letter, with live checks as you type.",
-    [
-      "Enter the referral by section",
-      "See what's missing in the checks panel",
-      "Save a draft or save to the inbox",
-    ],
-    [
-      "Pick the channel and the services asked for.",
-      "Fill each section; the checks show gaps.",
-      "Save the referral with an owner.",
-    ],
-    "A complete referral in the inbox, ready for review.",
+    "Intake",
+    "The older address for adding or editing a referral, which now opens Intake.",
+    ["Open Intake at the same place"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake, where this is done now.",
   ),
   "/care/referrals/email": g(
-    "Check referrals from email",
-    "Referral emails and faxes, each filled in as a draft beside the original so a person can check it.",
-    [
-      "See where each detail came from",
-      "Fix or add details",
-      "Ask the referrer for what is missing",
-    ],
-    [
-      "Choose an email that is waiting.",
-      "Check the amber and red fields against it.",
-      "Send it to Needs review, or save it and ask the referrer.",
-    ],
-    "A checked referral in the inbox, with its attachments kept.",
+    "Intake",
+    "The older address for checking emails and faxes, which now opens Intake.",
+    ["Open Intake at the same place"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake, where this is done now.",
   ),
   "/care/referrals/messages": g(
     "Referral messages",
@@ -847,18 +825,18 @@ export const guides: Record<string, PageGuide> = {
     "Referrers and families hear from Medisense at each step.",
   ),
   "/care/referrals/[id]/duplicate": g(
-    "Duplicate check",
-    "A new referral side by side with the person it might already be.",
-    ["Compare every detail", "Join two referrals", "Record that they are different people"],
-    ["Read the rows marked Different.", "Choose which details to keep.", "Decide and confirm."],
-    "One record for each person, with every document kept.",
+    "Intake",
+    "The older address for the duplicate check, which now opens Intake.",
+    ["Open Intake at the same place"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake, where this is done now.",
   ),
   "/care/referrals/[id]/match": g(
-    "Match a therapist",
-    "Ranked therapists for an accepted referral, with the reasons others are hidden, and an offer with suggested first visit times.",
-    ["Compare ranked therapists", "See why others don't fit", "Send an offer"],
-    ["Check the needs and must-haves.", "Choose the best match.", "Pick times and send the offer."],
-    "An offer with one therapist, who has 1 business day to answer.",
+    "Intake",
+    "The older address for choosing a therapist, which now opens Intake.",
+    ["Open Intake at the same place"],
+    ["Open the page.", "Carry on from Intake."],
+    "You are on Intake, where this is done now.",
   ),
   "/care/schedule/book": g(
     "Book a visit",
@@ -1376,7 +1354,7 @@ export const guides: Record<string, PageGuide> = {
     "A finished task with its outcome recorded; completing it never signs a clinical note.",
   ),
   "/care/coordination": g(
-    "Care coordination",
+    "Tasks",
     "Team-wide tasks for supervisors and admin: overdue and waiting work, reviews and requests.",
     [
       "Find overdue or unassigned work",
@@ -1459,11 +1437,18 @@ export const guides: Record<string, PageGuide> = {
     ["Enter your details.", "Choose a password.", "Create the account and send a request."],
     "An account you can use to ask for care and follow your requests.",
   ),
+  "/guest": g(
+    "Continue as a guest",
+    "What anyone can do without an account.",
+    ["Refer someone", "Open a video visit link", "Ask us to call you"],
+    ["Choose what you need.", "For a call, leave your name and phone number."],
+    "The referral or call request reaches the admin team.",
+  ),
   "/refer": g(
     "Make a referral",
     "A public form for referrers and families to refer someone to Medisense.",
-    ["Enter who you are referring and why", "Attach documents", "Track the referral afterwards"],
-    ["Fill in each step.", "Attach what you have.", "Submit and keep the tracking link."],
+    ["Enter who you are referring and why", "Attach documents", "Get a reference number"],
+    ["Fill in each step.", "Attach what you have.", "Submit it. We contact the person."],
     "A referral received by the intake team.",
   ),
   "/refer/app": g(
@@ -1471,14 +1456,14 @@ export const guides: Record<string, PageGuide> = {
     "The step-by-step form for a referral, for therapy for yourself, or for a family member.",
     ["Enter who needs care and which services", "Upload documents with a referral"],
     ["Complete each step.", "Review and submit."],
-    "A sent referral with a tracking link, or a request you can follow in My requests.",
+    "A sent referral with a reference number, or a request you can follow in My requests.",
   ),
   "/refer/track/[token]": g(
-    "Track a referral",
-    "See where a referral you made is up to.",
-    ["See the referral's status", "Upload anything requested"],
-    ["Open your tracking link.", "Check the status.", "Provide anything asked for."],
-    "You know what happens next with the referral.",
+    "Old referral link",
+    "Referral progress isn't shown to whoever sent the referral, to protect the person's privacy.",
+    ["See who to phone about a referral"],
+    ["Read the note.", "Phone us if you need to add something."],
+    "You know who to phone about the referral.",
   ),
   "/checkin/[token]": g(
     "Pre-visit check-in by link",
@@ -1506,7 +1491,7 @@ export const guides: Record<string, PageGuide> = {
     "Admin work found and queued in minutes, with people approving every change.",
   ),
   "/care/policies": g(
-    "Policy library",
+    "Policies",
     "The approved policies Ask Medisense quotes: each with versions, effective dates and who it is for. Drafts are never quoted until someone other than the author approves them.",
     [
       "Read each policy and its versions",
@@ -1528,7 +1513,7 @@ export const guides: Record<string, PageGuide> = {
     "A ready layout for an occupational therapy assessment report.",
   ),
   "/care/system-stats": g(
-    "System stats audit",
+    "System stats",
     "Every number in Medisense for the days you pick, section by section: visits and where they happened, patients, sessions and notes, assessments and plans, funding and billing, staff and HR, tasks and messages. Each section ends with what is waiting right now, so the audit shows what to act on as well as what happened.",
     [
       "Pick the days at the top: today, yesterday, this week, this month or your own dates",
@@ -1544,7 +1529,7 @@ export const guides: Record<string, PageGuide> = {
     "Every figure in the system on one page, with what needs doing next.",
   ),
   "/care/system-audit": g(
-    "System comparison",
+    "Compare dates",
     "Two periods side by side: earlier on the left, new on the right, with a line down the middle. Every figure in Medisense is shown for both, with what got better or worse, the top therapist and therapy, and the patient who asked the most. Either side can be any dates, even of different lengths.",
     [
       "Pick the new period at the top, then the earlier one on the left",
@@ -1560,7 +1545,7 @@ export const guides: Record<string, PageGuide> = {
     "A clear before and after for the whole service.",
   ),
   "/care/daily-audit": g(
-    "Daily operations report",
+    "Daily audit",
     "Every day at the time you set (6 am to start) Medisense reviews yesterday: how each therapy's visits ended, new referrals, notes signed, and ten areas of the care journey checked by rules. It compares with the last report, so you see what is new, what got worse and what was fixed. AI writes only the short summary.",
     [
       "Read the summary and yesterday's numbers",
@@ -1629,7 +1614,7 @@ export const guides: Record<string, PageGuide> = {
     "Slipped work is caught every morning, before it becomes a complaint or lost revenue.",
   ),
   "/care/referrals/automation": g(
-    "Referral automation",
+    "Intake rules",
     "Rules match waiting services to a therapist: low-risk services only, a first visit within the days you set, and a minimum match score. Preview first, then send the requests; anything the rules leave alone shows why.",
     [
       "Preview what the rules would do",
@@ -1668,7 +1653,7 @@ export const guides: Record<string, PageGuide> = {
     "Assurance that AI is used safely, without exposing private content.",
   ),
   "/care/users": g(
-    "User control",
+    "Users and roles",
     "Every staff login in one place, for Super Admins: office staff and therapists. Create users, decide what each person is responsible for, reset passwords and deactivate people who leave. Patients sign in with their email and MRN and are managed from their record.",
     [
       "Create a user with a temporary password shown once",
@@ -1740,31 +1725,30 @@ export const guides: Record<string, PageGuide> = {
   ),
   "/patient/[view]": g(
     "Patient portal",
-    "The patient's own portal on the web: visits, telehealth, the shared plan, documents, messages, payments, referrals and account, from the same records as the patient app.",
+    "The patient's own portal on the web: visits, care, messages, family and account, from the same records as the patient app.",
     [
-      "See your next visit, what needs your attention and how your goals are going on Home",
-      "Confirm a visit, or ask to change or cancel it",
-      "Join a video visit when it opens",
-      "Read your plan and documents, and message your care team",
-      "Request therapy, add a family member and follow your requests",
-      "See invoices, referrals and who can see your record",
+      "See your next visit, this week's practice and how your goals are going on Home",
+      "Request a visit, ask to change one, or cancel it",
+      "Join a video visit from Home or Visits when it opens",
+      "Find your plan, documents and therapy requests together under Care",
+      "Open your menu, top right, to switch to a family member or change your details",
     ],
     [
       "Sign in on the website.",
       "Start on Home: work through what needs your attention.",
-      "Use the menu on the left for everything else.",
+      "Use the menu across the top for everything else. On a phone it is along the bottom.",
     ],
     "Your care, on a bigger screen, with the same information as your phone.",
   ),
   "/mobile/patient": g(
     "Patient app",
-    "The patient's own app: what needs attention, visits, the shared plan, check-ins, profile, funding, documents, payments and referrals.",
+    "The patient's own app: what needs attention, visits, the shared plan, check-ins, family, profile, funding and documents.",
     [
       "See what needs your attention on Home",
-      "Confirm, change or request visits, with a checklist before each",
+      "Request, change or cancel visits, with a checklist before each",
       "Read and acknowledge your plan, log home activities and complete check-ins",
-      "Update your profile, verify new contact details and request corrections",
-      "View documents your clinician released, upload your own and pay invoices",
+      "Send new contact details, health changes and corrections",
+      "View documents your clinician released, and upload your own",
     ],
     [
       "Sign in with your email, using a password or a code sent to it.",

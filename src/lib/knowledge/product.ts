@@ -27,32 +27,32 @@ export const productTopics: ProductTopic[] = [
       {
         label: "1. Referral",
         detail:
-          "Anyone sends a referral at /refer, no account needed. They get a reference (REF-MRN-DDMMYYYY-0001), the participant's MRN to sign in to the patient app, and a private tracking link.",
+          "Anyone sends a referral at /refer, no account needed. They get a reference (REF-MRN-DDMMYYYY-0001), and we contact the person from there. Whoever refers sees nothing of the referral afterwards.",
         href: "/refer",
       },
       {
         label: "2. Completeness check",
         detail:
           "Runs on arrival: lists missing items such as the NDIS plan or plan manager, and flags possible duplicates. An admin verifies.",
-        href: "/care/referrals",
+        href: "/care/intake",
       },
       {
         label: "3. Intake review",
         detail:
-          "An admin opens the referral in the Referrals inbox, checks the gaps and can ask for more information. Whoever sent it answers from their tracking link or their own account.",
-        href: "/care/referrals",
+          "An admin opens the referral in the Referrals inbox, checks the gaps and can ask for more information. People who asked for themselves or their family answer from their own account; for anyone else the team phones and records the answer.",
+        href: "/care/intake",
       },
       {
         label: "4. Clinical check, when a risk is reported",
         detail:
           "Only a referral that reports a risk waits here. A Clinical Lead reads it and records what must be in place before an admin can accept it.",
-        href: "/care/referrals",
+        href: "/care/intake",
       },
       {
         label: "5. Acceptance",
         detail:
           "An admin accepts, waitlists or declines each service; declining needs a reason. Accepting creates the patient record and MRN (MRN-DDMMYYYY-0001) and shows the sign-in once: an email and a temporary password for the admin to pass on. A family member with no email of their own is managed from the account that added them. The detailed NDIS plan, budgets, payers and service agreement are kept in Funding and agreements.",
-        href: "/care/referrals",
+        href: "/care/intake",
       },
       {
         label: "6. Matching",
@@ -85,7 +85,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "11. Invoicing",
         detail:
-          "Verified services and chargeable cancellations become billable lines in Billing and finance. Finance checks them, prepares invoices (or NDIA claims for agency-managed supports), approves, issues, records and allocates payments, and reconciles the bank statement.",
+          "Verified services and chargeable cancellations become billable lines in Billing and payments. Finance checks them, prepares invoices (or NDIA claims for agency-managed supports), approves, issues, records and allocates payments, and reconciles the bank statement.",
         href: "/care/billing",
       },
       {
@@ -107,24 +107,24 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /referral|refer\b|intake|tracking link|reference|msr-|needs information|waitlist|duplicate|completeness/,
     summary:
-      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Add patient opens one form that checks the details, sets up the patient portal and can offer the patient to a therapist straight away; Accept and match on a referral opens the same form filled in. A reported risk is saved for the Clinical Lead's check first. Book visit uses a short intake form: patient, funding and contact (emergency contact, referrer), what they need (therapy, home visit, clinic or telehealth, how soon, reason, optional safety alerts), address, therapist (search or Auto-match, which only orders the list), time, and consent. Booking is optional when adding a patient: without a visit, what they need waits for a therapist, most urgent first. Anything the form doesn't ask (NDIS plan details, a child's representative, communication needs) is left pending for Complete intake. Each gets a reference and a private tracking link that shows progress only, never personal details. People with an account ask for therapy, or add a family member, from their portal or app; those requests arrive in the same inbox, marked with where they came from. An admin accepts or declines, then matches a therapist. The therapist approves or declines the offer, and a declined offer returns to the admin, who can choose anyone, including the same therapist. A declined person is told why and can ask again. The person who sent it sees: Sent, Being reviewed, Information needed, Waitlisted, Accepted, Declined or Withdrawn.",
+      "Referrals arrive through the public form (/refer) or are entered by staff in the intake form (Add referral on Patients, Quick add or Overview; /care/new opens it). Add patient opens one form that checks the details, sets up the patient portal and can offer the patient to a therapist straight away; Accept and match on a referral opens the same form filled in. A reported risk is saved for the Clinical Lead's check first. Book visit uses a short intake form: patient, funding and contact (emergency contact, referrer), what they need (therapy, home visit, clinic or telehealth, how soon, reason, optional safety alerts), address, therapist (search or Auto-match, which only orders the list), time, and consent. Booking is optional when adding a patient: without a visit, what they need waits for a therapist, most urgent first. Anything the form doesn't ask (NDIS plan details, a child's representative, communication needs) is left pending for Complete intake. Each gets a reference. Progress is never shown to someone who only referred a person. People with an account ask for therapy, or add a family member, from their portal or app; those requests arrive in the same inbox, marked with where they came from. An admin accepts or declines, then matches a therapist. The therapist approves or declines the offer, and a declined offer returns to the admin, who can choose anyone, including the same therapist. A declined person is told why and can ask again. The person who sent it sees: Sent, Being reviewed, Information needed, Waitlisted, Accepted, Declined or Withdrawn.",
     steps: [
       {
         label: "Form",
         detail:
-          "Nine steps: who is referring (with authority declaration), participant, funding (NDIS plan type, plan manager), contacts, service location (home, school, telehealth, daycare, day program, community), the 17 supports plus dietetics, health and safety, goals and documents, consent.",
+          "Nine steps: who is referring (with authority declaration), patient, funding (NDIS plan type, plan manager), contacts, service location (home, school, telehealth, daycare, day program, community), the 17 supports plus dietetics, health and safety, goals and documents, consent.",
         href: "/refer",
       },
       {
         label: "Review with AI",
         detail:
           "On the referral page, AI suggests missing or inconsistent items; the admin chooses what to ask for.",
-        href: "/care/referrals",
+        href: "/care/intake",
       },
       {
         label: "Request information",
         detail:
-          "The submitter answers and uploads documents through their tracking link; the referral returns to the stage that asked.",
+          "The team phones the submitter and records the answer, or the person answers from their own account; the referral returns to the stage that asked.",
       },
       {
         label: "Possible duplicates",
@@ -310,7 +310,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Guest side",
         detail:
-          "Name and relationship, the participant's date of birth to verify identity, authority for representatives, four separate consents (video, recording, AI transcription, information sharing), device check, waiting room.",
+          "Name and relationship, the patient's date of birth to verify identity, authority for representatives, four separate consents (video, recording, AI transcription, information sharing), device check, waiting room.",
       },
       {
         label: "In the call",
@@ -320,7 +320,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Recording",
         detail:
-          "Off by default; blocked without the participant's consent and the clinician's permission; visible to everyone when on. Statuses: Off, Consent Pending, Ready, Recording, Paused, Processing, Available, Access Restricted, Deleted per policy.",
+          "Off by default; blocked without the patient's consent and the clinician's permission; visible to everyone when on. Statuses: Off, Consent Pending, Ready, Recording, Paused, Processing, Available, Access Restricted, Deleted per policy.",
       },
       {
         label: "Review",
@@ -336,11 +336,11 @@ export const productTopics: ProductTopic[] = [
   },
   {
     id: "billing",
-    title: "Billing and finance (Module 07)",
+    title: "Billing and payments (Module 07)",
     keywords:
       /bill|invoice|payment|paid|dispute|adjust|void|item number|rate|charge|finance|claim|remittance|reconcil|credit note|write.?off|refund|overdue|ageing|aging|billable|queue|gst|tax|allocate|bank/,
     summary:
-      "A verified visit (checked out with a signed note) or a chargeable cancellation becomes a billable line in Billing and finance → Billable queue, already carrying the funding path, payer, agreement, rate in force on the service date and tax. Rules check every line. Finance prepares Ready lines: agency-managed lines become simulated NDIA claims and everything else becomes draft invoices, grouped by participant, payer and agreement. Invoices go Draft → Pending Approval → Approved → Issued → Part-Paid → Paid (or Disputed, Voided, Credited); Overdue comes from the due date and balance. Payments are recorded and allocated, bank lines are reconciled on explicit confirmation, and credits, write-offs and refunds need a Finance Manager. No real money moves and no real NDIS claim is submitted.",
+      "A verified visit (checked out with a signed note) or a chargeable cancellation becomes a billable line in Billing and payments → Billable queue, already carrying the funding path, payer, agreement, rate in force on the service date and tax. Rules check every line. Finance prepares Ready lines: agency-managed lines become simulated NDIA claims and everything else becomes draft invoices, grouped by patient, payer and agreement. Invoices go Draft → Pending Approval → Approved → Issued → Part-Paid → Paid (or Disputed, Voided, Credited); Overdue comes from the due date and balance. Payments are recorded and allocated, bank lines are reconciled on explicit confirmation, and credits, write-offs and refunds need a Finance Manager. No real money moves and no real NDIS claim is submitted.",
     steps: [
       {
         label: "Overview",
@@ -428,13 +428,13 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Tasks",
         detail:
-          "Switch between My tasks, Team tasks, Overdue and Waiting; filter by category and status; search by task ID, title or participant. Charts show open work by status and category.",
+          "Switch between My tasks, Team tasks, Overdue and Waiting; filter by category and status; search by task ID, title or patient. Charts show open work by status and category.",
         href: "/therapist/coordination",
       },
       {
         label: "New task",
         detail:
-          "Title, category, participant and course of care, owner, priority, due date or 'no due date', reminder, visibility, instructions and checklist. The owner must have access to the record; urgent tasks need escalation detail.",
+          "Title, category, patient and course of care, owner, priority, due date or 'no due date', reminder, visibility, instructions and checklist. The owner must have access to the record; urgent tasks need escalation detail.",
       },
       {
         label: "Take action",
@@ -462,20 +462,20 @@ export const productTopics: ProductTopic[] = [
     id: "patient-app-m18-22",
     title: "Patient app (Modules 18–22)",
     keywords:
-      /patient app|portal|my care|check.?in|acknowledg|home activit|booking request|ndis number|upload|pay (an )?invoice|correction/,
+      /patient app|portal|my care|check.?in|acknowledg|home activit|booking request|request a visit|cancel a visit|ndis number|upload|guest|call me|correction/,
     summary:
-      "Patients and families use the patient app or the patient portal on the web to see what needs their attention, manage visits, read their shared plan, complete check-ins, keep their profile current, view released documents, upload their own and pay invoices.",
+      "Patients and families use the patient app or the patient portal on the web to see what needs their attention, manage visits, read their shared plan, complete check-ins, keep their profile current, view released documents, upload their own and chat with their therapist. Prices and invoices are never shown there.",
     steps: [
       {
         label: "Home",
         detail:
-          "Tiles for upcoming visits, new documents and balance due, and a 'Needs your attention' list: referral information, plans to acknowledge, visits to confirm, invoices and check-ins.",
+          "The next visit, and a list of what needs an answer: new times to pick, a question from the team, plans to acknowledge and check-ins.",
         href: "/mobile/patient",
       },
       {
         label: "Visits",
         detail:
-          "Upcoming, completed and cancelled visits with a preparation checklist and history. Confirm attendance, ask to change or cancel (the visit stays booked until Scheduling replies), or request a new visit by service, location and preferred time.",
+          "Upcoming and past visits. Ask for a new visit by service, place, days and time (admin books it or says why not, in Change requests), ask to change one (it stays booked until the team answers), pick from the times offered, or cancel straight away. Under 48 hours is a late cancellation and says so first.",
       },
       {
         label: "My care",
@@ -485,13 +485,18 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Me",
         detail:
-          "Profile and preferences change directly; a new email or mobile applies after a code; legal name, date of birth and health-record corrections go to staff as requests. Funding shows the NDIS number masked until revealed. Documents, uploads (PDF, JPG, PNG, Word up to 10 MB), invoices and referrals each have a section.",
+          "Preferences change directly. A new mobile, email or address, a legal name or date of birth, and health changes are checked by admin first. Funding shows the program, plan dates and a masked NDIS number, never amounts. Documents can be uploaded (PDF, JPG, PNG, Word up to 4 MB). Someone who adds a family member sees and manages that person's care; someone who only refers a person sees nothing of theirs.",
+      },
+      {
+        label: "Guests",
+        detail:
+          "Without an account, anyone can refer someone, open a video visit link or ask for a call. A call request becomes an admin task with no owner, due the next business day.",
+        href: "/guest",
       },
     ],
     rules: [
-      "Patients never see clinical notes, risks or recordings; only released reports and shared summaries.",
-      "Payments, verification codes and file storage are simulated in the demo.",
-      "Identity changes need staff approval at Live care › Patient requests.",
+      "Patients never see clinical notes, risks, recordings, prices or invoices; only released reports and shared summaries.",
+      "Contact, address and health changes are answered in Patient app requests; legal name and date of birth in Patient requests.",
     ],
   },
   {
@@ -505,7 +510,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Progress overview",
         detail:
-          "Courses of care by state, reports by status and an approval queue. Filter by state, discipline and participant; reviews and reports that are overdue are highlighted.",
+          "Courses of care by state, reports by status and an approval queue. Filter by state, discipline and patient; reviews and reports that are overdue are highlighted.",
         href: "/therapist/progress",
       },
       {
@@ -557,7 +562,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "New note",
         detail:
-          "Choose the participant and service, then the visit (it fills in mode and date), the note type and capture method, and confirm the participant and encounter. A visit belonging to someone else is refused.",
+          "Choose the patient and service, then the visit (it fills in mode and date), the note type and capture method, and confirm the patient and encounter. A visit belonging to someone else is refused.",
       },
       {
         label: "Capture",
@@ -602,7 +607,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "My sessions",
         detail:
-          "Filter by date, attendance, mode, service and participant. Figures show today, in progress, notes to sign, did not attend, unverified delivery and sync issues.",
+          "Filter by date, attendance, mode, service and patient. Figures show today, in progress, notes to sign, did not attend, unverified delivery and sync issues.",
         href: "/therapist/sessions",
       },
       {
@@ -648,7 +653,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /treatment plan|\bplans?\b|goal|smart|intervention|home program|plan review|superseded|revise|co-?sign|tp-\d/,
     summary:
-      "Every course of care gets a versioned treatment plan at Live care › Treatment plans: measurable goals with baselines and targets, interventions linked to goals, progress and review, and sharing an approved subset with the participant.",
+      "Every course of care gets a versioned treatment plan at Live care › Treatment plans: measurable goals with baselines and targets, interventions linked to goals, progress and review, and sharing an approved subset with the patient.",
     steps: [
       {
         label: "Plan list",
@@ -659,7 +664,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Plan details",
         detail:
-          "Plan type, care setting, clinical rationale, participant priorities, start and review dates, frequency and the informed discussion. Precautions must be acknowledged before activation.",
+          "Plan type, care setting, clinical rationale, patient priorities, start and review dates, frequency and the informed discussion. Precautions must be acknowledged before activation.",
       },
       {
         label: "Goals",
@@ -690,7 +695,7 @@ export const productTopics: ProductTopic[] = [
     rules: [
       "Only the treating clinician edits a plan; the Clinical Lead reviews and co-signs; other admin see readiness only.",
       "Achieving a goal needs evidence and the clinician's confirmation; closing a goal needs a reason.",
-      "A participant can decline; the decision and next steps are recorded and the course of care closes without treatment.",
+      "A patient can decline; the decision and next steps are recorded and the course of care closes without treatment.",
     ],
   },
   {
@@ -736,7 +741,7 @@ export const productTopics: ProductTopic[] = [
     rules: [
       "No diagnosis, automatic score interpretation or food and fluid texture recommendation is ever generated.",
       "Signed assessments change only by addendum; cancelled ones keep their audit and create no completed-service billing.",
-      "The participant app shows only report sections released to authorised recipients.",
+      "The patient app shows only report sections released to authorised recipients.",
     ],
   },
   {
@@ -796,12 +801,12 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /clinical record|record|history|allerg|medication|medicine|condition|diagnos|risk|safety plan|timeline|addendum|entry|care team|consent register|reconcil|access log|restricted|psycholog/,
     summary:
-      "A permission-aware clinical record for each participant: history, conditions, allergies and medicines, risks and safety plans, clinical entries, a full timeline, documents, consent, care team, reconciliation and an access log.",
+      "A permission-aware clinical record for each patient: history, conditions, allergies and medicines, risks and safety plans, clinical entries, a full timeline, documents, consent, care team, reconciliation and an access log.",
     steps: [
       {
         label: "Where",
         detail:
-          "Therapists: Live care › Clinical work (their assigned participants). Admin and the Clinical Lead: Live care › Clinical records, shown at the level their role allows.",
+          "Therapists: Live care › Clinical work (their assigned patients). Admin and the Clinical Lead: Live care › Clinical records, shown at the level their role allows.",
         href: "/therapist/records",
       },
       {
@@ -838,7 +843,7 @@ export const productTopics: ProductTopic[] = [
     title: "Discharge and closure",
     keywords: /discharge|closure|close|finish(ed)? care|handover|outcome/,
     summary:
-      "The clinician or an admin signs the discharge summary: reason, outcomes, outstanding risks, advice for the participant and referrals or handover.",
+      "The clinician or an admin signs the discharge summary: reason, outcomes, outstanding risks, advice for the patient and referrals or handover.",
     steps: [
       {
         label: "Effects",
@@ -855,19 +860,19 @@ export const productTopics: ProductTopic[] = [
   {
     id: "patient-app",
     title: "The patient app",
-    keywords: /patient app|mobile|family|\bmrn\b|sign in|activate|my care|participant app/,
+    keywords: /patient app|mobile|family|\bmrn\b|sign in|activate|my care|patient app/,
     summary:
       "Patients and families sign in on the web or in the app with their email and password. The password is temporary at first: an admin gets it when the referral is accepted, or from Patient portal on the patient's record, passes it on, and the patient changes it. Patients who haven't been given a password yet still sign in with their email and MRN; issuing a password ends that. Anyone 18 or over can create an account at /register. A new account isn't a patient until they request therapy and an admin accepts. The main account sees and manages every family member on it; a family member with their own sign-in sees only their own record and can't add family. The same place shows who issued it, whether it was passed on, the last sign-in and the family on the account. Tabs: Home (next visit, care team, visits to rate), Visits (confirm, join video, cancel or change with the 48-hour rule), My care (approved goals, released reports, discharge advice, invoices), Messages (live chat with therapists) and Me (contact and emergency details).",
     steps: [],
     rules: ["Patients see plain summaries only: no SOAP notes, risks, assessments or recordings."],
   },
   {
-    id: "participants",
-    title: "Patient and contact management (participant record)",
+    id: "patients",
+    title: "Patient and contact management (patient record)",
     keywords:
       /participant record|patient profile|profile tab|contact|guardian|coordinator|nominee|carer|consent|patient status|prospective|on hold|deceased|archiv|close service|history tab|completeness|\bmrn\b/,
     summary:
-      "Each accepted referral becomes one participant record with an MRN. The profile holds identity, preferred name, address (with history), language and interpreter, accessibility, requested therapies, and where each value came from. Status is Prospective, Active, On Hold, Discharged, Archived or Deceased: it follows the services unless staff set it by hand with a reason. A completeness ring shows what is still missing.",
+      "Each accepted referral becomes one patient record with an MRN. The profile holds identity, preferred name, address (with history), language and interpreter, accessibility, requested therapies, and where each value came from. Status is Prospective, Active, On Hold, Discharged, Archived or Deceased: it follows the services unless staff set it by hand with a reason. A completeness ring shows what is still missing.",
     steps: [
       {
         label: "Contacts",
@@ -877,7 +882,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Appointments link (AT-24)",
         detail:
-          "Only a verified contact with appointment responsibility can be sent a secure link that shows the participant's appointments, with no account and no clinical detail.",
+          "Only a verified contact with appointment responsibility can be sent a secure link that shows the patient's appointments, with no account and no clinical detail.",
       },
       {
         label: "Consent",
@@ -886,7 +891,7 @@ export const productTopics: ProductTopic[] = [
       },
       {
         label: "History tab",
-        detail: "The referral details and a timeline of every change to the participant.",
+        detail: "The referral details and a timeline of every change to the patient.",
       },
       {
         label: "Close a service",
@@ -949,14 +954,14 @@ export const productTopics: ProductTopic[] = [
     id: "scheduling",
     title: "Scheduling and appointments (Module 05)",
     keywords:
-      /schedul|appointment|booking wizard|calendar|reschedul|move (a |the )?visit|drag|reminder|exception|change request|apt-|hold|offer|confirm(ed)? by participant|secure link|no.?show|leave|resource|my schedule|offline|draft visit|timezone|aest/,
+      /schedul|appointment|booking wizard|calendar|reschedul|move (a |the )?visit|drag|reminder|exception|change request|apt-|hold|offer|confirm(ed)? by patient|secure link|no.?show|leave|resource|my schedule|offline|draft visit|timezone|aest/,
     summary:
-      "Accepted services land in 'To book' on the scheduling board (/care/schedule) with risk and funding flags. The booking wizard pre-fills participant, service, location and contact, shows only eligible clinicians ranked with the top 3 as suggestions, checks the whole series against the clinician's calendar and leave, then holds the time and offers it. Nothing is confirmed until the clinician accepts. Each appointment gets an APT reference. All times are AEST (Brisbane).",
+      "Accepted services land in 'To book' on the scheduling board (/care/schedule) with risk and funding flags. The booking wizard pre-fills patient, service, location and contact, shows only eligible clinicians ranked with the top 3 as suggestions, checks the whole series against the clinician's calendar and leave, then holds the time and offers it. Nothing is confirmed until the clinician accepts. Each appointment gets an APT reference. All times are AEST (Brisbane).",
     steps: [
       {
         label: "Board",
         detail:
-          "Day, week and month calendar; Resources and leave; Reminders; Exceptions and audit tabs.",
+          "Day, week and month calendar; Rooms and leave; Reminders; Clashes and history tabs.",
         href: "/care/schedule",
       },
       {
@@ -973,7 +978,7 @@ export const productTopics: ProductTopic[] = [
       {
         label: "Participant confirms",
         detail:
-          "Staff send a secure appointment link; the participant confirms or asks for a change with no account. The board shows Confirmed by participant, Awaiting participant or Change requested.",
+          "Staff send a secure appointment link; the patient confirms or asks for a change with no account. The board shows Confirmed by patient, Awaiting patient or Change requested.",
       },
       {
         label: "Reminders",
@@ -1012,7 +1017,7 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /ndis plan|plan managed|self.managed|agency managed|plan manager|payer|budget|funding period|verified snapshot|evidence|service agreement|agreement|amendment|sign(ed|ing)? (the )?agreement|price limit|pricing|support item|booking readiness|readiness|funding alert|plan expir|pln-|sa-0/,
     summary:
-      "Each participant has one or more NDIS plans (PLN numbers) under Funding and agreements. Every value starts participant-reported from the referral and is shown beside the recorded value until a Funding or Finance officer verifies it against evidence. Budgets can be managed differently (plan-managed, self-managed, agency-managed) within one plan, each with its own payer. Remaining funds are local estimates (last verified snapshot minus commitments), never a live NDIS balance. Service agreements (SA numbers) are pre-filled from the service requests, priced from the catalogue with the pricing edition, reviewed, issued by secure link and accepted by the verified signatory. Claims and e-signatures are simulated.",
+      "Each patient has one or more NDIS plans (PLN numbers) under Plans and agreements. Every value starts patient-reported from the referral and is shown beside the recorded value until a Funding or Finance officer verifies it against evidence. Budgets can be managed differently (plan-managed, self-managed, agency-managed) within one plan, each with its own payer. Remaining funds are local estimates (last verified snapshot minus commitments), never a live NDIS balance. Service agreements (SA numbers) are pre-filled from the service requests, priced from the catalogue with the pricing edition, reviewed, issued by secure link and accepted by the verified signatory. Claims and e-signatures are simulated.",
     steps: [
       {
         label: "Funding workspace",
@@ -1087,14 +1092,14 @@ export const productTopics: ProductTopic[] = [
     keywords:
       /where (is|are|do|can)|which (page|screen|tab)|how do i (find|get|open)|menu|sidebar|navigate|page for/,
     summary:
-      "Live care in the sidebar holds the working system. Referrals and intake (/care/referrals); Patient onboarding (/care, then a participant record /care/[id] with tabs for services, visits, profile, contacts, consent, clinical progress, documents and history); Therapists (/care/therapists, staff records with registration and checks, eligibility, capacity); Scheduling (/care/schedule: calendar, resources and leave, reminders, exceptions); Funding and agreements (/care/funding: participants, alerts, agreements, payer directory, price catalogue, policy; a participant's funding at /care/funding/[id]); Billing and finance (/care/billing: overview, billable queue, invoices, claims, payments, reconciliation, credits and adjustments, rates and rules, reports); Recordings; My profile. Therapists have My schedule (/therapist/schedule), My new patients (/therapist) and Messages. Patients use the patient app (/mobile/patient). Public links: referral form (/refer), referral tracking, appointment confirmation (/appointment/…), contact view (/contact/…), agreement signing (/agreement/…), document upload (/upload/…).",
+      "The menu on the left holds the working system, and related pages are tabs at the top of each. Work and approvals (/care/operations: change requests, cancelled and missed visits, close off, patient requests, tasks); Intake (/care/intake: add a patient, enter a referral, check, approve and match a therapist); Patients (/care, then a patient record /care/[id] with tabs for services, visits, profile, contacts, consent, clinical progress, documents and history); Therapists (/care/therapists, staff records with registration and checks, eligibility, capacity); Calendar (/care/schedule: calendar, rooms and leave, reminders, clashes and history); Plans and agreements (/care/funding: patients, alerts, agreements, payer directory, price catalogue, policy; a patient's funding at /care/funding/[id]); Billing and payments (/care/billing: overview, billable queue, invoices, claims, payments, reconciliation, credits and adjustments, rates and rules, reports); Recordings; My profile. Therapists have My schedule (/therapist/schedule), My new patients (/therapist) and Messages. Patients use the patient app (/mobile/patient). Public links: referral form (/refer), referral tracking, appointment confirmation (/appointment/…), contact view (/contact/…), agreement signing (/agreement/…), document upload (/upload/…).",
     steps: [
       {
-        label: "Referrals and intake",
+        label: "Intake",
         detail: "New and in-progress referrals: check, accept, decline and match a therapist.",
-        href: "/care/referrals",
+        href: "/care/intake",
       },
-      { label: "Patients", detail: "All participants and their records.", href: "/care" },
+      { label: "Patients", detail: "All patients and their records.", href: "/care" },
       {
         label: "Therapists",
         detail: "Staff records, registration and checks and capacity.",
@@ -1106,12 +1111,12 @@ export const productTopics: ProductTopic[] = [
         href: "/care/schedule",
       },
       {
-        label: "Funding and agreements",
+        label: "Plans and agreements",
         detail: "Plans, budgets, payers, agreements and readiness.",
         href: "/care/funding",
       },
       {
-        label: "Billing and finance",
+        label: "Billing and payments",
         detail: "Queue, invoices, claims, payments and reports.",
         href: "/care/billing",
       },

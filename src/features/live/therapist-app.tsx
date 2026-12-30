@@ -1340,7 +1340,7 @@ function VisitScreen({ visit, ctx }: { visit: Visit; ctx: Ctx }) {
               label="Who is present?"
               value={attendees}
               onChange={setAttendees}
-              placeholder="For example, participant and mother"
+              placeholder="For example, patient and mother"
             />
             <label className={cn(cardSurface, "flex cursor-pointer items-start gap-3 p-4")}>
               <input

@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { ObjectId } from "mongodb";
 import { activityCatalogue } from "@/lib/live/sessions";
 import { checkKeys, type CheckKey } from "@/lib/live/telehealth-hub";
@@ -498,6 +499,7 @@ export function ensureTelehealthSeed(user: UserDoc) {
     const { db } = await collections();
     const flags = db.collection<{ _id: string; at: Date }>("settings");
     if (await flags.findOne({ _id: FLAG })) return keepWaitingToday(therapistId);
+    if (!loadsSamples()) return;
     await seed(user, therapistId);
     await flags.updateOne({ _id: FLAG }, { $set: { at: new Date() } }, { upsert: true });
   })().finally(() => {

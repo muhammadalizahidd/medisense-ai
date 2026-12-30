@@ -232,15 +232,15 @@ export function MyEarnings({ compact = false }: { compact?: boolean }) {
         ) : (
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full text-left text-small">
-              <thead className="border-b border-border bg-sunken text-caption text-ink-500">
+              <thead className="border-b border-border bg-sunken label-caps">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Patient</th>
-                  <th className="px-4 py-3 font-medium">Service</th>
-                  <th className="px-4 py-3 font-medium">Mode</th>
-                  <th className="px-4 py-3 text-right font-medium">Minutes</th>
-                  <th className="px-4 py-3 text-right font-medium">Your fee</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Patient</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Mode</th>
+                  <th className="px-4 py-3 text-right">Minutes</th>
+                  <th className="px-4 py-3 text-right">Your fee</th>
+                  <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

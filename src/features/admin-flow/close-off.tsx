@@ -9,11 +9,11 @@ import {
   closeOffTotals,
   daysLate,
   firstName,
+  leadOf,
   type CloseOffRow,
 } from "@/lib/admin-flow/derive";
 import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
-import { CLINICAL_LEAD, type FlowState } from "@/lib/admin-flow/types";
-import { WorkCrumb } from "./change-requests";
+import { type FlowState } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
 import { Footnote, FlowScreen, Initials, StageCard, td, th } from "./ui";
 
@@ -35,7 +35,6 @@ function List({ state }: { state: FlowState }) {
   const selected = rows.find((r) => r.therapist.id === sel) ?? rows[0];
   return (
     <div className="space-y-5">
-      <WorkCrumb page="Visits to close off" />
       <header>
         <h1 className="text-h1-compact font-bold text-ink-900">Visits to close off</h1>
         <p className="mt-1 text-body text-ink-700">
@@ -62,14 +61,14 @@ function List({ state }: { state: FlowState }) {
           icon={AlertTriangle}
           label="5 business days late"
           value=""
-          sub={`${CLINICAL_LEAD}, the clinical lead, is told.`}
+          sub={`${leadOf(state)}, the clinical lead, is told.`}
           tone="over"
         />
       </div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-200 border-collapse text-small">
+            <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Therapist</th>
@@ -193,7 +192,7 @@ function Detail({ state, r }: { state: FlowState; r: CloseOffRow }) {
         <p className="mt-3 flex gap-2.5 rounded-card bg-over-bg px-4 py-3 text-small font-semibold text-over">
           <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
           {atLead} visit{atLead === 1 ? " is" : "s are"} 5 or more business days late, so{" "}
-          {CLINICAL_LEAD}, clinical lead, has been told. Until they are closed off, these
+          {leadOf(state)}, clinical lead, has been told. Until they are closed off, these
           patients&apos; records are incomplete.
         </p>
       )}

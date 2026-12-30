@@ -110,7 +110,13 @@ export function Notifications() {
           </div>
           {unreadMessages > 0 && (
             <Link
-              href={user?.role === "admin" ? "/care/messages" : "/messages"}
+              href={
+                user?.role === "admin"
+                  ? "/care/messages"
+                  : user?.role === "client"
+                    ? "/patient/messages"
+                    : "/messages"
+              }
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 border-t border-border bg-accent-tint px-4 py-2.5 text-small font-semibold text-ink-900 hover:no-underline"
             >
@@ -123,7 +129,12 @@ export function Notifications() {
               {liveNotes.map((n) => (
                 <li key={n.id} className="border-t border-border">
                   <Link
-                    href={n.href}
+                    href={
+                      // On the website a patient's news opens the website, not the phone app.
+                      user?.role === "client" && n.href.startsWith("/mobile/patient")
+                        ? "/patient/home"
+                        : n.href
+                    }
                     onClick={() => setOpen(false)}
                     className={cn(
                       "relative flex gap-3 px-4 py-3 text-ink-900 hover:bg-canvas hover:no-underline",

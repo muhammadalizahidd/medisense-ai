@@ -30,6 +30,7 @@ import {
   patientOf,
   therapistOf,
 } from "@/lib/admin-flow/derive";
+import { bookingWhen } from "@/lib/admin-flow/portal-actions";
 import { offLabel } from "@/lib/admin-flow/people";
 import {
   addBusinessDays,
@@ -104,6 +105,11 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
   const [patientId, setPatientId] = useState(params.patient ?? moving?.patientId ?? "");
   const [picking, setPicking] = useState(!patientId);
   const patient = patientOf(state, patientId);
+  // Opened from a request the patient sent: book the service they asked for, and answer it.
+  const asked = (state.bookingRequests ?? []).find(
+    (b) => b.id === params.booking && b.status === "new" && b.patientId === patientId,
+  );
+  const discipline = asked?.discipline ?? patient?.discipline;
   const [therapistId, setTherapistId] = useState(
     params.therapist ?? moving?.therapistId ?? patient?.therapistId ?? "",
   );
@@ -131,7 +137,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
   );
   const [length, setLength] = useState(initialLength);
   const [repeat, setRepeat] = useState("none");
-  const [tell, setTell] = useState({ family: true, reminder: true, therapist: true, gp: false });
+  const [tell, setTell] = useState({ family: true, therapist: true });
   const [busy, setBusy] = useState(false);
   const [allOut, setAllOut] = useState(false);
   const [outsideFor, setOutsideFor] = useState<string | null>(null);
@@ -148,9 +154,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
       : "");
 
   const therapist = therapistOf(state, therapistId);
-  const therapists = state.therapists.filter(
-    (t) => !patient || t.discipline === patient.discipline,
-  );
+  const therapists = state.therapists.filter((t) => !discipline || t.discipline === discipline);
   const checks =
     patient && therapist
       ? bookingChecks(state, {
@@ -231,7 +235,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
 
   const back =
     params.from === "change"
-      ? "/care/operations/changes"
+      ? `/care/operations/changes${params.booking ? "?show=bookings" : ""}`
       : params.from === "missed"
         ? "/care/operations/missed"
         : "/care/schedule";
@@ -262,11 +266,10 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
           repeats: chosenRepeat.count,
           every: chosenRepeat.every,
           textFamily: tell.family,
-          reminder: tell.reminder,
           tellTherapist: tell.therapist,
-          emailGp: tell.gp,
           note,
           changeId: params.change,
+          bookingId: asked?.id,
           missedId: params.missed,
           outsideRegion: outside,
         });
@@ -306,8 +309,17 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
         </div>
       </header>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-5">
+          {asked && (
+            <section className="rounded-card border border-l-4 border-border border-l-available-dot bg-surface p-4 text-small">
+              <p className="label-caps text-available">Asked for by {asked.from.name}</p>
+              <p className="mt-1 text-body font-semibold text-ink-900">
+                {SERVICE_NAME[asked.discipline]} · {asked.place} · {bookingWhen(asked)}
+              </p>
+              {asked.note && <p className="mt-1 text-ink-700">&ldquo;{asked.note}&rdquo;</p>}
+            </section>
+          )}
           <Card n={1} title="Who">
             {patient && !picking ? (
               <div className="flex items-center gap-4 rounded-card border-2 border-accent-fill bg-accent-tint/40 p-4">
@@ -365,9 +377,9 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <label className="text-caption font-semibold text-ink-700">
                 Service
-                <Select className="mt-1" value={patient?.discipline ?? ""} disabled>
-                  <option value={patient?.discipline ?? ""}>
-                    {patient ? SERVICE_NAME[patient.discipline] : "Choose a patient first"}
+                <Select className="mt-1" value={discipline ?? ""} disabled>
+                  <option value={discipline ?? ""}>
+                    {discipline ? SERVICE_NAME[discipline] : "Choose a patient first"}
                   </option>
                 </Select>
               </label>
@@ -513,14 +525,12 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
                 [
                   [
                     "family",
-                    `Text ${patient ? firstName(patient.contact.name) : "the booking contact"} now to confirm`,
+                    `Tell ${patient ? firstName(patient.contact.name) : "the booking contact"} (app notification)`,
                   ],
-                  ["reminder", "Reminder text the day before"],
                   [
                     "therapist",
-                    `Tell ${therapist ? firstName(therapist.name) : "the therapist"} (notification)`,
+                    `Tell ${therapist ? firstName(therapist.name) : "the therapist"} (app notification)`,
                   ],
-                  ["gp", "Email the GP"],
                 ] as const
               ).map(([k, label]) => (
                 <label

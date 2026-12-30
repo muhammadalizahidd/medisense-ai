@@ -545,6 +545,8 @@ export interface Cancellation {
   /** Who called it off. Only a client-side cancellation can count as late. */
   by: "client" | "medisense";
   reason: string;
+  /** In the person's own words, when they added any. */
+  note?: string;
   /** Whole hours between the cancellation and the visit. */
   noticeHours: number;
   /** True for a late cancellation or a visit the patient did not attend; may be charged. */
@@ -840,8 +842,8 @@ export interface ReferralDoc {
   /** Declined with no portal account: who told them, and how. */
   notifiedBy?: { byName: string; how: string; at: Date } | null;
   /**
-   * A signed-in patient who referred someone else (a friend, say). They can follow the referral's
-   * progress from their own portal, nothing more: the record and the care are the participant's.
+   * A signed-in patient who referred someone else (a friend, say). It is a
+   * note for staff only: they see nothing of the referral or the participant's care.
    */
   referredBy?: { userId: ObjectId; name: string } | null;
   /** Sent from a signed-in account, for themselves or a family member. Missing on other referrals. */

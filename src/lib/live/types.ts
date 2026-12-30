@@ -337,17 +337,6 @@ export type ClientHomeDto = {
     }[];
     reports: { id: string; support: string; summary: string; byName: string; at: string }[];
   };
-  /** P05: invoices issued for this participant's services. */
-  invoices: {
-    id: string;
-    number: string;
-    status: string;
-    payer: string;
-    total: number;
-    paid: number;
-    issuedAt: string | null;
-    lines: { date: string; description: string; amount: number }[];
-  }[];
   /** Discharge advice from the clinician, once care has finished. */
   dischargeAdvice: string | null;
 };
@@ -501,18 +490,6 @@ export type TherapistDetailDto = TherapistCardDto & {
   sessionLog: TherapistSessionDto[];
   feedback: { rating: number; comment: string; at: string; patient: string; visit: string }[];
   history: { id: string; action: string; at: string }[];
-};
-
-/** What a tracking link shows: the status and anything asked for, nothing else. */
-export type PublicReferralDto = {
-  reference: string;
-  status: ReferralStatus;
-  statusText: string;
-  submittedAt: string;
-  updatedAt: string;
-  participantInitials: string;
-  openRequest: { id: string; items: Gap[]; message: string; at: string } | null;
-  canWithdraw: boolean;
 };
 
 export type ReferralSummaryDto = {

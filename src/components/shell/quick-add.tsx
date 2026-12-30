@@ -6,8 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { BookVisitPanel } from "@/features/live/quick-book";
-import { AiReferralSheet } from "@/features/live/ai-referral";
-import { useAiEnabled } from "@/components/ai/ai-switch";
 import { useSession } from "@/lib/live/client";
 import { NewReferralSheet } from "@/features/intake/new-referral";
 import { BookVisitSheet } from "@/features/schedule/book-visit";
@@ -22,8 +20,7 @@ const actions = [
   {
     id: "referral",
     label: "New referral",
-    detail: "AI reads it for you to check",
-    plainDetail: "Enter it and check the details",
+    detail: "Paste an email, fax or letter",
     icon: FileInput,
   },
   { id: "visit", label: "Book visit", detail: "Home visit or telehealth", icon: CalendarPlus },
@@ -37,11 +34,12 @@ export function QuickAdd() {
   const panel = useRef<HTMLDivElement>(null);
   const { user } = useSession();
   const live = user?.role === "admin";
-  const ai = useAiEnabled();
-  // Adding a patient accepts them, so it is offered only to staff who accept referrals.
+  // Adding a patient approves them, so it is offered only to staff who work intake.
   // Therapists and other signed-in roles would only be sent back from the staff form.
   const canAddPatient = !user || (live && user.permissions.includes("referrals.process"));
-  const shown = actions.filter((a) => a.id !== "client" || canAddPatient);
+  const shown = actions.filter(
+    (a) => a.id === "visit" || canAddPatient || (a.id === "referral" && !live),
+  );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -73,11 +71,9 @@ export function QuickAdd() {
               type="button"
               onClick={() => {
                 setOpen(false);
-                // Without the reader, a live referral goes straight to the form.
-                if (id === "client" && live) router.push("/care/referrals/new?patient=1");
-                else if ((id === "client" && !live) || (id === "referral" && live && !ai)) {
-                  router.push(id === "referral" ? "/care?add=referral" : "/care?add=patient");
-                } else setSheet(id);
+                if (id === "client") router.push("/care/intake?who=new");
+                else if (id === "referral" && live) router.push("/care/intake?add=email");
+                else setSheet(id);
               }}
               className="flex w-full cursor-pointer items-center gap-3 rounded-control px-2.5 py-2 text-left hover:bg-canvas"
             >
@@ -86,25 +82,20 @@ export function QuickAdd() {
               </span>
               <span className="min-w-0">
                 <span className="block text-small font-semibold">{label}</span>
-                <span className="block truncate text-caption text-ink-500">
-                  {!ai && "plainDetail" in action ? action.plainDetail : action.detail}
-                </span>
+                <span className="block truncate text-caption text-ink-500">{action.detail}</span>
               </span>
             </button>
           ))}
         </div>
       )}
-      {sheet === "referral" &&
-        (live ? (
-          ai && <AiReferralSheet onClose={() => setSheet(null)} />
-        ) : (
-          <NewReferralSheet onClose={() => setSheet(null)} onAdded={() => router.push("/intake")} />
-        ))}
+      {sheet === "referral" && !live && (
+        <NewReferralSheet onClose={() => setSheet(null)} onAdded={() => router.push("/intake")} />
+      )}
       {sheet === "visit" &&
         (live ? (
           <Sheet
             title="Book a visit"
-            description="Book for an existing patient, or add someone new and book them in one go."
+            description="For someone who is already a patient."
             onClose={() => setSheet(null)}
             size="lg"
             fluid

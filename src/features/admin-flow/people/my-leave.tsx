@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
-import { firstName } from "@/lib/admin-flow/derive";
+import { firstName, leadOf } from "@/lib/admin-flow/derive";
 import {
   hoursOn,
   LEAVE_NOTICE_DAYS,
@@ -31,7 +31,6 @@ import {
   weekdayName,
 } from "@/lib/admin-flow/time";
 import {
-  CLINICAL_LEAD,
   LEAVE_TYPES,
   type CheckFile,
   type FlowState,
@@ -403,7 +402,7 @@ function LeaveScreen({
                     }
                     sub={
                       c.reports.length
-                        ? `${c.reports.map((r) => `${r.title} · due ${dayShort(r.dueD)}`).join("; ")}. Finish ${c.reports.length === 1 ? "it" : "them"} before ${dayShort(addBusinessDays(span.fromD, -1))}, or ask ${firstName(CLINICAL_LEAD)} to take ${c.reports.length === 1 ? "it" : "them"}.`
+                        ? `${c.reports.map((r) => `${r.title} · due ${dayShort(r.dueD)}`).join("; ")}. Finish ${c.reports.length === 1 ? "it" : "them"} before ${dayShort(addBusinessDays(span.fromD, -1))}, or ask ${firstName(leadOf(state))} to take ${c.reports.length === 1 ? "it" : "them"}.`
                         : undefined
                     }
                   />

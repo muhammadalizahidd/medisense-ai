@@ -52,6 +52,91 @@ function subscribe(listener: () => void) {
 }
 const activeTheme = () => document.documentElement.dataset.theme ?? DEFAULT_APPEARANCE.theme;
 
+type Brand = { active: boolean; onChange: (on: boolean) => void };
+
+/** The list of themes, for the top bar's menu and the patient portal's Appearance sheet. */
+export function ThemeChoices({ brand }: { brand?: Brand }) {
+  const theme = useSyncExternalStore(subscribe, activeTheme, () => DEFAULT_APPEARANCE.theme);
+  function choose(id: ThemeId) {
+    // Choosing a theme brings its paired accent with it.
+    const next = { ...loadAppearance(), theme: id, accent: "paired" as const };
+    saveAppearance(next);
+    persistAppearance(next);
+    brand?.onChange(false);
+  }
+  const ticked = (id: ThemeId) => !brand?.active && theme === id;
+
+  return (
+    <>
+      {brand && (
+        <div role="radiogroup" aria-label="Portal look">
+          <p className="px-2.5 pt-2 pb-1 label-caps">Patient portal</p>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={brand.active}
+            onClick={() => brand.onChange(true)}
+            className={cn(
+              "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
+              brand.active ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
+            )}
+          >
+            <span aria-hidden="true" className="flex flex-none -space-x-1">
+              {BRAND_SWATCH.map((colour) => (
+                <i
+                  key={colour}
+                  style={{ backgroundColor: colour }}
+                  className="size-4 rounded-full ring-2 ring-raised"
+                />
+              ))}
+            </span>
+            <span className="min-w-0 flex-1 truncate">Medisense</span>
+            {brand.active && (
+              <Check className="size-4 flex-none text-accent" strokeWidth={2} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      )}
+      {groups.map((group) => (
+        <div key={group.label} role="radiogroup" aria-label={`${group.label} themes`}>
+          <p className="px-2.5 pt-2 pb-1 label-caps">{group.label}</p>
+          {group.ids.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={ticked(id)}
+              onClick={() => choose(id)}
+              className={cn(
+                "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
+                ticked(id) ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
+              )}
+            >
+              <span aria-hidden="true" className="flex flex-none -space-x-1">
+                {swatches[id].map((colour, i) => (
+                  <i
+                    key={i}
+                    style={{ backgroundColor: colour }}
+                    className="size-4 rounded-full ring-2 ring-raised"
+                  />
+                ))}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{THEMES[id].name}</span>
+              {ticked(id) && (
+                <Check
+                  className="size-4 flex-none text-accent"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
 /**
  * Quick theme choice from any screen. The full Appearance settings (accent, typeface, density,
  * text size, match system) come with the Appearance page.
@@ -69,9 +154,8 @@ export function ThemeMenu({
    * The patient portal's own Medisense look, offered first. While it is on, no site theme is
    * ticked; picking a site theme turns it off.
    */
-  brand?: { active: boolean; onChange: (on: boolean) => void };
+  brand?: Brand;
 }) {
-  const theme = useSyncExternalStore(subscribe, activeTheme, () => DEFAULT_APPEARANCE.theme);
   const navMode = useNavMode();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -96,15 +180,6 @@ export function ThemeMenu({
       window.removeEventListener("mousedown", onClick);
     };
   }, [open]);
-
-  function choose(id: ThemeId) {
-    // Choosing a theme brings its paired accent with it.
-    const next = { ...loadAppearance(), theme: id, accent: "paired" as const };
-    saveAppearance(next);
-    persistAppearance(next);
-    brand?.onChange(false);
-  }
-  const ticked = (id: ThemeId) => !brand?.active && theme === id;
 
   return (
     <div className="relative">
@@ -137,75 +212,7 @@ export function ThemeMenu({
           className="absolute top-11 right-0 z-30 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-border bg-raised p-1.5 text-ink-900 shadow-overlay"
         >
           <h2 className="px-2.5 pt-1.5 pb-1 text-small font-semibold">Theme</h2>
-          {brand && (
-            <div role="radiogroup" aria-label="Portal look">
-              <p className="px-2.5 pt-2 pb-1 label-caps">Patient portal</p>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={brand.active}
-                onClick={() => brand.onChange(true)}
-                className={cn(
-                  "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
-                  brand.active ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
-                )}
-              >
-                <span aria-hidden="true" className="flex flex-none -space-x-1">
-                  {BRAND_SWATCH.map((colour) => (
-                    <i
-                      key={colour}
-                      style={{ backgroundColor: colour }}
-                      className="size-4 rounded-full ring-2 ring-raised"
-                    />
-                  ))}
-                </span>
-                <span className="min-w-0 flex-1 truncate">Medisense</span>
-                {brand.active && (
-                  <Check
-                    className="size-4 flex-none text-accent"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            </div>
-          )}
-          {groups.map((group) => (
-            <div key={group.label} role="radiogroup" aria-label={`${group.label} themes`}>
-              <p className="px-2.5 pt-2 pb-1 label-caps">{group.label}</p>
-              {group.ids.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={ticked(id)}
-                  onClick={() => choose(id)}
-                  className={cn(
-                    "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-left text-small text-ink-900",
-                    ticked(id) ? "bg-accent-tint font-semibold" : "hover:bg-canvas",
-                  )}
-                >
-                  <span aria-hidden="true" className="flex flex-none -space-x-1">
-                    {swatches[id].map((colour, i) => (
-                      <i
-                        key={i}
-                        style={{ backgroundColor: colour }}
-                        className="size-4 rounded-full ring-2 ring-raised"
-                      />
-                    ))}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{THEMES[id].name}</span>
-                  {ticked(id) && (
-                    <Check
-                      className="size-4 flex-none text-accent"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
+          <ThemeChoices brand={brand} />
           {!floating && !brand && (
             <div className="mt-1 border-t border-border px-1 pt-2 pb-1">
               <p className="px-1.5 pb-1.5 label-caps">Navigation</p>

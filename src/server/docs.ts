@@ -714,47 +714,6 @@ export async function docDetail(u: UserDoc, id: ObjectId): Promise<DocFull> {
 
 /* ------------------------------------------------------------------ actions */
 
-/** Fictional transcript bank for simulated dictation (section 6); never real audio. */
-function dictationSample(d: ClinicalDocDoc, seconds: number): TranscriptSeg[] {
-  const lines: Record<string, [TranscriptSeg["speaker"], string, boolean][]> = {
-    "Occupational Therapy": [
-      [
-        "Clinician",
-        "Dressing observed in the bedroom. Upper body independent with set-up, lower body needed physical help with socks.",
-        false,
-      ],
-      ["Clinician", "Transfer bed to chair with stand-by supervision, used the bed stick.", false],
-      ["Participant", "I get tired by the time I do my shoes, maybe after ten minutes.", true],
-      ["Clinician", "Recommend a long-handled shoe horn trial; review next visit.", false],
-    ],
-    Physiotherapy: [
-      ["Clinician", "Walked 200 m with the four-wheeled walker, two rests.", false],
-      ["Participant", "My knee was sore, maybe a four out of ten.", true],
-      ["Clinician", "Sit to stand three sets of eight from a standard chair.", false],
-    ],
-    "Speech Pathology": [
-      ["Clinician", "Two-word requests with visual cues, seven of ten prompted.", false],
-      ["Carer", "At home she's using more words at dinner.", false],
-      ["Clinician", "Unprompted requests were, possibly, three.", true],
-    ],
-  };
-  const bank = lines[d.discipline] ?? [
-    ["Clinician", "Session goals reviewed and activities completed as planned.", false],
-    ["Participant", "I've been feeling a bit better this week.", true],
-    ["Clinician", "Plan to continue the current program and review in two weeks.", false],
-  ];
-  const step = Math.max(8, Math.floor(seconds / bank.length));
-  return bank.map(([speaker, text, uncertain], i) => ({
-    id: randomUUID(),
-    speaker,
-    at: i * step,
-    text,
-    original: text,
-    uncertain,
-    corrected: false,
-  }));
-}
-
 export async function docAction(u: UserDoc, id: ObjectId, action: DocAction) {
   const { d, client } = await load(id);
   const v = viewOf(u, d);
@@ -807,14 +766,22 @@ export async function docAction(u: UserDoc, id: ObjectId, action: DocAction) {
         break;
       case "dictation": {
         needEdit();
-        const segs = dictationSample(d, action.seconds);
+        const segs: TranscriptSeg[] = action.phrases.map((p) => ({
+          id: randomUUID(),
+          speaker: "Clinician",
+          at: p.at,
+          text: p.text,
+          original: p.text,
+          uncertain: false,
+          corrected: false,
+        }));
         set.transcript = [...d.transcript, ...segs];
         set.dictation = {
           seconds: d.dictation.seconds + action.seconds,
           language: action.language,
         };
         set.capture = "Dictated";
-        note = `Dictation captured (${action.seconds}s, simulated transcript, ${segs.filter((s) => s.uncertain).length} uncertain)`;
+        note = `Dictation captured (${action.seconds}s, ${segs.length} ${segs.length === 1 ? "phrase" : "phrases"})`;
         break;
       }
       case "segment": {

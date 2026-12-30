@@ -288,7 +288,7 @@ export function BookingWizard({
               required
               value={site.locationChangeReason}
               onChange={(v) => set("locationChangeReason", v)}
-              hint="Recorded and the participant is told about the change."
+              hint="Recorded and the patient is told about the change."
             />
           )}
           {site.location === "Home" && (
@@ -392,7 +392,7 @@ export function BookingWizard({
                 label="Who will attend"
                 value={site.attendees}
                 onChange={(v) => set("attendees", v)}
-                placeholder="Participant and parent"
+                placeholder="Patient and parent"
               />
               <Tick checked={site.deviceCheck} onChange={(v) => set("deviceCheck", v)}>
                 A device and connection check is planned
@@ -677,7 +677,7 @@ export function BookingWizard({
       {step === 3 && (
         <div className="bubble-in flex flex-col gap-3 text-small">
           <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-2 rounded-card border border-border p-4">
-            <dt className="text-ink-500">Participant</dt>
+            <dt className="text-ink-500">Patient</dt>
             <dd className="font-medium">{item.patient}</dd>
             <dt className="text-ink-500">Service</dt>
             <dd>
@@ -712,7 +712,7 @@ export function BookingWizard({
           </dl>
           <p className="text-caption text-ink-500">
             The time is held and the clinician is asked to accept. Nothing is confirmed to the
-            participant until they do; reminders queue once it&apos;s confirmed.
+            patient until they do; reminders queue once it&apos;s confirmed.
           </p>
         </div>
       )}

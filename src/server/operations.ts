@@ -1384,8 +1384,8 @@ async function recipientFor(
 }
 
 /**
- * Drafts, holds or sends (simulated) one message. Nothing leaves the system: "Sent" and
- * "Delivered" are simulated and labelled so. Blocks are explained, never silent (section 14).
+ * Drafts, holds or queues one message. No email or text service is connected, so an approved
+ * message waits as "Queued" and says so; it is never marked as sent. Blocks are explained, never silent (section 14).
  */
 export async function queueMessage(m: {
   key: string;
@@ -1419,7 +1419,7 @@ export async function queueMessage(m: {
   const capCount = r
     ? await opsMessages.countDocuments({
         recipient: r.name,
-        state: { $in: ["Sent", "Delivered"] },
+        state: { $in: ["Queued", "Sent", "Delivered"] },
         createdAt: { $gte: new Date(Date.now() - 86_400_000) },
       })
     : 0;
@@ -1473,31 +1473,28 @@ export async function queueMessage(m: {
     history,
     createdAt: now,
   };
-  if (state === "Queued" && !reason) deliver(doc, r);
+  if (state === "Queued" && !reason) queue(doc, r);
   await opsMessages.insertOne(doc);
   return doc;
 }
 
-/** Simulated delivery: an SMS with no mobile on file, or an email with no address, fails visibly. */
-function deliver(doc: OpsMessageDoc, r: Recipient | null) {
+/** Why an approved message hasn't gone. Kept in one place so every message says the same. */
+export const NO_SERVICE = "Not sent: no email or text service is connected.";
+
+/** Holds a message until a service exists. One with no number or address on file fails visibly. */
+function queue(doc: OpsMessageDoc, r: Recipient | null) {
   const now = new Date();
-  doc.attempts += 1;
   const missingRoute =
     (doc.channel === "SMS" && !r?.phone) ||
     ((doc.channel === "Email" || doc.channel === "Secure Link") && !r?.email);
-  if (missingRoute) {
-    doc.state = "Failed";
-    doc.reason =
-      doc.channel === "SMS"
-        ? "No mobile number on file (simulated failure)."
-        : "No email address on file (simulated failure).";
-    doc.history.push({ at: now, state: "Failed", note: doc.reason });
-    return;
-  }
-  doc.state = "Delivered";
-  doc.reason = "";
-  doc.history.push({ at: now, state: "Sent", note: "Sent (simulated: nothing left the system)" });
-  doc.history.push({ at: now, state: "Delivered", note: "Delivered (simulated)" });
+  doc.state = missingRoute ? "Failed" : "Queued";
+  doc.reason = missingRoute
+    ? doc.channel === "SMS"
+      ? "No mobile number on file."
+      : "No email address on file."
+    : NO_SERVICE;
+  if (missingRoute) doc.attempts += 1;
+  doc.history.push({ at: now, state: doc.state, note: doc.reason });
 }
 
 export const messageActionSchema = z.discriminatedUnion("type", [
@@ -1542,7 +1539,7 @@ export async function messageAction(
     m.body = text;
     m.missing = [];
     m.history.push({ at: now, state: "Queued", note: `Approved by ${u.name}` });
-    deliver(
+    queue(
       m,
       r ?? {
         name: m.recipient,
@@ -1562,12 +1559,12 @@ export async function messageAction(
         409,
       );
     m.history.push({ at: now, state: "Queued", note: `Retry requested by ${u.name}` });
-    deliver(m, r);
+    queue(m, r);
   } else {
     if (m.state !== "Queued")
       throw new UserFacingError("Only a queued message can be released.", 409);
     m.history.push({ at: now, state: "Queued", note: `Released by ${u.name}` });
-    deliver(m, r);
+    queue(m, r);
   }
   await opsMessages.replaceOne({ _id: m._id }, m);
   await audit(u, `Operations: message ${m.ref} ${m.state}`, m.clientId);

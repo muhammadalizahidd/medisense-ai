@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomBytes, randomUUID } from "node:crypto";
 import { ObjectId, type Document } from "mongodb";
 import { addDays, atBrisbane, brisbaneDay } from "@/lib/live/time";
@@ -25,6 +26,7 @@ async function seedOnce() {
   const raw = db.db;
   const flags = raw.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m18Seed" })) return;
+  if (!loadsSamples()) return;
   const c = await db.clients.findOne({ mrn: PORTAL_MRN });
   const need = c?.needs[0];
   if (!c || !need) return;

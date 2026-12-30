@@ -11,7 +11,7 @@ export function TableFrame({ children, className }: { children: ReactNode; class
   return (
     <div
       className={cn(
-        "table-frame h-[min(560px,calc(100dvh-14rem))] min-h-[380px] overflow-auto rounded-card border border-border bg-surface shadow-lift",
+        "table-frame h-[min(560px,calc(100dvh-14rem))] min-h-[380px] overflow-auto rounded-card border border-border bg-surface",
         className,
       )}
     >

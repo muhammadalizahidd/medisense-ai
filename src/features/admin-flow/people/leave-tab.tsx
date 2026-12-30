@@ -16,7 +16,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import type { Actor } from "@/lib/admin-flow/actions";
-import { firstName, therapistOf } from "@/lib/admin-flow/derive";
+import { firstName, leadOf, therapistOf } from "@/lib/admin-flow/derive";
 import {
   daysWaiting,
   leaveChecks,
@@ -29,7 +29,7 @@ import {
   spanOf,
 } from "@/lib/admin-flow/people";
 import { clock, dayShort } from "@/lib/admin-flow/time";
-import { CLINICAL_LEAD, type FlowState, type LeaveRequest } from "@/lib/admin-flow/types";
+import { type FlowState, type LeaveRequest } from "@/lib/admin-flow/types";
 import { act, setQueryParam, useQueryParam } from "../use-flow";
 import { Empty, Initials } from "../ui";
 import { AfterTile, afterGrid, Callout, ReasonDialog, Step, Tag, type Tone } from "./bits";
@@ -206,7 +206,7 @@ function LeaveDetail({ state, l, actor }: { state: FlowState; l: LeaveRequest; a
           <p className="mt-0.5 flex items-center gap-1.5 text-small text-ink-500">
             <UserCheck className="size-4 flex-none" aria-hidden="true" />
             Decided by {actor.name} (HR)
-            {actor.name !== CLINICAL_LEAD && ` · ${CLINICAL_LEAD}, clinical lead, is told`}
+            {actor.name !== leadOf(state) && ` · ${leadOf(state)}, clinical lead, is told`}
           </p>
         </div>
         <Tag tone={late ? "over" : "available"}>
@@ -325,7 +325,7 @@ function LeaveDetail({ state, l, actor }: { state: FlowState; l: LeaveRequest; a
             <ul className={afterGrid}>
               <AfterTile icon={MessageSquare}>
                 {visits.length
-                  ? "Families get a text with the new time"
+                  ? "Patients see the new time in their account"
                   : "No families need telling"}
               </AfterTile>
               <AfterTile icon={UserCheck}>

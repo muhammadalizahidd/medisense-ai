@@ -867,7 +867,7 @@ export function ExportSheet({
     <Sheet
       above
       title={`Download ${def ? def.title : spec?.name || "custom report"}`}
-      description="Mock download from the prototype. It uses the filters on screen and only the fields your role can see."
+      description="It uses the filters on screen and only the fields your role can see."
       onClose={onClose}
       footer={
         done ? (

@@ -199,15 +199,16 @@ export function FilterBar({
           </option>
         ))}
       </Pick>
-      <button
-        type="button"
-        onClick={() => set(NO_FILTERS)}
-        disabled={!isNarrowed(f) && f.period === "today"}
-        className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 rounded-control px-1.5 text-small font-semibold text-accent hover:bg-accent-tint disabled:cursor-default disabled:text-ink-400 disabled:hover:bg-transparent"
-      >
-        <RotateCcw className="size-4 xl:max-2xl:hidden" aria-hidden="true" />
-        Reset
-      </button>
+      {(isNarrowed(f) || f.period !== "today") && (
+        <button
+          type="button"
+          onClick={() => set(NO_FILTERS)}
+          className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 rounded-control px-1.5 text-small font-semibold text-accent hover:bg-accent-tint"
+        >
+          <RotateCcw className="size-4 xl:max-2xl:hidden" aria-hidden="true" />
+          Reset
+        </button>
+      )}
     </section>
   );
 }

@@ -19,35 +19,6 @@ const SEARCH_DAYS = 14;
 
 type Interval = { start: number; end: number };
 
-/** FNV-1a with a final avalanche, so keys that differ by one character give unrelated values. */
-export function hash(text: string) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967295;
-}
-
-/**
- * Visits for the therapist's current caseload, which lives in the practice system rather than here.
- * Worked out the same way every time from their utilisation, so busier therapists have fewer gaps.
- */
-export function caseloadVisits(t: TherapistDoc, day: Date): Interval[] {
-  const pressure = Math.min(0.9, Math.max(0.25, (t.activeClients / t.capacity) * 0.72));
-  const visits: Interval[] = [];
-  const key = day.toISOString().slice(0, 10);
-  for (let start = OPEN_MINUTES, i = 0; start + t.sessionMinutes <= CLOSE_MINUTES; i += 1) {
-    if (hash(`${t.slug}:${key}:${i}`) < pressure) {
-      visits.push({ start, end: start + t.sessionMinutes });
-    }
-    start += t.sessionMinutes + STEP;
-  }
-  return visits;
-}
-
 const overlaps = (a: Interval, b: Interval) =>
   a.start < b.end + TRAVEL_BUFFER && b.start < a.end + TRAVEL_BUFFER;
 
@@ -115,8 +86,6 @@ export function busyReason(t: TherapistDoc, start: Date, appointments: Appointme
     return "Blocked time or part-day leave";
   if (bookedOn(day, appointments).some((busy) => overlaps(busy, slot)))
     return "Clashes with a booked visit";
-  if (caseloadVisits(t, day).some((busy) => overlaps(busy, slot)))
-    return "Clashes with a caseload visit";
   return null;
 }
 

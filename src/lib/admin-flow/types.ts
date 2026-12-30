@@ -86,6 +86,7 @@ export const CHANNELS: Channel[] = [
   "From our team",
 ];
 
+/** Names in the starting data only. Screens and actions ask `adminsOf` and `leadOf`. */
 export const ADMINS = ["Jo Marsh", "Sam Rivera", "Morgan Blake"] as const;
 export const ME = "Jo Marsh";
 export const CLINICAL_LEAD = "Neil Hensley";
@@ -252,6 +253,8 @@ export interface Visit {
   note?: string;
   offerUntil?: string;
   heldFor?: string;
+  /** The change request a held time was offered for. */
+  forChange?: string;
   /** The patient is under 18, so the visit needs a current Blue Card. */
   child?: boolean;
   /** The service, when it isn't the therapist's standard one. */
@@ -285,6 +288,8 @@ export interface ServiceRequest {
   decision?: Decision;
   reason?: string;
   reviewD?: number;
+  /** The therapist who said yes to this service. */
+  therapistId?: string;
 }
 
 export interface Check {
@@ -309,15 +314,22 @@ export interface Offer {
   status: "waiting" | "accepted" | "declined" | "suggested";
   reply?: string;
   visitId?: string;
+  /** What the offer is for. Offers sent before 30 Dec 2026 have none of these. */
+  discipline?: Discipline;
+  length?: number;
+  place?: Place;
+  visitType?: VisitType;
+  sentBy?: string;
 }
 
 /** An offer that didn't lead to a visit, kept so nobody is asked again without knowing. */
 export interface PastOffer {
   therapistId: string;
-  outcome: "declined" | "withdrawn";
+  outcome: "declined" | "withdrawn" | "no-answer" | "accepted";
   reply?: string;
   sentD: number;
   endedD: number;
+  discipline?: Discipline;
 }
 
 export interface Referral {
@@ -336,7 +348,7 @@ export interface Referral {
   declineMessage?: string;
   /**
    * The website referral this came from (its database id), when it came in through the website
-   * form. Decisions here are copied back to it, so the referrer's tracking link and the patient app
+   * form. Decisions here are copied back to it, so the person's own requests and the patient app
    * show the same status.
    */
   liveId?: string;
@@ -375,7 +387,9 @@ export interface Referral {
   goals?: string;
   comments?: string;
   activity: { text: string; d: number; min: number }[];
-  documents: { name: string; meta: string; kind: "email" | "file" }[];
+  documents: { name: string; meta: string; kind: "email" | "file"; id?: string }[];
+  /** Where files added in the intake form are kept until there is a patient record. */
+  fileKeys?: string[];
   declineReason?: string;
   patientId?: string;
   offer?: Offer;
@@ -479,7 +493,7 @@ export interface SentMessage {
     to: string;
     subject: string;
     body: string;
-    /** "tracked" went with the website referral's tracking link; "example" is never sent. */
+    /** "tracked" went with the website referral's own acceptance email; "example" is never sent. */
     status:
       | "waiting"
       | "sending"
@@ -530,6 +544,8 @@ export interface ChangeRequest {
   status: "new" | "waiting" | "done" | "declined";
   visitId?: string;
   booked: { d: number; start: number; type: VisitType; place: Place; suburb: string };
+  /** The day it was answered. */
+  doneD?: number;
   asked: string;
   options: ChangeOption[];
   offered?: number[];
@@ -537,6 +553,29 @@ export interface ChangeRequest {
   /** Sent by the portal because of leave, hours, a closure or a check, not asked for by a family. */
   cause?: "unwell" | "hours" | "closure" | "check" | "leave";
   urgent?: boolean;
+}
+
+/** A new visit asked for from the portal. Admin books it or says why not. */
+export interface BookingRequest {
+  id: string;
+  patientId: string;
+  patient: string;
+  program: Program;
+  discipline: Discipline;
+  /** Who they see for this service now. */
+  therapistId: string | null;
+  place: Place;
+  /** Weekdays that suit; empty means any. */
+  days: string[];
+  time: string;
+  note: string;
+  from: { name: string; relation: string };
+  receivedD: number;
+  receivedMin: number;
+  status: "new" | "booked" | "declined" | "withdrawn";
+  /** When it was booked for, or why it wasn't. */
+  outcome?: string;
+  visitId?: string;
 }
 
 export interface MissedCase {
@@ -613,6 +652,9 @@ export interface AppRequest {
   discipline: Discipline;
   therapistId: string;
   kind: "health" | "contact" | "address";
+  /** Which contact detail; older requests are always the phone number. */
+  field?: "phone" | "email";
+  address?: { street: string; suburb: string; postcode: string };
   summary: string;
   from: { name: string; relation: string };
   receivedD: number;
@@ -622,6 +664,10 @@ export interface AppRequest {
   after: string;
   goes: { icon: "file" | "bell" | "lock" | "calendar"; text: string }[];
   status: "new" | "approved" | "declined" | "asked";
+  /** What admin asked, the family's answer, and why it was declined. */
+  question?: string;
+  reply?: string;
+  reason?: string;
 }
 
 export interface FailedText {
@@ -782,12 +828,15 @@ export interface FlowState {
   seededFor?: string;
   /** The day the starting data was written around, YYYY-MM-DD. */
   startedOn?: string;
+  /** Who works in the office now, read from the staff accounts each time the state is loaded. */
+  team?: { admins: string[]; lead: string };
   therapists: Therapist[];
   patients: Patient[];
   visits: Visit[];
   referrals: Referral[];
   pastReferrals: PastReferral[];
   changes: ChangeRequest[];
+  bookingRequests?: BookingRequest[];
   missed: MissedCase[];
   closeOff: CloseOffItem[];
   reminders: Reminder[];
@@ -812,5 +861,10 @@ export interface FlowState {
   /** Done by the admin team today, for the home page. */
   doneToday: number;
   /** Month figures that already happened before the workflow's today. */
+  /**
+   * Every open patient with a therapist, laid over the saved record from the real patient records.
+   * Someone with two therapists is one row, so totals count them once.
+   */
+  people?: { program: Program; therapistIds: string[] }[];
   month: { dna: number; cancelled: number; shortNotice: number; rebookedWeek: number };
 }

@@ -257,7 +257,7 @@ export function FirstVisitFlow({
                 <ButtonLink href={`/care/${clientId}`} size="sm" variant="primary">
                   Open patient record
                 </ButtonLink>
-                <ButtonLink href="/care/referrals" size="sm" variant="secondary">
+                <ButtonLink href="/care/intake" size="sm" variant="secondary">
                   Back to referrals
                 </ButtonLink>
               </div>

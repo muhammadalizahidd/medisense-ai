@@ -378,11 +378,11 @@ export function DischargeSheet({
         />
         <TextArea label="Outstanding risks" value={outstandingRisks} onChange={setRisks} rows={2} />
         <TextArea
-          label="Advice for the participant"
+          label="Advice for the patient"
           value={advice}
           onChange={setAdvice}
           rows={2}
-          hint="Shared with the participant in their app"
+          hint="Shared with the patient in their app"
         />
         <TextArea label="Referrals and handover" value={handover} onChange={setHandover} rows={2} />
         <ul className="list-disc pl-5 text-small text-ink-700">

@@ -121,7 +121,7 @@ export function QueueTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="flex flex-wrap gap-1 rounded-control border border-border-strong p-0.5">
           {views.map((v) => (
             <button
@@ -212,7 +212,7 @@ export function QueueTab({
           </div>
         ) : (
           <table className="w-full min-w-[1180px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className="w-10 px-4 py-3">
                   <input
@@ -224,7 +224,7 @@ export function QueueTab({
                   />
                 </th>
                 <th className={th}>Line</th>
-                <th className={th}>Participant and service</th>
+                <th className={th}>Patient and service</th>
                 <th className={th}>Delivered</th>
                 <th className={th}>Payer route</th>
                 <th className={th}>Pricing</th>
@@ -790,7 +790,7 @@ export function LineSheet({
           {mode === "rate" && (
             <>
               <p className="text-caption text-ink-500">
-                A Finance Manager approves every manual rate override (AC-15).
+                A Finance Manager approves every manual rate override.
               </p>
               <TextField
                 label="New rate (AUD)"
@@ -858,7 +858,7 @@ export function LineSheet({
             <>
               <p className="text-caption text-ink-500">
                 Only configurable, non-safety checks can be overridden, by a Finance Manager, with a
-                reason (AC-36).
+                reason.
               </p>
               <Choice
                 label="Check"

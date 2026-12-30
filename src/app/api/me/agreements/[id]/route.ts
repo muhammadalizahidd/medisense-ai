@@ -1,4 +1,5 @@
 import { requireUser } from "@/server/auth";
+import { mustScope } from "@/server/family";
 import { openMyAgreement } from "@/server/agreements";
 import { handle, parseId, UserFacingError } from "@/server/http";
 
@@ -7,6 +8,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   return handle(async () => {
     const user = await requireUser("client");
     if (!user.clientId) throw new UserFacingError("No participant record.", 404);
+    mustScope(user, "Documents");
     return openMyAgreement(user.clientId, parseId((await params).id));
   });
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
@@ -267,6 +268,7 @@ async function seed() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m10Scenarios" })) return;
+  if (!loadsSamples()) return;
   const jo = await db.users.findOne({ email: "jo.marsh@medisense.test" });
   const therapists = await db.therapists.find({ active: { $ne: false } }).toArray();
   if (!jo || !therapists.length) return;

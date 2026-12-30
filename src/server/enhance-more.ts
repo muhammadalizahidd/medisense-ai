@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { therapistPatientLink } from "@/lib/live/time";
@@ -431,7 +432,7 @@ export async function moreAction(u: UserDoc, a: MoreAction) {
       await tellPatient(
         c,
         "Please complete your pre-visit check-in",
-        `It takes two minutes and helps your therapist prepare.${a.channel && a.channel !== "In app" ? ` Also sent by ${a.channel.replace(" (simulated)", "").toLowerCase()} (simulated).` : ""}`,
+        `It takes two minutes and helps your therapist prepare.`,
       );
       await audit(u, `Pre-visit check-in sent (${a.template})`, c._id);
       return { ok: true, link: `/checkin/${token}` };
@@ -709,7 +710,7 @@ export async function checkinLinkSubmit(
 
 const PUBLIC_FACTS = [
   "[Services] Medisense provides allied health at home in Brisbane: occupational therapy, physiotherapy, speech pathology, psychology, exercise physiology, dietetics, podiatry, nursing and behaviour support.",
-  "[Referrals] Anyone can refer without an account using the online referral form; you get a reference number and a private link to follow it.",
+  "[Referrals] Anyone can refer without an account using the online referral form; you get a reference number. Progress isn't shown online; the team contacts the patient or family.",
   "[Documents] Helpful documents: GP or specialist letter, NDIS plan or funding approval, previous reports. You can upload them later.",
   "[Funding] Medisense works with NDIS (plan- and self-managed), aged care packages, Medicare plans and private payment.",
   "[Hours] Monday to Friday, 9:00 am to 5:00 pm Brisbane time. For emergencies call 000.",
@@ -719,7 +720,7 @@ const PUBLIC_FACTS = [
 export async function publicAssistant(text: string) {
   if (/\b(my|me|mine)\b.*\b(appointment|invoice|plan|record|referral|result)s?\b/i.test(text))
     return {
-      text: "I can't see anyone's personal information here. Sign in to the patient app with your email and MRN to see your own appointments, plan and invoices.",
+      text: "I can't see anyone's personal information here. Sign in to the patient app with your email and MRN to see your own visits, plan and documents.",
       outcome: "No authorised source",
       sources: ["[Privacy]"],
     };
@@ -765,6 +766,7 @@ export function caregiverInfo(u: UserDoc) {
 
 /** The demo's verified caregiver: Linh Nguyen, Harper's daughter, with her own sign-in. */
 export async function ensureCaregiverDemo() {
+  if (!loadsSamples()) return;
   const g = globalThis as { __caregiverDemo?: Promise<void> };
   g.__caregiverDemo ??= (async () => {
     const { users, clients } = await collections();

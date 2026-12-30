@@ -49,8 +49,6 @@ import {
   ReporterPick,
   Sources,
 } from "./enhance-ui";
-import { BookingAgent } from "./booking-agent";
-import { cn } from "@/lib/cn";
 
 /* Patient app side of AI Enhancements 01, 02, 03, 04, 05, 06 and 07. */
 
@@ -121,13 +119,13 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
     <>
       <AppFeatureCard
         leading={<IconBadge icon={ai ? "ask" : "book"} tone={kindTone.ai} size={48} />}
-        title={ai ? "Ask Medisense" : "Book or change a visit"}
+        title={ai ? "Ask Medisense" : "Request or change a visit"}
         subtitle={
           ai
-            ? "Visits, your plan, invoices: answers from your own records"
-            : "Pick a real free time with your therapist"
+            ? "Visits, your plan, documents: answers from your own records"
+            : "Ask for a visit, or change one that's booked"
         }
-        onClick={() => setSheet("chat")}
+        onClick={() => (ai ? setSheet("chat") : onTab("visits"))}
         actions={[
           {
             label: "Report a concern",
@@ -164,7 +162,7 @@ export function PatientAiHome({ onTab }: { onTab: (t: string) => void }) {
 
 /**
  * The Ask Medisense chat opened from the AI button in the tab bar: the same chat as the Home card.
- * The button shows only while AI is on; with AI off the Home card offers plain booking instead.
+ * The button shows only while AI is on; with AI off the Home card opens Visits instead.
  */
 export function PatientAskSheet({
   onClose,
@@ -199,20 +197,21 @@ function ChatSheet({
   onTab: (t: string) => void;
   reload: () => void;
 }) {
-  const ai = useAiEnabled();
   return (
-    <AppSheet title={ai ? "Ask Medisense" : "Book or change a visit"} onClose={onClose}>
+    <AppSheet title="Ask Medisense" onClose={onClose}>
       <PatientAssistant
         d={d}
         reload={reload}
         onAction={(t) => {
           onClose();
           onTab(
-            t === "documents" || t === "payments" || t === "upload"
-              ? "me"
-              : t === "concern"
-                ? "home"
-                : t,
+            t === "documents" || t === "upload"
+              ? "me/documents"
+              : t === "requests"
+                ? "me/requests"
+                : t === "concern"
+                  ? "home"
+                  : t,
           );
         }}
       />
@@ -221,8 +220,7 @@ function ChatSheet({
 }
 
 /**
- * The patient assistant itself: Ask questions (answers from the patient's own records) and the
- * guided Booking agent. Shared by the phone app's sheet and the web portal's panel.
+ * The patient assistant itself: answers from the patient's own records. Shared by the phone app's sheet and the web portal's panel.
  */
 export function PatientAssistant({
   d,
@@ -231,158 +229,119 @@ export function PatientAssistant({
 }: {
   d: PatientEnhanceDto;
   reload: () => void;
-  /** Where an answer's action button leads: care, messages, invoice, visits and so on. */
+  /** Where an answer's action button leads: care, messages, visits and so on. */
   onAction: (target: string) => void;
 }) {
   const [msgs, setMsgs] = useState(d.chat);
-  const [picked, setMode] = useState<"ask" | "agent">("ask");
-  const ai = useAiEnabled();
-  // Booking is guided steps and stays; asking questions goes with the switch.
-  const mode = ai ? picked : "agent";
   const [settings, setSettings] = useState(false);
   const [consent, setConsent] = useState(d.prefs.aiConsent);
   const [lang, setLang] = useState(d.prefs.language);
   return (
     <>
-      {ai && !d.actingAs && (
-        <div
-          role="tablist"
-          aria-label="Assistant mode"
-          className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-border bg-sunken p-1"
-        >
-          {(
-            [
-              ["ask", "Ask questions"],
-              ["agent", "Booking agent"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={mode === id}
-              onClick={() => setMode(id)}
-              className={cn(
-                "cursor-pointer rounded-full px-3 py-1.5 text-caption font-semibold transition-colors duration-140",
-                mode === id ? "bg-accent-fill text-on-accent" : "text-ink-500",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {mode === "agent" ? (
-        <BookingAgent compact />
-      ) : (
-        <>
-          <p className="mb-2 text-caption text-ink-500">
-            Answers come only from your own records. It can&apos;t give medical advice or change
-            your treatment, and it isn&apos;t monitored around the clock.
-          </p>
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            <Tag tone={consent === "Allowed" ? "healthy" : "watch"}>
-              AI {consent === "Allowed" ? "on" : "off"} · {lang}
-            </Tag>
-            {!d.actingAs && (
-              <button
-                type="button"
-                onClick={() => setSettings((x) => !x)}
-                className="cursor-pointer text-caption font-semibold text-accent"
-              >
-                AI settings
-              </button>
-            )}
-            {msgs.length > 0 && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (await act({ type: "chat-clear", clientId: "" }, "History deleted"))
-                    setMsgs([]);
-                }}
-                className="cursor-pointer text-caption font-semibold text-over"
-              >
-                Delete history
-              </button>
-            )}
-          </div>
-          {settings && (
-            <Card className="mb-3">
-              <div className="flex flex-col gap-3">
-                <Pick
-                  label="Use AI with my information"
-                  value={consent}
-                  onChange={setConsent}
-                  options={["Allowed", "Withdrawn"] as const}
-                />
-                <Pick label="Language" value={lang} onChange={setLang} options={languages} />
-                <p className="text-caption text-ink-500">
-                  With AI off, nothing about you is sent to the AI service. Visits, My care and
-                  Messages work as usual. Amounts in your plan are never translated or changed.
-                </p>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={async () => {
-                    if (await act({ type: "prefs", aiConsent: consent, language: lang }, "Saved")) {
-                      setSettings(false);
-                      reload();
-                    }
-                  }}
-                >
-                  Save
-                </Button>
-              </div>
-            </Card>
-          )}
-          <ChatThread
-            messages={msgs}
-            onFeedback={(m, rating) =>
-              void act(
-                {
-                  type: "feedback",
-                  source: "Assistant",
-                  clientId: "",
-                  excerpt: m.text.slice(0, 500),
-                  rating,
-                  note: "",
-                },
-                rating === "Helpful" ? undefined : "Sent to your care team for review",
-              )
-            }
-            starters={
-              d.actingAs
-                ? [
-                    "What should we practise today?",
-                    "When is the next appointment?",
-                    "Can I see the psychology notes?",
-                  ]
-                : [
-                    "When is my next appointment?",
-                    "What should I practise today?",
-                    "Why do I owe money?",
-                    "Can I double my exercises?",
-                  ]
-            }
-            placeholder={
-              d.actingAs
-                ? `Ask about ${d.actingAs.participants.find((x) => x.id === d.actingAs?.current)?.name.split(" ")[0] ?? "their"} care`
-                : "Ask about your care"
-            }
-            onSend={async (text) => {
-              setMsgs((m) => [...m, { role: "user", text, at: new Date().toISOString() }]);
-              const r = await act<{ reply: PatientEnhanceDto["chat"][number] }>({
-                type: "chat",
-                text,
-                clientId: "",
-              });
-              if (r) setMsgs((m) => [...m, r.reply]);
-              reload();
+      <p className="mb-2 text-caption text-ink-500">
+        Answers come only from your own records. It can&apos;t give medical advice or change your
+        treatment, and it isn&apos;t monitored around the clock.
+      </p>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <Tag tone={consent === "Allowed" ? "healthy" : "watch"}>
+          AI {consent === "Allowed" ? "on" : "off"} · {lang}
+        </Tag>
+        {!d.actingAs && (
+          <button
+            type="button"
+            onClick={() => setSettings((x) => !x)}
+            className="cursor-pointer text-caption font-semibold text-accent"
+          >
+            AI settings
+          </button>
+        )}
+        {msgs.length > 0 && (
+          <button
+            type="button"
+            onClick={async () => {
+              if (await act({ type: "chat-clear", clientId: "" }, "History deleted")) setMsgs([]);
             }}
-            onAction={onAction}
-          />
-        </>
+            className="cursor-pointer text-caption font-semibold text-over"
+          >
+            Delete history
+          </button>
+        )}
+      </div>
+      {settings && (
+        <Card className="mb-3">
+          <div className="flex flex-col gap-3">
+            <Pick
+              label="Use AI with my information"
+              value={consent}
+              onChange={setConsent}
+              options={["Allowed", "Withdrawn"] as const}
+            />
+            <Pick label="Language" value={lang} onChange={setLang} options={languages} />
+            <p className="text-caption text-ink-500">
+              With AI off, nothing about you is sent to the AI service. Visits, My care and Messages
+              work as usual. Numbers in your plan are never translated or changed.
+            </p>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                if (await act({ type: "prefs", aiConsent: consent, language: lang }, "Saved")) {
+                  setSettings(false);
+                  reload();
+                }
+              }}
+            >
+              Save
+            </Button>
+          </div>
+        </Card>
       )}
+      <ChatThread
+        messages={msgs}
+        onFeedback={(m, rating) =>
+          void act(
+            {
+              type: "feedback",
+              source: "Assistant",
+              clientId: "",
+              excerpt: m.text.slice(0, 500),
+              rating,
+              note: "",
+            },
+            rating === "Helpful" ? undefined : "Sent to your care team for review",
+          )
+        }
+        starters={
+          d.actingAs
+            ? [
+                "What should we practise today?",
+                "When is the next appointment?",
+                "Can I see the psychology notes?",
+              ]
+            : [
+                "When is my next appointment?",
+                "What should I practise today?",
+                "How do I cancel a visit?",
+                "Can I double my exercises?",
+              ]
+        }
+        placeholder={
+          d.actingAs
+            ? `Ask about ${d.actingAs.participants.find((x) => x.id === d.actingAs?.current)?.name.split(" ")[0] ?? "their"} care`
+            : "Ask about your care"
+        }
+        onSend={async (text) => {
+          setMsgs((m) => [...m, { role: "user", text, at: new Date().toISOString() }]);
+          const r = await act<{ reply: PatientEnhanceDto["chat"][number] }>({
+            type: "chat",
+            text,
+            clientId: "",
+          });
+          if (r) setMsgs((m) => [...m, r.reply]);
+          reload();
+        }}
+        onAction={onAction}
+      />
     </>
   );
 }
@@ -672,7 +631,7 @@ export function PatientCareAi() {
               key={a.activityId}
               type="button"
               onClick={() => setOpen(a)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border/60 bg-surface p-4 text-left shadow-lift"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-border/60 bg-surface p-4 text-left"
             >
               <IconBadge icon={Dumbbell} tone={kindTone.plan} size={44} />
               <span className="min-w-0 flex-1">

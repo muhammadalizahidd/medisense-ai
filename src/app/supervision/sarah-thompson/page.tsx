@@ -36,7 +36,6 @@ export default function SarahSupervisionPage() {
 
       <MetricBand
         label="Supervision facts"
-        size="stat-sm"
         metrics={sarahSupervision.facts.map((f) => ({
           label: f.label,
           value: f.suffix ? (

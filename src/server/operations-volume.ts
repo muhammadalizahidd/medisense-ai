@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
@@ -204,6 +205,7 @@ export async function ensureVolume() {
   const { db, users, clients, opsTasks, opsRuns, opsMessages, opsApprovals } = await collections();
   const flags = db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "opsVolume" })) return;
+  if (!loadsSamples()) return;
   const staff = await users
     .find({ role: { $in: ["admin", "therapist"] }, disabled: { $ne: true } })
     .toArray();

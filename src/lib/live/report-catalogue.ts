@@ -78,7 +78,7 @@ export const reports: ReportDef[] = [
     basis: "Submitted",
     unit: "parent referrals; requests",
     detail: false,
-    drill: "/care/referrals",
+    drill: "/care/intake",
     columns: [
       { key: "date", label: "Period", kind: "text" },
       { key: "source", label: "Source", kind: "text" },
@@ -95,7 +95,7 @@ export const reports: ReportDef[] = [
         const [b, source] = k.split("|") as [string, string];
         out.push({
           _key: b,
-          _href: "/care/referrals",
+          _href: "/care/intake",
           date: bucketLabel(b, filters.grain),
           source,
           submitted: list.length,
@@ -113,7 +113,7 @@ export const reports: ReportDef[] = [
     basis: "Snapshot now",
     unit: "parent referrals",
     detail: false,
-    drill: "/care/referrals",
+    drill: "/care/intake",
     columns: [
       { key: "stage", label: "Stage", kind: "text" },
       { key: "current", label: "Current", kind: "number" },
@@ -132,7 +132,7 @@ export const reports: ReportDef[] = [
         const top = [...owners.entries()].sort((a, b) => b[1].length - a[1].length)[0];
         return {
           stage,
-          _href: "/care/referrals",
+          _href: "/care/intake",
           current: list.length,
           a0: ages.filter((a) => a <= 2).length,
           a3: ages.filter((a) => a > 2 && a <= 7).length,
@@ -151,7 +151,7 @@ export const reports: ReportDef[] = [
     basis: "Submitted",
     unit: "referrals",
     detail: true,
-    drill: "/care/referrals",
+    drill: "/care/intake",
     columns: [
       { key: "ref", label: "Referral", kind: "id", required: true },
       { key: "service", label: "Services", kind: "text" },

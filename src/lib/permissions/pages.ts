@@ -17,6 +17,8 @@ import { appOpen, appsFor, type AppAccess } from "./apps";
 const CARE_OFFICE = ["records.view.clinical", "records.view.intake"];
 
 export const pagePermissions: Record<string, readonly string[]> = {
+  "/care/intake": ["referrals.process", "referrals.triage"],
+  // The older addresses, which lead to Intake, and the messages to referrers.
   "/care/referrals": ["referrals.process", "referrals.triage"],
   "/care": ["patient-requests.process", "referrals.process", "referrals.triage"],
   "/care/patient-requests": ["patient-requests.process"],
@@ -32,7 +34,7 @@ export const pagePermissions: Record<string, readonly string[]> = {
   "/care/sessions": CARE_OFFICE,
   "/care/documentation": CARE_OFFICE,
   "/care/coordination": CARE_OFFICE,
-  "/telehealth/recordings": ["recordings.manage", "therapists.view"],
+  "/telehealth/recordings": ["recordings.manage"],
   "/care/schedule": ["schedule.manage"],
   "/care/funding": ["funding.edit", "funding.verify"],
   "/care/billing": ["finance.work"],

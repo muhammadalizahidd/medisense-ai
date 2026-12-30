@@ -70,7 +70,7 @@ export function HistoryTab({ r, post }: { r: RecordDto; post: Post }) {
   const recorded = historySections.filter((s) => h[s.id].state === "Recorded").length;
   return (
     <>
-      <section className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface p-5 shadow-lift">
+      <section className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface p-5">
         <div className="min-w-0 flex-1">
           <p className="text-section font-semibold text-ink-900">
             {recorded} of {historySections.length} sections recorded
@@ -128,10 +128,7 @@ export function HistoryTab({ r, post }: { r: RecordDto; post: Post }) {
         {historySections.map((s) => {
           const c = h[s.id];
           return (
-            <article
-              key={s.id}
-              className="rounded-card border border-border bg-surface p-5 shadow-lift"
-            >
+            <article key={s.id} className="rounded-card border border-border bg-surface p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-small font-semibold text-ink-900">{s.label}</h3>
@@ -640,7 +637,7 @@ export function RisksTab({ r, post }: { r: RecordDto; post: Post }) {
   const [review, setReview] = useState<RiskDto | null>(null);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface p-4 shadow-lift">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface p-4">
         <ShieldAlert className="size-5 text-over" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-small text-ink-700">
           Severity is set and reviewed by a qualified clinician, never by AI. A new high or critical
@@ -661,7 +658,7 @@ export function RisksTab({ r, post }: { r: RecordDto; post: Post }) {
             <article
               key={k.id}
               className={cn(
-                "rounded-card border bg-surface p-5 shadow-lift",
+                "rounded-card border bg-surface p-5",
                 k.severity === "High" || k.severity === "Critical"
                   ? "border-over"
                   : "border-border",
@@ -855,7 +852,7 @@ export function EntriesTab({ r, post }: { r: RecordDto; post: Post }) {
   const list = r.entries.filter((e) => filter === "all" || e.status === filter);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         {(["all", "Draft", "Signed"] as const).map((f) => (
           <button
             key={f}
@@ -890,7 +887,7 @@ export function EntriesTab({ r, post }: { r: RecordDto; post: Post }) {
             <article
               key={e.id}
               className={cn(
-                "rounded-card border bg-surface p-5 shadow-lift",
+                "rounded-card border bg-surface p-5",
                 e.status === "Draft" ? "border-dashed border-border-strong" : "border-border",
                 e.status === "Voided" && "opacity-70",
               )}

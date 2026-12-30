@@ -2,12 +2,13 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { KpiLabel, kpiIconFor } from "@/components/ui/kpi-icon";
+import { kpiIconFor } from "@/components/ui/kpi-icon";
 import { ArrowRight } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import type { TagTone } from "@/components/ui/tag";
 import { Tag } from "@/components/ui/tag";
 import { KpiCard, KpiRow, type KpiTone } from "@/components/ui/kpi-card";
+import { StageCard } from "@/components/ui/stage-card";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/live/client";
 import type {
@@ -187,32 +188,20 @@ export function KpiBand({
     <section
       aria-label={label}
       className={cn(
-        "grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border shadow-lift",
+        "grid grid-cols-2 gap-3",
         columns[items.length] ?? "sm:grid-cols-3 xl:grid-cols-6",
       )}
     >
       {items.map((k) => (
-        <button
+        <StageCard
           key={k.label}
-          type="button"
+          icon={k.icon}
+          label={k.label}
+          value={k.value}
+          sub={k.sub}
+          tone={k.tone ?? "neutral"}
           onClick={k.onClick}
-          disabled={!k.onClick}
-          className="group flex cursor-pointer flex-col gap-1 bg-surface px-5 py-4 text-left transition-colors hover:bg-canvas disabled:cursor-default disabled:hover:bg-surface"
-        >
-          <KpiLabel label={k.label} icon={k.icon} tone={k.tone} />
-          <span
-            className={
-              k.tone === "over"
-                ? "type-display text-h2 leading-tight text-over"
-                : k.tone === "watch"
-                  ? "type-display text-h2 leading-tight text-watch"
-                  : "type-display text-h2 leading-tight text-ink-900"
-            }
-          >
-            {k.value}
-          </span>
-          <span className="text-caption text-ink-500">{k.sub}</span>
-        </button>
+        />
       ))}
     </section>
   );
@@ -260,7 +249,7 @@ function KpiCards({
             type="button"
             onClick={k.onClick}
             disabled={!k.onClick}
-            className="group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-card border border-border bg-surface p-5 text-left shadow-lift transition-all duration-(--duration-fast) hover:-translate-y-0.5 hover:border-border-strong disabled:cursor-default disabled:hover:translate-y-0"
+            className="group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-card border border-border bg-surface p-5 text-left transition-all duration-(--duration-fast) hover:-translate-y-0.5 hover:border-border-strong disabled:cursor-default disabled:hover:translate-y-0"
           >
             <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1", look.bar)} />
             <span className="flex items-start justify-between gap-3">
@@ -312,8 +301,7 @@ export const textArea =
   "min-h-20 w-full rounded-(--radius-field) border border-border-strong bg-surface px-3 py-2 text-small text-ink-900 outline-none placeholder:text-ink-400 focus:border-accent focus:shadow-focus disabled:bg-sunken disabled:text-ink-500";
 
 /** Every operations table keeps one fixed height and scrolls inside, with the header pinned. */
-export const tableBox =
-  "h-[600px] overflow-auto rounded-card border border-border bg-surface shadow-lift";
+export const tableBox = "h-[600px] overflow-auto rounded-card border border-border bg-surface";
 export const tableHead =
   "sticky top-0 z-10 bg-sunken text-label tracking-[0.08em] text-ink-500 uppercase shadow-hairline";
 

@@ -20,7 +20,7 @@ import { useResource, useSession } from "@/lib/live/client";
 import { homeFor } from "@/lib/live/routes";
 import { timeOfDay } from "@/lib/live/time";
 import type { WorkspaceDto } from "@/lib/live/workspace";
-import { isActive, navigationFor, type NavItem } from "@/lib/navigation";
+import { alertsFor, isActive, navigationFor, type NavItem } from "@/lib/navigation";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { useDemoStore } from "@/state/demo-store";
 import { dayKey } from "@/features/live/today/dates";
@@ -35,7 +35,7 @@ type Slot = { item: NavItem; heading: string | null };
 
 /** The count pills the sidebar shows: red for what is waiting, accent for a sample badge. */
 function Pills({ item, alerts }: { item: NavItem; alerts: Record<string, number> }) {
-  const alert = alerts[item.href] ?? 0;
+  const alert = alertsFor(alerts, item.href);
   const count = item.badge ?? 0;
   return (
     <>
@@ -267,16 +267,23 @@ export function TopNav({ onAsk }: { onAsk: () => void }) {
       liveOnly: Boolean(account),
     }),
   );
-  const barItems = useMemo(() => groups[0]?.items ?? [], [groups]);
+  // The admin menu is short enough that every working section belongs in the bar.
+  const inBarGroups = useMemo(
+    () => (account?.role === "admin" ? groups.filter((g) => g.live) : groups.slice(0, 1)),
+    [groups, account?.role],
+  );
+  const barItems = useMemo(() => inBarGroups.flatMap((g) => g.items), [inBarGroups]);
   const rest = useMemo<Slot[]>(
     () =>
-      groups.slice(1).flatMap((g) =>
-        g.items.map((item) => ({
-          item,
-          heading: g.live || g.more ? g.group : `${g.group} · Sample`,
-        })),
-      ),
-    [groups],
+      groups
+        .filter((g) => !inBarGroups.includes(g))
+        .flatMap((g) =>
+          g.items.map((item) => ({
+            item,
+            heading: g.live || g.more ? g.group : `${g.group} · Sample`,
+          })),
+        ),
+    [groups, inBarGroups],
   );
 
   const measure = useRef<HTMLDivElement>(null);

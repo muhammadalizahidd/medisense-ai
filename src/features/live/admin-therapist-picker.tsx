@@ -58,7 +58,7 @@ export function TherapistPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-card border border-border/60 bg-surface px-4 py-3 text-left shadow-lift active:scale-[0.98]"
+        className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-card border border-border/60 bg-surface px-4 py-3 text-left active:scale-[0.98]"
       >
         {chosen ? (
           <Avatar name={chosen.name} kind="staff" size={40} />

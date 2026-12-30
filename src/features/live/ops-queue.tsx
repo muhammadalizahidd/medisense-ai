@@ -211,7 +211,7 @@ export function QueueTabView({
               value={f.search}
               onChange={(e) => setF({ search: e.target.value })}
               aria-label="Search tasks"
-              placeholder="Task, referral or appointment number, participant"
+              placeholder="Task, referral or appointment number, patient"
               className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
             />
           </label>

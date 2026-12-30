@@ -50,7 +50,7 @@ const LINK_DAYS = 30;
 /* ------------------------------------------------------------------ pricing and routes */
 
 function payerRoute(management: Management | null, payer: PayerDoc | null) {
-  if (management === "Agency Managed") return "NDIA (agency managed): claim simulated";
+  if (management === "Agency Managed") return "NDIA (agency managed)";
   if (management === "Self-Managed") {
     return payer ? `Self-managed: ${payer.name}` : "Self-managed: payer to confirm";
   }
@@ -759,7 +759,7 @@ export async function agreementAction(user: UserDoc, id: ObjectId, action: Agree
         at: now,
         byName: user.name,
         action: "Issued",
-        note: `Secure link for ${a.signatory.name}, open for ${LINK_DAYS} days${a.sharing === "Authorised email" ? ` (email to ${a.signatory.email}: delivery simulated)` : ""}`,
+        note: `Secure link for ${a.signatory.name}, open for ${LINK_DAYS} days${a.sharing === "Authorised email" ? ` (email it to ${a.signatory.email})` : ""}`,
       });
       result.link = `/agreement/${token}`;
       const patientUser = ctx.client.userId;
@@ -1022,7 +1022,7 @@ export async function publicAgreementAction(
         role: input.role,
         at: now,
         version: a.version,
-        method: "Typed-name acceptance through secure link (simulated e-signature)",
+        method: "Typed-name acceptance through secure link",
         consent: "Confirmed authority to sign and that the agreement was read",
       };
       set.link = null;
@@ -1030,7 +1030,7 @@ export async function publicAgreementAction(
         at: now,
         byName: input.name,
         action: "Accepted and signed",
-        note: `Version ${a.version}, as ${input.role} (simulated e-signature)`,
+        note: `Version ${a.version}, as ${input.role}`,
       };
       // The earlier signed version is superseded only now (AT-19); its deliveries keep its terms.
       if (a.previousId) {
@@ -1130,7 +1130,6 @@ export async function myAgreements(clientId: ObjectId) {
     start: a.start,
     end: a.end,
     services: [...new Set(a.lines.filter((l) => l.kind === "Service").map((l) => l.support))],
-    total: round2(a.lines.reduce((s, l) => s + lineEstimate(l, a.start, a.end), 0)),
     signedAt: a.acceptance?.at.toISOString() ?? null,
     canRespond: a.status === "Issued" || a.status === "Viewed",
   }));

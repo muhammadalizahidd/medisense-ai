@@ -1,16 +1,17 @@
 import { applyAction } from "./actions";
 import { newVisit } from "./action-kit";
-import { closeOffId } from "./roll";
-import { dayFromIso, isoOfDay } from "./time";
+import { closeOffFor, closeOffId } from "./roll";
+import { dayFromIso } from "./time";
 import type { FlowState, Place, Program, Visit, VisitType } from "./types";
+import { liveKey, stateOf, visitKey, type LiveState } from "./visit-key";
+
+export { liveKey, visitKey, type LiveState };
 
 /*
  * The admin Calendar and the therapists' live schedules hold the same visits. Each appointment
  * remembers the version both sides last agreed on (its flowKey), so comparing it with each side
  * shows which one changed. Everything here is pure; src/server/visits-live.ts reads and writes.
  */
-
-export type LiveState = "open" | "started" | "done" | "dna" | "off" | "moved-on";
 
 /** An appointment as the workflow needs it. */
 export type LiveVisit = {
@@ -38,38 +39,6 @@ export type LiveVisit = {
   reason?: string;
   byName?: string;
 };
-
-type Keyed = Pick<LiveVisit, "day" | "start" | "length" | "therapistId" | "place" | "state">;
-/** A started visit reads as open: starting is recorded on the day, not agreed between the two. */
-export const liveKey = (v: Keyed) =>
-  [
-    v.day,
-    v.start,
-    v.length,
-    v.therapistId,
-    v.place === "Telehealth" ? "tele" : "in",
-    v.state === "started" ? "open" : v.state,
-  ].join("|");
-
-const stateOf = (v: Visit): LiveState =>
-  v.status === "done"
-    ? "done"
-    : v.status === "dna"
-      ? "dna"
-      : v.status === "cancelled"
-        ? "off"
-        : "open";
-
-/** The same version line for the workflow's own visit. */
-export const visitKey = (v: Visit) =>
-  liveKey({
-    day: isoOfDay(v.d),
-    start: v.start,
-    length: v.length,
-    therapistId: v.therapistId,
-    place: v.place,
-    state: stateOf(v),
-  });
 
 /** A visit that exists only as starting data still counts on someone's plan or request. */
 function inUse(s: FlowState, v: Visit) {
@@ -117,12 +86,10 @@ export function pullLive(s: FlowState, live: LiveVisit[]) {
     }
     if (!v) {
       const current = l.state === "open" || l.state === "started" || (l.state === "done" && d <= 0);
-      if (d < 0 || !current) continue;
-      const patient = s.patients.find(
-        (p) =>
-          p.liveClientId === l.clientId ||
-          (!p.liveClientId && !p.referralId && p.name === l.patient),
-      );
+      if (!current) continue;
+      const patient =
+        s.patients.find((p) => p.liveClientId === l.clientId) ??
+        s.patients.find((p) => !p.liveClientId && !p.referralId && p.name === l.patient);
       if (patient) patient.liveClientId = l.clientId;
       v = newVisit(s, {
         patientId: patient?.id,
@@ -142,6 +109,7 @@ export function pullLive(s: FlowState, live: LiveVisit[]) {
         bookedBy: l.bookedBy,
         liveId: l.id,
       });
+      if (d < 0 && l.state !== "done") s.closeOff.push(closeOffFor(v));
       makeRoom(s, v);
       agreed.push({ id: l.id, key });
       changed = true;

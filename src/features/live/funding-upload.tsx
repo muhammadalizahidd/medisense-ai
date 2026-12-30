@@ -58,7 +58,7 @@ export function FundingUpload({ token }: { token: string }) {
 
   return (
     <div className="mt-6 flex max-w-160 flex-col gap-5">
-      <section className="rounded-card border border-border bg-surface p-6 shadow-lift">
+      <section className="rounded-card border border-border bg-surface p-6">
         <p className="text-small text-ink-700">
           Hello {r.to}. Medisense asked for these documents to set up {r.participant}&apos;s
           supports:
@@ -76,7 +76,7 @@ export function FundingUpload({ token }: { token: string }) {
         </p>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-6 shadow-lift">
+      <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-6">
         <button
           type="button"
           onClick={() => input.current?.click()}

@@ -228,7 +228,7 @@ export function PortalPanel({ clientId, name }: { clientId: string; name: string
                 <ButtonLink
                   size="sm"
                   className="mt-4"
-                  href={`/care/referrals/new?patient=1&family=${clientId}`}
+                  href={`/care/intake?who=new&family=${clientId}`}
                 >
                   <UserPlus className="size-4" aria-hidden="true" />
                   Add a family member

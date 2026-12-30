@@ -26,29 +26,25 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AiChip } from "@/components/ai/provenance";
-import {} from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
-import {} from "@/components/ui/sheet";
 import { Sheet } from "@/components/ui/sheet";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
-import {} from "@/components/ui/toast";
 import { api, useResource, useSession } from "@/lib/live/client";
 import { disciplines, type Discipline } from "@/lib/live/catalogue";
 import { supportLine, type Gap } from "@/lib/live/referral";
 import { ageLabel, relativeTime, shortDate, birthDate } from "@/lib/live/time";
 import type { ReferralDetailDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
-import {} from "@/state/ai-switch";
 import { ErrorNote, LiveBadge, Panel, Skeleton } from "./bits";
 import { TextArea, Tick } from "./form-bits";
 import { FirstVisitFlow } from "./first-visit-flow";
 import { ReferralIntake } from "./intake/referral-intake";
-import { ReferralStatusTag } from "./referral-queue";
+import { ReferralStatusTag } from "./referral-status";
 
 const stages = [
   { label: "Received", statuses: ["Submitted"] },
@@ -134,7 +130,7 @@ export function ReferralDetail({
     <>
       <PageHeader
         eyebrow={
-          <ButtonLink href="/care/referrals" variant="ghost" size="sm">
+          <ButtonLink href="/care/intake" variant="ghost" size="sm">
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             Referrals and intake
           </ButtonLink>
@@ -151,7 +147,7 @@ export function ReferralDetail({
           <div className="flex flex-wrap items-center gap-2">
             <LiveBadge />
             {inbox && (
-              <ButtonLink size="sm" variant="primary" href={`/care/referrals/${inbox}`}>
+              <ButtonLink size="sm" variant="primary" href={`/care/intake?who=${inbox}`}>
                 Open in Referrals
               </ButtonLink>
             )}
@@ -189,7 +185,7 @@ export function ReferralDetail({
                 <Button
                   size="sm"
                   variant="danger-solid"
-                  title="The referrer or participant no longer wants the service"
+                  title="The referrer or patient no longer wants the service"
                   onClick={() => setSheet("withdraw")}
                 >
                   <Undo2 className="size-3.5" aria-hidden="true" />
@@ -270,7 +266,7 @@ export function ReferralDetail({
           <Panel title="Decided in Referrals">
             <p className="text-small text-ink-700">
               This is the referral as it was sent. Accept it, decline it or ask for more information
-              in the Referrals inbox.
+              in Intake.
             </p>
           </Panel>
         ) : (
@@ -423,8 +419,8 @@ function NextStep({
       return (
         <Panel title="Waiting for information">
           <p className="text-small text-ink-700">
-            Asked {open ? relativeTime(open.at) : "earlier"}. The submitter answers through their
-            private tracking link; the referral returns to this queue when they do.
+            Asked {open ? relativeTime(open.at) : "earlier"}. Phone the submitter for it, then
+            record their answer in Intake. The referral returns to this queue.
           </p>
           {open && open.items.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1 text-small">
@@ -509,7 +505,7 @@ function NextStep({
   }
 }
 
-/** Ask the submitter for what's missing; they answer on their private tracking link. */
+/** Ask the submitter for what's missing; the team phones them for the answer. */
 export function RequestInfoSheet({
   r,
   busy,
@@ -533,7 +529,7 @@ export function RequestInfoSheet({
   return (
     <Sheet
       title="Request information"
-      description={`${r.data.submitter.name} answers on their private tracking link. The referral waits in Needs information until they do.`}
+      description={`${r.data.submitter.name} can't see the referral, so phone them for the answer. The referral waits in Needs information until it is recorded.`}
       onClose={onClose}
       footer={
         <>
@@ -735,7 +731,7 @@ export function ReferralContent({ r }: { r: ReferralDetailDto }) {
       <section className="flex flex-wrap items-center gap-5 rounded-card border border-border bg-surface p-5">
         <Avatar name={name} size={64} kind="patient" />
         <div className="min-w-0 flex-1">
-          <p className="label-caps text-ink-500">Participant</p>
+          <p className="label-caps text-ink-500">Patient</p>
           <h3 className="type-display text-h2 text-ink-900">{name}</h3>
           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-ink-700">
             <span className="flex items-center gap-1.5">
@@ -777,7 +773,7 @@ export function ReferralContent({ r }: { r: ReferralDetailDto }) {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <InfoCard icon={UserRound} title="Participant" tone="available">
+        <InfoCard icon={UserRound} title="Patient" tone="available">
           <Info label="Full name" value={name} />
           <Info
             label="Date of birth"

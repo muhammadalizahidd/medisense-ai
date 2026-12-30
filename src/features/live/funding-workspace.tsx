@@ -99,7 +99,7 @@ async function post(url: string, body: unknown, ok: string, detail?: string) {
   }
 }
 
-/** Module 06: one participant's funding: plans, budgets, agreements, readiness and history. */
+/** Module 06: one patient's funding: plans, budgets, agreements, readiness and history. */
 export function FundingWorkspace({ clientId }: { clientId: string }) {
   const url = `/api/care/funding/${clientId}`;
   const { data, error, loading, reload } = useResource<Data>(url, (e) => e.type === "care");
@@ -147,10 +147,10 @@ export function FundingWorkspace({ clientId }: { clientId: string }) {
             <ArrowLeft className="size-3.5" aria-hidden="true" /> Funding
           </ButtonLink>
         }
-        title="Participant funding"
+        title="Patient funding"
         actions={<LiveBadge />}
       />
-      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-5 px-6 py-5">
           <Avatar name={w.client.name} size={60} className="ring-4 ring-accent-tint" />
           <div className="min-w-0 flex-1">
@@ -177,14 +177,14 @@ export function FundingWorkspace({ clientId }: { clientId: string }) {
                 <span className="inline-flex items-center gap-1.5">
                   Referral said{" "}
                   <strong className="font-semibold">{w.client.reported.planType}</strong>
-                  <Caveat>Participant-reported</Caveat>
+                  <Caveat>Patient-reported</Caveat>
                 </span>
               )}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <ButtonLink href={`/care/${w.client.id}`} variant="secondary" size="sm">
-              Participant record
+              Patient record
             </ButtonLink>
             {w.can.edit && (
               <Button variant="primary" size="sm" onClick={newAgreement}>
@@ -219,12 +219,7 @@ export function FundingWorkspace({ clientId }: { clientId: string }) {
         )}
       </section>
 
-      <Tabs
-        label="Participant funding"
-        tabs={tabList}
-        value={tab}
-        onChange={(t: TabId) => setTab(t)}
-      />
+      <Tabs label="Patient funding" tabs={tabList} value={tab} onChange={(t: TabId) => setTab(t)} />
 
       <TabPanel id="plans" value={tab}>
         <PlansTab w={w} plan={plan} onPick={setPlanId} onDone={reload} url={url} />
@@ -254,7 +249,7 @@ export function FundingWorkspace({ clientId }: { clientId: string }) {
 
 function NoPlan() {
   return (
-    <div className="flex min-h-64 items-center justify-center rounded-card border border-border bg-surface p-6 shadow-lift">
+    <div className="flex min-h-64 items-center justify-center rounded-card border border-border bg-surface p-6">
       <EmptyNote title="No plan record yet.">Add a plan in Plans and evidence first.</EmptyNote>
     </div>
   );
@@ -316,7 +311,7 @@ function PlansTab({
                 url,
                 { type: "new-plan" },
                 "Plan added",
-                "A participant can have plans with different dates.",
+                "A patient can have plans with different dates.",
               );
               if (res?.planId) {
                 onDone();
@@ -352,7 +347,7 @@ function PlansTab({
                 <Tag tone={evidenceTone[plan.evidenceStatus]}>Evidence: {plan.evidenceStatus}</Tag>
               </span>
             }
-            sub="Recorded values. Each is participant-reported until a Finance officer verifies it against evidence."
+            sub="Recorded values. Each is patient-reported until a Finance officer verifies it against evidence."
             action={
               <div className="flex gap-2">
                 {w.can.verify && <PlanStatus plan={plan} onDone={onDone} />}
@@ -514,10 +509,10 @@ function FieldReview({
       flush
     >
       <table className="w-full text-left text-small">
-        <thead className="border-b border-border text-caption text-ink-500">
+        <thead className="border-b border-border bg-sunken label-caps">
           <tr>
             <th className={th}>Field</th>
-            <th className={th}>Participant-reported</th>
+            <th className={th}>Patient-reported</th>
             <th className={th}>Recorded</th>
             <th className={th}>State</th>
             <th className={cn(th, "text-right")}>Review</th>
@@ -772,7 +767,7 @@ function EvidenceCard({
       {plan.evidence.length === 0 ? (
         <div className="flex min-h-32 items-center justify-center p-6">
           <EmptyNote title="No evidence received.">
-            Upload the plan excerpt, or request it from the participant.
+            Upload the plan excerpt, or request it from the patient.
           </EmptyNote>
         </div>
       ) : (
@@ -1228,7 +1223,7 @@ function RequestSheet({
   return (
     <Sheet
       title="Request information"
-      description="Recorded on the plan; the referral isn't restarted (AT-37). Delivery is simulated."
+      description="Recorded on the plan; the referral isn't restarted (AT-37). Send the link yourself."
       onClose={onClose}
       footer={
         <>
@@ -1243,7 +1238,7 @@ function RequestSheet({
                 `/api/care/funding/plans/${plan.id}`,
                 { type: "info-request", items, message, to },
                 "Request recorded",
-                `A secure upload link for ${to} was copied. Delivery is simulated.`,
+                `A secure upload link for ${to} was copied. Send it to them yourself.`,
               );
               if (res) {
                 if (typeof res.link === "string") {
@@ -1382,7 +1377,7 @@ function AgencyCard({
     <FCard
       icon={ShieldCheck}
       title="Agency-managed checklist"
-      sub="Before any claim could be prepared (AT-05). Claims are simulated."
+      sub="Before any claim could be prepared (AT-05). Staff send claims in the NDIA portal."
     >
       <div className="flex flex-col gap-2">
         {agencyChecklist.map((item) => {
@@ -1604,7 +1599,7 @@ function BudgetsTab({
   const [eligibility, setEligibility] = useState<BudgetDto | null>(null);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <Wallet className="size-4 text-accent" aria-hidden="true" />
         <span className="flex-1 text-small text-ink-700">
           Remaining amounts are <strong>local estimates</strong>: last verified snapshot minus
@@ -1628,7 +1623,7 @@ function BudgetsTab({
             return (
               <section
                 key={b.id}
-                className="bubble-in overflow-hidden rounded-card border border-border bg-surface shadow-lift transition-shadow hover:-translate-y-px"
+                className="bubble-in overflow-hidden rounded-card border border-border bg-surface transition-shadow hover:-translate-y-px"
               >
                 <header className="flex flex-wrap items-start gap-3 border-b border-border px-5 py-4">
                   <div className="min-w-0 flex-1">
@@ -1789,7 +1784,7 @@ function BudgetsTab({
 
 function NoBudgets() {
   return (
-    <div className="flex min-h-48 items-center justify-center rounded-card border border-border bg-surface p-6 shadow-lift">
+    <div className="flex min-h-48 items-center justify-center rounded-card border border-border bg-surface p-6">
       <EmptyNote title="No budgets on this plan.">
         Add the support budgets from the plan, with how each is managed.
       </EmptyNote>
@@ -1809,11 +1804,11 @@ function InvoicePreview({ plan, w }: { plan: PlanDto; w: FundingWorkspaceDto }) 
     <FCard
       icon={Landmark}
       title="Invoice routing preview"
-      sub="Where each agreement line would be invoiced. NDIA claims are simulated."
+      sub="Where each agreement line would be invoiced. Staff send NDIA claims."
       flush
     >
       <table className="w-full text-left text-small">
-        <thead className="border-b border-border text-caption text-ink-500">
+        <thead className="border-b border-border bg-sunken label-caps">
           <tr>
             <th className={th}>Line</th>
             <th className={th}>Budget</th>
@@ -1992,7 +1987,7 @@ function BudgetSheet({
         ) : v.management === "Agency Managed" ? (
           <p className="rounded-control bg-canvas px-3 py-2.5 text-small text-ink-700">
             Agency managed: claimed from the NDIA. Finance completes the agency checklist on the
-            plan. Claims here are simulated.
+            plan. Nothing is sent to the NDIA from here.
           </p>
         ) : (
           <p className="rounded-control bg-watch-bg px-3 py-2.5 text-small text-ink-900">
@@ -2018,7 +2013,7 @@ function BudgetSheet({
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="Participant-reported total (AUD)"
+            label="Patient-reported total (AUD)"
             value={v.reportedTotal}
             onChange={(x) => setV({ ...v, reportedTotal: x })}
             hint="Never shown as verified"
@@ -2209,7 +2204,7 @@ function AgreementsList({ w, onNew }: { w: FundingWorkspaceDto; onNew: () => voi
   for (const a of w.agreements) chains.set(a.rootId, [...(chains.get(a.rootId) ?? []), a]);
   if (!w.agreements.length) {
     return (
-      <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface p-6 shadow-lift">
+      <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface p-6">
         <EmptyNote title="No service agreements yet.">
           A written agreement is recommended for these supports. It&apos;s pre-filled from the
           service requests and never signed automatically.
@@ -2230,7 +2225,7 @@ function AgreementsList({ w, onNew }: { w: FundingWorkspaceDto; onNew: () => voi
         return (
           <section
             key={top.rootId}
-            className="overflow-hidden rounded-card border border-border bg-surface shadow-lift"
+            className="overflow-hidden rounded-card border border-border bg-surface"
           >
             <header className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3.5">
               <FileText className="size-4 text-accent" aria-hidden="true" />
@@ -2293,7 +2288,7 @@ function ReadinessTab({
   const [open, setOpen] = useState<{ r: ReadinessDto; g: GateDto } | null>(null);
   if (!w.readiness.length) {
     return (
-      <div className="flex min-h-48 items-center justify-center rounded-card border border-border bg-surface p-6 shadow-lift">
+      <div className="flex min-h-48 items-center justify-center rounded-card border border-border bg-surface p-6">
         <EmptyNote title="No open services.">
           Readiness is shown for each active service request.
         </EmptyNote>
@@ -2305,7 +2300,7 @@ function ReadinessTab({
     <>
       <TableFrame className="h-auto min-h-0">
         <table className="w-full min-w-[1080px] text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
+          <thead className="border-b border-border bg-sunken label-caps">
             <tr>
               <th className={th}>Service</th>
               {gateKeys.map((k) => (

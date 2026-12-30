@@ -196,7 +196,7 @@ export async function systemModules(
     {
       id: "referrals",
       name: "Referrals and intake",
-      href: "/care/referrals",
+      href: "/care/intake",
       metrics: [m("New referrals", refNew), m("Accepted", refAccepted)],
       open: [
         { label: "Waiting for review", count: refWaiting, level: refWaiting ? "watch" : "calm" },

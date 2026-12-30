@@ -75,7 +75,7 @@ export function JoinCall({ token }: { token: string }) {
 
   if (error && !data) {
     return (
-      <div className="max-w-140 rounded-card border border-border bg-surface p-8 shadow-lift">
+      <div className="max-w-140 rounded-card border border-border bg-surface p-8">
         <p className="text-label font-semibold tracking-[0.1em] text-ink-500 uppercase">
           Video visit
         </p>
@@ -220,7 +220,7 @@ function Verify({
           </Select>
         </Field>
         <TextField
-          label="Participant's date of birth"
+          label="Patient's date of birth"
           type="date"
           max={todayInput()}
           required
@@ -232,7 +232,7 @@ function Verify({
       {relationship !== "Participant" && (
         <div className="mt-4">
           <Tick checked={authority} onChange={setAuthority}>
-            I am authorised to attend this visit for the participant.
+            I am authorised to attend this visit for the patient.
           </Tick>
         </div>
       )}

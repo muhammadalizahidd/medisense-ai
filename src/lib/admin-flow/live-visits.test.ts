@@ -69,6 +69,28 @@ describe("visits booked in the live schedules", () => {
     expect(s.missed[0]?.what).toBe("dna");
   });
 
+  it("bring in earlier ones too, and list those nobody closed off", () => {
+    const s = seedFlow();
+    const listed = s.closeOff.length;
+    const before = isoOfDay(-5);
+    pullLive(s, [
+      live({ id: "p1", day: before }),
+      live({ id: "p2", day: before, start: 720, state: "done" }),
+      live({ id: "p3", day: before, start: 840, state: "off" }),
+    ]);
+    const mine = s.visits.filter((v) => v.liveId?.startsWith("p"));
+    expect(mine.map((v) => [v.liveId, v.closedOff])).toEqual([
+      ["p1", false],
+      ["p2", true],
+    ]);
+    expect(s.closeOff).toHaveLength(listed + 1);
+    pullLive(s, [
+      agreedOn(live({ id: "p1", day: before })),
+      live({ id: "p1", day: before, state: "done", flowKey: "older" }),
+    ]);
+    expect(s.closeOff).toHaveLength(listed);
+  });
+
   it("keep a started visit started without treating it as a change", () => {
     const s = seedFlow();
     pullLive(s, [live()]);

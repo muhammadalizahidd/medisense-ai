@@ -210,7 +210,6 @@ function LivePreview() {
         <div className="min-w-0 flex-1">
           <MetricBand
             label="Preview figures"
-            size="stat-sm"
             metrics={[
               { label: "Visits today", value: 4, caption: "2 to record" },
               { label: "Notes to sign", value: 2, caption: "Oldest 2 days", tone: "watch" },

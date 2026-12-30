@@ -19,7 +19,7 @@ import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, publish } from "./live";
 import { photoUrl } from "./photos";
-import { caseloadVisits, isAway } from "./matching";
+import { isAway } from "./matching";
 import type { StaffDoc, TherapistDoc, UserDoc } from "./models";
 
 export const today = () => new Date(Date.now() + 10 * 3_600_000).toISOString().slice(0, 10);
@@ -243,30 +243,22 @@ async function capacityOf(t: TherapistDoc) {
     .toArray();
   let contracted = 0;
   let leave = 0;
-  let existing = 0;
-  let existingCount = 0;
   for (let d = 0; d < 7; d += 1) {
     const day = addDays(start, d);
     const w = t.weekly.find((x) => x.weekday === isoWeekday(day));
     if (!w) continue;
     contracted += w.end - w.start;
-    if (isAway(t, day)) {
-      leave += w.end - w.start;
-      continue;
-    }
-    const visits = caseloadVisits(t, day);
-    existingCount += visits.length;
-    existing += visits.reduce((sum, v) => sum + (v.end - v.start), 0);
+    if (isAway(t, day)) leave += w.end - w.start;
   }
   const bookedMinutes = booked.reduce(
     (sum, a) => sum + (a.end.getTime() - a.start.getTime()) / 60_000,
     0,
   );
-  const inPerson = existingCount + booked.filter((a) => a.modality !== "Telehealth").length;
+  const inPerson = booked.filter((a) => a.modality !== "Telehealth").length;
   const travel = inPerson * s.coverage.bufferMinutes * 2;
   const admin = Math.round(contracted * 0.1);
   const workable = contracted - leave;
-  const committed = existing + bookedMinutes + travel + admin;
+  const committed = bookedMinutes + travel + admin;
   const lines: CapacityLine[] = [
     {
       label: "Contracted working hours",
@@ -275,12 +267,7 @@ async function capacityOf(t: TherapistDoc) {
     },
     { label: "Leave", hours: -hours(leave), source: "Approved time off in the period" },
     {
-      label: "Existing caseload visits",
-      hours: -hours(existing),
-      source: `${existingCount} visits from the practice system`,
-    },
-    {
-      label: "Booked through Medisense",
+      label: "Booked visits",
       hours: -hours(bookedMinutes),
       source: `${booked.length} confirmed or held visits`,
     },

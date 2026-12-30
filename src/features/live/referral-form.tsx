@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Copy,
   FileUp,
   Lock,
   Paperclip,
@@ -21,7 +20,6 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
-import {} from "@/components/ui/photo-picker";
 import { Select } from "@/components/ui/select";
 import { useNow, useToday } from "@/lib/live/client";
 import {
@@ -111,9 +109,6 @@ type Attached = { id: string; file: File; kind: DocumentKind };
 type Sent = {
   id: string;
   reference: string;
-  trackingToken: string;
-  appCode: string;
-  appEmail: string;
 };
 
 type Props = {
@@ -369,8 +364,6 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
           {
             type: "medisense-referral",
             reference: json.reference,
-            appCode: json.appCode,
-            appEmail: json.appEmail,
           },
           window.location.origin,
         );
@@ -433,8 +426,8 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             </>
           ) : (
             <>
-              You&apos;re referring someone else. Enter their details as the participant: the
-              referral starts their own record, not yours.
+              You&apos;re referring someone else. Enter their details as the patient: the referral
+              starts their own record, not yours.
             </>
           )}
         </p>
@@ -442,7 +435,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
       {shows("you") && (
         <FormGroup
           title="Who is making this referral?"
-          description="You don't need an account. We'll give you a private link to follow the referral."
+          description="You don't need an account. We phone you if we need anything else."
         >
           <div className="md:col-span-2">
             <Choice
@@ -510,8 +503,8 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               onChange={(v) => set("submitter.authorityConfirmed", v)}
               error={err("submitter.authorityConfirmed")}
             >
-              I confirm I am the participant, or I have their consent or the legal authority to
-              refer them. Medisense may ask for evidence of that authority.
+              I confirm I am the patient, or I have their consent or the legal authority to refer
+              them. Medisense may ask for evidence of that authority.
             </Tick>
           </div>
         </FormGroup>
@@ -519,7 +512,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
 
       {shows("participant") && (
         <>
-          <FormGroup title="Participant">
+          <FormGroup title="Patient">
             <TextField
               label="First name"
               required
@@ -543,7 +536,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             />
             <span className="hidden md:block" />
             <TextField
-              label="Participant email"
+              label="Patient email"
               type="email"
               value={form.participant.email}
               onChange={(v) => set("participant.email", v)}
@@ -551,7 +544,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               hint="Used for the patient app, if they'd like it"
             />
             <TextField
-              label="Participant phone"
+              label="Patient phone"
               type="tel"
               value={form.participant.phone}
               onChange={(v) => set("participant.phone", v)}
@@ -585,11 +578,11 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
           <FormGroup
             icon={Users}
             title="Support coordinator"
-            description="Someone funded through the NDIS to coordinate the participant's supports."
+            description="Someone funded through the NDIS to coordinate the patient's supports."
           >
             <div className="md:col-span-2">
               <Choice
-                label="Does the participant have a support coordinator?"
+                label="Does the patient have a support coordinator?"
                 options={yesNoUnsure}
                 value={hasCoordinator}
                 onChange={(v) => {
@@ -625,7 +618,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
           <FormGroup
             icon={FileSignature}
             title="Who signs the service agreement?"
-            description="The person who can agree to services on the participant's behalf."
+            description="The person who can agree to services on the patient's behalf."
           >
             <ContactFields
               {...contactProps}
@@ -689,7 +682,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
                 checked={form.location.sameAsHome}
                 onChange={(v) => set("location.sameAsHome", v)}
               >
-                Same as the participant&apos;s current address
+                Same as the patient&apos;s current address
               </Tick>
             </div>
           )}
@@ -867,7 +860,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               Check before sending
             </h3>
             <ReviewCard title="Who is this for" onEdit={() => editStep(0)}>
-              <ReviewRow label="Participant">
+              <ReviewRow label="Patient">
                 <span className="font-semibold">
                   {form.participant.firstName} {form.participant.lastName}
                 </span>
@@ -932,7 +925,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
               error={err("consent.shareWithClinicians")}
             >
               I agree that Medisense may share this referral with the clinicians involved in the
-              participant&apos;s care.
+              patient&apos;s care.
             </Tick>
           </div>
           {Object.keys(errors).length > 0 && (
@@ -975,7 +968,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
             <p className="label-caps text-accent">
               Step {step + 1} of {steps.length}
             </p>
-            <SampleMenu compact onFill={fillSample} />
+            {canFillSample && <SampleMenu compact onFill={fillSample} />}
           </div>
           <h2 id="step-title" className="mt-1 type-display text-[26px] leading-[1.1]">
             {current.title}
@@ -1079,9 +1072,7 @@ function ReferralFormBody({ embedded = false, known = null }: Props) {
           <Lock className="mt-0.5 size-3.5 flex-none" aria-hidden="true" />
           Your answers are saved as a draft on this device until you send them.
         </p>
-        <div className="mt-3">
-          <SampleMenu onFill={fillSample} />
-        </div>
+        <div className="mt-3">{canFillSample && <SampleMenu onFill={fillSample} />}</div>
       </nav>
 
       <section
@@ -1194,7 +1185,7 @@ function ContactFields({
           </div>
           {!linked.email.trim() && emailError && (
             <TextField
-              label={fromParticipant ? "Participant's email" : "Coordinator's email"}
+              label={fromParticipant ? "Patient's email" : "Coordinator's email"}
               type="email"
               value={linked.email}
               onChange={(v) =>
@@ -1266,12 +1257,6 @@ function ReviewRow({ label, children }: { label: string; children: React.ReactNo
 }
 
 function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embedded: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const [codeCopied, setCodeCopied] = useState(false);
-  const link =
-    typeof window === "undefined"
-      ? `/refer/track/${sent.trackingToken}`
-      : `${window.location.origin}/refer/track/${sent.trackingToken}`;
   return (
     <div className={embedded ? "px-5 py-8" : "mx-auto max-w-160"}>
       <div
@@ -1288,57 +1273,13 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
           is
         </p>
         <p className="my-3 font-mono text-h1 tracking-widest">{sent.reference}</p>
-        <div className="mt-5 rounded-card border-2 border-accent bg-accent-tint p-4 text-left">
-          <p className="text-small font-semibold">Your MRN (medical record number)</p>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="flex-1 font-mono text-section font-semibold tracking-wide">
-              {sent.appCode}
-            </span>
-            <Button
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(sent.appCode);
-                setCodeCopied(true);
-              }}
-            >
-              {codeCopied ? (
-                <Check className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Copy className="size-3.5" aria-hidden="true" />
-              )}
-              {codeCopied ? "Copied" : "Copy"}
-            </Button>
-          </div>
-          <p className="mt-2 text-caption text-ink-700">
-            Keep this MRN. With the email on this referral, it shows progress in the Medisense
-            patient app. It never opens anything on its own.
+        <div className="mt-5 rounded-card border border-border bg-sunken p-4 text-left text-small text-ink-700">
+          <p className="font-semibold text-ink-900">What happens next</p>
+          <p className="mt-1">
+            Our team reviews it and contacts {name || "the patient"} or their family. If we need
+            something else, we&apos;ll phone you. To keep their care private, progress isn&apos;t
+            shown online. Questions? Call us on 07 3000 4100 with the reference.
           </p>
-        </div>
-        <div className="mt-5 rounded-control border border-border bg-canvas p-4 text-left">
-          <p className="text-small font-semibold">Your private tracking link</p>
-          <p className="mt-1 text-caption text-ink-500">
-            Keep this link. It shows the referral&apos;s progress and is where you answer any
-            questions we have. Anyone with the link can see the status, so don&apos;t share it.
-          </p>
-          <div className="mt-3 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-control bg-surface px-3 py-2 text-caption">
-              {link}
-            </code>
-            <Button
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(link);
-                setCopied(true);
-              }}
-            >
-              {copied ? (
-                <Check className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Copy className="size-3.5" aria-hidden="true" />
-              )}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           {embedded ? (
@@ -1354,8 +1295,8 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
               Back to the app
             </Button>
           ) : (
-            <ButtonLink href={`/refer/track/${sent.trackingToken}`} variant="primary">
-              Track this referral
+            <ButtonLink href="/login" variant="primary">
+              Done
             </ButtonLink>
           )}
           <Link
@@ -1370,6 +1311,9 @@ function ReferralSent({ sent, name, embedded }: { sent: Sent; name: string; embe
     </div>
   );
 }
+
+/** Made-up details are for testing only, so the published form never offers them. */
+const canFillSample = process.env.NODE_ENV !== "production";
 
 /**
  * "Fill sample data" with a menu: the ready-made test referrals not sent yet from this device

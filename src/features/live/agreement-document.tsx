@@ -40,10 +40,7 @@ export type ReadableAgreement = {
 export function AgreementDocument({ a, className }: { a: ReadableAgreement; className?: string }) {
   return (
     <article
-      className={cn(
-        "overflow-hidden rounded-card border border-border bg-surface shadow-lift",
-        className,
-      )}
+      className={cn("overflow-hidden rounded-card border border-border bg-surface", className)}
     >
       <header className="border-b border-border bg-canvas px-6 py-6 md:px-8">
         <p className="text-label font-semibold tracking-[0.12em] text-accent uppercase">
@@ -168,7 +165,7 @@ export function AgreementDocument({ a, className }: { a: ReadableAgreement; clas
 
       <footer className="flex items-center gap-2 border-t border-border bg-canvas px-6 py-4 text-caption text-ink-500 md:px-8">
         <Building2 className="size-4" aria-hidden="true" />
-        Provider: {a.provider}. Electronic acceptance here is a simulation for the prototype.
+        Provider: {a.provider}. The name typed, the date and the version are recorded as acceptance.
       </footer>
     </article>
   );

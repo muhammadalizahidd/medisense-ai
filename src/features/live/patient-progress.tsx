@@ -1,10 +1,9 @@
 "use client";
 
-import { FileSignature, FileText, Receipt, Target } from "lucide-react";
+import { FileSignature, FileText, Target } from "lucide-react";
 import { useState } from "react";
 import { AppCard, AppEmpty, AppLargeTitle, AppSection, AppWebView } from "@/features/mobile/ui";
 import { api, useResource } from "@/lib/live/client";
-import { money } from "@/lib/live/clinical";
 import { shortDate } from "@/lib/live/time";
 import type { ClientHomeDto } from "@/lib/live/types";
 import { cn } from "@/lib/cn";
@@ -12,7 +11,7 @@ import { Skeleton } from "./bits";
 
 /**
  * P04 and P05: only what the clinician approved or released (plans' goals, reports, discharge
- * advice) and the invoices issued. Clinical notes and risk records never appear here.
+ * advice). Prices, clinical notes and risk records never appear here.
  */
 export function PatientProgress({
   data,
@@ -90,33 +89,6 @@ export function PatientProgress({
               </AppCard>
             ))}
             <MyAgreements />
-            <AppSection title="Invoices" />
-            {data.invoices.length === 0 ? (
-              <AppEmpty icon={Receipt} title="No invoices yet" compact>
-                Invoices for your visits will be listed here once they&apos;re issued.
-              </AppEmpty>
-            ) : (
-              <AppCard>
-                <ul className="divide-y divide-border">
-                  {data.invoices.map((i) => (
-                    <li key={i.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                      <Receipt className="size-4 flex-none text-accent" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-small font-semibold">{i.number}</span>
-                        <span className="block truncate text-caption text-ink-500">
-                          To {i.payer}
-                          {i.issuedAt && ` · ${shortDate(i.issuedAt)}`}
-                        </span>
-                      </span>
-                      <span className="text-right">
-                        <span className="block text-small font-semibold">{money(i.total)}</span>
-                        <span className="block text-caption text-ink-500">{i.status}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </AppCard>
-            )}
           </>
         )}
       </div>
@@ -132,7 +104,6 @@ type MyAgreement = {
   start: string;
   end: string;
   services: string[];
-  total: number;
   signedAt: string | null;
   canRespond: boolean;
 };
@@ -176,7 +147,7 @@ function MyAgreements() {
                     {a.ref} · v{a.version}
                   </span>
                   <span className="block truncate text-caption text-ink-500">
-                    {a.services.join(", ")} · {money(a.total)} estimate
+                    {a.services.join(", ")}
                   </span>
                   <span
                     className={cn(

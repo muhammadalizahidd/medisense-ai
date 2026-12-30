@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   CircleSlash,
   Info,
@@ -87,12 +86,7 @@ export function ReferralAutomation() {
     <>
       <PageHeader
         eyebrow="Referrals"
-        leading={
-          <ButtonLink size="sm" variant="ghost" href="/care/referrals">
-            <ArrowLeft className="size-3.5" aria-hidden="true" /> Referrals
-          </ButtonLink>
-        }
-        title="Referral automation"
+        title="Intake rules"
         description={`${assign.length} ready by rule · ${exceptions.length} for a person`}
       />
 

@@ -97,7 +97,7 @@ const steps = ["Draft", "Internal Review", "Issued", "Viewed", "Signed"] as cons
 
 const tabs = [
   { id: "builder", label: "Agreement builder" },
-  { id: "preview", label: "Participant view" },
+  { id: "preview", label: "Patient view" },
   { id: "history", label: "Versions and history" },
 ] as const;
 
@@ -244,7 +244,7 @@ function Loaded({
         actions={<LiveBadge />}
       />
 
-      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+      <section className="mb-5 overflow-hidden rounded-card border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-4 px-6 py-5">
           <span className="flex size-12 items-center justify-center rounded-card bg-accent-tint text-accent">
             <FileText className="size-6" strokeWidth={1.5} aria-hidden="true" />
@@ -403,7 +403,7 @@ function Loaded({
                           });
                         }}
                       >
-                        <option value="">{d.client.name} (participant)</option>
+                        <option value="">{d.client.name} (patient)</option>
                         {d.contacts.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name} · {c.role} · {c.state}
@@ -743,7 +743,7 @@ function Loaded({
             <FCard
               icon={FilePen}
               title="Terms"
-              sub="Approved content blocks and participant-readable cancellation terms"
+              sub="Approved content blocks and patient-readable cancellation terms"
             >
               <div className="flex flex-col gap-4">
                 {editable ? (
@@ -989,7 +989,7 @@ function Loaded({
                       rel="noreferrer"
                       className="inline-flex h-8 items-center px-2 text-caption font-semibold text-accent"
                     >
-                      Open as participant
+                      Open as patient
                     </a>
                   </div>
                 </div>
@@ -1175,7 +1175,7 @@ function Loaded({
       {sheet === "signatory" && (
         <NoteSheet
           title="Verify signatory authority"
-          intro={`Confirm ${a.signatory.name} may sign as "${a.signatory.authority}". For a minor or represented participant, check the guardian, nominee or appointment record (AT-20).`}
+          intro={`Confirm ${a.signatory.name} may sign as "${a.signatory.authority}". For a minor or represented patient, check the guardian, nominee or appointment record (AT-20).`}
           label="How the authority was checked"
           cta="Mark authority verified"
           onClose={() => setSheet(null)}

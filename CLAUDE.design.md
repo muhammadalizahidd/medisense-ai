@@ -56,6 +56,7 @@
 
 - Shell (decided 21 Dec 2026, replacing 15 Dec): **the role sets the default**: the side bar for admins and the Super Admin, the top navigation for therapists, and either can switch (Appearance, Navigation; saved as `appearance.nav`, `data-nav` on `<html>`). Top navigation: one `bg-surface` bar 72px tall (`--topnav-h`, which also sets `--topbar-h` from 768px), logo, the role's first menu section as items with count pills, **More ▾** for everything else (same list and search as the sidebar, from `navigationFor`), a next-visit pill with Start for therapists, Ask, New, Guide, Appearance, notifications and the avatar menu. Items that don't fit move into More from the right; the bar never wraps. Side layout: sidebar 256px (64px rail at 768–1279) · top bar 60px, sticky. Under 768px both use the bottom tab bar. Content gutter 40px desktop / 24 tablet / 16 phone.
 - Sidebar: "Live care" pinned first with a live dot; groups for sample modules carry a quiet "Sample" label; active item = `bg-sidebar-active text-sidebar-active-ink` + 3px accent inset bar; count badges are pills (`bg-accent-tint text-accent`; waiting/alert counts `bg-over-bg text-over`).
+- **Admin menu** (30 Dec 2026): eleven items at most; related pages are tabs of one hub (`hubTabs`). A tab, its page title and its breadcrumb use the same words. Count cards are `StageCard`, and a zero is never coloured as a warning. Table heads are `label-caps` on `bg-sunken`.
 - Side-layout top bar: breadcrumb · centred Ask Medisense field with ⌘K · + New · bell · audit · appearance · account (avatar, name, role).
 - **Page headers, two variants only:**
   - `PageHeader variant="landing"`: Overview and therapist home only. A flat `bg-surface` panel, eyebrow, `text-display` greeting, one summary line, status on the right. No gradient, no photo inside working screens.
@@ -89,6 +90,7 @@
 ## 11. Special surfaces
 
 - **Video room** stage is always dark (`bg-call-stage`, `bg-call-tile`, `text-call-ink`), whatever the theme. End call is `call-danger`. The recording badge is visible to everyone.
+- **Patient portal website** (approved 30 Dec 2026, reference `design-reference/patient-portal/new-layout.html`): its own top bar (`portal-shell.tsx`) with four places and a profile menu, content up to 1360px, the bottom bar under 768px. It has no side bar option.
 - **Patient app** is designed at 390×844 first; on desktop it sits inside the PhoneFrame. Safe areas, bottom sheets, no visible scrollbars. Same tokens and themes as staff.
 - **Precautions** are a high-contrast callout (`bg-over-bg border border-over`, warning icon, bold "Precaution").
 - **Sign-in screen** (approved 28 Nov 2026, reference `design-reference/login-reference.webp`, plan `docs/login-redesign-plan.md`). On `/login` only: always the Green look whatever the saved theme (decided 2 Dec 2026; Green's tokens are pinned under `[data-signin]` in `sign-in.css` and the login colours are mixed from them), Plus Jakarta Sans, gradients on the button, waves and card corner, and a floating card shadow. No third-party sign-in buttons.

@@ -9,7 +9,7 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "r
 import { useMenu } from "@/components/ai/use-menu";
 import { caseNotes } from "@/data/case-note";
 import { cn } from "@/lib/cn";
-import { isActive, isStandalone, navigationFor, roleUsers } from "@/lib/navigation";
+import { alertsFor, isActive, isStandalone, navigationFor, roleUsers } from "@/lib/navigation";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { preload, useSession } from "@/lib/live/client";
 import { defaultSystemFilters, systemOverviewUrl } from "@/lib/live/system-reports";
@@ -19,13 +19,10 @@ import { useMenuAlerts } from "./menu-alerts";
 
 export const darkFocus = { "--shadow-focus": "var(--shadow-focus-dark)" } as CSSProperties;
 
-// v2: most admin groups now start folded, so an older saved list would mean the opposite.
-const COLLAPSED_KEY = "ms-nav-collapsed-v2";
+// v3: every admin group starts open again, so an older saved list would mean the opposite.
+const COLLAPSED_KEY = "ms-nav-collapsed-v3";
 
 const roleName = (role: string) => `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
-
-/** In the admin menu only these groups start open; the rest start folded. */
-const ADMIN_START_OPEN = new Set(["Home", "Care", "Scheduling"]);
 
 const collapsedListeners = new Set<() => void>();
 
@@ -137,16 +134,14 @@ export function Sidebar() {
         .filter((g) => g.items.length > 0)
     : all;
   const firstMatch = q ? groups[0]?.items[0] : undefined;
-  const adminMenu = all.some((g) => g.group === "Home");
 
   const renderGroup = ({ group, items, live, more, bottom }: (typeof all)[number]) => {
-    // "More", the groups at the foot (audits, settings) and, in the admin menu, every group but
-    // Home, Care and Scheduling start folded. They open on a click, or when the page shown is one
-    // of theirs; every other group starts open and folds.
-    const startsFolded = more || bottom || (adminMenu && !ADMIN_START_OPEN.has(group));
+    // "More" starts folded and opens on a click, or when the page shown is one of its own.
+    const startsFolded = more;
     const open = startsFolded && items.some((i) => isActive(pathname, i.href));
-    // A therapist's everyday pages need no heading over them, and so never fold away.
-    const headless = therapist && live && !more;
+    // A therapist's everyday pages, the first admin group and Settings need no heading over them,
+    // and so never fold away.
+    const headless = (therapist && live && !more) || bottom || group === "Home";
     const folded =
       !headless &&
       !q &&
@@ -197,7 +192,7 @@ export function Sidebar() {
         {items.map(({ href, label, icon: Icon, badge }) => {
           const active = isActive(pathname, href);
           const count = href.startsWith("/case-notes") ? notesLeft : badge;
-          const alert = waiting[href] ?? 0;
+          const alert = alertsFor(waiting, href);
           return (
             <Link
               key={href}
@@ -358,7 +353,7 @@ export function Sidebar() {
         <>
           {groups.filter((g) => !g.bottom).map(renderGroup)}
           {groups.some((g) => g.bottom) && (
-            // Audits and settings sit at the foot, with space above them, apart from daily work.
+            // Settings sit at the foot, with space above them, apart from daily work.
             <div className="mt-auto flex flex-col gap-4 border-t border-sidebar-border pt-4">
               {groups.filter((g) => g.bottom).map(renderGroup)}
               {account && (

@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import {
@@ -592,6 +593,7 @@ export async function seedSharedHistory() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: SEEDED })) return;
+  if (!loadsSamples()) return;
   await flags.insertOne({ _id: SEEDED, at: new Date() });
   try {
     await seed();
@@ -1822,6 +1824,7 @@ export async function seedHistoryExtras() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "reports-history-v2" })) return;
+  if (!loadsSamples()) return;
   await flags.insertOne({ _id: "reports-history-v2", at: new Date() });
   const rule = await db.opsRules.findOne({ code: "AUT-08" });
   if (!rule) return;

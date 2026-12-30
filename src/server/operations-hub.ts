@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import {
@@ -647,6 +648,7 @@ const g = globalThis as unknown as { __opsSeed?: Promise<void> };
 
 /** The ten scenarios from section 16, created once through the real intake flow. */
 export async function ensureScenarios() {
+  if (!loadsSamples()) return;
   g.__opsSeed ??= seedScenarios().catch((e: unknown) => {
     g.__opsSeed = undefined;
     throw e;

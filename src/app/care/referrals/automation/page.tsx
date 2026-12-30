@@ -5,7 +5,7 @@ import { ReferralAutomation } from "@/features/ask/referral-automation";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Referral automation · Medisense" };
+export const metadata: Metadata = { title: "Intake rules · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/referrals/automation", "admin"))) return <OfflinePage />;

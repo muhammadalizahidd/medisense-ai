@@ -19,7 +19,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 import type { Actor } from "@/lib/admin-flow/actions";
-import { firstName, therapistOf } from "@/lib/admin-flow/derive";
+import { firstName, leadOf, therapistOf } from "@/lib/admin-flow/derive";
 import {
   blockedVisits,
   CHECK_FOR,
@@ -39,7 +39,6 @@ import {
 } from "@/lib/admin-flow/people";
 import { dayMonth, dayShort, dayYear, yearOf } from "@/lib/admin-flow/time";
 import {
-  CLINICAL_LEAD,
   DISCIPLINES,
   PRACTITIONER,
   type CheckKind,
@@ -497,7 +496,7 @@ export function ChecksDetail({
           {!waiting.length
             ? `Nothing from ${who} is waiting to be verified.`
             : !lead
-              ? `${CLINICAL_LEAD}, clinical lead, verifies these. You can view them and ask for what's missing.`
+              ? `${leadOf(state)}, clinical lead, verifies these. You can view them and ask for what's missing.`
               : chosen.length
                 ? `Reject asks for a reason; ${who} sees it and uploads a new copy. After you verify:`
                 : `View each document and tick what you checked. Reject asks for a reason; ${who} sees it and uploads a new copy. After you verify:`}

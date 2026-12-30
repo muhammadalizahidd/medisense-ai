@@ -93,7 +93,6 @@ export function TherapistSessions({ t }: { t: TherapistDetailDto }) {
   return (
     <div className="flex flex-col gap-4">
       <MetricBand
-        size="stat-sm"
         label="Session figures"
         metrics={[
           { label: "Sessions delivered", value: completed.length },
@@ -144,16 +143,16 @@ export function TherapistSessions({ t }: { t: TherapistDetailDto }) {
           <EmptyNote title="No sessions match.">Try another filter.</EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-3 py-3 font-medium">When</th>
-                <th className="px-3 py-3 font-medium">Patient</th>
-                <th className="px-3 py-3 font-medium">Type</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 font-medium">Note</th>
-                <th className="px-3 py-3 font-medium">Recording</th>
-                <th className="px-3 py-3 font-medium">Rating</th>
-                <th className="px-3 py-3 text-right font-medium">Open</th>
+                <th className="px-3 py-3">When</th>
+                <th className="px-3 py-3">Patient</th>
+                <th className="px-3 py-3">Type</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Note</th>
+                <th className="px-3 py-3">Recording</th>
+                <th className="px-3 py-3">Rating</th>
+                <th className="px-3 py-3 text-right">Open</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -246,15 +245,15 @@ export function TherapistPatients({ t }: { t: TherapistDetailDto }) {
   return (
     <TableFrame>
       <table className="table-stack w-full text-left text-small">
-        <thead className="border-b border-border text-caption text-ink-500">
+        <thead className="border-b border-border bg-sunken label-caps">
           <tr>
-            <th className="px-3 py-3 font-medium">Patient</th>
-            <th className="px-3 py-3 font-medium">Service</th>
-            <th className="px-3 py-3 font-medium">Since</th>
-            <th className="px-3 py-3 font-medium">Sessions</th>
-            <th className="px-3 py-3 font-medium">Last session</th>
-            <th className="px-3 py-3 font-medium">Status</th>
-            <th className="px-3 py-3 text-right font-medium">Open</th>
+            <th className="px-3 py-3">Patient</th>
+            <th className="px-3 py-3">Service</th>
+            <th className="px-3 py-3">Since</th>
+            <th className="px-3 py-3">Sessions</th>
+            <th className="px-3 py-3">Last session</th>
+            <th className="px-3 py-3">Status</th>
+            <th className="px-3 py-3 text-right">Open</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">

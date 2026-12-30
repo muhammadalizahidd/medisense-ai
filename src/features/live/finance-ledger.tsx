@@ -36,6 +36,7 @@ import {
   type StatementLineDto,
 } from "@/lib/live/finance";
 import { cn } from "@/lib/cn";
+import { toast } from "@/components/ui/toast";
 import { EmptyNote } from "./bits";
 import { Choice, TextArea, TextField, Tick } from "./form-bits";
 import { FCard } from "./funding-bits";
@@ -70,10 +71,10 @@ export function InvoicesTab({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
         </div>
       ) : (
         <table className="w-full min-w-[1100px] text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
+          <thead className="border-b border-border bg-sunken label-caps">
             <tr>
               <th className={th}>Invoice</th>
-              <th className={th}>Participant</th>
+              <th className={th}>Patient</th>
               <th className={th}>Bill to</th>
               <th className={th}>Issued and due</th>
               <th className={cn(th, "text-right")}>Total</th>
@@ -160,8 +161,8 @@ export function ClaimsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => v
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-watch-bg bg-watch-bg px-4 py-3 text-small text-ink-900">
         <FileWarning className="size-4 flex-none text-watch" aria-hidden="true" />
         Agency-managed supports are claimed from the NDIA, tracked here separately from invoices.
-        Submissions and outcomes are simulated: nothing is sent to the NDIA and no real payment is
-        requested.
+        The NDIA isn&apos;t connected: submit each claim in its portal, then record here what you
+        sent and what came back.
       </div>
       <TableFrame>
         {hub.claims.length === 0 ? (
@@ -172,10 +173,10 @@ export function ClaimsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => v
           </div>
         ) : (
           <table className="w-full min-w-[960px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Claim</th>
-                <th className={th}>Participant</th>
+                <th className={th}>Patient</th>
                 <th className={th}>Lines</th>
                 <th className={cn(th, "text-right")}>Total</th>
                 <th className={cn(th, "text-right")}>Remitted</th>
@@ -286,15 +287,15 @@ function ClaimSheet({
             {c.status === "Prepared" && (
               <Button
                 variant="primary"
-                onClick={() => act({ type: "submit" }, "Submitted (simulated)")}
+                onClick={() => act({ type: "submit" }, "Marked as submitted")}
               >
-                Submit (simulation)
+                Mark as submitted
               </Button>
             )}
             {c.status === "Submitted" && (
               <>
                 <Choice
-                  label="Simulated NDIA response"
+                  label="NDIA response"
                   options={["Accepted", "Rejected", "Partially Paid"] as const}
                   value={outcome}
                   onChange={setOutcome}
@@ -403,10 +404,9 @@ export function PaymentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () =>
   const [open, setOpen] = useState<PaymentDto | null>(null);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <span className="flex-1 text-small text-ink-700">
-          Receipts are recorded and allocated here. This prototype never collects or moves real
-          money.
+          Record and allocate money you have received. Medisense doesn&apos;t take payments itself.
         </span>
         {hub.can.officer && (
           <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
@@ -423,7 +423,7 @@ export function PaymentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () =>
           </div>
         ) : (
           <table className="w-full min-w-[1000px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Payment</th>
                 <th className={th}>Payer</th>
@@ -495,7 +495,7 @@ function PaymentSheet({ onClose, onDone }: { onClose: () => void; onDone: () => 
   return (
     <Sheet
       title="Record payment"
-      description="A receipt the bank or payer reports. Simulation only."
+      description="A receipt the bank or payer reported."
       onClose={onClose}
       footer={
         <>
@@ -513,7 +513,10 @@ function PaymentSheet({ onClose, onDone }: { onClose: () => void; onDone: () => 
               );
               if (res) {
                 if (res.duplicate)
-                  toast("That reference was used before", "Check it isn't the same receipt twice.");
+                  toast("That reference was used before", {
+                    tone: "warning",
+                    detail: "Check it isn't the same receipt twice.",
+                  });
                 onDone();
                 onClose();
               }
@@ -530,7 +533,7 @@ function PaymentSheet({ onClose, onDone }: { onClose: () => void; onDone: () => 
           value={v.payer}
           onChange={(x) => setV({ ...v, payer: x })}
           required
-          placeholder="Plan manager, participant, insurer or NDIA"
+          placeholder="Plan manager, patient, insurer or NDIA"
         />
         <div className="grid grid-cols-2 gap-3">
           <TextField
@@ -564,10 +567,6 @@ function PaymentSheet({ onClose, onDone }: { onClose: () => void; onDone: () => 
       </div>
     </Sheet>
   );
-}
-
-function toast(message: string, detail: string) {
-  void import("@/components/ui/toast").then((m) => m.toast(message, { tone: "warning", detail }));
 }
 
 function AllocateSheet({
@@ -709,8 +708,8 @@ function AllocateSheet({
         {hub.can.officer && p.unapplied > 0 && p.status !== "Reversed" && (
           <div className="flex flex-col gap-2 rounded-card border border-border p-4">
             <Tick checked={refund} onChange={setRefund}>
-              Request a refund of the unapplied {aud(p.unapplied)} (Finance Manager approves;
-              simulated)
+              Request a refund of the unapplied {aud(p.unapplied)} (Finance Manager approves; pay it
+              from your bank)
             </Tick>
             {refund && (
               <>
@@ -795,38 +794,49 @@ export function ReconTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => vo
   const [open, setOpen] = useState<StatementLineDto | null>(null);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <Scale className="size-4 text-accent" aria-hidden="true" />
         <span className="flex-1 text-small text-ink-700">
           Suggestions use amount, reference, payer and date. Nothing reconciles until a person
-          confirms it (AC-27).
+          confirms it.
         </span>
         {hub.can.officer && (
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={async () =>
-              (await finance(
-                "/api/care/billing",
-                { type: "import-statement" },
-                "Mock statement imported",
-              )) && onDone()
-            }
-          >
-            <Upload className="size-3.5" aria-hidden="true" /> Import mock statement
-          </Button>
+          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-accent-fill bg-accent-fill px-3 text-small font-semibold text-on-accent focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-fill-hover">
+            <Upload className="size-3.5" aria-hidden="true" /> Import bank CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="sr-only"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                const res = await finance(
+                  "/api/care/billing",
+                  { type: "import-statement", csv: await file.text() },
+                  "Statement read",
+                );
+                if (!res) return;
+                const n = Number(res.imported);
+                toast(`${n} new ${n === 1 ? "deposit" : "deposits"} added`, {
+                  detail: `${String(res.already)} already here, ${String(res.skipped)} couldn't be read.`,
+                });
+                onDone();
+              }}
+            />
+          </label>
         )}
       </div>
       <TableFrame>
         {hub.statement.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6">
             <EmptyNote title="No statement lines.">
-              Import a mock bank statement to start matching.
+              Import your bank&apos;s CSV export to start matching.
             </EmptyNote>
           </div>
         ) : (
           <table className="w-full min-w-[980px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Date</th>
                 <th className={th}>Bank description</th>
@@ -1001,7 +1011,7 @@ export function AdjustmentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: ()
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <span className="flex-1 text-small text-ink-700">
           Credits, debits, write-offs and refunds: an officer requests, a Finance Manager approves,
           then it&apos;s applied and linked. Issued invoices are never deleted or edited.
@@ -1021,7 +1031,7 @@ export function AdjustmentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: ()
         {hub.adjustments.map((a) => (
           <section
             key={a.id}
-            className="bubble-in overflow-hidden rounded-card border border-border bg-surface shadow-lift"
+            className="bubble-in overflow-hidden rounded-card border border-border bg-surface"
           >
             <header className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
               <span className="font-mono text-small font-semibold text-ink-900">{a.ref}</span>
@@ -1306,7 +1316,7 @@ export function RulesTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => vo
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-left text-small">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
                 <th className={th}>Funding path</th>
                 {ruleFields.map((r) => (
@@ -1450,7 +1460,7 @@ export function RulesTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => vo
         }
       >
         <table className="w-full text-left text-small">
-          <thead className="border-b border-border text-caption text-ink-500">
+          <thead className="border-b border-border bg-sunken label-caps">
             <tr>
               <th className={th}>Support item</th>
               <th className={th}>Unit</th>

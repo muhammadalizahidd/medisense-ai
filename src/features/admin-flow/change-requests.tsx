@@ -3,6 +3,7 @@
 import {
   ArrowRight,
   Bell,
+  CalendarCheck,
   CalendarX,
   Clock,
   MapPin,
@@ -15,7 +16,6 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -31,11 +31,18 @@ import {
   patientOf,
   therapistOf,
 } from "@/lib/admin-flow/derive";
-import { clock, dayShort } from "@/lib/admin-flow/time";
-import type { ChangeKind, ChangeRequest, FlowState } from "@/lib/admin-flow/types";
+import { businessDaysBetween, clock, dayShort } from "@/lib/admin-flow/time";
+import { bookingWhen } from "@/lib/admin-flow/portal-actions";
+import {
+  SERVICE_NAME,
+  type BookingRequest,
+  type ChangeKind,
+  type ChangeRequest,
+  type FlowState,
+} from "@/lib/admin-flow/types";
 import { Tag } from "./people/bits";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
-import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
+import { Chip, Empty, Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
 export const kindLook: Record<ChangeKind, { icon: LucideIcon; label: string; tone: string }> = {
   time: { icon: Clock, label: "Time change", tone: "text-available" },
@@ -49,23 +56,265 @@ export function ChangeRequests() {
   return <FlowScreen>{(state) => <Requests state={state} />}</FlowScreen>;
 }
 
-function Crumb({ page }: { page: string }) {
-  return (
-    <nav aria-label="Breadcrumb" className="text-small">
-      <Link href="/care/operations" className="font-semibold text-accent">
-        Work &amp; approvals
-      </Link>
-      <span className="text-ink-500"> › {page}</span>
-    </nav>
-  );
-}
-export { Crumb as WorkCrumb };
-
-function received(c: ChangeRequest) {
+function received(c: Pick<ChangeRequest, "receivedD" | "receivedMin">) {
   return c.receivedD === 0 ? `Today ${clock(c.receivedMin)}` : dayShort(c.receivedD);
 }
 
+/** The two kinds of request families send about visits: changes to booked ones, and new ones. */
 function Requests({ state }: { state: FlowState }) {
+  const wanted = useQueryParam("show");
+  const [picked, setPicked] = useState<"changes" | "bookings" | null>(null);
+  const show = picked ?? (wanted === "bookings" ? "bookings" : "changes");
+  const counts = changeCounts(state);
+  const pick = (v: "changes" | "bookings") => {
+    setPicked(v);
+    setQueryParam("id", null);
+    setQueryParam("show", v === "bookings" ? v : null);
+  };
+  return (
+    <div className="space-y-5">
+      <div role="group" aria-label="Kind of request" className="flex flex-wrap gap-2">
+        <Chip
+          active={show === "changes"}
+          onClick={() => pick("changes")}
+          count={counts.new + counts.waiting}
+        >
+          Changes to visits
+        </Chip>
+        <Chip active={show === "bookings"} onClick={() => pick("bookings")} count={counts.bookings}>
+          New visits asked for
+        </Chip>
+      </div>
+      {show === "bookings" ? <Bookings state={state} /> : <Changes state={state} />}
+    </div>
+  );
+}
+
+const bookingStatus: Record<BookingRequest["status"], [string, string]> = {
+  new: ["New", "bg-available-bg text-available"],
+  booked: ["Booked", "bg-healthy-bg text-healthy"],
+  declined: ["Declined", "bg-sunken text-ink-700"],
+  withdrawn: ["Withdrawn", "bg-sunken text-ink-700"],
+};
+
+function BookingPill({ b }: { b: BookingRequest }) {
+  const age = businessDaysBetween(b.receivedD, 0);
+  const [label, look] =
+    b.status === "new" && age >= 1
+      ? [`${age} day${age === 1 ? "" : "s"}`, "bg-watch-bg text-watch"]
+      : bookingStatus[b.status];
+  return (
+    <span
+      className={cn("rounded-tag px-2.5 py-1 text-caption font-semibold whitespace-nowrap", look)}
+    >
+      {label}
+    </span>
+  );
+}
+
+function Bookings({ state }: { state: FlowState }) {
+  const wanted = useQueryParam("id");
+  const [picked, setSel] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  const all = state.bookingRequests ?? [];
+  const open = all.filter((b) => b.status === "new");
+  const done = all.filter((b) => b.status !== "new");
+  const selected = all.find((b) => b.id === (picked ?? wanted)) ?? open[0];
+  const rows = [...open, ...(showDone ? done : done.filter((b) => b.id === selected?.id))];
+  return (
+    <>
+      <header>
+        <h1 className="text-h1-compact font-bold text-ink-900">New visits asked for</h1>
+        <p className="mt-1 text-body text-ink-700">
+          Visits patients and families would like. Nothing is booked until admin books it, and they
+          see the answer in their portal.
+        </p>
+      </header>
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="space-y-3">
+          {rows.length === 0 ? (
+            <Empty>No new visits have been asked for.</Empty>
+          ) : (
+            <div className="overflow-x-auto rounded-card border border-border bg-surface">
+              <table className="w-full min-w-180 border-collapse text-small">
+                <thead>
+                  <tr>
+                    <th className={th}>Patient</th>
+                    <th className={th}>Service</th>
+                    <th className={th}>When suits</th>
+                    <th className={th}>Received</th>
+                    <th className={th}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((b) => {
+                    const isSel = selected?.id === b.id;
+                    const pick = () => {
+                      setSel(b.id);
+                      setQueryParam("id", b.id);
+                    };
+                    return (
+                      <tr
+                        key={b.id}
+                        onClick={pick}
+                        className={cn(
+                          "cursor-pointer border-t border-border hover:bg-sunken/60",
+                          isSel &&
+                            "bg-accent-tint/40 shadow-[inset_4px_0_0_var(--color-accent-fill)]",
+                        )}
+                      >
+                        <td className={td}>
+                          <button
+                            type="button"
+                            className="cursor-pointer text-left"
+                            onClick={pick}
+                            aria-pressed={isSel}
+                          >
+                            <b className="block text-body text-ink-900">{b.patient}</b>
+                            <span className="text-ink-500">
+                              {b.program} · from {b.from.name}
+                            </span>
+                          </button>
+                        </td>
+                        <td className={td}>
+                          <b className="block text-ink-900">{SERVICE_NAME[b.discipline]}</b>
+                          <span className="text-ink-500">{b.place}</span>
+                        </td>
+                        <td className={cn(td, "text-ink-700")}>{bookingWhen(b)}</td>
+                        <td className={cn(td, "font-semibold whitespace-nowrap text-ink-900")}>
+                          {received(b)}
+                        </td>
+                        <td className={td}>
+                          <BookingPill b={b} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Footnote
+            left={
+              done.length > 0 ? (
+                <button
+                  type="button"
+                  className="cursor-pointer font-semibold text-accent"
+                  onClick={() => setShowDone((x) => !x)}
+                >
+                  Answered: {done.length} · {showDone ? "hide" : "show"}
+                </button>
+              ) : (
+                "Answer within 1 business day"
+              )
+            }
+            right="Requests older than 1 business day turn amber"
+          />
+        </div>
+        {selected && <BookingDetail key={selected.id} state={state} b={selected} />}
+      </div>
+    </>
+  );
+}
+
+function BookingDetail({ state, b }: { state: FlowState; b: BookingRequest }) {
+  const t = therapistOf(state, b.therapistId);
+  const p = patientOf(state, b.patientId);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const book = new URLSearchParams({
+    patient: b.patientId,
+    place: b.place,
+    booking: b.id,
+    from: "change",
+    ...(b.therapistId ? { therapist: b.therapistId } : {}),
+  });
+  return (
+    <aside className="rounded-card border border-border bg-surface p-5 text-small xl:sticky xl:top-[calc(var(--topbar-h)+16px)]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 font-semibold text-available">
+          <CalendarCheck className="size-4" aria-hidden="true" />
+          New visit
+        </span>
+        <BookingPill b={b} />
+      </div>
+      <h2 className="mt-2 text-h2 font-bold text-ink-900">{b.patient}</h2>
+      <p className="text-ink-500">
+        From {b.from.name}
+        {b.from.relation && b.from.name !== b.patient ? `, ${b.from.relation}` : ""} · patient
+        portal
+      </p>
+      {b.note && (
+        <blockquote className="mt-3 rounded-card border-l-4 border-border-strong bg-sunken px-4 py-3 text-body text-ink-900">
+          &ldquo;{b.note}&rdquo;
+        </blockquote>
+      )}
+      <dl className="mt-3 divide-y divide-border">
+        {[
+          ["Service", SERVICE_NAME[b.discipline]],
+          ["Usual therapist", t?.name ?? "Not matched yet"],
+          ["Where", b.place],
+          ["When suits", bookingWhen(b)],
+          ["Phone", p?.contact.phone || "Not recorded"],
+        ].map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-4 py-2.5">
+            <dt className="text-ink-500">{k}</dt>
+            <dd className="text-right font-semibold text-ink-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {b.status !== "new" ? (
+        <p
+          className={cn(
+            "mt-4 rounded-card px-4 py-3 font-semibold",
+            b.status === "booked" ? "bg-healthy-bg text-healthy" : "bg-sunken text-ink-700",
+          )}
+        >
+          {b.status === "booked" ? "Booked: " : b.status === "declined" ? "Declined: " : ""}
+          {b.outcome ?? "They withdrew this request."}
+        </p>
+      ) : declining ? (
+        <div className="mt-4">
+          <label className="block text-caption font-semibold text-ink-700">
+            Reason they will read
+            <textarea
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className={cn(inputClass, "mt-1 h-auto py-2")}
+            />
+          </label>
+          <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
+            <Button onClick={() => setDeclining(false)}>Back</Button>
+            <Button
+              variant="danger-solid"
+              loading={busy}
+              disabled={!reason.trim()}
+              onClick={async () => {
+                setBusy(true);
+                await act({ type: "booking.decline", id: b.id, reason });
+                setBusy(false);
+              }}
+            >
+              Decline request
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-[auto_1fr] gap-2">
+          <Button onClick={() => setDeclining(true)}>Decline</Button>
+          <ButtonLink href={`/care/schedule/book?${book.toString()}`} variant="primary">
+            <CalendarCheck className="size-4" aria-hidden="true" />
+            Choose a time and book
+          </ButtonLink>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function Changes({ state }: { state: FlowState }) {
   const wanted = useQueryParam("id");
   const open = state.changes.filter((c) => c.status === "new" || c.status === "waiting");
   const done = state.changes.filter((c) => c.status === "done" || c.status === "declined");
@@ -99,8 +348,7 @@ function Requests({ state }: { state: FlowState }) {
   };
 
   return (
-    <div className="space-y-5">
-      <Crumb page="Change requests" />
+    <>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-h1-compact font-bold text-ink-900">Change requests</h1>
@@ -133,10 +381,10 @@ function Requests({ state }: { state: FlowState }) {
         </span>
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-200 border-collapse text-small">
+            <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Patient</th>
@@ -256,7 +504,7 @@ function Requests({ state }: { state: FlowState }) {
         {selected && <Detail key={selected.id} state={state} c={selected} />}
       </div>
       {logging && <LogRequest state={state} onClose={() => setLogging(false)} />}
-    </div>
+    </>
   );
 }
 
@@ -488,7 +736,7 @@ function Detail({ state, c }: { state: FlowState; c: ChangeRequest }) {
               {c.kind === "cancel"
                 ? `The visit is cancelled, ${t ? firstName(t.name) : "the therapist"} is told, and it moves to Cancelled and did not attend for follow-up.`
                 : mode === "offer"
-                  ? `${contact} picks a time in the patient app or by text. The visit moves, ${t ? firstName(t.name) : "the therapist"} is told, and the old time is freed.`
+                  ? `${contact} picks a time in the patient portal. The visit moves, ${t ? firstName(t.name) : "the therapist"} is told, and the old time is freed.`
                   : `The visit moves now, ${t ? firstName(t.name) : "the therapist"} and ${contact} are told, and the old time is freed.`}
             </p>
           )}
@@ -548,7 +796,7 @@ function LogRequest({ state, onClose }: { state: FlowState; onClose: () => void 
   const [kind, setKind] = useState<ChangeKind>("time");
   const [words, setWords] = useState("");
   const [fromName, setFromName] = useState("");
-  const [via, setVia] = useState("Phone · logged by Jo");
+  const [via, setVia] = useState("Phone");
   const [busy, setBusy] = useState(false);
   const v = upcoming.find((x) => x.id === visitId);
   return (
@@ -629,7 +877,7 @@ function LogRequest({ state, onClose }: { state: FlowState; onClose: () => void 
           <label className="block text-caption font-semibold text-ink-700">
             How
             <Select className="mt-1" value={via} onChange={(e) => setVia(e.target.value)}>
-              {["Phone · logged by Jo", "Email", "School", "Text"].map((x) => (
+              {["Phone", "Email", "School"].map((x) => (
                 <option key={x} value={x}>
                   {x}
                 </option>

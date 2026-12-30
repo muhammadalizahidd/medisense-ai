@@ -7,7 +7,7 @@ import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { AppList, AppRow, AppSection, AppSegmented, AppSheet } from "@/features/mobile/ui";
 import { api, ApiError, useResource } from "@/lib/live/client";
-import { linkRelationships, type FamilyDto } from "@/lib/live/family";
+import { linkRelationships, scopeLabel, type FamilyDto } from "@/lib/live/family";
 import { relativeTime, slotLabel } from "@/lib/live/time";
 import { MyRequests, useCareRequests, type OpenRequest } from "./care-requests";
 import { TextArea, TextField } from "./form-bits";
@@ -69,7 +69,9 @@ export function AppFamilyView({ onRequest }: { onRequest: (ask: OpenRequest) => 
             You&apos;re looking at <strong>{viewing.name}</strong>&apos;s record.
           </p>
           {viewing.scope && (
-            <p className="mt-1 text-caption text-ink-700">Shared: {viewing.scope.join(", ")}</p>
+            <p className="mt-1 text-caption text-ink-700">
+              Shared: {viewing.scope.map(scopeLabel).join(", ")}
+            </p>
           )}
           {self && (
             <Button size="sm" className="mt-3" onClick={() => void switchTo(null)}>

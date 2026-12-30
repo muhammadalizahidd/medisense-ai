@@ -41,10 +41,7 @@ export function metaRows(e: Snapshot, viewer: string): [string, string][] {
     ["Unit", e.unit || "As labelled"],
     ["Date basis", e.basis || "As labelled"],
     ["Filters", e.summary.join(" · ")],
-    [
-      "Note",
-      "Snapshot: later changes to records are not reflected. Mock export from the Medisense prototype.",
-    ],
+    ["Note", "Snapshot: later changes to records are not reflected."],
   ];
 }
 

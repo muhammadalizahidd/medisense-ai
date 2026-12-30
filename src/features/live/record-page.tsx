@@ -68,7 +68,7 @@ export function RecordPage({
   const [tab, setTab] = useTab(allTabs);
   if (error && !data) {
     return (
-      <div className="mx-auto mt-16 max-w-lg rounded-card border border-border bg-surface p-8 text-center shadow-lift">
+      <div className="mx-auto mt-16 max-w-lg rounded-card border border-border bg-surface p-8 text-center">
         <Lock className="mx-auto size-8 text-ink-500" aria-hidden="true" />
         <h1 className="mt-3 type-display text-h2 text-ink-900">No access to this record</h1>
         <p className="mt-2 text-small text-ink-700">{error}</p>
@@ -204,8 +204,8 @@ function Identity({ r }: { r: RecordDto }) {
     : null;
   return (
     <section
-      aria-label="Participant"
-      className="overflow-hidden rounded-card border border-border bg-surface shadow-lift"
+      aria-label="Patient"
+      className="overflow-hidden rounded-card border border-border bg-surface"
     >
       <div className="grid gap-px bg-border xl:grid-cols-12">
         <div className="flex items-center gap-5 bg-surface p-6 xl:col-span-5">
@@ -539,7 +539,7 @@ function AiPanel({ r, post }: { r: RecordDto; post: Post }) {
   const [busy, setBusy] = useState(false);
   const cur = r.ai.find((a) => a.kind === kind);
   return (
-    <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+    <section className="overflow-hidden rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3.5">
         <AiChip>Ask Medisense</AiChip>
         <h3 className="text-section font-semibold text-ink-900">Record assistant</h3>
@@ -698,7 +698,7 @@ function Timeline({ r }: { r: RecordDto }) {
   }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-48">
           <Select
             aria-label="Event type"
@@ -748,7 +748,7 @@ function Timeline({ r }: { r: RecordDto }) {
       {!rows.length ? (
         <EmptyNote title="No events match." />
       ) : (
-        <div className="h-[640px] overflow-y-auto rounded-card border border-border bg-surface p-6 shadow-lift">
+        <div className="h-[640px] overflow-y-auto rounded-card border border-border bg-surface p-6">
           {[...months.entries()].map(([m, evs]) => (
             <section key={m} className="mb-6">
               <h3 className="sticky top-0 z-10 mb-3 bg-surface py-1 text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
@@ -813,10 +813,7 @@ function Consent({ r }: { r: RecordDto }) {
       </p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {r.consents.map((c) => (
-          <article
-            key={c.key}
-            className="rounded-card border border-border bg-surface p-5 shadow-lift"
-          >
+          <article key={c.key} className="rounded-card border border-border bg-surface p-5">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-small font-semibold text-ink-900">{c.label}</h3>
               <Tag tone={tone(c.state)}>{c.state}</Tag>
@@ -901,7 +898,7 @@ function CareTeam({ r }: { r: RecordDto }) {
           ))}
           {!r.careTeam.contacts.length && (
             <li className="px-5 py-6 text-small text-ink-500">
-              The participant manages their own care. No representatives recorded.
+              The patient manages their own care. No representatives recorded.
             </li>
           )}
         </ul>
@@ -926,7 +923,7 @@ function Reconcile({ r, post }: { r: RecordDto; post: Post }) {
         <article
           key={x.id}
           className={cn(
-            "rounded-card border bg-surface p-5 shadow-lift",
+            "rounded-card border bg-surface p-5",
             x.resolved
               ? "border-border"
               : x.kind === "Conflict"

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       own !== null &&
       same(`${String(p.firstName ?? "").trim()} ${String(p.lastName ?? "").trim()}`, own.name) &&
       (!own.dateOfBirth || same(p.dateOfBirth, own.dateOfBirth));
-    // Referring someone else: the referrer can follow its progress from their portal, nothing more.
+    // Referring someone else: the referrer is noted on it and sees nothing of it afterwards.
     const referrer = !forSelf && user?.role === "client" ? user : null;
     return submitReferral(referral, files, null, forSelf ? own : null, referrer);
   });

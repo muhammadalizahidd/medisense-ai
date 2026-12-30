@@ -446,7 +446,7 @@ export type EvidenceDto = {
   scan: ScanDto | null;
 };
 
-/** Values "read" from a plan document. Simulated in the prototype: a stored sample set. */
+/** Values kept from an earlier version that filled plans in by itself. Nothing creates these now. */
 export type ScanDto = {
   at: string;
   by: string;

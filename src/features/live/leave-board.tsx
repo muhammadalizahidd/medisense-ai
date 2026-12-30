@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  CalendarCheck2,
-  CalendarClock,
-  CalendarX2,
-  Check,
-  Clock3,
-  Search,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react";
+import { CalendarCheck2, CalendarX2, Check, Clock3, Search, Users, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { RuleMark } from "@/components/ai/provenance";
@@ -97,7 +87,6 @@ export function LeaveBoard({
       ) : data && s ? (
         <div className="flex flex-col gap-5">
           <MetricBand
-            size="stat-sm"
             label="Leave figures"
             metrics={[
               {
@@ -285,11 +274,6 @@ function RequestCard({ r, onChanged }: { r: LeaveRequestDto; onChanged: () => vo
             No booked visits on those days
           </ImpactLine>
         )}
-        {i.caseloadVisits > 0 && (
-          <ImpactLine tone="watch" icon={CalendarClock}>
-            About {plural(i.caseloadVisits, "regular caseload visit")} from the practice system
-          </ImpactLine>
-        )}
         {i.teamAway.length ? (
           <ImpactLine tone="watch" icon={Users}>
             Also away from {r.discipline} · {r.region}:{" "}
@@ -407,23 +391,21 @@ function WhosAway({ days, today, rows }: { days: string[]; today: string; rows: 
       </div>
       <TableFrame>
         <table className="w-full min-w-240 border-separate border-spacing-0 text-left text-small">
-          <thead className="sticky top-0 bg-sunken text-caption text-ink-500">
+          <thead className="sticky top-0 bg-sunken label-caps">
             <tr>
-              <th className="sticky left-0 z-10 border-b border-border bg-sunken px-4 py-2 font-medium">
+              <th className="sticky left-0 z-10 border-b border-border bg-sunken px-4 py-2">
                 Clinician
               </th>
               {days.map((k) => (
                 <th
                   key={k}
                   className={cn(
-                    "border-b border-border px-1 py-2 text-center font-medium whitespace-nowrap",
+                    "border-b border-border px-1 py-2 text-center whitespace-nowrap",
                     k === today && "text-accent",
                   )}
                 >
                   <span className="block">{day(k).split(" ")[0]}</span>
-                  <span className="block font-semibold">
-                    {day(k).split(" ").slice(1).join(" ")}
-                  </span>
+                  <span className="block">{day(k).split(" ").slice(1).join(" ")}</span>
                 </th>
               ))}
             </tr>
@@ -540,7 +522,7 @@ function Balances({ rows: all }: { rows: StaffBalanceDto[] }) {
     .filter((r) => !q || `${r.staffName} ${r.region}`.toLowerCase().includes(q));
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <span className="mr-1 label-caps text-ink-500">Filter</span>
         <div className="w-56 flex-none">
           <Select
@@ -590,14 +572,14 @@ function Balances({ rows: all }: { rows: StaffBalanceDto[] }) {
           <EmptyNote title="No clinicians match.">Try another filter or search.</EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3 font-medium">Clinician</th>
-                <th className="px-4 py-3 text-right font-medium">Days a week</th>
-                <th className="px-4 py-3 font-medium">Annual leave</th>
-                <th className="px-4 py-3 text-right font-medium">Taken · booked</th>
-                <th className="px-4 py-3 font-medium">Personal leave</th>
-                <th className="px-4 py-3 text-right font-medium">Taken</th>
+                <th className="px-5 py-3">Clinician</th>
+                <th className="px-4 py-3 text-right">Days a week</th>
+                <th className="px-4 py-3">Annual leave</th>
+                <th className="px-4 py-3 text-right">Taken · booked</th>
+                <th className="px-4 py-3">Personal leave</th>
+                <th className="px-4 py-3 text-right">Taken</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -656,14 +638,14 @@ function History({ rows }: { rows: LeaveRequestDto[] }) {
   return (
     <TableFrame>
       <table className="table-stack w-full text-left text-small md:min-w-240">
-        <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+        <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
           <tr>
-            <th className="px-5 py-3 font-medium">Request</th>
-            <th className="px-4 py-3 font-medium">Clinician</th>
-            <th className="px-4 py-3 font-medium">Leave</th>
-            <th className="px-4 py-3 text-right font-medium">Days</th>
-            <th className="px-4 py-3 font-medium">Decision</th>
-            <th className="px-4 py-3 font-medium">By</th>
+            <th className="px-5 py-3">Request</th>
+            <th className="px-4 py-3">Clinician</th>
+            <th className="px-4 py-3">Leave</th>
+            <th className="px-4 py-3 text-right">Days</th>
+            <th className="px-4 py-3">Decision</th>
+            <th className="px-4 py-3">By</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">

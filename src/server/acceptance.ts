@@ -36,7 +36,6 @@ import { isFinal, type ReferralStatus } from "@/lib/live/referral";
 import { todayInput } from "@/lib/live/time";
 import { hashPassword } from "./auth";
 import { collections } from "./db";
-import { linkReferredPatient } from "./family";
 import { releaseHeldVisits } from "./held-visits";
 import { UserFacingError } from "./http";
 import { placeholderEmail, supportForDiscipline } from "./intake";
@@ -219,6 +218,7 @@ function recordFor(
   const missed = (doc?.data.supports ?? [])
     .filter((x) => !disciplinesOf([x.support]).length)
     .map((x) => x.details || x.support);
+  const asked = doc?.request?.request.form;
   const base: ClientDoc = {
     _id: ids.clientId,
     mrn: ids.mrn,
@@ -241,7 +241,14 @@ function recordFor(
     ]
       .filter(Boolean)
       .join("\n"),
-    emergencyContact: null,
+    // The request form asks who to phone, not how they're related.
+    emergencyContact: asked?.emergencyName.trim()
+      ? {
+          name: asked.emergencyName.trim(),
+          relationship: "Emergency contact",
+          phone: asked.emergencyMobile.trim(),
+        }
+      : null,
     precautions:
       [r.behaviours, r.risk, r.clinicalCheck && `Clinical check: ${r.clinicalCheck.note}`]
         .filter(Boolean)
@@ -655,17 +662,13 @@ async function afterAccepting(
     clientId,
   );
   await carryIntakeFiles(r.emailId, clientId);
+  for (const key of r.fileKeys ?? []) await carryIntakeFiles(key, clientId, "Intake form");
   if (doc) {
     await db.documents.updateMany({ referralId: doc._id }, { $set: { clientId } });
     await carryReferralPhoto(doc._id, clientId);
     const { planFromReferral } = await import("./funding");
     await planFromReferral(doc, clientId, admin.name);
     await releaseHeldVisits(doc._id, admin);
-    if (doc.referredBy)
-      await linkReferredPatient(doc.referredBy.userId, clientId, accepted.login.name, {
-        id: admin._id,
-        name: admin.name,
-      });
   }
   const client = await db.clients.findOne({ _id: clientId }, { projection: { userId: 1 } });
   if (client)

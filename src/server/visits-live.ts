@@ -17,6 +17,7 @@ import { programOf } from "@/lib/live/program";
 import { atMinute, dayOf, kindOf, minuteOf } from "@/lib/live/schedule-view";
 import type { AppointmentPurpose, SiteInput } from "@/lib/live/scheduling";
 import { nextAptRef } from "./apt-ref";
+import { openCareChat } from "./care-chat";
 import { collections } from "./db";
 import { accountEmailFor, placeholderEmail, supportForDiscipline } from "./intake";
 import { adminIds, publish } from "./live";
@@ -67,7 +68,8 @@ const FUNDING: Record<Program, FundingStream> = {
   "Workers Comp": "Workers Compensation",
   Private: "Private",
 };
-const BACK_DAYS = 14;
+/** The eight weeks the Dashboard charts, and anything still to close off in them. */
+const BACK_DAYS = 60;
 
 function placeOf(a: AppointmentDoc): Place {
   if (a.modality === "Telehealth") return "Telehealth";
@@ -94,13 +96,17 @@ function stateOf(a: AppointmentDoc): LiveState {
   }
 }
 
-/** Everything from today on, and recent visits the workflow already follows. */
+/** Everything from today on, and recent visits that went ahead, are still open or are followed. */
 async function readLive(): Promise<LiveVisit[]> {
   const { appointments, clients, therapists } = await collections();
   const today = new Date(atMinute(dayOf(new Date()), 0));
   const back = new Date(today.getTime() - BACK_DAYS * 86_400_000);
   const query = {
-    $or: [{ start: { $gte: today } }, { start: { $gte: back }, flowKey: { $type: "string" } }],
+    $or: [
+      { start: { $gte: today } },
+      { start: { $gte: back }, status: { $in: ["booked", "completed"] } },
+      { start: { $gte: back }, flowKey: { $type: "string" } },
+    ],
   } as unknown as Filter<AppointmentDoc>;
   const [docs, staff] = await Promise.all([
     appointments
@@ -161,7 +167,9 @@ async function readLive(): Promise<LiveVisit[]> {
         startedMin: a.checkIn ? minuteOf(a.checkIn.at) : undefined,
         flowKey: a.flowKey ?? null,
         flowVisitId: a.flowVisitId ?? null,
-        reason: a.cancellation?.reason ?? a.aborted?.reason,
+        reason: a.cancellation
+          ? [a.cancellation.reason, a.cancellation.note].filter(Boolean).join(": ")
+          : a.aborted?.reason,
         byName: a.cancellation?.actorName ?? a.aborted?.byName,
       } satisfies LiveVisit,
     ];
@@ -359,6 +367,7 @@ async function serviceFor(
     respondedAt: now,
   });
   await therapists.updateOne({ _id: t._id }, { $inc: { activeClients: 1 } });
+  await openCareChat(client, t._id);
   return need.id;
 }
 
@@ -380,12 +389,15 @@ const siteOf = (v: Visit, patient: Patient | undefined): SiteInput => ({
   attendees: "",
 });
 
+/** Marks a live appointment made from a workflow visit, so it is only ever made once. */
+export const VISIT_KEY = "flow-visit-";
+
 type Made = { visitId: string; patientId?: string; liveId: string; clientId: string };
 
 /** Makes the live appointment for one workflow visit, and the patient record it needs. */
 async function makeLive(state: FlowState, v: Visit): Promise<Made | "clash"> {
   const { appointments, therapists } = await collections();
-  const key = `flow-visit-${v.id}`;
+  const key = VISIT_KEY + v.id;
   const already = await appointments.findOne({ idempotencyKey: key });
   if (already)
     return {
@@ -614,6 +626,6 @@ export async function openPracticeVisit(
     if (made === "clash") return "clash" as const;
     await linkMade(change, [made], []);
     return { appointmentId: made.liveId, clientId: made.clientId };
-  }, 10_000);
+  }, 20_000);
   return done ?? "busy";
 }

@@ -17,6 +17,7 @@ const PCO = "Patient Coordinator";
 const CARE = [INTAKE, LEAD, OPS];
 
 export const legacyPageAccess: Record<string, string[]> = {
+  "/care/intake": [INTAKE, LEAD],
   "/care/referrals": [INTAKE, LEAD],
   "/care": [INTAKE, LEAD, PCO],
   "/care/patient-requests": [INTAKE, LEAD, PCO],
@@ -32,7 +33,8 @@ export const legacyPageAccess: Record<string, string[]> = {
   "/care/sessions": CARE,
   "/care/documentation": CARE,
   "/care/coordination": [INTAKE, LEAD, OPS],
-  "/telehealth/recordings": [LEAD, OPS, TCO],
+  // The old menu showed this to two roles the server then refused.
+  "/telehealth/recordings": [LEAD],
   "/care/schedule": [SCHED, OPS],
   "/care/schedule/resources": [SCHED, OPS],
   "/care/schedule/reminders": [SCHED, OPS],

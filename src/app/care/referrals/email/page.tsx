@@ -1,26 +1,17 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { PageContainer, PageLoading } from "@/components/ui/page";
-import { EmailCheck } from "@/features/admin-flow/email-check";
-import { OfflinePage } from "@/features/live/offline-page";
-import { requirePageUser } from "@/server/page-auth";
+import { IntakeRedirect } from "@/features/admin-flow/intake/redirect";
 
-export const metadata: Metadata = { title: "Check referrals from email · Medisense" };
-
-async function PageContent() {
-  if (!(await requirePageUser("/care/referrals/email", "admin"))) return <OfflinePage />;
+/** Emails and faxes are checked on the Intake page. */
+export default function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
-    <PageContainer>
-      <EmailCheck />
-    </PageContainer>
-  );
-}
-
-/** Referral emails, each read into a draft for a person to check. */
-export default function Page() {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <PageContent />
-    </Suspense>
+    <IntakeRedirect
+      to={async () => {
+        const { id } = await searchParams;
+        return { stage: "to-check", who: typeof id === "string" ? id : undefined };
+      }}
+    />
   );
 }

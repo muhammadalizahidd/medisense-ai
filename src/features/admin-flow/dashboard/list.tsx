@@ -31,16 +31,10 @@ import {
   type NeedItem,
   type TeamState,
 } from "@/lib/admin-flow/dashboard";
-import { therapistOf } from "@/lib/admin-flow/derive";
+import { adminsOf, therapistOf } from "@/lib/admin-flow/derive";
 import { newPatients } from "@/lib/admin-flow/people";
 import { clock, clockRange, dayShort, nowMin } from "@/lib/admin-flow/time";
-import {
-  ADMINS,
-  SERVICE_NAME,
-  type FlowState,
-  type Task,
-  type Visit,
-} from "@/lib/admin-flow/types";
+import { SERVICE_NAME, type FlowState, type Task, type Visit } from "@/lib/admin-flow/types";
 import { Chip, Empty, FlowHeader, FlowProgram, FlowScreen, td, th } from "../ui";
 import { act, useFlow } from "../use-flow";
 import { VisitPopup } from "../visit-popup";
@@ -430,7 +424,7 @@ function tasksPage({ state, f }: Part, due: string) {
         ) : (
           <Table head={["Task", "Due", "Owner", ""]}>
             {rows.map((t) => (
-              <TaskRow key={t.id} task={t} />
+              <TaskRow key={t.id} state={state} task={t} />
             ))}
           </Table>
         )}
@@ -439,7 +433,7 @@ function tasksPage({ state, f }: Part, due: string) {
   };
 }
 
-function TaskRow({ task: t }: { task: Task }) {
+function TaskRow({ state, task: t }: { state: FlowState; task: Task }) {
   const [busy, setBusy] = useState(false);
   const bucket = bucketOf(t);
   const run = async (action: { type: string } & Record<string, unknown>) => {
@@ -476,12 +470,12 @@ function TaskRow({ task: t }: { task: Task }) {
           <option value="" disabled>
             Assign to…
           </option>
-          {ADMINS.map((a) => (
+          {adminsOf(state).map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
           ))}
-          {t.owner && !(ADMINS as readonly string[]).includes(t.owner) && (
+          {t.owner && !adminsOf(state).includes(t.owner) && (
             <option value={t.owner}>{t.owner}</option>
           )}
         </Select>
@@ -553,11 +547,11 @@ function patientsPage({ state, f }: Part) {
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
   return {
-    title: "Active patients",
+    title: "Patients in care",
     sub: `${many(patientTotal(state, f), "patient")} with ${many(rows.length, "therapist")}`,
     body:
       rows.length === 0 ? (
-        <Empty>No active patients match these filters.</Empty>
+        <Empty>No patients in care match these filters.</Empty>
       ) : (
         <Table head={["Therapist", "Region", "Patients", "By program", ""]}>
           {rows.map(({ t, mix, n }) => (

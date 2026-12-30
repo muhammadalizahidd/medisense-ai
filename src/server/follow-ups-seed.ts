@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { ObjectId } from "mongodb";
 import type { Category, Status } from "@/lib/live/coord";
 import type { FollowUpNotes } from "@/lib/live/follow-ups";
@@ -150,6 +151,7 @@ async function seedTasksScreen() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "taskScreenSeed" })) return;
+  if (!loadsSamples()) return;
   const sarah = await db.users.findOne({ name: "Sarah Thompson" });
   const mine = sarah?.therapistId;
   if (!sarah || !mine) return;
@@ -280,6 +282,7 @@ async function seedOnce() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "followUpSeed" })) return;
+  if (!loadsSamples()) return;
   const sarah = await db.users.findOne({ name: "Sarah Thompson" });
   const mine = sarah?.therapistId;
   if (!sarah || !mine) return;

@@ -18,5 +18,4 @@ export type TaskOptions = {
 };
 
 export const adminOwner = (options: TaskOptions) =>
-  options.staff.find((s) => s.name === "Jo Marsh") ??
   options.staff.find((s) => s.role !== "Clinician");

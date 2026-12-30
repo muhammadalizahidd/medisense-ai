@@ -1,6 +1,7 @@
 import "server-only";
 import { ObjectId } from "mongodb";
 import type { Proposal, SourceDoc } from "@/lib/live/agent";
+import { CANCELLATION_NOTICE_HOURS } from "@/lib/live/catalogue";
 import type { PortalDto } from "@/lib/live/portal";
 import { propose, registerTool, retrieve, sourcesFor } from "./agent";
 import { collections } from "./db";
@@ -32,29 +33,36 @@ async function clientOf(id: unknown) {
 }
 
 registerTool("PortalChange", async (u, a) => {
-  await portalAction(u, {
-    type: "change",
-    appointmentId: s(a.appointmentId),
-    kind: s(a.kind) === "Cancel" ? "Cancel" : "Change",
-    reason: s(a.reason).slice(0, 400) || "Requested in chat",
-    acknowledge: true,
-  });
-  return `${s(a.kind) === "Cancel" ? "Cancellation" : "Change"} request sent to the scheduling team for ${s(a.label)}`;
+  const { message } = await portalAction(
+    u,
+    s(a.kind) === "Cancel"
+      ? {
+          type: "cancel",
+          appointmentId: s(a.appointmentId),
+          reason: "Other",
+          note: s(a.reason).slice(0, 300),
+          lateOk: a.late === true,
+        }
+      : {
+          type: "change",
+          appointmentId: s(a.appointmentId),
+          kind: "time",
+          reason: s(a.reason).slice(0, 400) || "Asked for in chat",
+        },
+  );
+  return message;
 });
 
 registerTool("PortalBooking", async (u, a) => {
-  await portalAction(u, {
+  const { message } = await portalAction(u, {
     type: "booking",
-    service: s(a.service),
-    mode: s(a.mode) === "Telehealth" ? "Telehealth" : "Home",
-    window: s(a.window) || "Next available",
-    purpose: s(a.purpose).slice(0, 300),
-    address: s(a.address).slice(0, 200),
-    siteContact: "",
-    otherLocation: "",
-    device: s(a.mode) === "Telehealth" ? "Phone" : "",
+    needId: s(a.needId),
+    place: s(a.mode) === "Telehealth" ? "Telehealth" : "Home",
+    days: [],
+    time: "Any time",
+    note: s(a.purpose).slice(0, 400),
   });
-  return `Booking request for ${s(a.service)} sent; the team will offer real times`;
+  return message;
 });
 
 registerTool("AcknowledgePlan", async (u, a) => {
@@ -138,44 +146,53 @@ export async function patientProposals(
   const day = new Date().toISOString().slice(0, 10);
   if ((CANCEL.test(text) || MOVE.test(text)) && next) {
     const kind = CANCEL.test(text) ? "Cancel" : "Change";
-    const hours = (new Date(next.start).getTime() - Date.now()) / 3_600_000;
+    const late =
+      new Date(next.start).getTime() - Date.now() < CANCELLATION_NOTICE_HOURS * 3_600_000;
     ids.push("SRC-CANCEL");
-    note = `Your next visit is ${next.service} with ${next.clinician}, ${bne(next.start)}. ${kind === "Cancel" ? "I can send a cancellation request" : "I can ask the team to move it"}; staff confirm any new time.${hours < 24 ? " It's less than 24 hours away, so a late-cancellation fee may apply under your agreement." : ""}`;
+    note = `Your next visit is ${next.service} with ${next.clinician}, ${bne(next.start)}. ${kind === "Cancel" ? `If you confirm, it's cancelled straight away.${late ? ` It's less than ${CANCELLATION_NOTICE_HOURS} hours away, so it counts as a late cancellation and may be charged under your agreement.` : ""}` : "I can ask the team to move it. It stays booked until they answer."}`;
     out.push(
       await propose(u, audience === "Patient" ? "P-CHG" : "C-CHG", {
         tool: "PortalChange",
         title: `${kind === "Cancel" ? "Cancel" : "Reschedule"} ${next.service} on ${bne(next.start)}`,
         record: { label: `Visit ${next.ref}`, href: null },
         before: `Booked · ${bne(next.start)} · ${next.mode}`,
-        after: `${kind === "Cancel" ? "Cancellation" : "Change"} request sent to scheduling`,
+        after: kind === "Cancel" ? "Cancelled" : "Still booked, with a request to move it",
         preconditions: [
           { label: "Visit is still upcoming", ok: true },
           {
             label:
-              hours >= 24
-                ? "More than 24 hours' notice"
-                : "Late notice acknowledged (fee may apply)",
+              kind === "Change"
+                ? "Nothing moves until the team answers"
+                : late
+                  ? "Late cancellation: it may be charged"
+                  : `More than ${CANCELLATION_NOTICE_HOURS} hours' notice`,
             ok: true,
           },
         ],
         approver: audience === "Patient" ? "You" : "You, as authorised caregiver",
-        args: { appointmentId: next.id, kind, reason: text, label: next.ref },
+        args: { appointmentId: next.id, kind, late, reason: text, label: next.ref },
         idemKey: `PCHG:${next.id}:${kind}`,
       }),
     );
   } else if (BOOK.test(text)) {
-    const plan = p.plans[0];
-    const service = plan?.service ?? "Occupational therapy";
+    const wanted = p.bookable[0];
+    if (!wanted)
+      return {
+        proposals: [],
+        sourceDocs: [],
+        note: "You can ask for a visit once a therapist is matched. To ask for a new service, use Request therapy.",
+      };
+    const service = wanted.service;
     const tele = /\b(video|telehealth|online)\b/i.test(text);
     ids.push("SRC-SCHED", "SRC-SERVICES");
-    note = `I can send a booking request for ${service}. The team replies with real open times; nothing is booked until you confirm one.`;
+    note = `I can ask for a ${service} visit with ${wanted.clinician}. It isn't booked until the team answers.`;
     out.push(
       await propose(u, "P-BOOK", {
         tool: "PortalBooking",
         title: `Request a ${tele ? "telehealth" : "home"} visit for ${service}`,
         record: { label: "Booking requests", href: null },
         before: "No request",
-        after: "Request sent to the scheduling team",
+        after: "Request sent. Answered within 1 business day",
         preconditions: [
           {
             label: tele ? "Telehealth chosen" : "Home address on file",
@@ -184,11 +201,9 @@ export async function patientProposals(
         ],
         approver: "You",
         args: {
-          service,
+          needId: wanted.needId,
           mode: tele ? "Telehealth" : "Home",
-          window: "Next available",
           purpose: text,
-          address: p.profile.address,
         },
         idemKey: `PBOOK:${c._id.toHexString()}:${day}`,
       }),

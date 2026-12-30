@@ -70,7 +70,7 @@ export type Check = { label: string; ok: boolean; pending?: boolean };
 export function buildChecks(f: CheckFacts): Check[] {
   const funding = FUNDING_LABEL[f.program];
   return [
-    { label: "Participant and date of birth", ok: f.participant },
+    { label: "Patient and date of birth", ok: f.participant },
     { label: "Address", ok: f.address },
     { label: "No duplicate found", ok: f.participant && !f.duplicate },
     ...(funding ? [{ label: funding, ok: f.funding }] : []),

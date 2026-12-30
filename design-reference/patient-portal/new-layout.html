@@ -1,0 +1,3296 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Patient portal: proposed layout</title>
+    <style>
+      :root {
+        --page: #eef9fb;
+        --canvas: #d6e9ee;
+        --surface: #fff;
+        --sunken: #e3f4f7;
+        --border: #d9eef2;
+        --strong: #bcdde4;
+        --ink: #1b1a2e;
+        --ink7: #3e3d55;
+        --ink5: #5e5d75;
+        --accent: #c2124f;
+        --tint: #fce4ee;
+        --fill: #d4145f;
+        --fillh: #b8104f;
+        --healthy: #1f7a44;
+        --healthyb: #e3f3e8;
+        --watch: #8a5a10;
+        --watchb: #fcf1de;
+        --over: #b42318;
+        --overb: #fde8e6;
+        --available: #0b6a82;
+        --availableb: #ddf4fa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink7);
+        font:
+          14px/1.45 Inter,
+          system-ui,
+          sans-serif;
+        font-feature-settings: "tnum";
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul {
+        margin: 0;
+        padding: 0;
+      }
+      ul {
+        list-style: none;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        background: none;
+        border: 0;
+        text-align: left;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      b,
+      h1,
+      h2 {
+        color: var(--ink);
+      }
+      b {
+        font-weight: 600;
+      }
+      small {
+        font-size: 13px;
+        color: var(--ink5);
+        display: block;
+      }
+      svg {
+        flex: none;
+      }
+      .top {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .in {
+        max-width: 1360px;
+        margin: auto;
+        padding: 0 32px;
+      }
+      .top .in {
+        height: 72px;
+        display: flex;
+        align-items: center;
+        gap: 32px;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 17px;
+        color: var(--ink);
+      }
+      .logo img {
+        height: 32px;
+      }
+      .nav {
+        display: flex;
+        gap: 6px;
+        flex: 1;
+      }
+      .nav button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 16px;
+        border-radius: 14px;
+        font-weight: 600;
+        color: var(--ink7);
+      }
+      .nav button:hover {
+        background: var(--sunken);
+      }
+      .nav [aria-current] {
+        background: var(--fill) !important;
+        color: #fff;
+      }
+      .badge {
+        min-width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        padding: 0 6px;
+        background: var(--over);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+      }
+      [aria-current] .badge {
+        background: #fff;
+        color: var(--accent);
+      }
+      .right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        position: relative;
+      }
+      .me {
+        display: flex;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 44px;
+        border: 1px solid var(--strong);
+        border-radius: 22px;
+        padding: 0 12px 0 5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .who:hover {
+        background: var(--tint);
+      }
+      .menu {
+        position: absolute;
+        right: 0;
+        top: 54px;
+        width: 288px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 8px;
+        box-shadow: 0 10px 30px rgb(27 26 46/0.18);
+      }
+      .menu button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 44px;
+        padding: 6px 10px;
+        border-radius: 10px;
+      }
+      .menu button:hover {
+        background: var(--sunken);
+      }
+      .menu hr {
+        border: 0;
+        border-top: 1px solid var(--border);
+        margin: 6px 0;
+      }
+      .ml {
+        font-size: 13px;
+        color: var(--ink5);
+        padding: 6px 10px;
+      }
+      .menu .acc {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .av {
+        border-radius: 50%;
+        object-fit: cover;
+        flex: none;
+      }
+      .ini {
+        display: grid;
+        place-items: center;
+        background: var(--sunken);
+        font-weight: 600;
+        color: var(--ink7);
+      }
+      main {
+        max-width: 1360px;
+        margin: auto;
+        padding: 32px 32px 56px;
+      }
+      .view {
+        display: grid;
+        gap: 20px;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px 24px;
+      }
+      h1 {
+        font-size: 32px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+      .head p {
+        margin-top: 6px;
+      }
+      .acts {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 16px;
+        border: 1px solid var(--strong);
+        border-radius: 14px;
+        background: #fff;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--sunken);
+      }
+      .btn.sm {
+        height: 36px;
+        padding: 0 13px;
+        font-size: 13px;
+      }
+      .btn.primary {
+        background: var(--fill);
+        border-color: var(--fill);
+        color: #fff;
+      }
+      .btn.primary:hover {
+        background: var(--fillh);
+      }
+      .btn.ghost {
+        border-color: transparent;
+        background: none;
+      }
+      .btn.danger {
+        color: var(--over);
+      }
+      .btn.ic {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+      }
+      .link {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--accent);
+        padding: 6px 0;
+      }
+      .link:hover {
+        text-decoration: underline;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .pad {
+        padding: 20px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+      .stat {
+        border-top-width: 4px;
+        padding: 12px 16px 14px;
+      }
+      .stat:hover {
+        box-shadow: 0 1px 3px rgb(27 26 46/0.12);
+      }
+      .stat .l {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .stat .l span {
+        flex: 1;
+      }
+      .stat b {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        margin-top: 4px;
+      }
+      .stat.available {
+        border-top-color: var(--available);
+      }
+      .stat.available b,
+      .stat.available svg:first-child {
+        color: var(--available);
+      }
+      .stat.watch {
+        border-top-color: var(--watch);
+      }
+      .stat.watch b,
+      .stat.watch svg:first-child {
+        color: var(--watch);
+      }
+      .stat.healthy {
+        border-top-color: var(--healthy);
+      }
+      .stat.healthy b,
+      .stat.healthy svg:first-child {
+        color: var(--healthy);
+      }
+      .stat.neutral {
+        border-top-color: #8a89a0;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 400px;
+        gap: 20px;
+        align-items: start;
+      }
+      .cols > * {
+        display: grid;
+        gap: 20px;
+        min-width: 0;
+      }
+      .panel > header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        min-height: 58px;
+      }
+      h2 {
+        font-size: 16px;
+        line-height: 1.35;
+        font-weight: 600;
+      }
+      .count {
+        background: var(--tint);
+        color: var(--accent);
+        font-weight: 700;
+        font-size: 13px;
+        border-radius: 10px;
+        padding: 1px 8px;
+      }
+      .aside {
+        margin-left: auto;
+      }
+      .panel ul > li,
+      .ask > li {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 20px;
+      }
+      .panel ul > li + li,
+      .ask > li + li {
+        border-top: 1px solid var(--border);
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .foot {
+        display: flex;
+        gap: 10px;
+        padding: 14px 20px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+      }
+      .empty {
+        padding: 24px 20px;
+      }
+      .tile {
+        width: 40px;
+        height: 40px;
+        border-radius: 14px;
+        background: var(--tint);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .tile.lg {
+        width: 56px;
+        height: 56px;
+      }
+      .date {
+        width: 56px;
+        flex: none;
+        border-radius: 14px;
+        background: var(--tint);
+        color: var(--accent);
+        display: grid;
+        justify-items: center;
+        padding: 6px 0;
+      }
+      .date small {
+        color: inherit;
+        font-size: 12px;
+        line-height: 1.25;
+        font-weight: 600;
+      }
+      .date b {
+        color: inherit;
+        font-size: 24px;
+        line-height: 1;
+        font-weight: 700;
+      }
+      .date.big {
+        width: 84px;
+        padding: 12px 0;
+      }
+      .date.big b {
+        font-size: 36px;
+      }
+      .date.big small {
+        font-size: 14px;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 8px;
+        padding: 3px 9px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tag i {
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: currentColor;
+      }
+      .tag.healthy {
+        background: var(--healthyb);
+        color: var(--healthy);
+      }
+      .tag.watch {
+        background: var(--watchb);
+        color: var(--watch);
+      }
+      .tag.available {
+        background: var(--availableb);
+        color: var(--available);
+      }
+      .tag.neutral {
+        background: var(--sunken);
+        color: var(--ink7);
+      }
+      .nx {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 20px;
+      }
+      .nx > .tag {
+        align-self: flex-start;
+      }
+      .when {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .next h2 {
+        font-size: 20px;
+        margin: 2px 0 6px;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+      }
+      .meta span {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        margin-left: 8px;
+      }
+      .prep {
+        background: var(--page);
+        border-block: 1px solid var(--border);
+        padding: 14px 20px;
+      }
+      .prep ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 24px;
+        margin-top: 6px;
+      }
+      .prep li,
+      .checks li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .prep svg,
+      .checks svg {
+        color: var(--healthy);
+      }
+      .nf {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding: 14px 20px;
+      }
+      .ask {
+        border-top: 1px solid var(--border);
+      }
+      .panel ul > li.goal {
+        display: block;
+        padding: 18px 20px;
+      }
+      .gt {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+      }
+      .track {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--sunken);
+        margin: 14px 0 10px;
+      }
+      .track span {
+        display: block;
+        height: 100%;
+        width: var(--p);
+        border-radius: 4px;
+        background: var(--fill);
+      }
+      .wide ul {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .wide ul > li + li {
+        border-top: 0;
+        border-left: 1px solid var(--border);
+      }
+      .goal .steps {
+        margin-top: 14px;
+      }
+      .goal .track + .steps {
+        margin-top: 0;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 16px;
+        color: var(--ink);
+      }
+      .steps span:last-child {
+        text-align: right;
+      }
+      .steps span:nth-child(2) {
+        text-align: center;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .seg button {
+        height: 40px;
+        padding: 0 16px;
+        border: 1px solid var(--strong);
+        border-radius: 20px;
+        background: #fff;
+        font-weight: 600;
+      }
+      .seg button span {
+        color: var(--ink5);
+      }
+      .seg [aria-pressed="true"] {
+        background: var(--fill);
+        border-color: var(--fill);
+        color: #fff;
+      }
+      .seg [aria-pressed="true"] span {
+        color: #fff;
+      }
+      .pick .on {
+        background: var(--tint);
+      }
+      .pick .on small {
+        color: var(--ink7);
+      }
+      .pick .on .date {
+        background: #fff;
+      }
+      .kinds span {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        margin-left: 10px;
+        vertical-align: -2px;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--ink5);
+      }
+      .detail h2 {
+        font-size: 20px;
+        margin-top: 12px;
+      }
+      .facts {
+        display: grid;
+        gap: 12px;
+        margin: 16px 0;
+        padding: 16px 0;
+        border-block: 1px solid var(--border);
+      }
+      .facts li {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        color: var(--ink);
+      }
+      h3 {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink5);
+      }
+      .checks {
+        display: grid;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .stack {
+        display: grid;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      .plan {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .chat {
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        height: 600px;
+        overflow: hidden;
+      }
+      .cl {
+        border-right: 1px solid var(--border);
+        overflow: auto;
+      }
+      .cf {
+        display: grid;
+        gap: 8px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .cf .seg button {
+        height: 36px;
+        padding: 0 13px;
+        font-size: 13px;
+      }
+      .cl h3 {
+        padding: 16px 16px 6px;
+      }
+      .cl li {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 16px;
+      }
+      .cl li small {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ce {
+        display: grid;
+        justify-items: end;
+        gap: 4px;
+      }
+      .ct {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .ct header {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .th {
+        flex: 1;
+        background: var(--page);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .day {
+        align-self: center;
+        font-size: 13px;
+        color: var(--ink5);
+      }
+      .b {
+        max-width: 60%;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: #fff;
+        border: 1px solid var(--border);
+        color: var(--ink);
+        align-self: flex-start;
+      }
+      .b.me {
+        align-self: flex-end;
+        background: var(--fill);
+        border-color: var(--fill);
+        color: #fff;
+        display: block;
+      }
+      .ct form {
+        display: flex;
+        gap: 10px;
+        padding: 14px 20px;
+        border-top: 1px solid var(--border);
+      }
+      .ct input {
+        flex: 1;
+        min-width: 0;
+        height: 44px;
+        border: 1px solid var(--strong);
+        border-radius: 14px;
+        padding: 0 14px;
+      }
+      .ct input::placeholder {
+        color: var(--ink5);
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        gap: 20px;
+      }
+      .person {
+        display: grid;
+        gap: 16px;
+        align-content: start;
+      }
+      .ph,
+      .nv {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .nv {
+        background: var(--page);
+        border-radius: 14px;
+        padding: 12px 14px;
+        color: var(--accent);
+      }
+      .end {
+        border-top: 1px solid var(--border);
+        padding-top: 16px;
+        margin-top: 12px;
+        font-size: 13px;
+      }
+      .end b {
+        color: var(--accent);
+      }
+      .tabs {
+        display: none;
+      }
+      .demo {
+        background: var(--ink);
+        color: #fff;
+        font-size: 13px;
+      }
+      .demo .in {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        min-height: 44px;
+      }
+      .demo button {
+        border: 1px solid #ffffff66;
+        border-radius: 14px;
+        padding: 4px 12px;
+      }
+      .demo [aria-pressed="true"] {
+        background: #fff;
+        color: var(--ink);
+      }
+      @media (max-width: 1180px) {
+        .cols {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 767px) {
+        .in {
+          padding: 0 16px;
+        }
+        main {
+          padding: 20px 16px 104px;
+        }
+        .top .in {
+          height: 60px;
+        }
+        .top .nav,
+        .right > .btn,
+        .who > span {
+          display: none;
+        }
+        .right {
+          margin-left: auto;
+        }
+        .tabs {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          position: fixed;
+          inset: auto 0 0;
+          background: #fff;
+          border-top: 1px solid var(--border);
+          padding: 6px 8px 10px;
+          z-index: 6;
+        }
+        .tabs button {
+          display: grid;
+          justify-items: center;
+          gap: 2px;
+          min-height: 48px;
+          font-size: 12px;
+          font-weight: 600;
+          position: relative;
+          color: var(--ink5);
+        }
+        .tabs [aria-current] {
+          color: var(--accent);
+        }
+        .tabs .badge {
+          position: absolute;
+          top: -2px;
+          left: calc(50% + 6px);
+        }
+        .tabs [aria-current] .badge {
+          background: var(--over);
+          color: #fff;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        .acts {
+          width: 100%;
+        }
+        .acts > .btn {
+          flex: 1;
+        }
+        .stats {
+          gap: 10px;
+        }
+        .nx {
+          flex-wrap: wrap;
+          gap: 14px;
+          padding: 16px;
+        }
+        .nx .grow {
+          flex-basis: 60%;
+        }
+        .ask > li {
+          flex-wrap: wrap;
+        }
+        .ask .btn {
+          width: 100%;
+        }
+        .nf .btn {
+          flex: 1;
+        }
+        .chat {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .ct {
+          display: none;
+        }
+        .cl {
+          border: 0;
+        }
+        .panel ul > li {
+          padding: 14px 16px;
+        }
+        .meta span {
+          margin-left: 0;
+        }
+        .steps {
+          gap: 8px;
+          font-size: 13px;
+        }
+        .people,
+        .wide ul {
+          grid-template-columns: 1fr;
+        }
+        .wide ul > li + li {
+          border-left: 0;
+          border-top: 1px solid var(--border);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="demo">
+      <div class="in">
+        Design draft with sample details. Home page: <button data-st="booked">Visit booked</button
+        ><button data-st="none">Nothing booked</button>
+      </div>
+    </div>
+    <div class="top">
+      <div class="in">
+        <span class="logo"
+          ><img src="../../public/brand/medisense-mark.png" alt="" />Medisense</span
+        >
+        <nav class="nav" aria-label="Portal">
+          <button data-go="home">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+              <path
+                d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+              /></svg
+            ><span>Home</span></button
+          ><button data-go="visits">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 2v3" />
+              <path d="M16 2v3" />
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M3 9h18" />
+              <path d="M8 13h.01" />
+              <path d="M12 13h.01" />
+              <path d="M16 13h.01" />
+              <path d="M8 17h.01" />
+              <path d="M12 17h.01" />
+              <path d="M16 17h.01" /></svg
+            ><span>Visits</span></button
+          ><button data-go="care">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="6" />
+              <circle cx="12" cy="12" r="2" /></svg
+            ><span>Care</span><span class="badge">2</span></button
+          ><button data-go="messages">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+              /></svg
+            ><span>Messages</span><span class="badge">1</span>
+          </button>
+        </nav>
+        <div class="right">
+          <button class="btn">Ask Medisense</button
+          ><button class="who" aria-haspopup="menu" aria-label="Your menu">
+            <img
+              class="av"
+              src="../../public/avatars/harper-nguyen.jpg"
+              alt=""
+              width="34"
+              height="34"
+            /><span>Harper</span
+            ><svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <div class="menu" id="menu" hidden>
+            <p class="ml">Whose care</p>
+            <button>
+              <img
+                class="av"
+                src="../../public/avatars/harper-nguyen.jpg"
+                alt=""
+                width="32"
+                height="32"
+              /><span class="grow"><b>Harper Nguyen</b><small>You</small></span
+              ><svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 6 9 17l-5-5" />
+              </svg></button
+            ><button>
+              <span class="av ini" style="width: 32px; height: 32px">MN</span
+              ><span class="grow"><b>Mia Nguyen</b><small>Daughter</small></span></button
+            ><button class="acc" data-go="family">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <circle cx="9" cy="7" r="4" />
+              </svg>
+              Manage my family
+            </button>
+            <hr />
+            <button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+                />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              Account</button
+            ><button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+                />
+                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+              </svg>
+              Appearance</button
+            ><button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+                <path d="M12 18h.01" />
+              </svg>
+              Mobile app</button
+            ><button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                <path d="M12 17h.01" />
+              </svg>
+              Guide
+            </button>
+            <hr />
+            <button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m16 17 5-5-5-5" />
+                <path d="M21 12H9" />
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              </svg>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <main>
+      <div class="view" data-view="home">
+        <div class="view" data-state="booked">
+          <div class="head">
+            <div>
+              <h1>Good morning, Harper</h1>
+              <p>Your next visit is Tue, 5 Jan at 10:00 am with Sarah.</p>
+            </div>
+            <div class="acts">
+              <button class="btn" data-go="care:2">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"
+                  /></svg
+                >Request therapy</button
+              ><button class="btn primary">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M16 18h6" />
+                  <path d="M16 2v3" />
+                  <path d="M19 15v6" />
+                  <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                  <path d="M3 9h18" />
+                  <path d="M8 2v3" /></svg
+                >Request a visit
+              </button>
+            </div>
+          </div>
+          <div class="stats">
+            <button class="card stat available" data-go="visits">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 2v3" />
+                  <path d="M16 2v3" />
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18" />
+                  <path d="M8 13h.01" />
+                  <path d="M12 13h.01" />
+                  <path d="M16 13h.01" />
+                  <path d="M8 17h.01" />
+                  <path d="M12 17h.01" />
+                  <path d="M16 17h.01" /></svg
+                ><span>Visits coming up</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>3</b><small>Next Tue, 5 Jan</small></button
+            ><button class="card stat watch" data-go="visits">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+                  <path
+                    d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+                  /></svg
+                ><span>Visits asked for</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>1</b><small>Waiting for our answer</small></button
+            ><button class="card stat healthy" data-go="messages">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                  /></svg
+                ><span>New messages</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>1</b><small>From Sarah Thompson</small></button
+            ><button class="card stat neutral" data-go="care:1">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                  />
+                  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                  <path d="M10 9H8" />
+                  <path d="M16 13H8" />
+                  <path d="M16 17H8" /></svg
+                ><span>New documents</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>2</b><small>3 shared with you</small>
+            </button>
+          </div>
+          <div class="cols">
+            <div>
+              <section class="card next">
+                <div class="nx">
+                  <span class="date big"><small>Tue</small><b>5</b><small>Jan</small></span>
+                  <div class="grow">
+                    <p class="when">Your next visit is in 6 days</p>
+                    <h2>10:00 – 11:00 am, Occupational Therapy</h2>
+                    <p class="meta">
+                      <img
+                        class="av"
+                        src="../../public/avatars/sarah-thompson.jpg"
+                        alt=""
+                        width="24"
+                        height="24"
+                      />
+                      Sarah Thompson
+                      <span
+                        ><svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                          <path
+                            d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                          />
+                        </svg>
+                        Home visit, Chermside</span
+                      >
+                    </p>
+                  </div>
+                  <span class="tag healthy"><i></i>Booked</span>
+                </div>
+                <div class="prep">
+                  <b>Before the visit</b>
+                  <ul>
+                    <li>
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" /></svg
+                      >Clear a space for the activity
+                    </li>
+                    <li>
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" /></svg
+                      >Keep pets secured
+                    </li>
+                    <li>
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" /></svg
+                      >Have your equipment ready
+                    </li>
+                  </ul>
+                </div>
+                <div class="nf">
+                  <button class="btn">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m17 2 4 4-4 4" />
+                      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                      <path d="m7 22-4-4 4-4" />
+                      <path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg
+                    >Ask to change</button
+                  ><button class="btn">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M16 18h6" />
+                      <path d="M16 2v3" />
+                      <path d="M19 15v6" />
+                      <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                      <path d="M3 9h18" />
+                      <path d="M8 2v3" /></svg
+                    >Add to calendar</button
+                  ><button class="btn ghost danger">Cancel visit</button
+                  ><span class="aside"
+                    ><button class="link" data-go="visits">2 more visits</button></span
+                  >
+                </div>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>This week at home</h2>
+                  <span class="aside"
+                    ><button class="link" data-go="care:0">Care plan</button></span
+                  >
+                </header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path
+                          d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                        />
+                        <path d="M12 11h4" />
+                        <path d="M12 16h4" />
+                        <path d="M8 11h.01" />
+                        <path d="M8 16h.01" /></svg></span
+                    ><span class="grow"
+                      ><b>Weekly check-in</b
+                      ><small>Two minutes. Sarah reads it before your next visit.</small></span
+                    ><button class="btn primary sm">Answer</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>One-handed dressing practice</b
+                      ><small>Twice a week · last logged Mon, 28 Dec</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>Prepare a cold lunch</b><small>Once a week · not logged yet</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <aside>
+              <section class="card panel">
+                <header><h2>Your care team</h2></header>
+                <ul>
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/sarah-thompson.jpg"
+                      alt=""
+                      width="40"
+                      height="40"
+                    /><span class="grow"
+                      ><b>Sarah Thompson</b><small>Occupational Therapy</small></span
+                    ><button class="btn sm" data-go="messages">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                        /></svg
+                      >Message
+                    </button>
+                  </li>
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/aisha-karim.jpg"
+                      alt=""
+                      width="40"
+                      height="40"
+                    /><span class="grow"><b>Aisha Karim</b><small>Speech Pathology</small></span
+                    ><button class="btn sm" data-go="messages">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                        /></svg
+                      >Message
+                    </button>
+                  </li>
+                </ul>
+                <p class="foot">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m21 21-4.34-4.34" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  Speech Therapy: we're finding a therapist.
+                </p>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>New documents</h2>
+                  <span class="count">2</span
+                  ><span class="aside"
+                    ><button class="link" data-go="care:1">All documents</button></span
+                  >
+                </header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>OT progress letter</b><small>Letter · Wed, 2 Dec</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>Home practice sheet</b><small>Handout · Tue, 1 Dec</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                </ul>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>My family</h2>
+                  <span class="count">1</span
+                  ><span class="aside"><button class="link" data-go="family">Manage</button></span>
+                </header>
+                <ul>
+                  <li>
+                    <span class="av ini" style="width: 40px; height: 40px">MN</span
+                    ><span class="grow"
+                      ><b>Mia Nguyen</b><small>Daughter · next visit Fri, 8 Jan</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                </ul>
+              </section>
+            </aside>
+          </div>
+          <section class="card panel wide">
+            <header>
+              <h2>Your goals</h2>
+              <span class="count">2</span
+              ><span class="aside"><button class="link" data-go="care:0">Care plan</button></span>
+            </header>
+            <ul>
+              <li class="goal">
+                <div class="gt">
+                  <span class="grow"
+                    ><b>Independent showering</b><small>Occupational Therapy</small></span
+                  ><span class="tag neutral"><i></i>Just started</span>
+                </div>
+                <div class="steps">
+                  <span><small>Started at</small>Help from one person</span
+                  ><span><small>Now</small><b>Help from one person</b></span
+                  ><span><small>Goal</small>On my own with a rail</span>
+                </div>
+              </li>
+              <li class="goal">
+                <div class="gt">
+                  <span class="grow"
+                    ><b>Prepare a simple lunch</b><small>Occupational Therapy</small></span
+                  ><span class="tag healthy"><i></i>Moving forward</span>
+                </div>
+                <div class="track" style="--p: 40%"><span></span></div>
+                <div class="steps">
+                  <span><small>Started at</small>1 meal a week</span
+                  ><span><small>Now</small><b>2 meals a week</b></span
+                  ><span><small>Goal</small>4 meals a week</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <div class="view" data-state="none">
+          <div class="head">
+            <div>
+              <h1>Good morning, Harper</h1>
+              <p>Everything about your care, in one place.</p>
+            </div>
+            <div class="acts">
+              <button class="btn" data-go="care:2">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"
+                  /></svg
+                >Request therapy
+              </button>
+            </div>
+          </div>
+          <div class="stats">
+            <button class="card stat available" data-go="visits">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 2v3" />
+                  <path d="M16 2v3" />
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18" />
+                  <path d="M8 13h.01" />
+                  <path d="M12 13h.01" />
+                  <path d="M16 13h.01" />
+                  <path d="M8 17h.01" />
+                  <path d="M12 17h.01" />
+                  <path d="M16 17h.01" /></svg
+                ><span>Visits coming up</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>0</b><small>Nothing booked</small></button
+            ><button class="card stat watch" data-go="visits">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+                  <path
+                    d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+                  /></svg
+                ><span>Visits asked for</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>0</b><small>Nothing waiting</small></button
+            ><button class="card stat healthy" data-go="messages">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                  /></svg
+                ><span>New messages</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>1</b><small>From Sarah Thompson</small></button
+            ><button class="card stat neutral" data-go="care:1">
+              <span class="l"
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                  />
+                  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                  <path d="M10 9H8" />
+                  <path d="M16 13H8" />
+                  <path d="M16 17H8" /></svg
+                ><span>New documents</span
+                ><svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg></span
+              ><b>2</b><small>3 shared with you</small>
+            </button>
+          </div>
+          <div class="cols">
+            <div>
+              <section class="card next">
+                <div class="nx">
+                  <span class="tile lg"
+                    ><svg
+                      width="26"
+                      height="26"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M16 18h6" />
+                      <path d="M16 2v3" />
+                      <path d="M19 15v6" />
+                      <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                      <path d="M3 9h18" />
+                      <path d="M8 2v3" /></svg
+                  ></span>
+                  <div class="grow">
+                    <h2>No visit booked yet</h2>
+                    <p class="meta">
+                      Choose who you'd like to see. We answer within 1 business day.
+                    </p>
+                  </div>
+                </div>
+                <ul class="ask">
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/sarah-thompson.jpg"
+                      alt=""
+                      width="44"
+                      height="44"
+                    /><span class="grow"
+                      ><b>Occupational Therapy with Sarah Thompson</b
+                      ><small>Last visit Tue, 1 Dec · usually at home</small></span
+                    ><button class="btn primary">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M16 18h6" />
+                        <path d="M16 2v3" />
+                        <path d="M19 15v6" />
+                        <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                        <path d="M3 9h18" />
+                        <path d="M8 2v3" /></svg
+                      >Request a visit
+                    </button>
+                  </li>
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/aisha-karim.jpg"
+                      alt=""
+                      width="44"
+                      height="44"
+                    /><span class="grow"
+                      ><b>Speech Pathology with Aisha Karim</b
+                      ><small>First visit not booked yet</small></span
+                    ><button class="btn primary">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M16 18h6" />
+                        <path d="M16 2v3" />
+                        <path d="M19 15v6" />
+                        <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                        <path d="M3 9h18" />
+                        <path d="M8 2v3" /></svg
+                      >Request a visit
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>This week at home</h2>
+                  <span class="aside"
+                    ><button class="link" data-go="care:0">Care plan</button></span
+                  >
+                </header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path
+                          d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                        />
+                        <path d="M12 11h4" />
+                        <path d="M12 16h4" />
+                        <path d="M8 11h.01" />
+                        <path d="M8 16h.01" /></svg></span
+                    ><span class="grow"
+                      ><b>Weekly check-in</b
+                      ><small>Two minutes. Sarah reads it before your next visit.</small></span
+                    ><button class="btn primary sm">Answer</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>One-handed dressing practice</b
+                      ><small>Twice a week · last logged Mon, 28 Dec</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>Prepare a cold lunch</b><small>Once a week · not logged yet</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <aside>
+              <section class="card panel">
+                <header><h2>Your care team</h2></header>
+                <ul>
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/sarah-thompson.jpg"
+                      alt=""
+                      width="40"
+                      height="40"
+                    /><span class="grow"
+                      ><b>Sarah Thompson</b><small>Occupational Therapy</small></span
+                    ><button class="btn sm" data-go="messages">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                        /></svg
+                      >Message
+                    </button>
+                  </li>
+                  <li>
+                    <img
+                      class="av"
+                      src="../../public/avatars/aisha-karim.jpg"
+                      alt=""
+                      width="40"
+                      height="40"
+                    /><span class="grow"><b>Aisha Karim</b><small>Speech Pathology</small></span
+                    ><button class="btn sm" data-go="messages">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                        /></svg
+                      >Message
+                    </button>
+                  </li>
+                </ul>
+                <p class="foot">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m21 21-4.34-4.34" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  Speech Therapy: we're finding a therapist.
+                </p>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>New documents</h2>
+                  <span class="count">2</span
+                  ><span class="aside"
+                    ><button class="link" data-go="care:1">All documents</button></span
+                  >
+                </header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>OT progress letter</b><small>Letter · Wed, 2 Dec</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>Home practice sheet</b><small>Handout · Tue, 1 Dec</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                </ul>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>My family</h2>
+                  <span class="count">1</span
+                  ><span class="aside"><button class="link" data-go="family">Manage</button></span>
+                </header>
+                <ul>
+                  <li>
+                    <span class="av ini" style="width: 40px; height: 40px">MN</span
+                    ><span class="grow"
+                      ><b>Mia Nguyen</b><small>Daughter · next visit Fri, 8 Jan</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                </ul>
+              </section>
+            </aside>
+          </div>
+          <section class="card panel wide">
+            <header>
+              <h2>Your goals</h2>
+              <span class="count">2</span
+              ><span class="aside"><button class="link" data-go="care:0">Care plan</button></span>
+            </header>
+            <ul>
+              <li class="goal">
+                <div class="gt">
+                  <span class="grow"
+                    ><b>Independent showering</b><small>Occupational Therapy</small></span
+                  ><span class="tag neutral"><i></i>Just started</span>
+                </div>
+                <div class="steps">
+                  <span><small>Started at</small>Help from one person</span
+                  ><span><small>Now</small><b>Help from one person</b></span
+                  ><span><small>Goal</small>On my own with a rail</span>
+                </div>
+              </li>
+              <li class="goal">
+                <div class="gt">
+                  <span class="grow"
+                    ><b>Prepare a simple lunch</b><small>Occupational Therapy</small></span
+                  ><span class="tag healthy"><i></i>Moving forward</span>
+                </div>
+                <div class="track" style="--p: 40%"><span></span></div>
+                <div class="steps">
+                  <span><small>Started at</small>1 meal a week</span
+                  ><span><small>Now</small><b>2 meals a week</b></span
+                  ><span><small>Goal</small>4 meals a week</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="view" data-view="visits">
+        <div class="head">
+          <div>
+            <h1>Visits</h1>
+            <p>Every visit in one place, video visits included.</p>
+          </div>
+          <div class="acts">
+            <button class="btn primary">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M16 18h6" />
+                <path d="M16 2v3" />
+                <path d="M19 15v6" />
+                <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                <path d="M3 9h18" />
+                <path d="M8 2v3" /></svg
+              >Request a visit
+            </button>
+          </div>
+        </div>
+        <div class="bar">
+          <div class="seg" role="group">
+            <button aria-pressed="true">Coming up <span>3</span></button
+            ><button aria-pressed="false">Asked for <span>1</span></button
+            ><button aria-pressed="false">Past <span>37</span></button>
+          </div>
+          <button class="btn">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <circle cx="9" cy="7" r="4" /></svg
+            >Everyone's visits
+          </button>
+        </div>
+        <div class="cols">
+          <div>
+            <section class="card panel">
+              <header><h2>January 2027</h2></header>
+              <ul class="pick">
+                <li class="on">
+                  <span class="date"><small>Tue</small><b>5</b><small>Jan</small></span
+                  ><span class="grow"
+                    ><b>10:00 am · Occupational Therapy</b
+                    ><small class="kinds"
+                      >Sarah Thompson
+                      <span
+                        ><svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                          <path
+                            d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                          />
+                        </svg>
+                        Home visit</span
+                      ></small
+                    ></span
+                  ><span class="tag healthy"><i></i>Booked</span>
+                </li>
+                <li class="">
+                  <span class="date"><small>Thu</small><b>14</b><small>Jan</small></span
+                  ><span class="grow"
+                    ><b>2:00 pm · Speech Pathology</b
+                    ><small class="kinds"
+                      >Aisha Karim
+                      <span
+                        ><svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"
+                          />
+                          <rect x="2" y="6" width="14" height="12" rx="2" />
+                        </svg>
+                        Video visit</span
+                      ></small
+                    ></span
+                  ><span class="tag healthy"><i></i>Booked</span>
+                </li>
+                <li class="">
+                  <span class="date"><small>Tue</small><b>19</b><small>Jan</small></span
+                  ><span class="grow"
+                    ><b>10:00 am · Occupational Therapy</b
+                    ><small class="kinds"
+                      >Sarah Thompson
+                      <span
+                        ><svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                          <path
+                            d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                          />
+                        </svg>
+                        Home visit</span
+                      ></small
+                    ></span
+                  ><span class="tag watch"><i></i>Change asked for</span>
+                </li>
+              </ul>
+            </section>
+            <p class="note">Times are Brisbane time. Please give 48 hours' notice to cancel.</p>
+          </div>
+          <aside>
+            <section class="card pad detail">
+              <span class="tag healthy"><i></i>Booked</span>
+              <h2>Tue, 5 Jan, 10:00 am</h2>
+              <p>Occupational Therapy, 60 minutes</p>
+              <ul class="facts">
+                <li>
+                  <img
+                    class="av"
+                    src="../../public/avatars/sarah-thompson.jpg"
+                    alt=""
+                    width="32"
+                    height="32"
+                  />
+                  Sarah Thompson
+                </li>
+                <li>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+                    />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  Home visit, Chermside
+                </li>
+              </ul>
+              <h3>Before the visit</h3>
+              <ul class="checks">
+                <li>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" /></svg
+                  >Clear a space for the activity
+                </li>
+                <li>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" /></svg
+                  >Keep pets secured
+                </li>
+              </ul>
+              <div class="stack">
+                <button class="btn">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m17 2 4 4-4 4" />
+                    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                    <path d="m7 22-4-4 4-4" />
+                    <path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg
+                  >Ask to change</button
+                ><button class="btn">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 18h6" />
+                    <path d="M16 2v3" />
+                    <path d="M19 15v6" />
+                    <path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" />
+                    <path d="M3 9h18" />
+                    <path d="M8 2v3" /></svg
+                  >Add to calendar</button
+                ><button class="btn ghost danger">Cancel visit</button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </div>
+      <div class="view" data-view="care">
+        <div class="head">
+          <div>
+            <h1>Care</h1>
+            <p>Your plan, your documents and the therapy you've asked for.</p>
+          </div>
+          <div class="acts">
+            <span data-act="0"
+              ><button class="btn">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                  /></svg
+                >Ask about this plan
+              </button></span
+            ><span data-act="1" hidden
+              ><button class="btn primary">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3v12" />
+                  <path d="m17 8-5-5-5 5" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></svg
+                >Send a document
+              </button></span
+            ><span data-act="2" hidden
+              ><button class="btn primary">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"
+                  /></svg
+                >Request therapy
+              </button></span
+            >
+          </div>
+        </div>
+        <div class="bar">
+          <div class="seg" role="group">
+            <button aria-pressed="true" data-sub="care:0">Plan</button
+            ><button aria-pressed="false" data-sub="care:1">Documents <span>3</span></button
+            ><button aria-pressed="false" data-sub="care:2">Therapy requests <span>1</span></button>
+          </div>
+        </div>
+        <div data-pane="0">
+          <div class="cols">
+            <div>
+              <section class="card pad plan">
+                <img
+                  class="av"
+                  src="../../public/avatars/sarah-thompson.jpg"
+                  alt=""
+                  width="48"
+                  height="48"
+                />
+                <div class="grow">
+                  <h2>Occupational Therapy plan</h2>
+                  <p>Sarah Thompson · next review Mon, 18 Jan · you read this on Wed, 2 Dec</p>
+                </div>
+                <span class="tag healthy"><i></i>Active</span>
+              </section>
+              <section class="card panel">
+                <header>
+                  <h2>Goals</h2>
+                  <span class="count">2</span>
+                </header>
+                <ul>
+                  <li class="goal">
+                    <div class="gt">
+                      <span class="grow"
+                        ><b>Independent showering</b><small>Occupational Therapy</small></span
+                      ><span class="tag neutral"><i></i>Just started</span>
+                    </div>
+                    <div class="steps">
+                      <span><small>Started at</small>Help from one person</span
+                      ><span><small>Now</small><b>Help from one person</b></span
+                      ><span><small>Goal</small>On my own with a rail</span>
+                    </div>
+                  </li>
+                  <li class="goal">
+                    <div class="gt">
+                      <span class="grow"
+                        ><b>Prepare a simple lunch</b><small>Occupational Therapy</small></span
+                      ><span class="tag healthy"><i></i>Moving forward</span>
+                    </div>
+                    <div class="track" style="--p: 40%"><span></span></div>
+                    <div class="steps">
+                      <span><small>Started at</small>1 meal a week</span
+                      ><span><small>Now</small><b>2 meals a week</b></span
+                      ><span><small>Goal</small>4 meals a week</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <aside>
+              <section class="card panel">
+                <header><h2>Practice at home</h2></header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path
+                          d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                        />
+                        <path d="M12 11h4" />
+                        <path d="M12 16h4" />
+                        <path d="M8 11h.01" />
+                        <path d="M8 16h.01" /></svg></span
+                    ><span class="grow"
+                      ><b>Weekly check-in</b
+                      ><small>Two minutes. Sarah reads it before your next visit.</small></span
+                    ><button class="btn primary sm">Answer</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>One-handed dressing practice</b
+                      ><small>Twice a week · last logged Mon, 28 Dec</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                        <path
+                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                        /></svg></span
+                    ><span class="grow"
+                      ><b>Prepare a cold lunch</b><small>Once a week · not logged yet</small></span
+                    ><button class="btn sm">Log it</button>
+                  </li>
+                </ul>
+              </section>
+            </aside>
+          </div>
+        </div>
+        <div data-pane="1" hidden>
+          <div class="cols">
+            <div>
+              <section class="card panel">
+                <header>
+                  <h2>Shared with you</h2>
+                  <span class="count">3</span>
+                </header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>OT progress letter</b><small>Letter · Wed, 2 Dec</small></span
+                    ><span class="tag available"><i></i>New</span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>Home practice sheet</b><small>Handout · Tue, 1 Dec</small></span
+                    ><span class="tag available"><i></i>New</span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+                        />
+                        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    ><span class="grow"
+                      ><b>Service agreement</b><small>Agreement · signed Thu, 17 Sept</small></span
+                    ><button class="btn sm">Open</button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <aside>
+              <section class="card panel">
+                <header><h2>Sent by you</h2></header>
+                <ul>
+                  <li>
+                    <span class="tile"
+                      ><svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 3v12" />
+                        <path d="m17 8-5-5-5 5" />
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></svg></span
+                    ><span class="grow"><b>GP-letter-knee.pdf</b><small>Thu, 12 Nov</small></span
+                    ><span class="tag healthy"><i></i>Checked</span>
+                  </li>
+                </ul>
+              </section>
+            </aside>
+          </div>
+        </div>
+        <div data-pane="2" hidden>
+          <section class="card panel">
+            <header><h2>Therapy requests</h2></header>
+            <ul>
+              <li>
+                <span class="tile"
+                  ><svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"
+                    /></svg></span
+                ><span class="grow"
+                  ><b>Speech Therapy for you</b
+                  ><small>Accepted. We're matching a therapist.</small></span
+                ><span class="tag watch"><i></i>Finding a therapist</span>
+              </li>
+              <li>
+                <span class="tile"
+                  ><svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"
+                    /></svg></span
+                ><span class="grow"
+                  ><b>Occupational Therapy for you</b
+                  ><small>Matched with Sarah Thompson</small></span
+                ><span class="tag healthy"><i></i>Started</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="view" data-view="messages">
+        <div class="head">
+          <div>
+            <h1>Messages</h1>
+            <p>
+              Your care team replies Monday to Friday, 9 am to 5 pm. For anything urgent call 07
+              3000 4100.
+            </p>
+          </div>
+          <div class="acts"></div>
+        </div>
+        <section class="card chat">
+          <div class="cl">
+            <div class="cf">
+              <small>Chats about</small>
+              <div class="seg" role="group">
+                <button aria-pressed="true">Everyone</button
+                ><button aria-pressed="false">You</button><button aria-pressed="false">Mia</button>
+              </div>
+            </div>
+            <h3>About you</h3>
+            <ul class="pick">
+              <li class="on">
+                <img
+                  class="av"
+                  src="../../public/avatars/sarah-thompson.jpg"
+                  alt=""
+                  width="40"
+                  height="40"
+                /><span class="grow"><b>Sarah Thompson</b><small>Any new update?</small></span
+                ><span class="ce"><small>2 Dec</small><span class="badge">1</span></span>
+              </li>
+              <li class="">
+                <img
+                  class="av"
+                  src="../../public/avatars/aisha-karim.jpg"
+                  alt=""
+                  width="40"
+                  height="40"
+                /><span class="grow"><b>Aisha Karim</b><small>Speech Pathology</small></span
+                ><span class="ce"><small></small></span>
+              </li>
+            </ul>
+            <h3>About Mia</h3>
+            <ul class="pick">
+              <li class="">
+                <img
+                  class="av"
+                  src="../../public/avatars/aisha-karim.jpg"
+                  alt=""
+                  width="40"
+                  height="40"
+                /><span class="grow"><b>Aisha Karim</b><small>See you on Friday</small></span
+                ><span class="ce"><small>18 Dec</small></span>
+              </li>
+            </ul>
+          </div>
+          <div class="ct">
+            <header>
+              <img
+                class="av"
+                src="../../public/avatars/sarah-thompson.jpg"
+                alt=""
+                width="40"
+                height="40"
+              /><span class="grow"
+                ><b>Sarah Thompson</b><small>Occupational Therapy, about you</small></span
+              >
+            </header>
+            <div class="th">
+              <p class="day">Wed, 2 Dec</p>
+              <p class="b me">I managed the shower rail twice this week.</p>
+              <p class="b">That's great to hear, Harper. Any new update?</p>
+            </div>
+            <form onsubmit="return false;">
+              <input placeholder="Write a message" aria-label="Write a message" /><button
+                class="btn primary ic"
+                aria-label="Send"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"
+                  />
+                  <path d="m21.854 2.147-10.94 10.939" />
+                </svg>
+              </button>
+            </form>
+          </div>
+        </section>
+      </div>
+      <div class="view" data-view="family">
+        <div class="head">
+          <div>
+            <h1>My family</h1>
+            <p>Everyone whose care you manage.</p>
+          </div>
+          <div class="acts">
+            <button class="btn">Link an existing patient</button
+            ><button class="btn primary">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <line x1="19" x2="19" y1="8" y2="14" />
+                <line x1="22" x2="16" y1="11" y2="11" /></svg
+              >Add a family member
+            </button>
+          </div>
+        </div>
+        <div class="people">
+          <section class="card pad person">
+            <div class="ph">
+              <img
+                class="av"
+                src="../../public/avatars/harper-nguyen.jpg"
+                alt=""
+                width="56"
+                height="56"
+              /><span class="grow"><b>Harper Nguyen</b><small>You</small></span
+              ><span class="tag healthy"><i></i>Looking at now</span>
+            </div>
+            <p class="nv">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 2v3" />
+                <path d="M16 2v3" />
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18" />
+                <path d="M8 13h.01" />
+                <path d="M12 13h.01" />
+                <path d="M16 13h.01" />
+                <path d="M8 17h.01" />
+                <path d="M12 17h.01" />
+                <path d="M16 17h.01" /></svg
+              ><span
+                ><b>Tue, 5 Jan, 10:00 am</b
+                ><small>Occupational Therapy · Sarah Thompson</small></span
+              >
+            </p>
+          </section>
+          <section class="card pad person">
+            <div class="ph">
+              <span class="av ini" style="width: 56px; height: 56px">MN</span
+              ><span class="grow"><b>Mia Nguyen</b><small>Daughter</small></span>
+            </div>
+            <p class="nv">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 2v3" />
+                <path d="M16 2v3" />
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18" />
+                <path d="M8 13h.01" />
+                <path d="M12 13h.01" />
+                <path d="M16 13h.01" />
+                <path d="M8 17h.01" />
+                <path d="M12 17h.01" />
+                <path d="M16 17h.01" /></svg
+              ><span><b>Fri, 8 Jan, 3:30 pm</b><small>Speech Pathology · Aisha Karim</small></span>
+            </p>
+            <button class="btn primary">Open Mia's care</button>
+          </section>
+        </div>
+        <section class="card panel">
+          <header><h2>Requests</h2></header>
+          <p class="empty">No requests waiting. When you add someone, you can follow it here.</p>
+        </section>
+      </div>
+      <p class="end">
+        In an emergency call <b>000</b>. To reach Medisense call <b>07 3000 4100</b>.
+      </p>
+    </main>
+    <nav class="tabs" aria-label="Portal">
+      <button data-go="home">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+          <path
+            d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          /></svg
+        ><span>Home</span></button
+      ><button data-go="visits">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 2v3" />
+          <path d="M16 2v3" />
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M3 9h18" />
+          <path d="M8 13h.01" />
+          <path d="M12 13h.01" />
+          <path d="M16 13h.01" />
+          <path d="M8 17h.01" />
+          <path d="M12 17h.01" />
+          <path d="M16 17h.01" /></svg
+        ><span>Visits</span></button
+      ><button data-go="care">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="2" /></svg
+        ><span>Care</span><span class="badge">2</span></button
+      ><button data-go="messages">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+          /></svg
+        ><span>Messages</span><span class="badge">1</span>
+      </button>
+    </nav>
+    <script>
+      const $$ = (s) => [...document.querySelectorAll(s)];
+      function go(v) {
+        const [p, s] = v.split(":");
+        $$("[data-view]").forEach((e) => (e.hidden = e.dataset.view !== p));
+        $$(".nav [data-go],.tabs [data-go]").forEach((b) =>
+          b.dataset.go === p
+            ? b.setAttribute("aria-current", "page")
+            : b.removeAttribute("aria-current"),
+        );
+        if (p === "care") sub(+(s || 0));
+        document.getElementById("menu").hidden = true;
+        scrollTo(0, 0);
+      }
+      function sub(n) {
+        $$("[data-pane]").forEach((e) => (e.hidden = +e.dataset.pane !== n));
+        $$("[data-act]").forEach((e) => (e.hidden = +e.dataset.act !== n));
+        $$("[data-sub]").forEach((b, x) => b.setAttribute("aria-pressed", x === n));
+      }
+      function state(b) {
+        $$("[data-state]").forEach((e) => (e.hidden = e.dataset.state !== b));
+        $$("[data-st]").forEach((e) => e.setAttribute("aria-pressed", e.dataset.st === b));
+      }
+      document.addEventListener("click", (e) => {
+        const w = e.target.closest(".who");
+        const m = document.getElementById("menu");
+        if (w) {
+          m.hidden = !m.hidden;
+          w.setAttribute("aria-expanded", !m.hidden);
+          return;
+        }
+        const g = e.target.closest("[data-go]");
+        if (g) return go(g.dataset.go);
+        const s = e.target.closest("[data-sub]");
+        if (s) return sub(+s.dataset.sub.split(":")[1]);
+        const t = e.target.closest("[data-st]");
+        if (t) {
+          state(t.dataset.st);
+          return go("home");
+        }
+        if (!e.target.closest(".menu")) m.hidden = true;
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") document.getElementById("menu").hidden = true;
+      });
+      go(location.hash.slice(1) || "home");
+      state(new URLSearchParams(location.search).get("s") || "booked");
+      if (location.search.includes("menu")) document.getElementById("menu").hidden = false;
+    </script>
+  </body>
+</html>

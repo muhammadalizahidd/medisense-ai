@@ -12,6 +12,7 @@ import { isSuperAdmin } from "./can";
 export const PUBLIC = [
   "/login",
   "/register",
+  "/guest",
   "/refer",
   "/join/",
   "/checkin/",

@@ -21,7 +21,6 @@ import { nextRef } from "./finance";
 import { hrUserIds, requireHr } from "./hr";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
-import { caseloadVisits } from "./matching";
 import type { TherapistDoc, UserDoc } from "./models";
 import { photoUrl } from "./photos";
 import { today } from "./staff";
@@ -223,11 +222,6 @@ function toDto(r: LeaveRequestDoc, ctx: Context, t: TherapistDoc | undefined): L
         when: slotLabel(v.start),
         patient: ctx.patients.get(v.clientId.toHexString()) ?? "Patient",
       })),
-      caseloadVisits: t
-        ? work.days
-            .filter((k) => k >= ctx.on)
-            .reduce((n, k) => n + caseloadVisits(t, keyDate(k)).length, 0)
-        : 0,
       teamAway,
       shortNotice: r.type === "Annual leave" && noticeDays < leaveRules.noticeDays,
       balanceAfter:

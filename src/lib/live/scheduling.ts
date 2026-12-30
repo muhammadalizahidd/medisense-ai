@@ -41,7 +41,7 @@ export const reminderTriggers = [
   "24 hours before",
   "2 hours before",
 ] as const;
-export type ReminderStatus = "Queued" | "Sent" | "Delivered" | "Failed" | "Suppressed";
+export type ReminderStatus = "Queued" | "Not sent" | "Failed" | "Suppressed";
 
 /** All times are Brisbane time: Queensland has no daylight saving (AT-29). */
 export const TIMEZONE_LABEL = "AEST · Brisbane";

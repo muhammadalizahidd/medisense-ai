@@ -44,13 +44,16 @@ const portal = {
   questionnaires: [{ id: "q" }],
   documents: [{ id: "d" }],
   uploads: [{ name: "u" }],
-  invoices: [{ id: "i" }],
+  bookable: [{ needId: "n" }],
+  offers: [{ id: "o" }],
+  questions: [{ visitId: "v" }],
+  updates: [{ id: "up" }],
   funding: { program: "NDIS" },
   representatives: [{ name: "Linh" }],
   requests: [{ id: "r" }],
   actions: [
-    { kind: "Visit", title: "Confirm", detail: "", tab: "visits" },
-    { kind: "Invoice", title: "Pay", detail: "", tab: "me" },
+    { kind: "Times", title: "Pick a time", detail: "", tab: "visits" },
+    { kind: "Update", title: "A question", detail: "", tab: "me" },
     { kind: "Plan", title: "Read plan", detail: "", tab: "care" },
   ],
 } as unknown as PortalDto;
@@ -70,10 +73,9 @@ describe("family access scope", () => {
     expect(d.appointments.every((a) => !a.telehealthJoinOpen)).toBe(true);
     expect(d.documents).toHaveLength(1);
     expect(d.plans).toHaveLength(0);
-    expect(d.invoices).toHaveLength(0);
     expect(d.funding).toBeNull();
     expect(d.representatives).toHaveLength(0);
-    expect(d.actions.map((a) => a.title)).toEqual(["Confirm"]);
+    expect(d.actions.map((a) => a.title)).toEqual(["Pick a time"]);
   });
 
   it("with Telehealth only, keeps just the video visits and their join", () => {
@@ -86,7 +88,10 @@ describe("family access scope", () => {
   it("refuses actions outside the scope, and anything only the patient may change", () => {
     const parent = user(["Appointments"]);
     expect(() => mustScopeAction(parent, "confirm")).not.toThrow();
-    expect(() => mustScopeAction(parent, "pay")).toThrow(/Payments/);
+    for (const type of ["booking", "change", "cancel", "pick", "pick-none", "cover"])
+      expect(() => mustScopeAction(parent, type)).not.toThrow();
+    for (const type of ["booking", "change", "cancel", "pick"])
+      expect(() => mustScopeAction(user(["Documents"]), type)).toThrow(/Appointments/);
     expect(() => mustScopeAction(parent, "identity")).toThrow(/Only the patient/);
   });
 });

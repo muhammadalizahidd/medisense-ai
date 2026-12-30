@@ -13,7 +13,6 @@ import {
   MessageSquare,
   Moon,
   Plus,
-  Send,
   Video,
 } from "lucide-react";
 import { useState } from "react";
@@ -49,7 +48,6 @@ type ResourceRow = {
     working: number;
     leave: string | null;
     booked: number;
-    existing: number;
     visits: number;
   }[];
 };
@@ -74,7 +72,7 @@ export function ResourcesPanel({
   const days = data?.resources[0]?.days ?? [];
 
   return (
-    <section className="rounded-card border border-border bg-surface shadow-lift">
+    <section className="rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
         <div className="flex items-center gap-2">
           <button
@@ -113,10 +111,7 @@ export function ResourcesPanel({
           </div>
           <span className="flex items-center gap-3 text-caption text-ink-500">
             <span className="flex items-center gap-1">
-              <i className="size-2.5 rounded-full bg-accent-fill" /> Booked here
-            </span>
-            <span className="flex items-center gap-1">
-              <i className="size-2.5 rounded-full bg-ink-500/40" /> Existing caseload
+              <i className="size-2.5 rounded-full bg-accent-fill" /> Booked
             </span>
             <span className="flex items-center gap-1">
               <i className="size-2.5 rounded-full bg-watch-dot" /> Leave
@@ -135,22 +130,22 @@ export function ResourcesPanel({
       ) : (
         <div className="max-h-[620px] overflow-auto">
           <table className="w-full min-w-[960px] text-left text-small">
-            <thead className="sticky top-0 z-[1] bg-surface shadow-[inset_0_-1px_0_var(--color-border)]">
-              <tr className="text-caption text-ink-500">
-                <th className="px-4 py-2.5 font-semibold">Clinician</th>
+            <thead className="sticky top-0 z-[1] bg-sunken shadow-[inset_0_-1px_0_var(--color-border)]">
+              <tr className="label-caps">
+                <th className="px-4 py-2.5">Therapist</th>
                 {days.map((d) => (
-                  <th key={d.date} className="px-3 py-2.5 font-semibold">
+                  <th key={d.date} className="px-3 py-2.5">
                     {fmt(`${d.date}T00:00:00+10:00`, { weekday: "short", day: "numeric" })}
                   </th>
                 ))}
-                <th className="px-4 py-2.5 font-semibold">Week</th>
+                <th className="px-4 py-2.5">Week</th>
                 <th className="px-4 py-2.5" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((r) => {
                 const work = r.days.reduce((n, d) => n + (d.leave ? 0 : d.working), 0);
-                const used = r.days.reduce((n, d) => n + d.booked + d.existing, 0);
+                const used = r.days.reduce((n, d) => n + d.booked, 0);
                 const pct = work ? Math.round((used / work) * 100) : 0;
                 return (
                   <tr key={r.id} className="transition-colors hover:bg-canvas">
@@ -174,21 +169,15 @@ export function ResourcesPanel({
                               <CalendarOff className="size-3" aria-hidden="true" /> {d.leave}
                             </span>
                           ) : (
-                            <div
-                              title={`${hours(d.booked)} h booked here, ${hours(d.existing)} h existing caseload of ${hours(d.working)} h`}
-                            >
+                            <div title={`${hours(d.booked)} h booked of ${hours(d.working)} h`}>
                               <div className="flex h-2 overflow-hidden rounded-full bg-sunken">
                                 <span
                                   className="bg-accent-fill"
                                   style={{ width: `${(d.booked / total) * 100}%` }}
                                 />
-                                <span
-                                  className="bg-ink-500/40"
-                                  style={{ width: `${(d.existing / total) * 100}%` }}
-                                />
                               </div>
                               <p className="mt-1 text-caption text-ink-700">
-                                {hours(Math.max(0, d.working - d.booked - d.existing))} h free
+                                {hours(Math.max(0, d.working - d.booked))} h free
                                 {d.visits > 0 && (
                                   <span className="text-ink-500"> · {d.visits} booked</span>
                                 )}
@@ -217,8 +206,7 @@ export function ResourcesPanel({
         </div>
       )}
       <p className="border-t border-border px-4 py-2.5 text-caption text-ink-500">
-        Existing caseload comes from the practice system and is estimated per day; travel buffers
-        aren&apos;t shown here. Times {TIMEZONE_LABEL}.
+        Travel time isn&apos;t shown here. Times {TIMEZONE_LABEL}.
       </p>
       {leaveFor && (
         <LeaveSheet
@@ -250,7 +238,7 @@ function LeaveSheet({
   return (
     <Sheet
       title={`Leave for ${row.name}`}
-      description="Approved leave removes their free times. Visits already booked on those days are flagged for reassignment; nothing is moved or told to the participant until scheduling acts."
+      description="Approved leave removes their free times. Visits already booked on those days are flagged for reassignment; nothing is moved or told to the patient until scheduling acts."
       onClose={onClose}
       footer={
         <>
@@ -341,17 +329,10 @@ const templates: Record<string, (e: ScheduleEventDto) => string> = {
     `${e.therapist.split(" ")[0]} will ${e.modality === "Telehealth" ? "start your video visit" : "arrive"} at ${fmt(e.start, { hour: "numeric", minute: "2-digit" })}.`,
 };
 
-export function RemindersPanel({
-  board,
-  onChanged,
-}: {
-  board: ScheduleBoardDto;
-  onChanged: () => void;
-}) {
+export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
   const [status, setStatus] = useState("");
   const [channel, setChannel] = useState("");
   const [preview, setPreview] = useState<{ e: ScheduleEventDto; trigger: string } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const rows = board.events
     .flatMap((e) => e.reminders.map((r) => ({ e, r })))
     .filter(({ r }) => (!status || r.status === status) && (!channel || r.channel === channel))
@@ -367,10 +348,14 @@ export function RemindersPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <p className="rounded-card bg-available-bg px-4 py-3 text-small font-semibold text-available">
+        No text or email service is connected, so these messages don&apos;t go out yet. Patients
+        with an account are told about bookings and changes in the app.
+      </p>
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
           <div className="flex flex-wrap gap-2">
-            {["Queued", "Sent", "Delivered", "Failed", "Suppressed"].map((s) => (
+            {["Queued", "Not sent", "Suppressed"].map((s) => (
               <button
                 key={s}
                 type="button"
@@ -485,19 +470,7 @@ export function RemindersPanel({
                       {r.note && <span className="block text-caption text-over">{r.note}</span>}
                     </td>
                     <td className="px-4 py-3">
-                      <Tag
-                        tone={
-                          r.status === "Failed"
-                            ? "over"
-                            : r.status === "Queued"
-                              ? "outline"
-                              : r.status === "Suppressed"
-                                ? "neutral"
-                                : "healthy"
-                        }
-                      >
-                        {r.status}
-                      </Tag>
+                      <Tag tone={r.status === "Queued" ? "outline" : "neutral"}>{r.status}</Tag>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button
@@ -508,32 +481,6 @@ export function RemindersPanel({
                       >
                         <Eye className="size-4" aria-hidden="true" />
                       </button>
-                      {r.status === "Failed" && (
-                        <Button
-                          size="sm"
-                          variant="soft"
-                          loading={busy === `${e.id}-${r.trigger}`}
-                          onClick={async () => {
-                            setBusy(`${e.id}-${r.trigger}`);
-                            try {
-                              await api(`/api/care/schedule/${e.id}`, {
-                                body: { type: "resend", trigger: r.trigger },
-                              });
-                              toast("Reminder resent (simulated)", { tone: "success" });
-                              onChanged();
-                            } catch (err) {
-                              toast("Couldn't resend", {
-                                tone: "error",
-                                detail: err instanceof Error ? err.message : "",
-                              });
-                            } finally {
-                              setBusy(null);
-                            }
-                          }}
-                        >
-                          <Send className="size-3.5" aria-hidden="true" /> Resend
-                        </Button>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -542,7 +489,7 @@ export function RemindersPanel({
           )}
         </div>
       </section>
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3.5">
           <BellRing className="size-4 text-accent" aria-hidden="true" />
           <h3 className="text-section font-semibold">Approved templates</h3>
@@ -605,7 +552,7 @@ export function RemindersPanel({
               {templates[preview.trigger]?.(preview.e)}
             </div>
             <p className="text-caption text-ink-500">
-              No diagnosis or clinical detail goes in a reminder. Nothing is sent from the demo.
+              No diagnosis or clinical detail goes in a reminder.
             </p>
           </div>
         </Sheet>
@@ -659,7 +606,7 @@ export function ExceptionsPanel({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex flex-wrap gap-2 border-b border-border p-3">
           <button
             type="button"
@@ -761,7 +708,7 @@ export function ExceptionsPanel({
           </ul>
         )}
       </section>
-      <section className="h-fit rounded-card border border-border bg-surface shadow-lift">
+      <section className="h-fit rounded-card border border-border bg-surface">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3.5">
           <History className="size-4 text-accent" aria-hidden="true" />
           <h3 className="text-section font-semibold">Scheduling audit</h3>

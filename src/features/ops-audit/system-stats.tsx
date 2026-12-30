@@ -902,7 +902,7 @@ export function SystemStats() {
           <div className="flex items-center gap-3">
             <SolidIcon icon={ShieldAlert} tone="text-accent" size="md" />
             <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
-              System stats audit
+              System stats
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

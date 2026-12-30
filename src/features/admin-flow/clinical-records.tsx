@@ -4,49 +4,51 @@ import {
   AlertTriangle,
   Bell,
   CalendarClock,
-  Check,
   CircleCheck,
   Download,
   Eye,
   FilePlus,
   Send,
-  ShieldAlert,
   ShieldCheck,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
+import { TablePager, usePaged } from "@/components/ui/table-pager";
 import { Tabs, useTab } from "@/components/ui/tabs";
-import { toast } from "@/components/ui/toast";
+import { ErrorNote, Skeleton } from "@/features/live/bits";
 import { cn } from "@/lib/cn";
+import type { AssessRow } from "@/lib/live/assess";
+import { useNow, useResource } from "@/lib/live/client";
 import {
-  AUDIT_BASE,
+  auditKinds,
+  clinicalCsv,
+  clinicalRows,
   RECORD_GROUPS,
   RECORD_TABS,
-  recordRows,
-  therapistName,
-  type RecordRow,
+  type AuditKind,
+  type AuditRow,
+  type ClinicalRow,
   type RecordTab,
   type RecordTone,
-} from "@/lib/admin-flow/records";
-import { clock, dayRelative, dayShort } from "@/lib/admin-flow/time";
-import { PROGRAMS, type AuditEvent, type FlowState } from "@/lib/admin-flow/types";
+} from "@/lib/live/clinical-records";
+import { csvCell } from "@/lib/live/csv";
+import type { EpisodeRow, ReportRow } from "@/lib/live/progress";
+import type { SessionRow } from "@/lib/live/sessions";
+import type { PlanRow } from "@/lib/live/tplan";
+import type { LiveEvent } from "@/lib/live/types";
 import { act } from "./use-flow";
-import { Chip, Footnote, FlowProgram, FlowScreen, StageCard, td, th } from "./ui";
+import { Chip, FlowHeader, Footnote, StageCard, td, th } from "./ui";
 
-type Tab = RecordTab | "audit";
-
-export function ClinicalRecords() {
-  return <FlowScreen>{(state) => <Records state={state} />}</FlowScreen>;
-}
-
+type Tab = RecordTab | "audit" | "progress";
 const TABS = [
-  ...RECORD_TABS.map((t) => ({ id: t.id as Tab, label: t.label, count: t.total })),
+  ...RECORD_TABS.map((t) => ({ id: t.id as Tab, label: t.label })),
   { id: "audit" as Tab, label: "Audit log" },
-  // Older links to the clinical work tabs still land on the right list.
+  // Older links to the progress tab still land on the reports.
   { id: "progress" as Tab, label: "" },
 ];
 
@@ -58,104 +60,145 @@ const toneCls: Record<RecordTone, string> = {
   neutral: "bg-sunken text-ink-700",
 };
 
-function Records({ state }: { state: FlowState }) {
+const onCare = (e: LiveEvent) => e.type === "care";
+const day = (iso: string) =>
+  iso
+    ? new Date(iso.length === 10 ? `${iso}T00:00:00+10:00` : iso).toLocaleDateString("en-AU", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Australia/Brisbane",
+      })
+    : "—";
+
+function save(name: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Every clinical record across all patients, read live: statuses and signed work, never drafts. */
+export function ClinicalRecords() {
   const [raw, setTab] = useTab(TABS, "assessments");
-  const tab: Tab = (raw as string) === "progress" ? "reports" : raw;
+  const tab: RecordTab | "audit" = raw === "progress" ? "reports" : raw;
+  const assessments = useResource<{ rows: AssessRow[] }>("/api/care/assessments", onCare);
+  const plans = useResource<{ rows: PlanRow[] }>("/api/care/plans", onCare);
+  const sessions = useResource<{ rows: SessionRow[] }>("/api/care/sessions", onCare);
+  const progress = useResource<{ episodes: EpisodeRow[]; reports: ReportRow[] }>(
+    "/api/care/progress",
+    onCare,
+  );
+  const now = useNow();
+  const lists = useMemo(
+    () =>
+      now
+        ? clinicalRows(
+            {
+              assessments: assessments.data?.rows ?? [],
+              plans: plans.data?.rows ?? [],
+              sessions: sessions.data?.rows ?? [],
+              episodes: progress.data?.episodes ?? [],
+              reports: progress.data?.reports ?? [],
+            },
+            now,
+          )
+        : null,
+    [assessments.data, plans.data, sessions.data, progress.data, now],
+  );
+  const source = {
+    assessments,
+    plans,
+    sessions,
+    reviews: progress,
+    discharges: progress,
+    reports: progress,
+  };
+  const current = tab === "audit" ? null : source[tab];
   return (
     <div className="space-y-5">
-      <nav aria-label="Breadcrumb" className="text-small">
-        <Link href="/care/oversight" className="font-semibold text-accent">
-          Clinical oversight
-        </Link>
-        <span className="text-ink-500"> › Clinical records</span>
-      </nav>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-3xl">
-          <h1 className="text-h1-compact font-bold text-ink-900">Clinical records</h1>
-          <p className="mt-1 text-body text-ink-700">
-            {tab === "audit"
-              ? "Every action on a clinical record: who did what, to which record, and when."
-              : "Every assessment, plan, session, review, discharge and report across all patients. Admin sees status and signed documents only, never note text or drafts."}
-          </p>
-        </div>
-        {tab !== "audit" && <HeaderActions state={state} tab={tab} />}
-      </header>
-      <Tabs tabs={TABS.filter((t) => t.label)} value={tab} onChange={setTab} label="Record types" />
+      <FlowHeader
+        title="Clinical records"
+        sub={
+          tab === "audit"
+            ? "Everything done to a patient's record: who, what and when."
+            : tab === "sessions"
+              ? "Sessions from the last 4 weeks and the next 2. Admin sees their status, never the note."
+              : "Every record across all patients. Admin sees status and signed work, never drafts."
+        }
+      />
+      <Tabs
+        tabs={TABS.filter((t) => t.label).map((t) => ({
+          ...t,
+          count:
+            t.id !== "audit" && t.id !== "progress" && source[t.id].data
+              ? lists?.[t.id].length
+              : undefined,
+        }))}
+        value={tab}
+        onChange={setTab}
+        label="Record types"
+      />
       {tab === "audit" ? (
-        <AuditLog key="audit" state={state} />
+        <AuditLog />
+      ) : current?.error && !current.data ? (
+        <ErrorNote message={current.error} onRetry={current.reload} />
+      ) : !current?.data || !lists ? (
+        <Skeleton className="h-150" />
       ) : (
-        <RecordList key={tab} state={state} tab={tab} />
+        <RecordList key={tab} tab={tab} all={lists[tab]} />
       )}
     </div>
   );
 }
 
-function HeaderActions({ state, tab }: { state: FlowState; tab: RecordTab }) {
-  const label = RECORD_TABS.find((t) => t.id === tab)?.label ?? "";
-  return (
-    <div className="flex gap-2">
-      <Button
-        onClick={() =>
-          void act({
-            type: "record.action",
-            kind: "export",
-            patient: "All patients",
-            record: `${label} list`,
-            detail: "Status list · no note text",
-          })
-        }
-      >
-        <Download className="size-4" aria-hidden="true" />
-        Export list
-      </Button>
-      <Button
-        onClick={() => {
-          const signed = recordRows(state, tab)
-            .filter((r) => r.tone === "healthy")
-            .slice(0, 3);
-          void act(
-            {
-              type: "record.action",
-              kind: "view",
-              patient: `${signed.length} patients`,
-              record: `Audit sample · ${label}`,
-              detail: signed.map((r) => r.id).join(", ") || "—",
-            },
-            { quiet: true },
-          );
-          toast("Audit sample picked", {
-            detail: `${signed.map((r) => `${r.id} · ${r.patient}`).join(" · ") || "No signed records"}. Recorded in the audit log.`,
-          });
-        }}
-      >
-        <ShieldCheck className="size-4" aria-hidden="true" />
-        Audit sample
-      </Button>
-    </div>
-  );
-}
-
-function RecordList({ state, tab }: { state: FlowState; tab: RecordTab }) {
+function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
   const meta = RECORD_TABS.find((t) => t.id === tab);
   const groups = RECORD_GROUPS[tab];
   const [group, setGroup] = useState("all");
   const [q, setQ] = useState("");
   const [therapist, setTherapist] = useState("");
-  const [program, setProgram] = useState("");
-  const [days, setDays] = useState("");
-  const all = recordRows(state, tab);
-  const rows = all.filter(
-    (r) =>
-      (group === "all" || r.group === group) &&
-      (!therapist || r.therapistId === therapist) &&
-      (!program || r.program === program) &&
-      (!days || r.d >= -Number(days)) &&
-      (!q ||
-        `${r.patient} ${r.id} ${therapistName(state, r.therapistId)} ${r.title}`
-          .toLowerCase()
-          .includes(q.toLowerCase())),
+  const [discipline, setDiscipline] = useState("");
+  const [sample, setSample] = useState<string[] | null>(null);
+  const text = q.trim().toLowerCase();
+  const rows = all.filter((r) =>
+    sample
+      ? sample.includes(r.id)
+      : (group === "all" || r.group === group) &&
+        (!therapist || r.therapist === therapist) &&
+        (!discipline || r.discipline === discipline) &&
+        (!text ||
+          `${r.patient} ${r.mrn} ${r.therapist} ${r.title} ${r.sub}`.toLowerCase().includes(text)),
   );
-  const therapists = [...new Set(all.map((r) => r.therapistId))];
+  const { rows: page, pager } = usePaged(rows);
+  const names = [...new Set(all.map((r) => r.therapist).filter(Boolean))].sort();
+  const disciplines = [...new Set(all.map((r) => r.discipline).filter(Boolean))].sort();
+  const label = meta?.label ?? "Records";
+  const log = (kind: string, record: string, detail: string) =>
+    act({ type: "record.action", kind, patient: "All patients", record, detail }, { quiet: true });
+  const pick = () => {
+    const signed = all.filter((r) => r.tone === "healthy");
+    // Three at random, so the same records aren't checked every time.
+    const chosen = signed
+      .map((r) => ({ r, by: Math.random() }))
+      .sort((a, b) => a.by - b.by)
+      .slice(0, 3)
+      .map((x) => x.r);
+    setSample(chosen.map((r) => r.id));
+    void act(
+      {
+        type: "record.action",
+        kind: "view",
+        patient: `${chosen.length} patients`,
+        record: `Audit sample · ${label}`,
+        detail: chosen.map((r) => r.patient).join(", ") || "Nothing signed yet",
+      },
+      { quiet: true },
+    );
+  };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -163,104 +206,128 @@ function RecordList({ state, tab }: { state: FlowState; tab: RecordTab }) {
           label="Search records"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Patient, therapist or record ID"
-          className="w-72"
+          placeholder="Patient, MRN, therapist or number"
+          className="w-72 max-w-full"
         />
-        <Chip active={group === "all"} onClick={() => setGroup("all")} count={meta?.total}>
-          All
-        </Chip>
-        {groups.map((g) => (
-          <Chip
-            key={g.id}
-            active={group === g.id}
-            onClick={() => setGroup(g.id)}
-            count={g.count}
-            tone={g.alert ? "over" : undefined}
-          >
-            {g.label}
-          </Chip>
-        ))}
+        <Select
+          chip
+          prefix="Therapist"
+          value={therapist}
+          onChange={(e) => setTherapist(e.target.value)}
+        >
+          <option value="">Everyone</option>
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+        <Select
+          chip
+          prefix="Service"
+          value={discipline}
+          onChange={(e) => setDiscipline(e.target.value)}
+        >
+          <option value="">All</option>
+          {disciplines.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
         <span className="ml-auto flex flex-wrap gap-2">
-          <Select
-            chip
-            prefix="Therapist"
-            value={therapist}
-            onChange={(e) => setTherapist(e.target.value)}
+          <Button
+            disabled={!rows.length}
+            onClick={() => {
+              void log("export", `${label} list`, `${rows.length} rows · no note text`);
+              save(
+                `${label.toLowerCase().replace(/ /g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`,
+                clinicalCsv(rows),
+              );
+            }}
           >
-            <option value="">Everyone</option>
-            {therapists.map((id) => (
-              <option key={id} value={id}>
-                {therapistName(state, id)}
-              </option>
-            ))}
-          </Select>
-          <Select
-            chip
-            prefix="Program"
-            value={program}
-            onChange={(e) => setProgram(e.target.value)}
-          >
-            <option value="">All</option>
-            {PROGRAMS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </Select>
-          <Select chip prefix="Date" value={days} onChange={(e) => setDays(e.target.value)}>
-            <option value="">Any time</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </Select>
+            <Download className="size-4" aria-hidden="true" />
+            Export list
+          </Button>
+          <Button disabled={!all.some((r) => r.tone === "healthy")} onClick={pick}>
+            <ShieldCheck className="size-4" aria-hidden="true" />
+            Audit sample
+          </Button>
         </span>
       </div>
+      {sample ? (
+        <p className="flex flex-wrap items-center gap-3 rounded-card bg-available-bg px-4 py-3 text-small font-semibold text-available">
+          {sample.length} signed records picked at random to check. The pick is in the audit log.
+          <button
+            type="button"
+            className="inline-flex min-h-8 cursor-pointer items-center gap-1 underline"
+            onClick={() => setSample(null)}
+          >
+            <X className="size-4" aria-hidden="true" />
+            Show all records
+          </button>
+        </p>
+      ) : (
+        groups.length > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+            <Chip active={group === "all"} onClick={() => setGroup("all")} count={all.length}>
+              All
+            </Chip>
+            {groups.map((g) => {
+              const n = all.filter((r) => r.group === g.id).length;
+              return (
+                <Chip
+                  key={g.id}
+                  active={group === g.id}
+                  onClick={() => setGroup(g.id)}
+                  count={n}
+                  tone={g.alert && n > 0 ? "over" : undefined}
+                >
+                  {g.label}
+                </Chip>
+              );
+            })}
+          </div>
+        )
+      )}
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <table className="w-full min-w-240 border-collapse text-small">
+        <table className="w-full min-w-200 border-collapse text-small">
           <thead>
             <tr>
               <th className={th}>Patient</th>
               <th className={th}>{meta?.noun}</th>
               <th className={th}>Therapist</th>
-              <th className={th}>{tab === "reports" ? "Due or written" : "Visit"}</th>
+              {meta?.date && <th className={th}>{meta.date}</th>}
               <th className={th}>Status</th>
-              <th className={th}>Signed · co-signed</th>
-              <th className={th}>Shared with</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <Row key={r.id} state={state} r={r} />
+            {page.map((r) => (
+              <Row key={r.id} r={r} dated={!!meta?.date} />
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-5 py-10 text-center text-ink-500">
-                  Nothing matches these filters.
+                <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
+                  {all.length ? "Nothing matches these filters." : `No ${label.toLowerCase()} yet.`}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <Footnote
-        left={`Showing ${rows.length} of ${(group === "all" ? meta?.total : groups.find((g) => g.id === group)?.count)?.toLocaleString("en-AU")} · sorted by needs attention first`}
-        right="Read only · every view and download is recorded"
-      />
+      <TablePager {...pager} />
+      <Footnote left="What needs attention comes first" right="Opening a record is logged" />
     </div>
   );
 }
 
-function Row({ state, r }: { state: FlowState; r: RecordRow }) {
-  const href =
-    r.patientId && state.patients.some((p) => p.id === r.patientId)
-      ? `/care/records/${r.patientId}`
-      : null;
+function Row({ r, dated }: { r: ClinicalRow; dated: boolean }) {
   return (
     <tr className="border-t border-border hover:bg-sunken/60">
       <td className={td}>
-        {href ? (
+        {r.patientHref ? (
           <Link
-            href={href}
+            href={r.patientHref}
             className="block text-body font-semibold text-ink-900 hover:text-accent"
           >
             {r.patient}
@@ -268,18 +335,20 @@ function Row({ state, r }: { state: FlowState; r: RecordRow }) {
         ) : (
           <b className="block text-body text-ink-900">{r.patient}</b>
         )}
-        <span className="mt-1 inline-block">
-          <FlowProgram program={r.program} />
-        </span>
+        {r.mrn && <span className="font-mono text-caption text-ink-500">{r.mrn}</span>}
       </td>
       <td className={td}>
-        <b className="block text-ink-900">{r.title}</b>
-        <span className="text-ink-500">
-          {r.sub} · <span className="font-mono">{r.id}</span>
-        </span>
+        {r.href ? (
+          <Link href={r.href} className="block font-semibold text-ink-900 hover:text-accent">
+            {r.title}
+          </Link>
+        ) : (
+          <b className="block text-ink-900">{r.title}</b>
+        )}
+        <span className="text-ink-500">{r.sub}</span>
       </td>
-      <td className={cn(td, "text-ink-900")}>{therapistName(state, r.therapistId)}</td>
-      <td className={cn(td, "whitespace-nowrap text-ink-900")}>{dayShort(r.d)}</td>
+      <td className={cn(td, "text-ink-900")}>{r.therapist || "—"}</td>
+      {dated && <td className={cn(td, "whitespace-nowrap text-ink-900")}>{day(r.at)}</td>}
       <td className={td}>
         <span
           className={cn(
@@ -290,72 +359,89 @@ function Row({ state, r }: { state: FlowState; r: RecordRow }) {
           {r.status}
         </span>
       </td>
-      <td className={cn(td, "font-semibold whitespace-pre-line text-ink-900")}>{r.signed}</td>
-      <td className={cn(td, "whitespace-pre-line text-ink-500")}>{r.shared}</td>
     </tr>
   );
 }
 
-const actionLook: Record<string, LucideIcon> = {
-  Downloaded: Download,
-  "Created draft": FilePlus,
-  Reviewed: ShieldCheck,
-  "Requested change": CalendarClock,
-  "Marked attended": Check,
-  Exported: Download,
-  Viewed: Eye,
-  Created: ShieldAlert,
-  "Co-signed": CircleCheck,
-  Signed: CircleCheck,
-  Sent: Send,
-  Reminded: Bell,
-  Escalated: AlertTriangle,
-};
-const actionTone: Record<AuditEvent["tone"], string> = {
-  neutral: "text-ink-900",
-  healthy: "text-healthy",
-  available: "text-available",
-  over: "text-over",
-  watch: "text-watch",
-  muted: "text-ink-500",
+const auditLook: Record<AuditKind, { icon: LucideIcon; tone: string }> = {
+  Signed: { icon: CircleCheck, tone: "text-healthy" },
+  Exported: { icon: Download, tone: "text-ink-900" },
+  Shared: { icon: Send, tone: "text-available" },
+  Viewed: { icon: Eye, tone: "text-ink-500" },
+  Reminded: { icon: Bell, tone: "text-watch" },
+  Escalated: { icon: AlertTriangle, tone: "text-over" },
+  Created: { icon: FilePlus, tone: "text-ink-900" },
+  Changed: { icon: CalendarClock, tone: "text-ink-900" },
 };
 
-function AuditLog({ state }: { state: FlowState }) {
+function AuditLog() {
+  const [days, setDays] = useState<"7" | "30">("7");
   const [q, setQ] = useState("");
-  const [range, setRange] = useState<7 | 30>(7);
   const [who, setWho] = useState("");
   const [action, setAction] = useState("");
-  const [kind, setKind] = useState("");
   const [unusual, setUnusual] = useState(false);
-  const events = [...state.audit].sort((a, b) => b.d - a.d || b.min - a.min);
-  const count = (re: RegExp) => events.filter((e) => re.test(e.action)).length;
-  const unusualCount = events.filter((e) => e.unusual).length;
-  const people = [...new Set(events.map((e) => e.who))];
-  const actions = [...new Set(events.map((e) => e.action))];
-  const kinds = [...new Set(events.map((e) => e.record.split(" ")[0] ?? ""))];
-  const shown = events.filter(
+  const { data, error, reload } = useResource<{ rows: AuditRow[] }>(
+    `/api/care/records/audit?days=${days}`,
+    onCare,
+  );
+  const all = data?.rows ?? [];
+  const text = q.trim().toLowerCase();
+  const shown = all.filter(
     (e) =>
-      e.d >= -range &&
       (!who || e.who === who) &&
       (!action || e.action === action) &&
-      (!kind || e.record.startsWith(kind)) &&
       (!unusual || e.unusual) &&
-      (!q || `${e.who} ${e.patient} ${e.record}`.toLowerCase().includes(q.toLowerCase())),
+      (!text || `${e.who} ${e.patient} ${e.what}`.toLowerCase().includes(text)),
   );
-  const total = AUDIT_BASE.events + events.length;
+  const { rows, pager } = usePaged(shown);
+  if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-150" />;
+  const count = (k: AuditKind) => all.filter((e) => e.action === k).length;
+  const odd = all.filter((e) => e.unusual).length;
+  const people = [...new Set(all.map((e) => e.who))].sort();
+  const cards = [
+    { label: `Events in ${days} days`, value: all.length, sub: "all records", tone: "neutral" },
+    { label: "Signed", value: count("Signed"), sub: "notes, reports, plans", tone: "healthy" },
+    {
+      label: "Shared or sent",
+      value: count("Shared"),
+      sub: "to families and others",
+      tone: "available",
+    },
+    { label: "Records opened", value: count("Viewed"), sub: "by any staff", tone: "neutral" },
+  ] as const;
   return (
     <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        {cards.map((c) => (
+          <StageCard key={c.label} {...c} />
+        ))}
+        <StageCard
+          label="Unusual activity"
+          value={odd}
+          sub="found by a rule"
+          tone="watch"
+          active={unusual}
+          onClick={() => setUnusual(!unusual)}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search the audit log"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Patient, person or record ID"
-          className="w-72"
+          placeholder="Patient, person or record"
+          className="w-72 max-w-full"
         />
-        <Chip active={range === 7} onClick={() => setRange(range === 7 ? 30 : 7)}>
-          Last {range} days
-        </Chip>
+        <Select
+          chip
+          prefix="Period"
+          value={days}
+          onChange={(e) => setDays(e.target.value === "30" ? "30" : "7")}
+        >
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </Select>
         <Select chip prefix="Who" value={who} onChange={(e) => setWho(e.target.value)}>
           <option value="">Anyone</option>
           {people.map((p) => (
@@ -366,104 +452,75 @@ function AuditLog({ state }: { state: FlowState }) {
         </Select>
         <Select chip prefix="Action" value={action} onChange={(e) => setAction(e.target.value)}>
           <option value="">Any</option>
-          {actions.map((p) => (
+          {auditKinds.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
         </Select>
-        <Select chip prefix="Record type" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="">Any</option>
-          {kinds.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </Select>
-        <Chip
-          active={unusual}
-          onClick={() => setUnusual(!unusual)}
-          count={unusualCount}
-          tone="over"
-        >
-          Unusual only
-        </Chip>
         <Button
           className="ml-auto"
-          onClick={() =>
-            void act({
-              type: "record.action",
-              kind: "export",
-              patient: "All patients",
-              record: "Audit log",
-              detail: `Last ${range} days`,
-            })
-          }
+          disabled={!shown.length}
+          onClick={() => {
+            void act(
+              {
+                type: "record.action",
+                kind: "export",
+                patient: "All patients",
+                record: "Audit log",
+                detail: `Last ${days} days · ${shown.length} events`,
+              },
+              { quiet: true },
+            );
+            save(
+              `audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
+              [
+                ["When", "Who", "Role", "Action", "Details", "Patient", "Unusual"],
+                ...shown.map((e) => [
+                  e.at,
+                  e.who,
+                  e.role,
+                  e.action,
+                  e.what,
+                  e.patient,
+                  e.unusual ?? "",
+                ]),
+              ]
+                .map((l) => l.map(csvCell).join(","))
+                .join("\r\n"),
+            );
+          }}
         >
           <Download className="size-4" aria-hidden="true" />
           Export log
         </Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <StageCard
-          label={`Events · ${range} days`}
-          value={total.toLocaleString("en-AU")}
-          sub="all records"
-          tone="neutral"
-        />
-        <StageCard
-          label="Signed or co-signed"
-          value={AUDIT_BASE.signed + count(/signed/i)}
-          sub="notes, reports, plans"
-          tone="healthy"
-        />
-        <StageCard
-          label="Shared or sent"
-          value={AUDIT_BASE.shared + count(/^Sent/)}
-          sub="to families, GPs, funders"
-          tone="available"
-        />
-        <StageCard
-          label="Viewed by admin"
-          value={AUDIT_BASE.viewed + count(/^Viewed/)}
-          sub="read only"
-          tone="neutral"
-        />
-        <StageCard
-          label="Unusual activity"
-          value={unusualCount}
-          sub="bulk export to check"
-          tone="watch"
-          active={unusual}
-          onClick={() => setUnusual(!unusual)}
-        />
-      </div>
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <table className="w-full min-w-240 border-collapse text-small">
+        <table className="w-full min-w-200 border-collapse text-small">
           <thead>
             <tr>
               <th className={th}>When</th>
               <th className={th}>Who</th>
               <th className={th}>Action</th>
-              <th className={th}>Record</th>
-              <th className={th}>Patient</th>
               <th className={th}>Details</th>
+              <th className={th}>Patient</th>
             </tr>
           </thead>
           <tbody>
-            {shown.map((e) => {
-              const Icon = e.unusual ? AlertTriangle : (actionLook[e.action] ?? Eye);
+            {rows.map((e) => {
+              const look = auditLook[e.action];
+              const Icon = e.unusual ? AlertTriangle : look.icon;
               return (
-                <tr
-                  key={e.id}
-                  className={cn(
-                    "border-t border-border",
-                    e.unusual && "bg-watch-bg/50 shadow-[inset_4px_0_0_var(--color-watch-dot)]",
-                  )}
-                >
-                  <td className={td}>
-                    <b className="block text-ink-900">{clock(e.min)}</b>
-                    <span className="text-ink-500">{dayRelative(e.d)}</span>
+                <tr key={e.id} className={cn("border-t border-border", e.unusual && "bg-watch-bg")}>
+                  <td className={cn(td, "whitespace-nowrap")}>
+                    <b className="block text-ink-900">
+                      {new Date(e.at).toLocaleTimeString("en-AU", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        timeZone: "Australia/Brisbane",
+                      })}
+                    </b>
+                    <span className="text-ink-500">{day(e.at)}</span>
                   </td>
                   <td className={td}>
                     <b className="block text-ink-900">{e.who}</b>
@@ -473,22 +530,32 @@ function AuditLog({ state }: { state: FlowState }) {
                     <span
                       className={cn(
                         "flex items-center gap-1.5 font-semibold",
-                        e.unusual ? "text-watch" : actionTone[e.tone],
+                        e.unusual ? "text-watch" : look.tone,
                       )}
                     >
-                      <Icon className="size-4" aria-hidden="true" />
+                      <Icon className="size-4 flex-none" aria-hidden="true" />
                       {e.action}
                     </span>
                   </td>
-                  <td className={cn(td, "font-semibold text-ink-900")}>{e.record}</td>
-                  <td className={cn(td, "text-ink-900")}>{e.patient}</td>
-                  <td className={cn(td, "text-ink-700")}>{e.details}</td>
+                  <td className={cn(td, "text-ink-700")}>
+                    {e.what}
+                    {e.unusual && <b className="block text-watch">{e.unusual}</b>}
+                  </td>
+                  <td className={cn(td, "text-ink-900")}>
+                    {e.patientHref ? (
+                      <Link href={e.patientHref} className="font-semibold hover:text-accent">
+                        {e.patient}
+                      </Link>
+                    ) : (
+                      e.patient
+                    )}
+                  </td>
                 </tr>
               );
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-ink-500">
+                <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
                   No events match these filters.
                 </td>
               </tr>
@@ -496,8 +563,9 @@ function AuditLog({ state }: { state: FlowState }) {
           </tbody>
         </table>
       </div>
+      <TablePager {...pager} />
       <Footnote
-        left={`Showing ${shown.length} of ${total.toLocaleString("en-AU")} events in the last ${range} days · events can't be edited or deleted`}
+        left="Events can't be edited or deleted"
         right="Kept for as long as the clinical record"
       />
     </div>

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("prepare"), ids: z.array(z.string().max(40)).min(1).max(200) }),
   z.object({ type: z.literal("payment"), payment: paymentInputSchema }),
-  z.object({ type: z.literal("import-statement") }),
+  z.object({ type: z.literal("import-statement"), csv: z.string().min(1).max(2_000_000) }),
   z.object({ type: z.literal("rules"), rules: rulesSchema }),
   z.object({ type: z.literal("adjustment"), adjustment: adjustmentInputSchema }),
   z.object({ type: z.literal("ai-review"), ids: z.array(z.string().max(40)).min(1).max(25) }),
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       case "payment":
         return recordPayment(user, action.payment);
       case "import-statement":
-        return importStatement(user);
+        return importStatement(user, action.csv);
       case "rules":
         await saveRules(user, action.rules);
         return { ok: true };

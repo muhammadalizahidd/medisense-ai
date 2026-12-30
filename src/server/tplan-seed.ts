@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { GoalState, InterventionDto, PlanState } from "@/lib/live/tplan";
@@ -424,6 +425,7 @@ export async function ensurePlanSeed() {
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m13Seed" })) return;
+  if (!loadsSamples()) return;
   const col = db.db.collection<PlanExtDoc>("planExt");
   const rand = rng(1313);
   const pick = <T>(l: readonly T[]) => l[Math.floor(rand() * l.length)] as T;

@@ -11,7 +11,7 @@ import {
   type Actor,
   type FlowAction,
 } from "./action-kit";
-import { firstName, patientOf, suggestSlots, therapistOf } from "./derive";
+import { firstName, leadOf, patientOf, suggestSlots, therapistOf } from "./derive";
 import {
   balanceKind,
   blockedVisits,
@@ -41,10 +41,8 @@ import {
 } from "./people";
 import { addBusinessDays, clock, dayShort, dayYear, must, nowMin } from "./time";
 import {
-  CLINICAL_LEAD,
   DISCIPLINES,
   LEAVE_TYPES,
-  ME,
   PLACES,
   PROGRAMS,
   SERVICE_NAME,
@@ -514,7 +512,7 @@ export function applyPeopleAction(s: FlowState, a: FlowAction, actor: Actor): st
         s.tasks.unshift({
           id: uid("T"),
           title: `Check in with ${firstName(t.name)}: back at work?`,
-          owner: ME,
+          owner: actor.name,
           dueD: addBusinessDays(0, 1),
           done: false,
           source: "Unwell today",
@@ -676,7 +674,7 @@ export function applyPeopleAction(s: FlowState, a: FlowAction, actor: Actor): st
         requiredChecks(t).every((k) => (checkOf(t, k)?.state ?? "missing") !== "missing")
       )
         t.status = "pending";
-      return `Sent to ${CLINICAL_LEAD} for review`;
+      return `Sent to ${leadOf(s)} for review`;
     }
     case "check.verify": {
       if (!actor.canVerify) throw new FlowError("Only the clinical lead can verify");
@@ -878,7 +876,7 @@ export function applyPeopleAction(s: FlowState, a: FlowAction, actor: Actor): st
         level: a.level === "Graduate" || a.level === "Senior" ? a.level : "Clinician",
         employment: optStr(a, "employment") ?? "Employee · full time",
         startD: num(a, "startD"),
-        supervisor: optStr(a, "supervisor") ?? CLINICAL_LEAD,
+        supervisor: optStr(a, "supervisor") ?? leadOf(s),
         status: "invited",
         week: hoursIn(a.week),
         weekChanges: [],
@@ -905,7 +903,7 @@ export function applyPeopleAction(s: FlowState, a: FlowAction, actor: Actor): st
           { label: "All checks verified", done: false },
           { label: "Portal tour and note-writing training", done: false },
           {
-            label: `Shadow 2 visits with ${firstName(optStr(a, "supervisor") ?? CLINICAL_LEAD)}`,
+            label: `Shadow 2 visits with ${firstName(optStr(a, "supervisor") ?? leadOf(s))}`,
             done: false,
           },
           { label: "Laptop and phone set up", done: false },
@@ -922,7 +920,7 @@ export function applyPeopleAction(s: FlowState, a: FlowAction, actor: Actor): st
         name,
         `Starts ${dayYear(t.startD)}`,
       );
-      return `Invite sent to ${name}. They can't be booked until ${CLINICAL_LEAD} verifies their checks.`;
+      return `Invite sent to ${name}. They can't be booked until ${leadOf(s)} verifies their checks.`;
     }
     case "therapist.onboard": {
       adminOnly(actor);

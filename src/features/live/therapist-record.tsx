@@ -55,10 +55,7 @@ function Card({
 }) {
   return (
     <section
-      className={cn(
-        "overflow-hidden rounded-card border border-border bg-surface shadow-lift",
-        className,
-      )}
+      className={cn("overflow-hidden rounded-card border border-border bg-surface", className)}
     >
       <header className="flex items-center gap-2.5 border-b border-border px-5 py-3.5">
         <span className="flex size-8 items-center justify-center rounded-control bg-accent-tint text-accent">

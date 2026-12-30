@@ -153,8 +153,8 @@ export function StatusControl({
       )}
       {open && (
         <Sheet
-          title="Change participant status"
-          description="The participant's status is separate from each service. Every change is recorded with your reason."
+          title="Change patient status"
+          description="The patient's status is separate from each service. Every change is recorded with your reason."
           onClose={() => setOpen(false)}
           footer={
             <>
@@ -355,7 +355,7 @@ export function ProfileTab({
   return (
     <div className="flex flex-col gap-6">
       {/* Identity card */}
-      <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+      <section className="overflow-hidden rounded-card border border-border bg-surface">
         <div className="flex flex-wrap items-start gap-5 p-6">
           <div className="relative flex-none">
             <PhotoEdit
@@ -485,7 +485,7 @@ export function ProfileTab({
         </dl>
       </section>
 
-      <section className="rounded-card border border-border bg-surface shadow-lift">
+      <section className="rounded-card border border-border bg-surface">
         <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <h3 className="text-section font-semibold">Requested therapies and services</h3>
           <span className="text-caption text-ink-500">
@@ -543,7 +543,7 @@ export function ProfileTab({
 
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="flex flex-col gap-6">
-          <section className="rounded-card border border-border bg-surface shadow-lift">
+          <section className="rounded-card border border-border bg-surface">
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
               <h3 className="text-section font-semibold">Personal details</h3>
               <span className="flex items-center gap-3 text-caption text-ink-500">
@@ -609,7 +609,7 @@ export function ProfileTab({
               </details>
             )}
           </section>
-          <section className="rounded-card border border-border bg-surface shadow-lift">
+          <section className="rounded-card border border-border bg-surface">
             <header className="border-b border-border px-5 py-3.5">
               <h3 className="text-section font-semibold">Communication and accessibility</h3>
             </header>
@@ -661,7 +661,7 @@ export function ProfileTab({
         </div>
 
         <div className="flex flex-col gap-6">
-          <section className="rounded-card border border-border bg-surface p-5 shadow-lift">
+          <section className="rounded-card border border-border bg-surface p-5">
             <h3 className="text-section font-semibold">Profile completeness</h3>
             <div className="mt-3 flex items-center gap-4">
               <div className="relative flex-none">
@@ -1222,7 +1222,7 @@ function ContactSheet({
   return (
     <Sheet
       title={c.id ? `Edit ${initial.name}` : "Add a contact"}
-      description="Responsibilities say what this person does; authority says what they may do for the participant."
+      description="Responsibilities say what this person does; authority says what they may do for the patient."
       onClose={onClose}
       footer={
         <>
@@ -1342,7 +1342,7 @@ function VerifySheet({
   return (
     <Sheet
       title={`Verify ${contact.name}`}
-      description={`${contact.role} with ${contact.authorityType} authority. Record what you checked; this is a simulated check in the demo.`}
+      description={`${contact.role} with ${contact.authorityType} authority. Record what you checked.`}
       onClose={onClose}
       footer={
         <>
@@ -1577,7 +1577,7 @@ function ConsentSheet({
           required
           value={respondent}
           onChange={setRespondent}
-          hint="The participant or their verified representative."
+          hint="The patient or their verified representative."
         />
         {consent.key === "share-coordinator" && state === "Given" && (
           <Chips
@@ -1612,7 +1612,7 @@ export function CloseService({ need, busy, act }: { need: NeedDto; busy: boolean
       {open && (
         <ReasonOnly
           title={`Close ${need.support}`}
-          description="Only this service ends: its future visits are cancelled without charge. Other services and the participant stay active."
+          description="Only this service ends: its future visits are cancelled without charge. Other services and the patient stay active."
           button="Close service"
           busy={busy}
           onClose={() => setOpen(false)}

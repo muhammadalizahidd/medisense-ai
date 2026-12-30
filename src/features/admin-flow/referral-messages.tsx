@@ -35,9 +35,8 @@ function View({ state }: { state: FlowState }) {
   return (
     <div className="space-y-5">
       <FlowHeader
-        back={{ href: "/care/referrals", label: "Referrals" }}
-        title="Messages to the people who refer"
-        sub="Sent by themselves as a referral moves: an email to the referrer and a text to the family or patient."
+        title="Message templates"
+        sub="What we write to the people who refer, and to the patient or family, as a referral moves. No email or text service is connected yet, so nothing is sent."
       />
 
       {waiting.length > 0 && (
@@ -303,7 +302,7 @@ function ToCheck({ m }: { m: SentMessage }) {
       <p className="text-small text-ink-500">
         To {m.email.name || "the referrer"}
         {m.email.to ? ` · ${m.email.to}` : " · no email on the referral"} ·{" "}
-        <Link href={`/care/referrals/${m.referralId}`}>{m.referralId}</Link>
+        <Link href={`/care/intake?who=${m.referralId}`}>{m.referralId}</Link>
       </p>
       <textarea
         aria-label="Email"
@@ -341,7 +340,7 @@ function emailStatus(m: SentMessage): { label: string; tone: TagTone } {
     case "sent":
       return { label: "Sent", tone: "healthy" };
     case "tracked":
-      return { label: "Sent with tracking link", tone: "healthy" };
+      return { label: "Sent with the acceptance email", tone: "healthy" };
     case "waiting":
     case "sending":
       return { label: "Sending", tone: "available" };
@@ -387,7 +386,7 @@ function Sent({ state }: { state: FlowState }) {
                     <tr key={m.id} className="border-t border-border">
                       <td className={td}>
                         <Link
-                          href={`/care/referrals/${m.referralId}`}
+                          href={`/care/intake?who=${m.referralId}`}
                           className="block font-semibold text-ink-900"
                         >
                           {m.patient}

@@ -766,6 +766,8 @@ export type PatientMatchDto = {
   mrn: string | null;
   dateOfBirth: string | null;
   suburb: string;
+  street: string;
+  postcode: string;
   phone: string;
   email: string;
   services: string[];

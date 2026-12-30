@@ -112,7 +112,7 @@ export const templateQuestions: Record<(typeof checkinTemplates)[number], string
   ],
 };
 
-export const deliveryChannels = ["In app", "SMS (simulated)", "Email (simulated)"] as const;
+export const deliveryChannels = ["In app"] as const;
 export const autoSendHours = ["Off", "24", "48"] as const;
 export const attachmentTypes = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const MAX_ATTACHMENT = 1_500_000;

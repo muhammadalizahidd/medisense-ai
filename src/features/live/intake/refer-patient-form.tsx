@@ -39,9 +39,6 @@ import { Group } from "./form-parts";
 type Sent = {
   id: string;
   reference: string;
-  /** Only for someone without an account, who follows the referral with it. */
-  appCode?: string;
-  appEmail?: string;
 };
 
 const settings = ["home", "telehealth"] as const;
@@ -121,8 +118,6 @@ export function ReferPatientForm({
           {
             type: "medisense-referral",
             reference: r.reference,
-            appCode: r.appCode,
-            appEmail: r.appEmail,
           },
           window.location.origin,
         );

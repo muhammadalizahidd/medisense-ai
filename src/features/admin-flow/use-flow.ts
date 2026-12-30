@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/toast";
 import type { Actor, FlowAction } from "@/lib/admin-flow/actions";
 import { rollForward } from "@/lib/admin-flow/roll";
+import { leadOf } from "@/lib/admin-flow/derive";
 import type { FlowState } from "@/lib/admin-flow/types";
 import { api } from "@/lib/live/client";
 import type { LoginAsk, LoginResult } from "@/lib/live/family-rules";
@@ -104,6 +105,12 @@ export function useFlow(enabled = true) {
     error: current.error,
     reload,
   };
+}
+
+/** The clinical lead's name, for a sentence deep in a screen that has no state of its own. */
+export function useLead() {
+  const { state } = useFlow();
+  return state ? leadOf(state) : "The clinical lead";
 }
 
 /** A value from the URL's query string, read after hydration. */

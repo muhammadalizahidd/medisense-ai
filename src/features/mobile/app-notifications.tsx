@@ -48,8 +48,12 @@ export function AppNotificationsSheet({
   useEffect(() => {
     if (anyUnread) void api("/api/notifications", { method: "POST" }).then(reload, () => undefined);
   }, [anyUnread, reload]);
-  const tabFor = (n: NotificationDto) =>
-    tabs.find((t) => n.href.split(/[/?#]/).includes(t.id))?.id ?? null;
+  const tabFor = (n: NotificationDto) => {
+    const parts = n.href.split(/[/?#]/);
+    // The website's appointments page is the app's Visits tab.
+    if (parts.includes("appointments")) parts.push("visits");
+    return tabs.find((t) => parts.includes(t.id))?.id ?? null;
+  };
 
   return (
     <AppSheet title="Notifications" size="large" onClose={onClose}>

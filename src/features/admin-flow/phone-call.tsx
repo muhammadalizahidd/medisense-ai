@@ -125,7 +125,7 @@ export function PhoneCall({ state, onClose }: { state: FlowState; onClose: () =>
     onClose();
     const r = result.state.referrals[0];
     if (r?.pills.some((p) => p.label === "Possible duplicate"))
-      router.push(`/care/referrals/${r.id}/duplicate`);
+      router.push(`/care/intake?who=${r.id}`);
   };
   const sendForm = async () => {
     const phone = a.referrerPhone;
@@ -332,7 +332,7 @@ export function PhoneCall({ state, onClose }: { state: FlowState; onClose: () =>
                   The patient, or the person who decides for them, agrees to be referred
                 </span>
                 <span className="text-ink-700">
-                  Written consent follows by text and is signed before the first visit.
+                  Written consent is still signed before the first visit.
                 </span>
               </span>
             </label>

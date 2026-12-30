@@ -70,6 +70,28 @@ Plan and differences: `docs/patient-access-plan.md`.
 - **An account with no record** carries its own user id in `homeClientId`. Use `ownRecordId(user)` for the real record or null.
 - **Passwords** are temporary, shown to the admin once and passed on by hand. MRN sign-in ends for a patient once a password is issued.
 
+## The patient portal (built 29 Dec 2026)
+
+Plan, decisions and differences: `docs/patient-portal-plan.md`.
+
+- **Referring isn't family.** Whoever only refers a person sees nothing afterwards: no progress, no questions, no care. The team phones them and records the answer. Only "Add a family member", or a link staff approve, gives access.
+- **No prices, invoices or payments** in the portal or patient app, including API responses.
+- **Visits:** asking for one and asking to change one are requests an admin answers in Change requests. Cancelling is straight away, with the 48-hour notice shown first.
+- **One set of forms** for the website and phone app: `src/features/live/portal-forms.tsx`. Actions go through `POST /api/patient/portal`; a new one needs its scope in `ACTION_SCOPE` (`src/server/family.ts`).
+- **Website pages** (`portal-*-web.tsx`) use the admin screens' cards and layout in the portal's own colours.
+- **Layout** (30 Dec 2026, `docs/patient-portal-layout-plan.md`): four places across the top, Home, Visits, Care (plan, documents, therapy requests) and Messages, from `SECTIONS` in `portal-shell.tsx`, and along the bottom on phones. My family and Account are in the profile menu only. Old addresses redirect in `src/app/patient/[view]/page.tsx`. A panel with nothing in it is left out or offers the next step.
+
+## The admin side (rebuilt 30 Dec 2026)
+
+Plan, what moved and what retired: `docs/admin-layout-plan.md`.
+
+- **Eleven menu items at most.** Each opens a hub with tabs, from `hubs` and `hubTabs` in `src/lib/navigation.ts`. A new admin page joins a hub as a tab; don't add a menu item.
+- **One Intake page**, `/care/intake` (`src/features/admin-flow/intake/`). Adding a patient, typing in a referral, an email or fax, checking, approving and matching all happen there, set by the URL (`?who=<id>` or `new`, `?stage=`, `?add=`). Old referral addresses redirect to it. Never add another intake form or modal.
+- **Every figure is counted from records.** Caseloads and patient totals come from `withPeople` (`src/lib/admin-flow/caseloads.ts`), oversight and clinical records from `src/server/clinical-live.ts`. The 293 patients and per-therapist figures elsewhere in this file are for the sample screens only.
+- **No made-up records.** The sample loaders run only with `SAMPLE_DATA=on` (`src/server/sample-data.ts`); a new database starts with staff and settings alone. `withoutSamples` (`src/lib/admin-flow/without-samples.ts`) takes the starting records out of a saved workflow.
+- **Nothing pretends to send.** No email or text service is connected (decided 30 Dec 2026), so those messages say "Not sent". People are told in the app.
+- **Bank lines** come from the bank's CSV (`src/lib/live/bank-csv.ts`). Uploading a plan only files it.
+
 ## Next steps (agreed backlog)
 
 1. User adds one provider key to `.env.local`; confirm the `[medisense-ai] … is VALID` log line, then try an edited note.

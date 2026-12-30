@@ -17,7 +17,6 @@ import {
   monthName,
 } from "@/lib/admin-flow/time";
 import type { FlowState, MissedCase } from "@/lib/admin-flow/types";
-import { WorkCrumb } from "./change-requests";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -41,7 +40,6 @@ function Missed({ state }: { state: FlowState }) {
   const month = monthName(0);
   return (
     <div className="space-y-5">
-      <WorkCrumb page="Cancelled and did not attend" />
       <header>
         <h1 className="text-h1-compact font-bold text-ink-900">Cancelled and did not attend</h1>
         <p className="mt-1 text-body text-ink-700">
@@ -68,10 +66,10 @@ function Missed({ state }: { state: FlowState }) {
           </div>
         ))}
       </div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-200 border-collapse text-small">
+            <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Patient</th>

@@ -16,18 +16,31 @@ import {
   type Actor,
   type FlowAction,
 } from "./action-kit";
-import { suggestSlots, bookingChecks, firstName, patientOf, therapistOf } from "./derive";
+import {
+  adminsOf,
+  bookingChecks,
+  firstName,
+  firstPlace,
+  leadOf,
+  patientOf,
+  serviceToMatch,
+  suggestSlots,
+  therapistOf,
+  unmatched,
+  FIRST_VISIT_MIN,
+} from "./derive";
 import { isChildVisit, isFree, outsideHours, personBlock } from "./people";
 import { applyIntakeAction } from "./intake-actions";
 import { applyPeopleAction } from "./people-actions";
+import { applyPortalAction, bookedFrom, closeChangesFor, releaseHeld } from "./portal-actions";
 import { flagDuplicates, matchesFor } from "./referral-duplicates";
 import { queueMessage } from "./referrer-messages";
 import { addBusinessDays, clock, dayShort, isShortNotice, must, nowMin } from "./time";
 import { closeOffId } from "./roll";
 import {
-  ADMINS,
-  CLINICAL_LEAD,
-  ME,
+  PLACES,
+  SERVICE_NAME,
+  VISIT_TYPES,
   type AuditEvent,
   type ChangeKind,
   type Discipline,
@@ -63,7 +76,7 @@ function missedCase(
     patientId: v.patientId,
     patient: v.patient,
     program: v.program ?? "NDIS",
-    discipline: pt?.discipline ?? therapistOf(s, v.therapistId)?.discipline ?? "OT",
+    discipline: therapistOf(s, v.therapistId)?.discipline ?? pt?.discipline ?? "OT",
     therapistId: v.therapistId,
     contact: pt?.contact ?? { name: "Family", relation: "contact", phone: "", method: "call" },
     what,
@@ -107,9 +120,42 @@ function missedCase(
 /** Moves the current offer to the list of therapists already asked. */
 function endOffer(r: Referral, outcome: PastOffer["outcome"]) {
   if (!r.offer) return;
-  const { therapistId, reply, sentD } = r.offer;
-  r.pastOffers = [{ therapistId, outcome, reply, sentD, endedD: 0 }, ...(r.pastOffers ?? [])];
+  const { therapistId, reply, sentD, discipline } = r.offer;
+  r.pastOffers = [
+    { therapistId, outcome, reply, sentD, endedD: 0, discipline },
+    ...(r.pastOffers ?? []),
+  ];
 }
+
+/** How long a first visit is when nobody has said otherwise. */
+
+const offerOpen = (r: Referral) => r.offer?.status === "waiting" || r.offer?.status === "suggested";
+
+/** The visit already in a therapist's day at this time, if there is one. */
+const busyAt = (
+  s: FlowState,
+  therapistId: string,
+  at: { d: number; start: number },
+  length: number,
+  ignoreId?: string,
+) =>
+  s.visits.find(
+    (v) =>
+      v.therapistId === therapistId &&
+      v.d === at.d &&
+      v.id !== ignoreId &&
+      v.status !== "cancelled" &&
+      at.start < v.start + v.length &&
+      v.start < at.start + length,
+  );
+
+/** Files the form has already uploaded. */
+const filesIn = (v: unknown) =>
+  (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).flatMap((x) =>
+    typeof x?.id === "string" && typeof x.name === "string"
+      ? [{ id: x.id, name: x.name, size: String(x.size ?? "") }]
+      : [],
+  );
 
 export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
   switch (a.type) {
@@ -149,6 +195,19 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.stage = "needs-info";
       r.waitNote = `asked ${dayShort(0)} ${clock(nowMin())}`;
       r.activity.push({ text: `Asked for more info: ${str(a, "text")}`, d: 0, min: nowMin() });
+      // Someone who asked from their own account answers there.
+      if (r.request) return `Moved to Needs info. ${r.request.by} can answer in their account.`;
+      if (r.liveId) {
+        r.waitNote = "phone the referrer";
+        task(
+          s,
+          `Phone ${r.referrer.name} about ${fullName(r)}`,
+          r.owner ?? actor.name,
+          addBusinessDays(0, 1),
+          r.id,
+        );
+        return `Moved to Needs info. Phone ${r.referrer.name}${r.referrer.phone ? ` on ${r.referrer.phone}` : ""}, then record the answer.`;
+      }
       queueMessage(s, "info", r, {
         items: str(a, "text")
           .replace(/^please send:?\s*/i, "")
@@ -157,6 +216,18 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           .filter(Boolean),
       });
       return `Moved to Needs info. ${r.referrer.name} was asked.`;
+    }
+    case "referral.answer": {
+      const r = refOf(s, str(a, "id"));
+      if (r.stage !== "needs-info") throw new FlowError("Nothing is waiting for an answer");
+      const text = str(a, "text").trim();
+      if (!text) throw new FlowError("Write what they told you");
+      r.stage = "needs-review";
+      r.waitNote = undefined;
+      r.activity.push({ text: `Answer recorded by ${actor.name}: ${text}`, d: 0, min: nowMin() });
+      const call = `Phone ${r.referrer.name} about ${fullName(r)}`;
+      for (const t of s.tasks) if (!t.done && t.source === r.id && t.title === call) t.done = true;
+      return "Answer recorded. Back in Needs review.";
     }
     case "referral.decline": {
       const r = refOf(s, str(a, "id"));
@@ -186,6 +257,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       for (const item of decisions as Record<string, unknown>[]) {
         const svc = r.services.find((x) => x.discipline === item.discipline);
         if (!svc) continue;
+        // A service a therapist has already taken is settled; changing it is a change of therapist.
+        if (svc.therapistId) continue;
         const decision = item.decision;
         if (decision !== "accept" && decision !== "waitlist" && decision !== "decline") {
           throw new FlowError(`Choose a decision for ${svc.discipline}`);
@@ -201,7 +274,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           task(
             s,
             `Review ${fullName(r)}'s ${svc.discipline} waitlist`,
-            r.owner ?? ME,
+            r.owner ?? actor.name,
             svc.reviewD,
             r.id,
           );
@@ -209,15 +282,24 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       }
       const accepted = r.services.filter((x) => x.decision === "accept");
       if (accepted.length) {
-        r.stage = "ready";
-        r.acceptedD = 0;
-        r.acceptedMin = nowMin();
+        if (r.stage !== "matched" || !offerOpen(r))
+          r.stage = unmatched(r).length ? "ready" : "matched";
+        r.acceptedD ??= 0;
+        r.acceptedMin ??= nowMin();
         // Someone else may already have this name; only a match a person confirmed shares a record.
         const plain = `${r.first}-${r.last}`.toLowerCase().replace(/\s+/g, "-");
         const id =
           r.patientId ??
           (s.patients.some((x) => x.id === plain) ? `${plain}-${r.id.toLowerCase()}` : plain);
         r.patientId = id;
+        const back = s.patients.find((x) => x.id === id && x.status === "closed");
+        if (back) {
+          // Someone who had finished comes back as a new start, on the record they already have.
+          back.status = "needs-therapist";
+          back.therapistId = null;
+          back.discipline = must(accepted[0], "accepted service").discipline;
+          back.referralId = r.id;
+        }
         if (!s.patients.some((x) => x.id === id)) {
           s.patients.push({
             id,
@@ -254,8 +336,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         d: 0,
         min: nowMin(),
       });
-      const outcome =
-        r.stage === "ready" ? "accepted" : r.stage === "waitlisted" ? "waitlist" : "declined";
+      const outcome = accepted.length
+        ? "accepted"
+        : r.stage === "waitlisted"
+          ? "waitlist"
+          : "declined";
       if (bool(a, "send") || outcome === "declined")
         queueMessage(s, outcome, r, { text: optStr(a, "message") });
       audit(
@@ -277,7 +362,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (!form) throw new FlowError("The form is empty");
       const first = String(form.first ?? "").trim();
       const last = String(form.last ?? "").trim();
-      if (!first || !last) throw new FlowError("Add the participant's first and last name");
+      if (!first || !last) throw new FlowError("Add the patient's first and last name");
       const missing = Array.isArray(form.missing) ? (form.missing as string[]) : [];
       const services = Array.isArray(form.services)
         ? (form.services as Record<string, string>[])
@@ -285,6 +370,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const top = Math.max(142, ...s.referrals.map((r) => Number(r.id.slice(4)) || 0));
       const id = `REF-${String(top + 1).padStart(4, "0")}`;
       const draft = bool(a, "draft");
+      const fileKey = optStr(a, "fileKey") ?? "";
+      const added = fileKey ? filesIn(form.files) : [];
       const behaviours =
         typeof form.behaviours === "string" && form.behaviours ? form.behaviours : null;
       const typed = Object.entries(form).filter(
@@ -322,7 +409,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         receivedMin: typeof a.receivedMin === "number" ? a.receivedMin : nowMin(),
         stage: missing.length ? "needs-info" : "needs-review",
         // A website referral arrives with no owner; the inbox flags it until someone takes it.
-        owner: form.owner === null || form.owner === "" ? null : String(form.owner ?? ME),
+        owner: form.owner === null || form.owner === "" ? null : String(form.owner ?? actor.name),
         checks: (Array.isArray(form.checks)
           ? (form.checks as { label: string; ok: boolean }[])
           : []
@@ -369,10 +456,18 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
                 },
               ]),
         ],
-        documents: [],
+        documents: added.map((x) => ({
+          name: x.name,
+          meta: `${x.size} · added by ${actor.name}`,
+          kind: "file",
+          id: x.id,
+        })),
+        fileKeys: added.length ? [fileKey] : undefined,
       };
       const editId = optStr(a, "editId");
-      const existing = editId ? s.referrals.find((x) => x.id === editId) : undefined;
+      const uid = optStr(a, "uid");
+      // Pressing Save twice, or a retry, finds the one already made.
+      const existing = s.referrals.find((x) => (editId ? x.id === editId : !!uid && x.uid === uid));
       if (existing) {
         const keep = {
           id: existing.id,
@@ -386,7 +481,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
             existing.behaviours === r.behaviours && existing.risk === r.risk
               ? existing.clinicalCheck
               : undefined,
-          documents: existing.documents,
+          documents: [...existing.documents, ...r.documents],
+          fileKeys: [...new Set([...(existing.fileKeys ?? []), ...(r.fileKeys ?? [])])],
           patientId: existing.patientId,
           offer: existing.offer,
           entered: existing.entered,
@@ -403,8 +499,24 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           existing.stage === "needs-review" || existing.stage === "needs-info"
             ? r.stage
             : existing.stage;
+        // What was already decided about a service stays decided when its details are corrected.
+        const services = r.services.map((x) => {
+          const was = existing.services.find((y) => y.discipline === x.discipline);
+          if (!was) return x;
+          const { decision, reason, reviewD, therapistId } = was;
+          return { ...x, decision, reason, reviewD, therapistId };
+        });
+        for (const was of existing.services)
+          if (was.therapistId && !services.some((x) => x.discipline === was.discipline))
+            services.push(was);
+        const { told, acceptedD, acceptedMin, note } = existing;
         Object.assign(existing, r, keep, {
           stage,
+          services,
+          told,
+          acceptedD,
+          acceptedMin,
+          note,
           activity: [
             ...existing.activity,
             { text: `Referral edited by ${actor.name}`, d: 0, min: nowMin() },
@@ -417,7 +529,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       s.referrals.unshift(r);
       const own = optStr(a, "liveClientId");
       if (own) {
-        // Sent from the patient's own account, so who they are isn't in question.
+        // Sent from their own account, or found by an admin, so who they are isn't in question.
         r.liveClientId = own;
         r.patientId = s.patients.find((p) => p.liveClientId === own)?.id;
         r.notSame = [`record:${own}`];
@@ -437,7 +549,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const known =
         optStr(a, "editId") ?? s.referrals.find((x) => requestId && x.uid === requestId)?.id;
       const before = known ? refOf(s, known) : undefined;
-      if (before?.stage === "ready" || before?.stage === "matched")
+      if (before && (before.stage === "ready" || before.stage === "matched"))
         return `${before.first} is already a patient`;
       if (before?.stage === "declined") throw new FlowError("This referral was declined");
       const saved = applyAction(
@@ -448,6 +560,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           editId: known,
           uid: requestId,
           liveMatches: a.liveMatches,
+          liveClientId: a.liveClientId,
+          fileKey: a.fileKey,
           quiet: true,
         },
         actor,
@@ -482,13 +596,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       return `Recorded: ${firstName(r.bookingContact.name) || r.first} has been told`;
     }
     case "system.liveReferral": {
-      // The referrer acted on their tracking link: an answer moves Needs info on, a withdrawal closes it.
+      // The person who asked acted in their own account: an answer moves Needs info on, a withdrawal closes it.
       const r = s.referrals.find((x) => x.liveId === str(a, "liveId"));
       if (!r) return "Not in the inbox";
       const event = str(a, "event");
       if (event === "answered") {
         r.activity.push({
-          text: `Referrer answered: ${optStr(a, "text") ?? "documents sent"}`,
+          text: `Answered: ${optStr(a, "text") ?? "documents sent"}`,
           d: 0,
           min: nowMin(),
         });
@@ -500,7 +614,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       }
       if (event === "withdrawn") {
         r.stage = "declined";
-        r.activity.push({ text: "Withdrawn by the referrer", d: 0, min: nowMin() });
+        r.activity.push({ text: "Withdrawn by the person who sent it", d: 0, min: nowMin() });
         return "Withdrawn";
       }
       throw new FlowError("Unknown referral event");
@@ -513,20 +627,44 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const therapistId = str(a, "therapistId");
       const t = therapistOf(s, therapistId);
       if (!t) throw new FlowError("Choose a therapist");
-      const stop = personBlock(t, {
-        program: r.program,
-        child: r.age < 18,
-        place: "Home",
-        d: 1,
-      });
+      const asked = optStr(a, "discipline");
+      const svc = asked
+        ? r.services.find((x) => x.discipline === asked && x.decision === "accept")
+        : serviceToMatch(r);
+      if (!svc) throw new FlowError("Accept this service before offering it to a therapist");
+      if (svc.therapistId)
+        throw new FlowError(
+          `${therapistOf(s, svc.therapistId)?.name ?? "A therapist"} already has ${r.first}'s ${SERVICE_NAME[svc.discipline]}`,
+        );
+      if (t.discipline !== svc.discipline)
+        throw new FlowError(`${t.name} doesn't deliver ${SERVICE_NAME[svc.discipline]}`);
+      const place = (PLACES as string[]).includes(optStr(a, "place") ?? "")
+        ? (optStr(a, "place") as Place)
+        : firstPlace(r);
+      const visitType = VISIT_TYPES.find((x) => x === a.visitType) ?? "Assessment";
+      const length =
+        typeof a.length === "number" && a.length >= 15 && a.length <= 240
+          ? a.length
+          : FIRST_VISIT_MIN;
+      const stop = personBlock(t, { program: r.program, child: r.age < 18, place, d: 1 });
       if (stop) throw new FlowError(`${t.name} can't be offered this patient: ${stop}`);
       const times = (a.times as { d: number; start: number }[]) ?? [];
       const chosen = typeof a.chosen === "number" ? a.chosen : 0;
-      if (!times[chosen]) throw new FlowError("Choose a first-visit time");
+      const wanted = times[chosen];
+      if (!wanted) throw new FlowError("Choose a first-visit time");
+      const busy = busyAt(s, therapistId, wanted, length, r.offer?.visitId);
+      if (busy)
+        throw new FlowError(
+          `${t.name} already has a visit at ${clock(busy.start)} on ${dayShort(busy.d)}. Choose another time.`,
+        );
       const answerByD = addBusinessDays(0, 1);
       const open = r.offer;
-      if (open?.status === "accepted")
-        throw new FlowError(`${fullName(r)} already has a therapist and a first visit`);
+      if (open?.status === "accepted") {
+        // Offers from before services were matched one by one covered the whole referral.
+        if (!open.discipline)
+          throw new FlowError(`${fullName(r)} already has a therapist and a first visit`);
+        endOffer(r, "accepted");
+      }
       if (open?.status === "waiting" || open?.status === "suggested") {
         // The time held for the last therapist is given back before another is asked.
         s.visits = s.visits.filter((v) => v.id !== open.visitId);
@@ -543,6 +681,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         answerByD,
         answerByMin: nowMin() - 5,
         status: "waiting",
+        discipline: svc.discipline,
+        length,
+        place,
+        visitType,
+        sentBy: actor.name,
       };
       r.stage = "matched";
       const slot = must(times[chosen], "offer time");
@@ -553,9 +696,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         therapistId,
         d: slot.d,
         start: slot.start,
-        length: 90,
-        type: "Assessment",
-        place: "Home",
+        length,
+        type: visitType,
+        place,
         suburb: r.suburb,
         status: "offer",
         closedOff: false,
@@ -563,7 +706,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       });
       r.offer.visitId = visit.id;
       const pt = patientOf(s, r.patientId);
-      if (pt) pt.status = "offered";
+      if (pt && !pt.therapistId) pt.status = "offered";
       r.activity.push({ text: `Offer sent to ${t.name}`, d: 0, min: nowMin() });
       notify(
         s,
@@ -581,21 +724,40 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       mine(actor, o.therapistId);
       if (o.status !== "waiting" && o.status !== "suggested")
         throw new FlowError("This offer has already been answered");
-      o.status = "accepted";
       const v = o.visitId ? s.visits.find((x) => x.id === o.visitId) : undefined;
+      // Something else may have been booked since the offer was sent.
+      const busy = v && busyAt(s, o.therapistId, v, v.length, v.id);
+      if (busy)
+        throw new FlowError(
+          `You now have another visit at ${clock(busy.start)} on ${dayShort(busy.d)}. Decline this offer and ask admin for another time.`,
+        );
+      o.status = "accepted";
       if (v) {
         v.status = "booked";
         v.offerUntil = undefined;
         v.bookedBy = actor.name;
         v.bookedD = 0;
-        v.label = "Assessment · first visit";
+        v.label = `${v.type} · first visit`;
       }
       const pt = patientOf(s, r.patientId);
       if (pt) {
-        pt.therapistId = o.therapistId;
+        // Their first therapist stays the main one; another service has its own visits.
+        pt.therapistId ??= o.therapistId;
         pt.status = "active";
       }
       const t = therapistOf(s, o.therapistId);
+      const svc = r.services.find((x) => x.discipline === (o.discipline ?? t?.discipline));
+      if (svc) svc.therapistId = o.therapistId;
+      if (o.discipline && unmatched(r).length) {
+        r.stage = "ready";
+        r.activity.push({
+          text: `${unmatched(r)
+            .map((x) => SERVICE_NAME[x.discipline])
+            .join(" and ")} still needs a therapist`,
+          d: 0,
+          min: nowMin(),
+        });
+      }
       if (t) {
         t.room = Math.max(0, t.room - 1);
         t.caseload += 1;
@@ -628,7 +790,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         fullName(r),
         v ? `First visit ${dayShort(v.d)} ${clock(v.start)}` : "",
       );
-      return `${r.first} is booked and in My patients. ${r.bookingContact.name ? firstName(r.bookingContact.name) : "The family"} gets a text.`;
+      return `${r.first} is booked and in My patients. Their account now shows your name and the time.`;
     }
     case "offer.decline": {
       const r = refOf(s, str(a, "id"));
@@ -644,7 +806,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       r.stage = "ready";
       s.visits = s.visits.filter((v) => v.id !== r.offer?.visitId);
       const pt = patientOf(s, r.patientId);
-      if (pt) pt.status = "needs-therapist";
+      if (pt && !pt.therapistId) pt.status = "needs-therapist";
       r.activity.push({ text: `Offer declined: ${reason}. Back with admin.`, d: 0, min: nowMin() });
       notify(s, "admin", "Offer declined", `${fullName(r)}: ${reason}`);
       return "Declined. The offer went back to admin.";
@@ -718,6 +880,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         if (pt.dva) pt.dva.used += 1;
       }
       const first = must(made[0], "booked visit");
+      const fromBooking = optStr(a, "bookingId");
+      if (fromBooking) bookedFrom(s, fromBooking, first, made.length);
       const t = therapistOf(s, input.therapistId);
       if (bool(a, "tellTherapist")) {
         notify(
@@ -727,7 +891,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           `${pt.name} · ${dayShort(first.d)} ${clock(first.start)}${optStr(a, "note") ? ` · ${optStr(a, "note")}` : ""}`,
         );
       }
-      if (bool(a, "textFamily"))
+      // Someone who asked for this visit always hears that it is booked.
+      if (bool(a, "textFamily") || fromBooking)
         notify(
           s,
           patientId,
@@ -739,7 +904,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         const c = s.changes.find((x) => x.id === fromChange);
         if (c) {
           c.status = "done";
+          c.doneD = 0;
           c.outcome = `Booked ${dayShort(first.d)} ${clock(first.start)}`;
+          releaseHeld(s, c);
         }
       }
       const fromMissed = optStr(a, "missedId");
@@ -791,7 +958,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const change = changeId ? s.changes.find((x) => x.id === changeId) : undefined;
       if (change) {
         change.status = "done";
+        change.doneD = 0;
         change.outcome = `Moved to ${dayShort(d)} ${clock(start)}`;
+        releaseHeld(s, change);
       }
       s.doneToday += 1;
       return `${v.patient} moved to ${dayShort(d)} ${clock(start)}`;
@@ -824,6 +993,13 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         "Visit moved to a colleague",
         `${v.patient} · ${dayShort(v.d)} ${clock(v.start)} · now with ${t.name}`,
       );
+      if (v.patientId)
+        notify(
+          s,
+          v.patientId,
+          "Your visit is with someone else",
+          `${dayShort(v.d)} ${clock(v.start)} · now with ${t.name}`,
+        );
       return `${v.patient} is now with ${t.name}`;
     }
     case "visit.cancel": {
@@ -831,6 +1007,9 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const reason = str(a, "reason");
       v.status = "cancelled";
       v.closedOff = true;
+      closeChangesFor(s, v.id);
+      if (v.patientId)
+        notify(s, v.patientId, "Visit cancelled", `${dayShort(v.d)} ${clock(v.start)}`);
       missedCase(s, v, "cancelled", reason, actor.name);
       notify(
         s,
@@ -846,18 +1025,27 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const what = str(a, "what") === "dna" ? "dna" : "cancelled";
       v.status = what;
       v.closedOff = true;
+      closeChangesFor(s, v.id);
       s.closeOff = s.closeOff.filter((c) => c.id !== closeOffId(v.id));
       missedCase(s, v, what, str(a, "reason"), actor.name);
       return "Recorded";
     }
     case "visit.resend": {
       const v = visitOf(s, str(a, "visitId"));
-      return `Service agreement sent again to ${patientOf(s, v.patientId)?.contact.name ?? "the family"}`;
+      if (!v.patientId) throw new FlowError("This visit has no patient record yet");
+      notify(
+        s,
+        v.patientId,
+        "Your service agreement is waiting",
+        "Please read and sign it before the second visit. It's in Care, under Documents.",
+      );
+      return `${patientOf(s, v.patientId)?.contact.name ?? "The family"} was reminded in the app`;
     }
     case "visit.message": {
       const v = visitOf(s, str(a, "visitId"));
-      if (v.patientId) notify(s, v.patientId, "Message from Medisense", str(a, "text"));
-      return "Message sent";
+      if (!v.patientId) throw new FlowError("This visit has no patient record yet");
+      notify(s, v.patientId, "Message from Medisense", str(a, "text"));
+      return "Message sent in the app";
     }
     case "visit.closeOff": {
       const v = visitOf(s, str(a, "visitId"));
@@ -888,6 +1076,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const visitId = optStr(a, "visitId");
       const v = visitId ? s.visits.find((x) => x.id === visitId) : undefined;
       if (v) mine(actor, v.therapistId);
+      if (
+        v &&
+        s.changes.some((c) => c.visitId === v.id && (c.status === "new" || c.status === "waiting"))
+      )
+        throw new FlowError("There's already a request open for this visit");
       const pt = patientOf(s, optStr(a, "patientId") ?? v?.patientId);
       const words = str(a, "words");
       const label: Record<ChangeKind, string> = {
@@ -898,25 +1091,29 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         cancel: "Cancel",
       };
       const t = therapistOf(s, v?.therapistId ?? pt?.therapistId);
+      const therapistId = t?.id ?? v?.therapistId ?? pt?.therapistId ?? "";
       const id = uid("CR");
       s.changes.unshift({
         id,
         patientId: pt?.id,
         patient: pt?.name ?? v?.patient ?? "Patient",
         program: pt?.program ?? v?.program ?? "NDIS",
-        discipline: pt?.discipline ?? t?.discipline ?? "OT",
-        therapistId: t?.id ?? "sarah-thompson",
+        discipline: t?.discipline ?? pt?.discipline ?? "OT",
+        therapistId,
         kind,
         summary: label[kind],
         detail: v
           ? `${dayShort(v.d)} ${clock(v.start)} ${v.place.toLowerCase()} visit · ${words.slice(0, 40)}`
           : words.slice(0, 60),
         from: {
-          name:
-            optStr(a, "fromName") ?? (actor.role === "family" && pt ? pt.contact.name : actor.name),
+          name: optStr(a, "fromName") ?? actor.name,
           relation:
             optStr(a, "fromRelation") ??
-            (actor.role === "therapist" ? "therapist" : (pt?.contact.relation ?? "family")),
+            (actor.role === "therapist"
+              ? "therapist"
+              : pt && actor.name === pt.name
+                ? "patient"
+                : (pt?.contact.relation ?? "family")),
           via: optStr(a, "via") ?? (actor.role === "therapist" ? "Therapist" : "Patient app"),
         },
         words,
@@ -937,13 +1134,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         options:
           kind === "cancel"
             ? []
-            : suggestSlots(
-                s,
-                t?.id ?? "sarah-thompson",
-                (v?.d ?? 0) + 1,
-                v?.length ?? 60,
-                v?.start ?? 15 * 60,
-              ),
+            : suggestSlots(s, therapistId, (v?.d ?? 0) + 1, v?.length ?? 60, v?.start ?? 15 * 60),
       });
       if (v) v.changeRequested = true;
       notify(s, "admin", "New change request", `${pt?.name ?? v?.patient}: ${label[kind]}`);
@@ -981,6 +1172,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           place: c.booked.place,
           status: "held",
           closedOff: false,
+          forChange: c.id,
           heldFor: `${firstName(c.patient)} · ${n + 1} of ${picks.length}`,
         });
       });
@@ -1013,6 +1205,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (c.kind === "cancel") {
         // A confirmed cancellation leaves this list for Cancelled and did not attend.
         c.status = "done";
+        c.doneD = 0;
         c.outcome = "Cancellation confirmed";
         if (v0 && v0.status === "booked")
           applyAction(
@@ -1041,9 +1234,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           });
         if (stop) throw new FlowError(`${next.name} can't take this visit: ${stop}`);
       }
-      s.visits = s.visits.filter(
-        (x) => !(x.status === "held" && x.patientId === c.patientId && x.patient === c.patient),
-      );
+      releaseHeld(s, c);
       if (v) {
         v.d = o.d;
         v.start = o.start;
@@ -1053,6 +1244,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         if (next) v.therapistId = next.id;
       }
       c.status = "done";
+      c.doneD = 0;
       c.outcome = `Moved to ${dayShort(o.d)} ${clock(o.start)}${v && v.therapistId !== c.therapistId ? ` with ${therapistOf(s, v.therapistId)?.name ?? ""}` : ""}`;
       notify(s, c.therapistId, "Visit changed", `${c.patient} · ${c.outcome}`);
       if (c.patientId) notify(s, c.patientId, "Your visit changed", c.outcome);
@@ -1062,13 +1254,18 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
     case "change.pick": {
       const c = s.changes.find((x) => x.id === str(a, "id"));
       if (!c) throw new FlowError("Request not found");
+      if (c.status !== "waiting") throw new FlowError("This request has already been answered");
+      if (!c.offered?.includes(num(a, "option")))
+        throw new FlowError("Choose one of the times we offered");
       return applyAction(s, { type: "change.book", id: c.id, option: num(a, "option") }, actor);
     }
     case "change.decline": {
       const c = s.changes.find((x) => x.id === str(a, "id"));
       if (!c) throw new FlowError("Request not found");
       c.status = "declined";
+      c.doneD = 0;
       c.outcome = optStr(a, "reason") ?? "Declined";
+      releaseHeld(s, c);
       const v = s.visits.find((x) => x.id === c.visitId);
       if (v) v.changeRequested = false;
       if (c.patientId) notify(s, c.patientId, "Change request answered", c.outcome);
@@ -1094,7 +1291,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         m.status = "on-hold";
         m.holdUntilD = until;
         m.next = { title: `Review on ${dayShort(until)}`, sub: "Call the family" };
-        task(s, `Review ${m.patient} (on hold)`, ME, until, m.id);
+        task(s, `Review ${m.patient} (on hold)`, actor.name, until, m.id);
       } else if (outcome === "close") {
         m.status = "closed";
         m.outcome = "Referral closed";
@@ -1157,7 +1354,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       const i = s.incidents.find((x) => x.id === str(a, "id"));
       if (!i) throw new FlowError("Not found");
       i.status = "escalated";
-      i.holder = `Escalated to ${CLINICAL_LEAD}`;
+      i.holder = `Escalated to ${leadOf(s)}`;
       notify(s, "lead", "Incident escalated", `${i.patient}: ${i.title}`);
       audit(
         s,
@@ -1169,13 +1366,55 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         "Sent to the clinical lead for a decision",
       );
       s.doneToday += 1;
-      return `Escalated to ${CLINICAL_LEAD}`;
+      return `Escalated to ${leadOf(s)}`;
     }
     case "incident.remind": {
       const i = s.incidents.find((x) => x.id === str(a, "id"));
       if (!i) throw new FlowError("Not found");
       notify(s, "lead", "Reminder", `${i.patient}: ${i.title}`);
       return "Reminder sent to the clinical lead";
+    }
+    case "incident.decide": {
+      if (!actor.canTriage) throw new FlowError("Only the clinical lead can decide this");
+      const i = s.incidents.find((x) => x.id === str(a, "id"));
+      if (!i) throw new FlowError("Not found");
+      const reportable = str(a, "reportable") === "yes" ? "yes" : "no";
+      i.reportable = reportable;
+      i.reportableNote = `${reportable === "yes" ? "NDIS to be notified" : "Decided"} · ${actor.name} · ${dayShort(0)}`;
+      i.holder = actor.name;
+      // A reportable one stays open until someone records that the NDIS was notified.
+      i.status = reportable === "yes" ? "open" : "closed";
+      audit(
+        s,
+        actor,
+        reportable === "yes" ? "NDIS reportable" : "Closed",
+        reportable === "yes" ? "over" : "healthy",
+        `Incident report ${i.id}`,
+        i.patient,
+        str(a, "note"),
+      );
+      s.doneToday += 1;
+      return reportable === "yes"
+        ? "Recorded as reportable. Notify the NDIS Commission within 24 hours."
+        : "Recorded as not reportable and closed";
+    }
+    case "incident.notified": {
+      if (!actor.canTriage) throw new FlowError("Only the clinical lead can record this");
+      const i = s.incidents.find((x) => x.id === str(a, "id"));
+      if (!i || i.reportable !== "yes") throw new FlowError("Not found");
+      i.status = "closed";
+      i.reportableNote = `NDIS notified · ${actor.name} · ${dayShort(0)}`;
+      audit(
+        s,
+        actor,
+        "NDIS notified",
+        "healthy",
+        `Incident report ${i.id}`,
+        i.patient,
+        str(a, "note"),
+      );
+      s.doneToday += 1;
+      return "Recorded and closed";
     }
     case "clinical.remind":
     case "clinical.escalate":
@@ -1196,13 +1435,11 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       if (a.type === "clinical.escalate") {
         if (load) load.reminded = "Clinical lead told";
         notify(s, "lead", "Escalated", `${t?.name}: overdue clinical work`);
-        return `Escalated to ${CLINICAL_LEAD}`;
+        return `Escalated to ${leadOf(s)}`;
       }
       const to = therapistOf(s, str(a, "to"));
       if (load && to) {
         const moved = load.items.filter((x) => x.kind === "task");
-        load.items = load.items.filter((x) => x.kind !== "task");
-        load.tasks = 0;
         notify(
           s,
           to.id,
@@ -1236,8 +1473,8 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         patient,
         detail,
       );
-      if (kind === "remind")
-        notify(s, optStr(a, "therapistId") ?? "sarah-thompson", "Reminder from admin", detail);
+      const remind = optStr(a, "therapistId");
+      if (kind === "remind" && remind) notify(s, remind, "Reminder from admin", detail);
       return kind === "export"
         ? "Export ready · recorded in the audit log"
         : kind === "send"
@@ -1245,97 +1482,6 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
           : "Reminder sent";
     }
 
-    /* Patient app requests. */
-    case "app.create": {
-      const pt = patientOf(s, str(a, "patientId"));
-      if (!pt) throw new FlowError("Patient not found");
-      const kind = str(a, "kind") as "health" | "contact" | "address";
-      const words = str(a, "words");
-      s.appRequests.unshift({
-        id: uid("AR"),
-        patientId: pt.id,
-        patient: pt.name,
-        program: pt.program,
-        discipline: pt.discipline,
-        therapistId: pt.therapistId ?? "sarah-thompson",
-        kind,
-        summary: words.slice(0, 50),
-        from: { name: actor.name, relation: pt.contact.relation },
-        receivedD: 0,
-        receivedMin: nowMin(),
-        words,
-        now: {
-          label:
-            kind === "health"
-              ? "On file"
-              : kind === "address"
-                ? "Address on file"
-                : "Contact on file",
-          value:
-            kind === "address"
-              ? pt.address
-              : kind === "contact"
-                ? pt.contact.phone
-                : "None recorded",
-        },
-        after: words,
-        goes:
-          kind === "health"
-            ? [
-                {
-                  icon: "file",
-                  text: `Added to ${firstName(pt.name)}'s health and safety details, marked reported by family`,
-                },
-                { icon: "bell", text: "The therapist must read it before the next visit" },
-                { icon: "lock", text: "The therapist decides if anything changes clinically" },
-              ]
-            : [{ icon: "file", text: "Updated everywhere this is used" }],
-        status: "new",
-      });
-      return "Sent. Nothing changes until the Medisense team approves it.";
-    }
-    case "app.decide": {
-      const r = s.appRequests.find((x) => x.id === str(a, "id"));
-      if (!r) throw new FlowError("Not found");
-      const decision = str(a, "decision");
-      if (decision === "decline") {
-        const reason = str(a, "reason");
-        if (!reason.trim()) throw new FlowError("A reason is required");
-        r.status = "declined";
-      } else if (decision === "ask") {
-        r.status = "asked";
-        if (r.patientId)
-          notify(
-            s,
-            r.patientId,
-            "Question from Medisense",
-            optStr(a, "reason") ?? "Can you tell us more?",
-          );
-        return `Asked ${firstName(r.from.name)}`;
-      } else {
-        r.status = "approved";
-        const pt = patientOf(s, r.patientId);
-        if (pt && r.kind === "health") {
-          pt.healthInfo = [...(pt.healthInfo ?? []), { text: r.after, d: 0, read: false }];
-          notify(s, r.therapistId, "New health info", `${pt.name}: ${r.after}`);
-        }
-        if (pt && r.kind === "address") pt.address = r.after;
-        if (pt && r.kind === "contact") pt.contact = { ...pt.contact, phone: r.after };
-      }
-      if (r.patientId)
-        notify(
-          s,
-          r.patientId,
-          decision === "decline" ? "Request declined" : "Request approved",
-          r.summary,
-        );
-      s.doneToday += 1;
-      return decision === "decline"
-        ? "Declined. The family is told why."
-        : r.kind === "health"
-          ? `Approved and sent to ${firstName(therapistOf(s, r.therapistId)?.name ?? "the therapist")}`
-          : "Approved. The record is updated.";
-    }
     case "health.read": {
       const pt = patientOf(s, str(a, "patientId"));
       if (!pt) throw new FlowError("Not found");
@@ -1394,7 +1540,7 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
         return `Done: ${t.title}`;
       }
       const owner = str(a, "owner");
-      if (!(ADMINS as readonly string[]).includes(owner)) throw new FlowError("Choose an owner");
+      if (!adminsOf(s).includes(owner)) throw new FlowError("Choose an owner");
       t.owner = owner;
       audit(s, actor, "Task assigned", "neutral", t.id, t.patient ?? "", `${t.title} · ${owner}`);
       return `${owner} now owns “${t.title}”`;
@@ -1425,6 +1571,10 @@ export function applyAction(s: FlowState, a: FlowAction, actor: Actor): string {
       return "";
     }
     default:
-      return applyIntakeAction(s, a, actor, applyAction) ?? applyPeopleAction(s, a, actor);
+      return (
+        applyPortalAction(s, a, actor) ??
+        applyIntakeAction(s, a, actor, applyAction) ??
+        applyPeopleAction(s, a, actor)
+      );
   }
 }

@@ -1573,15 +1573,6 @@ async function patientChat(u: UserDoc, text: string) {
           (g) => `[Goal] ${g.title}: started ${g.baseline}, now ${g.current}, aim ${g.target}`,
         ),
       ),
-      ...p.invoices
-        .filter((i) => i.due > 0)
-        .map(
-          (i) => `[Invoice ${i.number}] ${i.status}, $${i.due.toFixed(2)} due, payer ${i.payer}`,
-        ),
-      ...p.referrals.map(
-        (r) =>
-          `[Referral ${r.ref}] ${r.status}${r.actionNeeded ? `; action needed: ${r.actionNeeded}` : ""}`,
-      ),
       ...p.documents.slice(0, 5).map((d) => `[Document] ${d.title} (${d.kind}, ${d.date})`),
     ];
     const out = await aiIf<{
@@ -1592,7 +1583,7 @@ async function patientChat(u: UserDoc, text: string) {
     }>(
       c,
       "patient-assistant",
-      "You are the Medisense patient assistant. Answer ONLY from the facts listed, in simple language, in 1 to 3 sentences. Cite the bracketed labels you used in 'sources'. If the facts don't answer it, outcome 'No authorised source' and say you can't verify that and offer to send it to the care team. Never diagnose, never give medical advice, never change treatment, never reveal clinical notes. 'actions' may include: visits, care, documents, payments, messages, concern, upload (use upload when a referral needs a missing document). outcome is one of Answered, Needs clarification, No authorised source, Human review.",
+      "You are the Medisense patient assistant. Answer ONLY from the facts listed, in simple language, in 1 to 3 sentences. Cite the bracketed labels you used in 'sources'. If the facts don't answer it, outcome 'No authorised source' and say you can't verify that and offer to send it to the care team. Never diagnose, never give medical advice, never change treatment, never reveal clinical notes. If they ask about prices, invoices or payments, say those aren't shown here and to call 07 3000 4100. 'actions' may include: visits, care, documents, requests, messages, concern, upload (use upload when they want to send a document; use requests when they want therapy for themselves or a family member). outcome is one of Answered, Needs clarification, No authorised source, Human review.",
       `Facts:\n${facts.join("\n") || "none"}\n\nQuestion: ${text}`,
       obj({ answer: str, outcome: str, sources: strs, actions: strs }),
       "patient_assistant",
@@ -1601,8 +1592,8 @@ async function patientChat(u: UserDoc, text: string) {
       visits: "View appointments",
       care: "Open my plan",
       documents: "Open documents",
-      upload: "Upload the missing document",
-      payments: "Open payments",
+      upload: "Send a document",
+      requests: "Request therapy",
       messages: "Message my care team",
       concern: "Report a concern",
     };

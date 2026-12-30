@@ -209,10 +209,14 @@ export const therapyCounts = (s: FlowState, visits: Visit[]) =>
 /** Active patients by program. A caseload has no setting, so that filter doesn't change it. */
 export function programCounts(s: FlowState, f: Filters, visits: Visit[]) {
   const list = therapistsIn(s, f);
+  const ids = new Set(list.map((t) => t.id));
+  const seen = s.people?.filter((p) => p.therapistIds.some((id) => ids.has(id)));
   return PROGRAMS.filter((p) => f.program === "all" || p === f.program).map((program) => ({
     program,
     visits: visits.filter((v) => v.program === program).length,
-    patients: list.reduce((n, t) => n + (t.mix.find((m) => m.program === program)?.n ?? 0), 0),
+    patients: seen
+      ? seen.filter((p) => p.program === program).length
+      : list.reduce((n, t) => n + (t.mix.find((m) => m.program === program)?.n ?? 0), 0),
   }));
 }
 export const patientTotal = (s: FlowState, f: Filters) =>
@@ -396,8 +400,8 @@ function liveRow(s: FlowState, r: Referral): FunnelRow {
     firstVisitD: visited ? visit?.d : undefined,
     href:
       r.stage === "matched" || r.stage === "ready"
-        ? `/care/referrals/${r.id}/match`
-        : `/care/referrals/${r.id}`,
+        ? `/care/intake?who=${r.id}`
+        : `/care/intake?who=${r.id}`,
   };
 }
 
@@ -652,7 +656,7 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
       id: "offers",
       label: "Offer waiting",
       group: "waiting",
-      href: "/care/referrals",
+      href: "/care/intake",
       items: s.referrals
         .filter(
           (r) =>
@@ -663,7 +667,7 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
           id: r.id,
           title: `${r.first} ${r.last}`,
           sub: `Offered to ${name(r.offer?.therapistId ?? "")} · answer by ${dayShort(r.offer?.answerByD ?? 0)}`,
-          href: `/care/referrals/${r.id}/match`,
+          href: `/care/intake?who=${r.id}`,
         })),
     },
   ];
@@ -698,7 +702,7 @@ export function todayStatus(s: FlowState, f: Filters, opens: Opens = opensAll) {
   const incidents = items("incidents").filter((i) => decide.has(i.id));
   // A referral must have an owner within 1 business day.
   const noOwner =
-    isNarrowed(f) || !opens("/care/referrals")
+    isNarrowed(f) || !opens("/care/intake")
       ? []
       : s.referrals
           .filter(
@@ -711,7 +715,7 @@ export function todayStatus(s: FlowState, f: Filters, opens: Opens = opensAll) {
             id: r.id,
             title: `${r.first} ${r.last}`,
             sub: `Referral with no owner · waiting ${businessDaysBetween(r.receivedD, 0)} business days`,
-            href: `/care/referrals/${r.id}`,
+            href: `/care/intake?who=${r.id}`,
           }));
   const unwell = items("unwell");
   const late = items("not-started");
@@ -765,7 +769,7 @@ export function searchFlow(s: FlowState, text: string, opens: Opens = opensAll):
         id: `r-${r.id}`,
         label: `${r.first} ${r.last}`,
         sub: `Referral ${r.id} · ${STAGE_WORDS[r.stage]}`,
-        href: `/care/referrals/${r.id}`,
+        href: `/care/intake?who=${r.id}`,
       })),
     ...s.therapists
       .filter((t) => has(t.name))

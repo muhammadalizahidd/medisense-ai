@@ -14,6 +14,7 @@ import { collections } from "./db";
 import { isAway } from "./matching";
 import {
   addBusinessHours,
+  NO_SERVICE,
   brisbaneKey,
   inQuietHours,
   insertTask,
@@ -1645,19 +1646,14 @@ export async function scanAll(force = false) {
 
 export const lastScan = () => (g.__opsScan?.at ? new Date(g.__opsScan.at).toISOString() : null);
 
-/** Messages held for quiet hours go out once the window ends (simulated). */
+/** Messages held for quiet hours are released once the window ends, to wait for a service. */
 async function releaseQuiet(ctx: Ctx) {
   if (inQuietHours(ctx.now, ctx.settings)) return 0;
   const { opsMessages } = await collections();
   const held = await opsMessages.find({ state: "Queued", reason: /quiet hours/ }).toArray();
   for (const m of held) {
-    m.state = "Delivered";
-    m.attempts += 1;
-    m.reason = "";
-    m.history.push(
-      { at: ctx.now, state: "Sent", note: "Quiet hours ended: sent (simulated)" },
-      { at: ctx.now, state: "Delivered", note: "Delivered (simulated)" },
-    );
+    m.reason = NO_SERVICE;
+    m.history.push({ at: ctx.now, state: "Queued", note: `Quiet hours ended. ${NO_SERVICE}` });
     await opsMessages.replaceOne({ _id: m._id }, m);
   }
   return held.length;

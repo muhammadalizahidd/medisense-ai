@@ -93,8 +93,8 @@ function Board({ state }: { state: FlowState }) {
         </div>
         <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <HeaderSearch state={state} opens={opens} />
-          {opens("/care/referrals/new") && (
-            <ButtonLink href="/care/referrals/new" className="h-11">
+          {opens("/care/intake?who=new") && (
+            <ButtonLink href="/care/intake?who=new" className="h-11">
               <Inbox className="size-4" aria-hidden="true" />
               Add referral
             </ButtonLink>
@@ -304,7 +304,7 @@ function Strip({ state, f }: Part) {
     {
       icon: Users,
       tile: "bg-program-workers-bg text-program-workers",
-      label: "Active patients",
+      label: "Patients in care",
       value: n.patients,
       sub:
         n.newPatients > 0 ? (
@@ -509,7 +509,7 @@ function Programs({ state, f }: Part) {
     <Card
       icon={Wallet}
       title="Programs"
-      sub={`Visits ${periodWords(f)} · active patients${f.setting === "all" ? "" : " in every setting"}`}
+      sub={`Visits ${periodWords(f)} · patients in care${f.setting === "all" ? "" : " in every setting"}`}
     >
       <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {PROGRAM_ORDER.flatMap((p) => rows.find((r) => r.program === p) ?? []).map((r) => {
@@ -566,7 +566,7 @@ function Referrals({ state, f, opens }: Gated) {
       title="Referrals"
       sub={`Last 30 days${r.daysToVisit === null ? "" : ` · ${r.daysToVisit} business days to first visit`}`}
       link={{
-        href: opens("/care/referrals") ? "/care/referrals" : listHref(f, { show: "referrals" }),
+        href: opens("/care/intake") ? "/care/intake" : listHref(f, { show: "referrals" }),
         label: "Referrals",
         about: "Open Referrals",
       }}
@@ -600,11 +600,11 @@ function Referrals({ state, f, opens }: Gated) {
           <li key={x.stage} className="flex-auto">
             <Link
               href={
-                isNarrowed(f) || !opens("/care/referrals")
+                isNarrowed(f) || !opens("/care/intake")
                   ? listHref(f, { show: "referrals", open: x.stage })
                   : x.stage === "matched"
                     ? listHref(f, { show: "need", id: "offers" })
-                    : `/care/referrals?stage=${x.stage}`
+                    : `/care/intake?stage=${x.stage}`
               }
               className="block rounded-control border border-border bg-sunken px-3 py-2 text-small whitespace-nowrap text-ink-700 hover:no-underline hover:shadow-lift"
             >

@@ -135,7 +135,7 @@ export function AgreementPublic({ token }: { token: string }) {
       <AgreementDocument a={a} />
 
       {open && (
-        <section className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+        <section className="overflow-hidden rounded-card border border-border bg-surface">
           <div className="grid gap-px bg-border sm:grid-cols-3">
             {(
               [
@@ -194,7 +194,7 @@ export function AgreementPublic({ token }: { token: string }) {
                   </Tick>
                   <p className="flex items-center gap-2 text-caption text-ink-500">
                     <ShieldCheck className="size-3.5" aria-hidden="true" /> Your name, role, the
-                    time and this version number are recorded. This prototype simulates e-signature.
+                    time and this version number are recorded.
                   </p>
                   <Button
                     variant="primary"

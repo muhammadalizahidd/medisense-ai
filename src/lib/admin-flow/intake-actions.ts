@@ -86,6 +86,7 @@ function mergeInto(ex: Referral, r: Referral, take: Set<string>, actor: Actor) {
   const added = r.services.filter((x) => !ex.services.some((y) => y.discipline === x.discipline));
   ex.services.push(...added);
   ex.documents.push(...r.documents);
+  ex.fileKeys = [...new Set([...(ex.fileKeys ?? []), ...(r.fileKeys ?? [])])];
   ex.emailId ??= r.emailId;
   ex.comments = [ex.comments, r.comments].filter(Boolean).join("\n") || undefined;
   const left = rows.filter((x) => x.result === "Different" && !take.has(x.key));

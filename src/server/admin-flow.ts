@@ -1,9 +1,11 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import type { ObjectId } from "mongodb";
 import { after } from "next/server";
 import { applyAction, FlowError, type Actor, type FlowAction } from "@/lib/admin-flow/actions";
 import { rollForward } from "@/lib/admin-flow/roll";
 import { seedFlow } from "@/lib/admin-flow/seed";
+import { withoutSamples } from "@/lib/admin-flow/without-samples";
 import { needsYouToday, oversightCounts, referralCounts } from "@/lib/admin-flow/derive";
 import { canAct, readsHrReasons } from "@/lib/admin-flow/permissions";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
@@ -15,6 +17,7 @@ import type { FlowState, LiveMatch, Referral, Therapist } from "@/lib/admin-flow
 import { collections, DatabaseUnavailable, getDb } from "./db";
 import { mustScope, scopeAllows } from "./family";
 import { notify, publish } from "./live";
+import { savePatientDetails } from "./patient-details";
 import { can, heldPermissions, staffWithPermission } from "./permissions";
 import { createInvited, syncPeople } from "./people-live";
 import { UserFacingError } from "./http";
@@ -28,8 +31,11 @@ import {
   receiveEmail,
   sendWaiting,
   tryAiRead,
+  carryIntakeFiles,
+  keepFiles,
   type EmailInput,
 } from "./referral-inbox";
+import { clinicalChanged, clinicalLive, moveOverdueTasks, withClinical } from "./clinical-live";
 import { acceptPatient, isRealReferral, LoginQuestion, type Accepted } from "./acceptance";
 import { openPracticeVisit, syncVisits } from "./visits-live";
 import { serverLog } from "./log";
@@ -45,7 +51,10 @@ import type { ReferralStatus } from "@/lib/live/referral";
 type Doc = { _id: string; state: FlowState; rev: number; updatedAt: Date };
 /** Not the older "state" document: earlier versions of the app rebuild that one every day. */
 const ID = "live";
-const memory = globalThis as typeof globalThis & { __medisenseFlow?: FlowState };
+const memory = globalThis as typeof globalThis & {
+  __medisenseFlow?: FlowState;
+  __medisenseTeam?: { at: number; team: FlowState["team"] };
+};
 
 /** Without a database configured at all, the workflow runs in this server's memory. */
 const hasDatabase = () => !!(process.env.CONNECTION_STRING ?? process.env.MONGODB_URI);
@@ -75,7 +84,8 @@ async function readSaved(): Promise<FlowState> {
   const head = await col.findOne({ _id: ID }, { projection: { rev: 1 } });
   if (cached && head && head.rev === cached.rev) return cached;
   if (!head) {
-    const state = { ...(await withLiveReferrals(seedFlow())), rev: 1 };
+    const start = loadsSamples() ? seedFlow() : withoutSamples(seedFlow());
+    const state = { ...(await withLiveReferrals(start)), rev: 1 };
     await col.updateOne(
       { _id: ID },
       { $setOnInsert: { state, rev: 1, updatedAt: new Date() } },
@@ -87,14 +97,47 @@ async function readSaved(): Promise<FlowState> {
   return remember({ ...doc.state, rev: doc.rev });
 }
 
+/** The office's own staff, so owners and the clinical lead are always real accounts. */
+async function officeTeam(): Promise<FlowState["team"]> {
+  if (!hasDatabase()) return undefined;
+  const kept = memory.__medisenseTeam;
+  if (kept && Date.now() - kept.at < 60_000) return kept.team;
+  try {
+    const { users } = await collections();
+    const leads = new Set((await staffWithPermission("referrals.triage")).map(String));
+    const staff = await users
+      .find({ role: "admin", disabled: { $ne: true } }, { projection: { name: 1, staffRoles: 1 } })
+      .sort({ createdAt: 1 })
+      .toArray();
+    const lead =
+      staff.find(
+        (u) => u.staffRoles?.some((r) => /clinical.?lead/i.test(r)) && leads.has(String(u._id)),
+      ) ?? staff.find((u) => leads.has(String(u._id)));
+    const team = { admins: staff.map((u) => u.name).filter(Boolean), lead: lead?.name ?? "" };
+    memory.__medisenseTeam = { at: Date.now(), team };
+    return team;
+  } catch {
+    return kept?.team;
+  }
+}
+
 export async function loadFlow(): Promise<FlowState> {
   const saved = await readSaved();
-  const state = rollForward(saved);
-  if (state.seededFor === saved.seededFor) return state;
+  saved.team = (await officeTeam()) ?? saved.team;
+  const clinical = hasDatabase() ? await clinicalLive() : null;
+  const state = withClinical(rollForward(saved), clinical);
+  const newDay = state.seededFor !== saved.seededFor;
+  if (!newDay && state.notices.length === saved.notices.length) return state;
   // The first request of a new day saves the move and picks up website referrals that were missed.
-  const moved = await withLiveReferrals(structuredClone(state));
-  return (await saveFlow(moved)) ? moved : rollForward(await readSaved());
+  // An offer that ran out is saved as soon as it is noticed, so the people it's for hear once.
+  const moved = newDay ? await withLiveReferrals(structuredClone(state)) : structuredClone(state);
+  if (!(await saveFlow(moved))) return withClinical(rollForward(await readSaved()), clinical);
+  after(() => tellNotices("system.roll", saved, moved).catch(logTelling("the daily update")));
+  return moved;
 }
+
+const logTelling = (what: string) => (error: unknown) =>
+  serverLog(`[admin-flow] could not tell people about ${what}: ${String(error)}`);
 
 /*
  * Website referrals live in their own collection. A new one is added as it arrives; once a day the
@@ -152,6 +195,9 @@ async function change<T>(run: (state: FlowState, before: FlowState) => Promise<T
   );
 }
 
+/** The same, for the patient portal's own server code. */
+export const changeFlow = change;
+
 /** A referral just sent from the website (or by a referrer) appears in the Referrals inbox. */
 export async function addLiveReferral(doc: ReferralDoc) {
   const matches = await liveMatchesFor(personIn(flowActionFor(doc))).catch(() => []);
@@ -174,7 +220,7 @@ export async function mustDecideInInbox(liveId: string) {
     throw new UserFacingError(`Decide this in Referrals. Open ${ref} in the Referrals inbox.`, 409);
 }
 
-/** The referrer answered or withdrew through their tracking link. */
+/** The referrer answered or withdrew from their own account, or admin recorded it. */
 export async function liveReferralEvent(
   liveId: string,
   event: "answered" | "withdrawn",
@@ -186,7 +232,7 @@ export async function liveReferralEvent(
   );
 }
 
-/** A decision made in the Referrals inbox is copied to the website referral, so its tracking page agrees. */
+/** A decision made in the Referrals inbox is copied to the website referral, so the two agree. */
 async function copyToLive(state: FlowState, action: FlowAction, byName: string, user: UserDoc) {
   const id = typeof action.id === "string" ? action.id : null;
   const ref = id ? state.referrals.find((r) => r.id === id) : undefined;
@@ -235,9 +281,15 @@ async function copyToLive(state: FlowState, action: FlowAction, byName: string, 
       answeredAt: null,
     };
     await move("Needs Information", message, { infoRequests: [...doc.infoRequests, request] });
-    // Someone who asked from their own account reads the question there, whatever the messages do.
-    if (templateOf(state, "info").on || doc.requestedBy)
-      await live.tellInfoNeeded(doc, [], message);
+    // Someone who asked from their own account answers there. Anyone else is phoned by admin.
+    if (doc.requestedBy) await live.tellInfoNeeded(doc, message);
+  } else if (action.type === "referral.answer") {
+    const answer = typeof action.text === "string" ? action.text.trim() : "";
+    await move("Under Admin Review", `Answered by phone, recorded by ${byName}`, {
+      infoRequests: doc.infoRequests.map((q) =>
+        q.answeredAt ? q : { ...q, answer, answeredAt: new Date() },
+      ),
+    });
   } else if (action.type === "referral.decide") {
     const accepted = ref.services.filter((x) => x.decision === "accept").map((x) => x.discipline);
     if (accepted.length) {
@@ -270,7 +322,7 @@ async function saveFlow(state: FlowState) {
 
 /** Who the signed-in person is in the workflow: an admin, a therapist, or a family. */
 export function actorFor(user: UserDoc, state: FlowState): Actor {
-  const name = user.name || "Jo Marsh";
+  const name = user.name || user.email;
   if (user.role === "therapist") {
     const t = state.therapists.find((x) => x.name.toLowerCase() === name.toLowerCase());
     return { name: t?.name ?? name, role: "therapist", therapistId: t?.id };
@@ -457,7 +509,7 @@ export function menuCounts(state: FlowState, user?: UserDoc) {
   const access = user ? accessOf(user) : null;
   return {
     "/care/operations": needsYouToday(state).filter((i) => canOpenPage(i.href, access)).length,
-    "/care/referrals": referralCounts(state).open + referralCounts(state).toCheck,
+    "/care/intake": referralCounts(state).open + referralCounts(state).toCheck,
     "/care/oversight": oversightCounts(state).incidents,
     "/care/hr": hrCounts(state).total,
   };
@@ -476,6 +528,12 @@ async function stepVisits(force: boolean) {
     serverLog(`[visits] the Calendar and live schedules could not be compared: ${String(error)}`);
   }
 }
+
+/** Compares the Calendar and the live schedules now, for a request that needs the result. */
+export const stepVisitsNow = () => stepVisits(true);
+
+/** The same, once the response has gone: a live visit was just cancelled or booked. */
+export const visitsChanged = () => after(() => stepVisits(true));
 
 /* Getting referrals in: emails, who they might be and the messages back. */
 
@@ -579,7 +637,10 @@ function decidedBy(state: FlowState, action: FlowAction) {
   );
 }
 
-/** Portal accounts belonging to whoever sent this referral, that can really be signed in to. */
+/**
+ * Portal accounts of the person a referral is about, or who asked for them from their own account.
+ * Someone who only referred another person hears nothing more after sending it.
+ */
 async function portalAccountsFor(r: Referral): Promise<ObjectId[]> {
   const { ObjectId: Id } = await import("mongodb");
   const { users, referrals } = await collections();
@@ -589,7 +650,6 @@ async function portalAccountsFor(r: Referral): Promise<ObjectId[]> {
     r.form?.email,
     doc?.data.participant.email,
     doc?.data.booking.email,
-    doc?.data.submitter.email,
   ].flatMap((e) => (e?.trim() ? [e.trim().toLowerCase()] : []));
   const found = await users
     .find(
@@ -599,7 +659,6 @@ async function portalAccountsFor(r: Referral): Promise<ObjectId[]> {
         passwordHash: { $type: "string" },
         $or: [
           { email: { $in: emails } },
-          ...(doc?.referredBy ? [{ _id: doc.referredBy.userId }] : []),
           ...(doc?.requestedBy ? [{ _id: doc.requestedBy.userId }] : []),
         ],
       },
@@ -617,7 +676,7 @@ async function tellPeople(type: string, state: FlowState, r: Referral, hearing: 
     await notify(hearing, {
       title: `We can't accept the referral for ${who}`,
       body: `${r.declineMessage ?? r.declineReason ?? ""} You can send a new request at any time.`.trim(),
-      href: "/patient/referrals",
+      href: "/patient/requests",
     });
   if (type !== "offer.accept" && type !== "offer.decline") return;
   const therapist =
@@ -628,7 +687,7 @@ async function tellPeople(type: string, state: FlowState, r: Referral, hearing: 
     body: accepted
       ? "The first visit is booked."
       : `${r.offer?.reply ?? "No reason given"}. Match them again.`,
-    href: accepted ? `/care/referrals/${r.id}` : `/care/referrals/${r.id}/match`,
+    href: `/care/intake?who=${r.id}`,
   });
   const patient = state.patients.find((p) => p.id === r.patientId);
   if (!accepted || !patient?.liveClientId) return;
@@ -647,6 +706,79 @@ async function tellPeople(type: string, state: FlowState, r: Referral, hearing: 
         : "We'll be in touch about your first visit.",
       href: "/mobile/patient",
     });
+}
+
+/** What admin decides about a patient's visits and details also reaches their own bell. */
+const TELLS_PATIENT = /^(visit|change|booking|app|leave|unwell|closure|check)\./;
+
+/** Where a notice opens, for the person it's for. */
+function noticeHref(to: "therapist" | "lead" | "admin", type: string) {
+  const people = /^(leave|hours|unwell|check|therapist)\./.test(type);
+  if (to === "admin")
+    return people
+      ? "/care/hr"
+      : /^(change|booking)\./.test(type)
+        ? "/care/operations/changes"
+        : "/care/intake?stage=ready";
+  if (to === "lead") return people ? "/care/hr" : "/care/oversight";
+  if (/^offer\./.test(type)) return "/therapist/patients";
+  if (/^clinical\.reassign/.test(type)) return "/therapist/coordination";
+  if (/^(clinical|record)\./.test(type)) return "/therapist/records";
+  return type === "closeoff.remind" || type === "system.roll"
+    ? "/therapist/sessions"
+    : "/therapist/schedule";
+}
+
+/** Every notice the workflow writes also reaches the bell of the person it is for. */
+async function tellNotices(type: string, before: FlowState, state: FlowState, by?: ObjectId) {
+  if (!hasDatabase()) return;
+  const old = new Set(before.notices.map((n) => n.id));
+  const fresh = state.notices.filter((x) => !old.has(x.id));
+  if (!fresh.length) return;
+  const { ObjectId: Id } = await import("mongodb");
+  const { clients, therapists } = await collections();
+  const others = (ids: ObjectId[]) => ids.filter((id) => !by || !id.equals(by));
+  for (const n of fresh) {
+    const note = { title: n.title, body: n.body };
+    if (n.to === "admin") {
+      // An answer to an offer has its own message, with the reason and who to match again.
+      if (/^offer\.(accept|decline)$/.test(type)) continue;
+      const works = /^(leave|hours|unwell|check|therapist)\./.test(type)
+        ? "hr.manage"
+        : /^(change|booking)\./.test(type)
+          ? "schedule.manage"
+          : "referrals.process";
+      await notify(
+        others(await staffWithPermission(works)),
+        { ...note, href: noticeHref("admin", type) },
+        by,
+      );
+      continue;
+    }
+    if (n.to === "lead") {
+      await notify(
+        others(await staffWithPermission("referrals.triage")),
+        { ...note, href: noticeHref("lead", type) },
+        by,
+      );
+      continue;
+    }
+    if (state.therapists.some((t) => t.id === n.to)) {
+      const t = await therapists.findOne({ slug: n.to }, { projection: { userId: 1 } });
+      if (t?.userId)
+        await notify(others([t.userId]), { ...note, href: noticeHref("therapist", type) }, by);
+      continue;
+    }
+    const liveId = state.patients.find((p) => p.id === n.to)?.liveClientId;
+    if (!liveId || !TELLS_PATIENT.test(type)) continue;
+    const client = await clients.findOne({ _id: new Id(liveId) }, { projection: { userId: 1 } });
+    if (!client) continue;
+    await notify(
+      [client.userId],
+      { ...note, href: type.startsWith("app.") ? "/patient/account" : "/patient/visits" },
+      by,
+    );
+  }
 }
 
 /**
@@ -679,7 +811,38 @@ async function checkKnown(state: FlowState, action: FlowAction) {
     );
 }
 
-export async function actOnFlow(user: UserDoc, action: FlowAction) {
+/** What a patient or family may do here, and only through the portal, which checks each one. */
+const FAMILY_ACTIONS = [
+  "change.create",
+  "change.pick",
+  "change.none",
+  "booking.create",
+  "booking.withdraw",
+  "app.create",
+  "app.reply",
+  "leave.answer",
+];
+
+/** The patient an admin picked for a new service: only one who is really on record. */
+async function chosenPatient(id: unknown) {
+  if (typeof id !== "string" || !id) return undefined;
+  const { ObjectId: Id } = await import("mongodb");
+  const { clients } = await collections();
+  const found = Id.isValid(id)
+    ? await clients.findOne({ _id: new Id(id) }, { projection: { _id: 1 } })
+    : null;
+  if (!found) throw new UserFacingError("That patient record isn't there any more.", 404);
+  return found._id.toHexString();
+}
+
+/** Keeps files added in the intake form; they follow the patient once there is a record. */
+export async function keepIntakeFiles(user: UserDoc, key: string, files: EmailInput["files"]) {
+  if (!canAct("referral.add", accessOf(user)))
+    throw new UserFacingError("Your role can't add files here.");
+  return (await keepFiles(`form:${key}`, files)).map(({ id, name, size }) => ({ id, name, size }));
+}
+
+export async function actOnFlow(user: UserDoc, action: FlowAction, fromPortal = false) {
   // System events come only from the server itself, never from a request.
   if (action.type.startsWith("system.")) throw new UserFacingError("Not allowed");
   if (user.role === "admin") {
@@ -692,17 +855,17 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
   if (user.role === "client") {
     const patient = familyPatient(user, current);
     if (!patient) throw new UserFacingError("No patient is linked to this account.", 404);
-    if (/^(change|leave)\./.test(action.type)) mustScope(user, "Appointments");
+    if (/^(change|leave|booking)\./.test(action.type)) mustScope(user, "Appointments");
     // A family acts only on its own patient, whatever ids the request carries.
     action = { ...action, patientId: patient.id };
-    const allowed = ["change.create", "change.pick", "app.create", "notice.read", "leave.answer"];
-    if (!allowed.includes(action.type)) throw new UserFacingError("Not allowed");
+    if (!fromPortal || !FAMILY_ACTIONS.includes(action.type))
+      throw new UserFacingError("Not allowed");
     const visitId = typeof action.visitId === "string" ? action.visitId : null;
     if (visitId && current.visits.find((v) => v.id === visitId)?.patientId !== patient.id) {
       throw new UserFacingError("Not allowed");
     }
     const changeId =
-      typeof action.id === "string" && action.type === "change.pick" ? action.id : null;
+      typeof action.id === "string" && action.type.startsWith("change.") ? action.id : null;
     if (changeId && current.changes.find((c) => c.id === changeId)?.patientId !== patient.id) {
       throw new UserFacingError("Not allowed");
     }
@@ -733,9 +896,19 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
       ? await liveMatchesFor(personIn(action)).catch(() => [])
       : undefined;
     // Whose account it came from is the website's to say, never the request's.
-    action = { ...action, liveMatches, liveClientId: undefined, request: undefined };
+    action = {
+      ...action,
+      liveMatches,
+      liveClientId: hasDatabase() ? await chosenPatient(action.existingClientId) : undefined,
+      request: undefined,
+    };
   }
   try {
+    // The tasks are real records, so they move first; the workflow only tells the two therapists.
+    const movedTasks =
+      action.type === "clinical.reassign" && hasDatabase()
+        ? await moveOverdueTasks(user, String(action.therapistId), String(action.to))
+        : null;
     if (action.type === "referral.decide" || (action.type === "referral.admit" && action.editId))
       await checkKnown(current, action);
     let made: Awaited<ReturnType<typeof createInvited>> | undefined;
@@ -754,6 +927,9 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
         made ??= await createInvited(user, added);
         added.staffId = made.staffId;
       }
+      // The live record first: when that fails the request stays open and can be approved again.
+      if (action.type === "app.decide" && action.decision === "approve" && hasDatabase())
+        await savePatientDetails(next, String(action.id));
       const r = DECIDES.test(action.type) ? decidedBy(next, action) : undefined;
       touched = r?.id;
       if (r && hasDatabase() && isRealReferral(r)) {
@@ -776,6 +952,9 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
     const invite = made && { email: made.email, temporaryPassword: made.temporaryPassword };
     if (state.sentMessages !== before.sentMessages) after(sendMessages);
     if (VISIT_ACTIONS.test(action.type)) after(() => stepVisits(true));
+    after(() => tellNotices(action.type, before, state, user._id).catch(logTelling(action.type)));
+    if (/^(offer\.accept|missed\.outcome)$/.test(action.type) || PEOPLE_ACTIONS.test(action.type))
+      after(clinicalChanged);
     if (PEOPLE_ACTIONS.test(action.type)) {
       after(async () => {
         try {
@@ -798,7 +977,8 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
       action.type === "referral.decline" ||
       action.type === "referral.told" ||
       action.type === "referral.assign" ||
-      action.type === "referral.askInfo"
+      action.type === "referral.askInfo" ||
+      action.type === "referral.answer"
     ) {
       after(async () => {
         try {
@@ -810,6 +990,16 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
         }
       });
     }
+    // Files added to someone already accepted go straight to their record.
+    if (action.type === "referral.add" && typeof action.editId === "string") {
+      const edited = state.referrals.find((x) => x.id === action.editId);
+      if (edited?.liveClientId && edited.stage !== "declined" && edited.patientId) {
+        const { ObjectId: Id } = await import("mongodb");
+        const to = new Id(edited.liveClientId);
+        for (const key of edited.fileKeys ?? [])
+          after(() => carryIntakeFiles(key, to, "Intake form"));
+      }
+    }
     const login = accepted && { ...accepted.login, clientId: accepted.clientId };
     const told = state.referrals.find((x) => x.id === (touched ?? action.id));
     if (told)
@@ -818,7 +1008,13 @@ export async function actOnFlow(user: UserDoc, action: FlowAction) {
           serverLog(`[admin-flow] could not tell people about ${told.id}: ${String(error)}`),
         ),
       );
-    return { message, invite, login, referralId: touched, ...viewFor(user, state) };
+    return {
+      message: movedTasks ?? message,
+      invite,
+      login,
+      referralId: touched,
+      ...viewFor(user, state),
+    };
   } catch (error) {
     if (error instanceof LoginQuestion) {
       // Nothing was saved: the admin says whose email it is, then accepts again.

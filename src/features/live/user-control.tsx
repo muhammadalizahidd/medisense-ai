@@ -38,7 +38,7 @@ import type { RoleDto, RolesDto } from "@/lib/permissions/types";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { relativeTime, shortDate } from "@/lib/live/time";
 import type { UserAccountDto, UserControlDto, UserKind, UserStatus } from "@/lib/live/types";
-import { navigationFor } from "@/lib/navigation";
+import { adminPagesFor } from "@/lib/navigation";
 import { RolesPermissions } from "./roles-permissions";
 import { roleIcon } from "./roles-grid";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
@@ -134,7 +134,7 @@ function AccountControl() {
     <RolesContext.Provider value={roleList}>
       <PageHeader
         eyebrow="Administration"
-        title="User control"
+        title="Users and roles"
         description="Staff logins: who can sign in, and what each person is responsible for."
         actions={
           <div className="flex items-center gap-3">
@@ -170,7 +170,6 @@ function AccountControl() {
       ) : (
         <div className="flex flex-col gap-5">
           <MetricBand
-            size="stat-sm"
             label="Account figures"
             // People by responsibility, one card per role from the roles list (never a name in
             // code), between the Super Admin and those still to sign in.
@@ -329,7 +328,7 @@ function AccountTable({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <span className="mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
           Filter
         </span>
@@ -385,14 +384,14 @@ function AccountTable({
           </EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="border-b border-border bg-sunken text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3 font-medium">User</th>
-                <th className="px-4 py-3 font-medium">Type</th>
-                <th className="px-4 py-3 font-medium">Responsibilities</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Last sign-in</th>
-                <th className="px-5 py-3 text-right font-medium">
+                <th className="px-5 py-3">User</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Responsibilities</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Last sign-in</th>
+                <th className="px-5 py-3 text-right">
                   <span className="sr-only">Manage</span>
                 </th>
               </tr>
@@ -694,9 +693,7 @@ function MenuPreview({ roles, title }: { roles: string[]; title: string }) {
     ...new Set(known.filter((r) => roles.includes(r.key)).flatMap((r) => r.permissions)),
   ];
   const staffRoles = roles.includes("Super Admin") ? ["Super Admin"] : [];
-  const menu = roles.length
-    ? navigationFor("Admin", pageAccessFor({ permissions, staffRoles }), { liveOnly: true })
-    : [];
+  const menu = roles.length ? adminPagesFor(pageAccessFor({ permissions, staffRoles })) : [];
   const pages = menu.reduce((n, g) => n + g.items.length, 0);
   return (
     <section

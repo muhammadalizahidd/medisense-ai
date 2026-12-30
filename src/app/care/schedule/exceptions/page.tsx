@@ -5,7 +5,7 @@ import { OfflinePage } from "@/features/live/offline-page";
 import { ScheduleBoard } from "@/features/live/schedule-board";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Exceptions and audit · Medisense" };
+export const metadata: Metadata = { title: "Clashes and history · Medisense" };
 
 async function Content() {
   if (!(await requirePageUser("/care/schedule/exceptions", "admin"))) return <OfflinePage />;
@@ -16,7 +16,7 @@ async function Content() {
   );
 }
 
-/** Scheduling: Exceptions and audit, its own page in the Scheduling menu. */
+/** Scheduling: Clashes and history, its own page in the Scheduling menu. */
 export default function Page() {
   return (
     <Suspense fallback={<PageLoading />}>

@@ -111,10 +111,10 @@ export function ReportComposer({
         }
         actions={<LiveBadge />}
       />
-      <section className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:grid-cols-12">
+      <section className="grid overflow-hidden rounded-card border border-border bg-surface xl:grid-cols-12">
         <div className="border-b border-border p-6 xl:col-span-4 xl:border-r xl:border-b-0">
           <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-            Participant
+            Patient
           </p>
           <p className="mt-1 type-display text-h2 text-ink-900">{r.participant}</p>
           <p className="font-mono text-caption text-ink-500">{r.participantId}</p>

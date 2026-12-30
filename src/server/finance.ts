@@ -263,7 +263,7 @@ export async function routeFor(
     : null;
   const payerRoute =
     path === "Agency Managed"
-      ? "NDIA (agency managed): claim simulated"
+      ? "NDIA (agency managed)"
       : path === "Plan Managed"
         ? payer
           ? `Plan manager: ${payer.name}`
@@ -1340,7 +1340,7 @@ export async function prepareLines(user: UserDoc, ids: ObjectId[]) {
           history: [
             ev(
               user,
-              `Claim-ready entry made from ${group.length} line(s). Agency claims are simulated.`,
+              `Claim-ready entry made from ${group.length} line(s). Submit it in the NDIA portal.`,
             ),
           ],
           createdAt: now,
@@ -1644,33 +1644,34 @@ export async function invoiceAction07(user: UserDoc, id: ObjectId, action: Invoi
       // AC-35: blocking validations, in plain words.
       if (blockers.length)
         throw new UserFacingError(`Resolve before issuing: ${blockers.join(" ")}`, 409);
-      await move("Issued", `Issued by ${inv.delivery ?? "Email"} (simulated delivery)`, {
-        issuedAt: now,
-        dueDate:
-          inv.dueDate && inv.dueDate >= todayKey()
-            ? inv.dueDate
-            : addDaysIso(
-                todayKey(),
-                termDays[(inv.terms as keyof typeof termDays) ?? "14 days"] ?? 14,
-              ),
-        versions: [
-          {
-            version: 1,
-            at: now,
-            byName: user.name,
-            reason: "Issued",
-            total: t.total,
-            lines: inv.lines,
-          },
-        ],
-        comms: [
-          ...(inv.comms ?? []),
-          comm(
-            inv.delivery ?? "Email",
-            `Invoice ${inv.number} for ${aud(t.total)} (delivery simulated)`,
-          ),
-        ],
-      });
+      await move(
+        "Issued",
+        `Issued by ${inv.delivery ?? "Email"}: send it yourself, no email service is connected`,
+        {
+          issuedAt: now,
+          dueDate:
+            inv.dueDate && inv.dueDate >= todayKey()
+              ? inv.dueDate
+              : addDaysIso(
+                  todayKey(),
+                  termDays[(inv.terms as keyof typeof termDays) ?? "14 days"] ?? 14,
+                ),
+          versions: [
+            {
+              version: 1,
+              at: now,
+              byName: user.name,
+              reason: "Issued",
+              total: t.total,
+              lines: inv.lines,
+            },
+          ],
+          comms: [
+            ...(inv.comms ?? []),
+            comm(inv.delivery ?? "Email", `Invoice ${inv.number} for ${aud(t.total)}`),
+          ],
+        },
+      );
       break;
     }
     case "resend":
@@ -1816,14 +1817,14 @@ export async function claimAction(
     case "submit":
       if (c.status !== "Prepared") throw new UserFacingError("Prepare the claim first.", 409);
       set.status = "Submitted";
-      note = "Submitted (simulation: nothing is sent to the NDIA)";
+      note = "Marked as submitted in the NDIA portal";
       break;
     case "outcome":
       if (c.status !== "Submitted")
         throw new UserFacingError("Record an outcome only for a submitted claim.", 409);
       set.status = action.status;
       set.outcome = { status: action.status, note: action.note, at: new Date() };
-      note = `Simulated NDIA response: ${action.status}. ${action.note}`;
+      note = `NDIA response: ${action.status}. ${action.note}`;
       if (action.status === "Rejected") {
         // AC-34: the finance owner is told, with the reason kept.
         await notify(await financeUserIds(), {

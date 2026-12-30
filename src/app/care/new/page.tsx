@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Staff now enter a referral in the one intake modal on the Patients page. */
+/** Everyone is added on the Intake page now. */
 export default function NewReferralPage() {
-  redirect("/care?add=referral");
+  redirect("/care/intake?who=new");
 }

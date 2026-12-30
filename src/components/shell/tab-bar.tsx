@@ -50,7 +50,7 @@ export function TabBar() {
               )}
             >
               <Icon className="size-5 flex-none" strokeWidth={1.5} aria-hidden="true" />
-              <span className="max-w-full truncate">{label}</span>
+              <span className="max-w-full truncate">{label.split(" & ")[0]}</span>
             </Link>
           );
         })}

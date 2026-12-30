@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "./sample-data";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { Discipline } from "@/lib/live/catalogue";
@@ -257,6 +258,7 @@ const pools: Record<
 };
 
 export async function ensureRecordScenarios() {
+  if (!loadsSamples()) return;
   const db = await collections();
   const flags = db.db.collection<{ _id: string; at: Date }>("settings");
   if (await flags.findOne({ _id: "m11Scenarios" })) {

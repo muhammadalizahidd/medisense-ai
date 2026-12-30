@@ -277,8 +277,8 @@ function Plan({ p, reload }: { p: PlanDto; reload: () => void }) {
           {editable && (
             <Panel title="Approve">
               <p className="mb-3 text-small text-ink-700">
-                Approving makes the plan active. The participant sees the goals in their app, and
-                each visit records progress against them.
+                Approving makes the plan active. The patient sees the goals in their app, and each
+                visit records progress against them.
               </p>
               <Button
                 variant="primary"
@@ -486,7 +486,7 @@ function Review({
         </Button>
         <p className="text-caption text-ink-500">
           Revise reopens the plan as a new version. Discharge completes it; then discharge the
-          participant from their record.
+          patient from their record.
         </p>
       </div>
     </Panel>

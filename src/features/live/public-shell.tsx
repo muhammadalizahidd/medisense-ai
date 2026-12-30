@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Brand } from "./sign-in-screen";
 
-/** The frame for pages people use without an account: the referral form and tracking link. */
+/** The frame for pages people use without an account: the guest page, referral form and private links. */
 export function PublicShell({
   title,
   description,

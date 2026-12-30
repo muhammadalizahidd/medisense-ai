@@ -1,4 +1,5 @@
 import "server-only";
+import { loadsSamples } from "../sample-data";
 import { ObjectId, type Collection } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { rethrowDisabled } from "@/lib/ai/types";
@@ -61,7 +62,7 @@ async function col() {
 let seeded = false;
 /** The sample policies, labelled Sample, are added once so the library isn't empty in a demo. */
 async function seedSamples(c: Collection<PolicyDoc>) {
-  if (seeded) return;
+  if (seeded || !loadsSamples()) return;
   seeded = true;
   if ((await c.countDocuments({ sample: true }, { limit: 1 })) > 0) return;
   const now = new Date();

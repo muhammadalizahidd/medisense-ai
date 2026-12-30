@@ -10,11 +10,10 @@ import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { firstName } from "@/lib/admin-flow/derive";
+import { firstName, leadOf } from "@/lib/admin-flow/derive";
 import { checkName, requiredChecks, WEEKDAY_SHORT } from "@/lib/admin-flow/people";
 import { addBusinessDays, dayFromIso, isoOfDay, mondayOf } from "@/lib/admin-flow/time";
 import {
-  CLINICAL_LEAD,
   DISCIPLINES,
   PLACES,
   PRACTITIONER,
@@ -127,7 +126,7 @@ function Add({ state }: { state: FlowState }) {
   const seniors = state.therapists.filter(
     (t) => t.discipline === f.discipline && t.status === "active" && t.level !== "Graduate",
   );
-  const lead = firstName(CLINICAL_LEAD);
+  const lead = firstName(leadOf(state));
   const why = (k: CheckKind) => {
     const on = (names: string[]) =>
       `Because ${list(names)} ${names.length > 1 ? "are" : "is"} ticked`;
@@ -177,7 +176,7 @@ function Add({ state }: { state: FlowState }) {
         level: f.level,
         employment: f.employment,
         startD: dayFromIso(f.start),
-        supervisor: f.level === "Graduate" ? f.supervisor : CLINICAL_LEAD,
+        supervisor: f.level === "Graduate" ? f.supervisor : leadOf(state),
         limit,
         week: f.days.map((wd) => ({ wd, start: 9 * 60, end: 17 * 60 })),
         programs: f.programs,
@@ -324,7 +323,7 @@ function Add({ state }: { state: FlowState }) {
                 />
               </Field>
               <Field label="Clinical lead">
-                <input readOnly value={CLINICAL_LEAD} className={cn(inputClass, "bg-sunken")} />
+                <input readOnly value={leadOf(state)} className={cn(inputClass, "bg-sunken")} />
               </Field>
               <Field
                 label="Supervisor (graduates)"
@@ -533,7 +532,7 @@ function Add({ state }: { state: FlowState }) {
               {[
                 `All ${checks.length} checks verified`,
                 "Portal tour and note-writing training",
-                `Shadow 2 visits with ${firstName(f.level === "Graduate" && f.supervisor ? f.supervisor : CLINICAL_LEAD)}`,
+                `Shadow 2 visits with ${firstName(f.level === "Graduate" && f.supervisor ? f.supervisor : leadOf(state))}`,
                 "Laptop and phone set up",
               ].map((x) => (
                 <li key={x} className="flex items-center gap-2.5">

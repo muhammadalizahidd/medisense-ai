@@ -89,7 +89,7 @@ export function TherapistDirectory() {
           </div>
         }
       />
-      <div className="mb-4 grid grid-cols-2 items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift sm:flex sm:flex-wrap">
+      <div className="mb-4 grid grid-cols-2 items-center gap-2 rounded-card border border-border bg-surface p-3 sm:flex sm:flex-wrap">
         <span className="col-span-2 mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
           Filter
         </span>
@@ -177,16 +177,16 @@ export function TherapistDirectory() {
           <EmptyNote title="No therapists match.">Try another filter or search.</EmptyNote>
         ) : (
           <table className="table-stack w-full text-left text-small md:min-w-240">
-            <thead className="border-b border-border text-caption text-ink-500">
+            <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-4 py-3 font-medium">Therapist</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Sessions</th>
-                <th className="px-4 py-3 font-medium">Works</th>
-                <th className="px-4 py-3 font-medium">Approved services</th>
-                <th className="px-4 py-3 font-medium">Credentials</th>
-                <th className="px-4 py-3 font-medium">Caseload</th>
-                <th className="px-4 py-3 font-medium">Rating</th>
+                <th className="px-4 py-3">Therapist</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Sessions</th>
+                <th className="px-4 py-3">Works</th>
+                <th className="px-4 py-3">Approved services</th>
+                <th className="px-4 py-3">Credentials</th>
+                <th className="px-4 py-3">Caseload</th>
+                <th className="px-4 py-3">Rating</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

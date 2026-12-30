@@ -47,7 +47,7 @@ export function ApprovalsTab({ hub, onDone }: { hub: OpsHubDto; onDone: () => vo
   );
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 shadow-lift">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         {(["mine", "pending", "all"] as const).map((v) => (
           <button
             key={v}
@@ -399,9 +399,9 @@ export function NotificationsTab({ hub, onDone }: { hub: OpsHubDto; onDone: () =
         <FCard
           icon={Inbox}
           title="Delivery states"
-          sub="Every send is simulated; nothing leaves the system"
+          sub="No text or email service is connected, so nothing leaves the system"
           className="xl:col-span-7"
-          action={<DemoNote>Simulated</DemoNote>}
+          action={<DemoNote>Not connected</DemoNote>}
         >
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {messageStates.map((s) => (
@@ -473,11 +473,7 @@ export function NotificationsTab({ hub, onDone }: { hub: OpsHubDto; onDone: () =
                   <td className={td}>{m.related.label}</td>
                   <td className={td}>{when(m.createdAt)}</td>
                   <td className={td}>
-                    <Tag tone={messageTone[m.state]}>
-                      {m.state === "Sent" || m.state === "Delivered"
-                        ? `${m.state} (simulated)`
-                        : m.state}
-                    </Tag>
+                    <Tag tone={messageTone[m.state]}>{m.state}</Tag>
                     {m.reason && (
                       <span className="mt-1 block max-w-60 text-caption text-ink-500">
                         {m.reason}
@@ -530,7 +526,7 @@ export function MessageSheet({
         <>
           <Tag tone={messageTone[m.state]}>{m.state}</Tag>
           <Tag tone={m.authority === "Missing authority" ? "over" : "outline"}>{m.authority}</Tag>
-          <DemoNote>Simulated delivery</DemoNote>
+          <DemoNote>No service connected</DemoNote>
         </>
       }
       aside={

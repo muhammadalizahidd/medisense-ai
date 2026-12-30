@@ -123,7 +123,7 @@ export function ReferralsTab({ c }: { c: Ctx }) {
             setDrill({
               title: "Referrals submitted in the period",
               reportId: "R03",
-              href: "/care/referrals",
+              href: "/care/intake",
               module: "Referrals and intake",
               filter: () => true,
             })
@@ -139,7 +139,7 @@ export function ReferralsTab({ c }: { c: Ctx }) {
             setDrill({
               title: "Missing-information queue",
               reportId: "R03",
-              href: "/care/referrals",
+              href: "/care/intake",
               module: "Referrals and intake",
               filter: (r) => r.status === "Needs Information",
             })
@@ -290,7 +290,7 @@ export function ParticipantsTab({ c }: { c: Ctx }) {
       <Charts cols="xl:grid-cols-[1fr_2fr]">
         <Card
           title="Service setting mix"
-          sub="Current participants · settings overlap (a child on NDIS counts in both)"
+          sub="Current patients · settings overlap (a child on NDIS counts in both)"
           icon={Users}
         >
           {bySetting.length ? (
@@ -306,7 +306,7 @@ export function ParticipantsTab({ c }: { c: Ctx }) {
               centreCaption="people"
             />
           ) : (
-            <NA>No participants match.</NA>
+            <NA>No patients match.</NA>
           )}
         </Card>
         <Card
@@ -716,7 +716,7 @@ export function FinanceTab({ c }: { c: Ctx }) {
         </Card>
         <Card
           title="Payer routes"
-          sub={`Net issued in the period · ${mixedPeople} participant${mixedPeople === 1 ? "" : "s"} with mixed funding, split by route`}
+          sub={`Net issued in the period · ${mixedPeople} patient${mixedPeople === 1 ? "" : "s"} with mixed funding, split by route`}
           icon={Landmark}
         >
           {routes.size ? (

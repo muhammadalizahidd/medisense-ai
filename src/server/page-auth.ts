@@ -4,7 +4,7 @@ import { appForPath, appOpen, appsForRole, landingPath } from "@/lib/permissions
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { currentUser } from "./auth";
 import { DatabaseUnavailable } from "./db";
-import type { UserRole } from "./models";
+import type { UserDoc, UserRole } from "./models";
 import { heldPermissions } from "./permissions";
 
 /**
@@ -44,3 +44,11 @@ export async function requirePageUser(next: string, ...roles: UserRole[]) {
   if (user.role === "admin" && !canOpenPage(next, access)) redirect(home);
   return user;
 }
+
+/** The same page permission for an API route that serves only that page. */
+export const mayOpen = (user: UserDoc, page: string) =>
+  user.role === "admin" &&
+  canOpenPage(
+    page,
+    pageAccessFor({ permissions: [...heldPermissions(user)], staffRoles: user.staffRoles ?? [] }),
+  );

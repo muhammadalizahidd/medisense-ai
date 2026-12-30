@@ -17,7 +17,13 @@ import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
-import { firstName, patientOf, therapistOf, freeColleagues } from "@/lib/admin-flow/derive";
+import {
+  firstName,
+  isClash,
+  patientOf,
+  therapistOf,
+  freeColleagues,
+} from "@/lib/admin-flow/derive";
 import { clock, clockRange, dayShort, nowMin } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState, type Visit } from "@/lib/admin-flow/types";
 import { act } from "./use-flow";
@@ -56,18 +62,20 @@ export function VisitPopup({
       ? { tone: "over" as const, text: "Cancelled" }
       : v.status === "offer"
         ? { tone: "watch" as const, text: "Offer waiting" }
-        : v.status === "held"
-          ? { tone: "available" as const, text: "Held for the family" }
-          : v.changeRequested
-            ? { tone: "watch" as const, text: "Change requested" }
-            : v.status === "done"
-              ? {
-                  tone: v.closedOff ? ("healthy" as const) : ("watch" as const),
-                  text: v.closedOff ? "Closed off" : "Not closed off yet",
-                }
-              : v.confirmed
-                ? { tone: "healthy" as const, text: "Confirmed by family" }
-                : { tone: "neutral" as const, text: "Waiting for the family to confirm" };
+        : isClash(v)
+          ? { tone: "over" as const, text: "Clash: another visit holds this time" }
+          : v.status === "held"
+            ? { tone: "available" as const, text: "Held for the family" }
+            : v.changeRequested
+              ? { tone: "watch" as const, text: "Change requested" }
+              : v.status === "done"
+                ? {
+                    tone: v.closedOff ? ("healthy" as const) : ("watch" as const),
+                    text: v.closedOff ? "Closed off" : "Not closed off yet",
+                  }
+                : v.confirmed
+                  ? { tone: "healthy" as const, text: "Confirmed by family" }
+                  : { tone: "neutral" as const, text: "Waiting for the family to confirm" };
 
   const run = async (action: { type: string } & Record<string, unknown>) => {
     setBusy(true);
@@ -81,17 +89,13 @@ export function VisitPopup({
   };
 
   const bookedOn = v.bookedD ?? v.d - 7;
+  const inApp = !!p?.liveClientId;
   const messages = [
-    {
-      ok: true,
-      text: `Booking ${v.status === "offer" ? "offer" : "confirmed"} · text · ${dayShort(bookedOn)}`,
-    },
-    ...(v.d - 1 <= 0
-      ? [{ ok: true, text: `Reminder · day before · ${dayShort(v.d - 1)} ${clock(v.start)}` }]
-      : [{ ok: false, text: `Reminder goes ${dayShort(v.d - 1)} ${clock(v.start)}` }]),
-    ...(v.confirmed && contact
-      ? [{ ok: true, text: `${firstName(contact.name)} replied "YES"` }]
-      : []),
+    ...state.notices
+      .filter((n) => n.to === v.patientId && n.d >= bookedOn)
+      .slice(0, 4)
+      .map((n) => ({ ok: true, text: `${n.title} · app · ${dayShort(n.d)} ${clock(n.min)}` })),
+    ...(inApp ? [] : [{ ok: false, text: "No app account yet, so call them" }]),
   ];
 
   return (
@@ -124,7 +128,7 @@ export function VisitPopup({
             )}
             {mode === "message" && (
               <label className="min-w-60 flex-1 text-caption font-semibold text-ink-700">
-                Text to {contact?.name}
+                Message to {contact?.name}, in the app
                 <input
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
@@ -170,7 +174,7 @@ export function VisitPopup({
               {mode === "therapist"
                 ? "Change therapist"
                 : mode === "message"
-                  ? "Send text"
+                  ? "Send message"
                   : "Cancel visit"}
             </Button>
           </div>
@@ -188,7 +192,7 @@ export function VisitPopup({
                 </Button>
               </>
             )}
-            {contact && (
+            {contact && inApp && (
               <Button
                 onClick={() => {
                   setMode("message");
@@ -300,6 +304,9 @@ export function VisitPopup({
           <section className="rounded-card border border-border p-4 text-small">
             <p className="label-caps text-ink-700">Messages to the family</p>
             <ul className="mt-2 divide-y divide-border">
+              {messages.length === 0 && (
+                <li className="py-2 text-ink-500">Nothing sent about this visit yet.</li>
+              )}
               {messages.map((m) => (
                 <Check key={m.text} ok={m.ok} text={m.text} />
               ))}
@@ -315,7 +322,8 @@ export function VisitPopup({
                 </li>
               )}
               <li>
-                <b className="text-ink-900">Booked</b> by {v.bookedBy ?? "Jo Marsh"}
+                <b className="text-ink-900">Booked</b>
+                {v.bookedBy ? ` by ${v.bookedBy}` : ""}
                 {ref ? " from the referral" : ""} · {dayShort(bookedOn)}
               </li>
               {v.status === "cancelled" && (

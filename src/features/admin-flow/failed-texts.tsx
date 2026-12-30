@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
 import { firstName, openTexts, textNeedsFix } from "@/lib/admin-flow/derive";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import type { FailedText, FlowState } from "@/lib/admin-flow/types";
-import { WorkCrumb } from "./change-requests";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -48,7 +47,6 @@ function List({ state }: { state: FlowState }) {
   const selected = state.texts.find((t) => t.id === sel) ?? fix[0] ?? nothing[0];
   return (
     <div className="space-y-5">
-      <WorkCrumb page="Failed texts" />
       <header>
         <h1 className="text-h1-compact font-bold text-ink-900">Failed texts</h1>
         <p className="mt-1 text-body text-ink-700">
@@ -70,10 +68,10 @@ function List({ state }: { state: FlowState }) {
           STOP or landline: call instead, never text
         </span>
       </div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-200 border-collapse text-small">
+            <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
                   <th className={th}>Patient</th>

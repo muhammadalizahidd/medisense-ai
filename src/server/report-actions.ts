@@ -779,7 +779,7 @@ export async function runSchedule(id: ObjectId, by: UserDoc | "Scheduler", retry
       ok.map((r) => r._id),
       {
         title: `Scheduled report ready: ${def.title}`,
-        body: `${sch.name} · ${dayKey(new Date())}${sch.delivery === "Email link" ? " · secure link emailed (simulated)" : ""}`,
+        body: `${sch.name} · ${dayKey(new Date())}`,
         href: "/care/reports?tab=custom&view=downloads",
       },
     );
@@ -790,7 +790,7 @@ export async function runSchedule(id: ObjectId, by: UserDoc | "Scheduler", retry
     );
     return record(
       "Delivered",
-      `Generated with ${built.rows.length} rows; ${sch.delivery === "Email link" ? "secure link sent by email (simulated) and in-app" : "in-app notification sent"}.`,
+      `Generated with ${built.rows.length} rows; in-app notification sent${sch.delivery === "Email link" ? "; not emailed, because no email service is connected" : ""}.`,
       _id,
       ok.map((r) => r.name),
       excluded,
@@ -952,7 +952,7 @@ export async function referralTask(u: UserDoc, referralId: ObjectId) {
   return { ref: task?.ref ?? null, id: task?._id.toHexString() ?? null, created };
 }
 
-/** Runs due schedules when someone opens Reports: the prototype has no background scheduler. */
+/** Runs due schedules when someone opens Reports: there is no background scheduler. */
 async function runDue() {
   const db = await collections();
   const due = await db.reportSchedules

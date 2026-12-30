@@ -32,7 +32,7 @@ export function RequestOrigin({ state, r }: { state: FlowState; r: Referral }) {
             {earlier ? (
               <>
                 They asked before.{" "}
-                <Link href={`/care/referrals/${earlier.id}`} className="font-semibold text-accent">
+                <Link href={`/care/intake?who=${earlier.id}`} className="font-semibold text-accent">
                   {earlier.id}
                 </Link>{" "}
                 ({dayShort(earlier.receivedD)}) was {earlier.stage}

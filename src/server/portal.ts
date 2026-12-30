@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { ObjectId } from "mongodb";
+import { Binary, ObjectId } from "mongodb";
 import {
+  docCategories,
   MAX_UPLOAD,
   uploadTypes,
   type PortalAction,
@@ -11,14 +12,15 @@ import {
 } from "@/lib/live/portal";
 import { consentItems } from "@/lib/live/participant";
 import { shortDate } from "@/lib/live/time";
-import { patientInvoices } from "./billing";
-import { answerInfo, patientReferral, withdrawReferral } from "./referrals";
 import { blankFields, nextTaskRef, taskCol } from "./coord";
+import { practiceId } from "@/lib/admin-flow/live-visits";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
 import type { AppointmentDoc, ClientDoc, UserDoc } from "./models";
 import { insertTask } from "./operations";
+import { isFlowAction, portalFlow, portalFlowAction } from "./portal-visits";
+import { VISIT_KEY } from "./visits-live";
 
 /* ------------------------------------------------------------------ storage */
 
@@ -30,8 +32,6 @@ export interface PortalExtDoc {
   postal: string;
   postalSameAsHome: boolean;
   preferredLocation: string;
-  pending: { field: "Email" | "Mobile phone"; to: string; code: string } | null;
-  verified: { email: boolean; phone: boolean };
   prefs: PortalDto["prefs"];
   requests: {
     id: string;
@@ -61,19 +61,7 @@ export interface PortalExtDoc {
     items: { q: string; answer: string; na: boolean; required: boolean }[];
     at: Date | null;
   }[];
-  bookings: {
-    id: string;
-    service: string;
-    mode: string;
-    window: string;
-    purpose: string;
-    status: string;
-    at: Date;
-  }[];
-  changes: { appointmentId: string; type: string; reason: string; status: string; at: Date }[];
   uploads: { name: string; category: string; status: string; at: Date }[];
-  payments: { invoiceId: string; method: string; at: Date }[];
-  disputes?: { invoiceId: string; reason: string; at: Date }[];
   consentRequests?: { key: string; reason: string; at: Date }[];
   read: string[];
   ndisRevealedAt: Date | null;
@@ -86,7 +74,6 @@ async function extCol() {
 }
 
 const DAY = 86_400_000;
-const CODE = "246810";
 
 async function extFor(c: ClientDoc): Promise<PortalExtDoc> {
   const col = await extCol();
@@ -99,8 +86,6 @@ async function extFor(c: ClientDoc): Promise<PortalExtDoc> {
     postal: "",
     postalSameAsHome: true,
     preferredLocation: "Home",
-    pending: null,
-    verified: { email: true, phone: Boolean(c.phone) },
     prefs: {
       channel: "SMS",
       time: "Morning",
@@ -113,10 +98,7 @@ async function extFor(c: ClientDoc): Promise<PortalExtDoc> {
     acknowledgements: [],
     logs: [],
     questionnaires: [],
-    bookings: [],
-    changes: [],
     uploads: [],
-    payments: [],
     read: [],
     ndisRevealedAt: null,
     activity: [],
@@ -164,6 +146,12 @@ function prepFor(mode: string): string[] {
   ];
 }
 
+/** The id a visit had while it was only in the admin Calendar. */
+const calendarIdOf = (a: Pick<AppointmentDoc, "idempotencyKey">) =>
+  a.idempotencyKey?.startsWith(VISIT_KEY)
+    ? practiceId(a.idempotencyKey.slice(VISIT_KEY.length))
+    : null;
+
 export async function portalView(u: UserDoc): Promise<PortalDto> {
   const c = await clientOf(u);
   const e = await extFor(c);
@@ -174,20 +162,27 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     ther.find((t) => id && t._id.equals(id))?.name ?? "To be assigned";
 
   /* Appointments (Module 20). */
+  const flow = await portalFlow(c);
   const appts = await db.appointments
-    .find({ clientId: c._id, status: { $ne: "tentative" } })
+    // A rescheduled visit was replaced by another one, which is in this list itself.
+    .find({ clientId: c._id, status: { $nin: ["tentative", "rescheduled"] } })
     .sort({ start: 1 })
     .toArray();
   const appointments: PortalAppointment[] = appts.map((a: AppointmentDoc) => {
     const mode = a.modality === "Telehealth" ? "Telehealth" : (a.site?.location ?? "Home");
-    const status: PortalAppointment["status"] = ["cancelled", "late-cancelled", "no-show"].includes(
-      a.status,
-    )
-      ? "Cancelled"
-      : a.status === "completed" || a.status === "aborted" || a.end.getTime() < now
-        ? "Completed"
-        : "Upcoming";
-    const ch = e.changes.filter((x) => x.appointmentId === a._id.toHexString()).at(-1) ?? null;
+    const status: PortalAppointment["status"] =
+      a.status === "no-show"
+        ? "Missed"
+        : ["cancelled", "late-cancelled"].includes(a.status)
+          ? "Cancelled"
+          : a.status === "completed" || a.status === "aborted" || a.end.getTime() < now
+            ? "Completed"
+            : "Upcoming";
+    const calendarId = calendarIdOf(a);
+    const ch =
+      flow.changes.get(a._id.toHexString()) ??
+      (calendarId ? flow.changes.get(calendarId) : null) ??
+      null;
     const events: PortalAppointment["events"] = [
       { at: a.createdAt.toISOString(), actor: "Scheduling", action: "Booked", reason: "" },
     ];
@@ -214,9 +209,9 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       });
     if (ch)
       events.push({
-        at: ch.at.toISOString(),
+        at: ch.at,
         actor: "You",
-        action: `${ch.type} requested`,
+        action: `Asked for a change: ${ch.type.toLowerCase()}`,
         reason: ch.reason,
       });
     return {
@@ -243,12 +238,25 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         status === "Upcoming" &&
         Math.abs(a.start.getTime() - now) < 15 * 60_000,
       prep: prepFor(mode),
-      changeRequest: ch
-        ? { type: ch.type, reason: ch.reason, status: ch.status, at: ch.at.toISOString() }
-        : null,
+      changeRequest: status === "Upcoming" ? ch : null,
       events: events.sort((x, y) => x.at.localeCompare(y.at)),
     };
   });
+
+  // The workflow learns of a visit's live record a moment after it is made; until then it has both.
+  const madeLive = new Set(appts.map(calendarIdOf));
+  for (const v of flow.calendarOnly.filter((x) => !madeLive.has(x.id)))
+    appointments.push({
+      ...v,
+      detail:
+        v.mode === "Telehealth" ? "Secure video link" : c.profile?.address?.suburb || c.suburb,
+      confirmed: true,
+      telehealthJoinOpen: false,
+      prep: prepFor(v.mode),
+      changeRequest: v.status === "Upcoming" ? (flow.changes.get(v.id) ?? null) : null,
+      events: [],
+    });
+  appointments.sort((x, y) => x.start.localeCompare(y.start));
 
   /* Shared treatment plans (Module 21): only what the clinician shared. */
   const plans = await db.plans.find({ clientId: c._id }).sort({ version: -1 }).toArray();
@@ -378,6 +386,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       clientId: ObjectId;
       type: string;
       version: number;
+      sections: { title: string; text: string }[];
       releases: { recipient: string; at: Date; version: number }[];
     }>("clinicalReports")
     .find({ clientId: c._id, "releases.recipient": "Participant" })
@@ -402,7 +411,10 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         date: rel?.at.toISOString() ?? "",
         version: `v${rel?.version ?? r.version}`,
         unread: !e.read.includes(`rep:${r._id.toHexString()}`),
-        href: null,
+        // A signed report never changes, so this is the version that was released.
+        parts: r.sections
+          .filter((s) => s.text.trim())
+          .map((s) => ({ title: s.title, text: s.text })),
       };
     }),
     ...docShares.flatMap((d) =>
@@ -415,7 +427,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
           date: s.at.toISOString(),
           version: "",
           unread: !e.read.includes(`doc:${d._id.toHexString()}:${i}`),
-          href: null,
+          parts: [{ title: "", text: s.summary }],
         })),
     ),
     ...agreements.map((a) => ({
@@ -425,63 +437,10 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       date: ((a as { updatedAt?: Date }).updatedAt ?? new Date()).toISOString(),
       version: String((a as { status?: string }).status ?? ""),
       unread: false,
-      href: null,
+      parts: [],
     })),
   ].sort((x, y) => y.date.localeCompare(x.date));
 
-  /* Money (Module 22). */
-  const invs = await patientInvoices(c._id);
-  const invoices = invs.map((i) => {
-    const pay = e.payments.filter((p) => p.invoiceId === i.id).at(-1);
-    const dispute = (e.disputes ?? []).filter((x) => x.invoiceId === i.id).at(-1);
-    const due = Math.max(0, Math.round((i.total - i.paid) * 100) / 100);
-    return {
-      id: i.id,
-      number: i.number,
-      status:
-        dispute && i.status !== "Paid"
-          ? "Query raised"
-          : pay && i.status !== "Paid"
-            ? "Payment processing"
-            : i.status,
-      total: i.total,
-      paid: i.paid,
-      due,
-      issuedAt: i.issuedAt,
-      payment: pay ? `${pay.method}, ${shortDate(pay.at)}` : null,
-      payer: i.payer,
-      lines: i.lines,
-      disputed: dispute ? `${shortDate(dispute.at)}: ${dispute.reason}` : null,
-    };
-  });
-
-  /* Referrals and funding (Modules 18–19). */
-  // Their own referrals, plus (on their own record only) referrals they made for someone else.
-  const mine = !u.homeClientId;
-  const refs = await db.referrals
-    .find({
-      $or: [
-        ...(c.mrn ? [{ mrn: c.mrn }] : []),
-        ...(mine
-          ? [
-              { "referredBy.userId": u._id },
-              { "requestedBy.userId": u._id, origin: "self" as const },
-            ]
-          : []),
-      ],
-    })
-    .sort({ createdAt: -1 })
-    .toArray();
-  const friendly = (s: string) =>
-    (
-      ({
-        "Under Admin Review": "Under review",
-        "Needs Information": "We need something from you",
-        "Clinical Triage": "Being assessed by our team",
-        Accepted: "Accepted",
-        Declined: "Not accepted",
-      }) as Record<string, string>
-    )[s] ?? s;
   const plan = await db.fundingPlans.findOne(
     { clientId: c._id, status: { $in: ["Active", "Expired"] } },
     { sort: { end: -1 } },
@@ -500,15 +459,28 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
   }));
 
   /* What needs the patient's attention. */
-  const actions: PortalDto["actions"] = [];
-  for (const r of refs)
-    if (String(r.status) === "Needs Information")
-      actions.push({
-        kind: "Referral",
-        title: "Information needed for your referral",
-        detail: r.reference,
+  const actions: PortalDto["actions"] = [
+    ...flow.offers.map((o) => ({
+      kind: "Times",
+      title: "Pick a new time",
+      detail: `${o.service} with ${o.clinician}`,
+      tab: "visits",
+    })),
+    ...flow.questions.map((q) => ({
+      kind: "Question",
+      title: "Is another therapist OK?",
+      detail: `${q.cover} can come on ${shortDate(q.start)}`,
+      tab: "visits",
+    })),
+    ...flow.updates
+      .filter((x) => x.status === "Question for you")
+      .map((x) => ({
+        kind: "Update",
+        title: "We have a question about your update",
+        detail: x.question,
         tab: "me",
-      });
+      })),
+  ];
   for (const p of shared)
     if (!p.acknowledged)
       actions.push({
@@ -517,15 +489,6 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         detail: `Version ${p.version}`,
         tab: "care",
       });
-  for (const i of invoices
-    .filter((x) => x.due > 0 && x.status !== "Payment processing" && x.status !== "Query raised")
-    .slice(0, 2))
-    actions.push({
-      kind: "Invoice",
-      title: `Invoice ${i.number} is due`,
-      detail: `$${i.due.toFixed(2)}`,
-      tab: "me",
-    });
   for (const q of questionnaires.filter((x) => x.status !== "Submitted").slice(0, 1))
     actions.push({
       kind: "Check-in",
@@ -566,9 +529,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       pronouns: e.pronouns,
       dob: c.dateOfBirth ?? "",
       email: c.email,
-      emailVerified: e.verified.email,
       phone: c.phone ?? "",
-      phoneVerified: e.verified.phone,
       address: addr(c.profile?.address),
       postal: e.postalSameAsHome ? addr(c.profile?.address) : e.postal,
       postalSameAsHome: e.postalSameAsHome,
@@ -598,62 +559,24 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
               : "",
         }
       : null,
-    // Requests from this account have their own list, with the reason and a way to ask again.
-    referrals: refs
-      .filter((r) => !mine || !r.requestedBy?.userId.equals(u._id))
-      .map((r) => {
-        // Made for someone else: progress only, no actions (the participant manages their care).
-        const other =
-          r.mrn !== c.mrn && r.referredBy?.userId.equals(u._id)
-            ? `${r.data.participant.firstName} ${r.data.participant.lastName}`.trim()
-            : null;
-        return {
-          ref: r.reference,
-          forOther: other,
-          clientId: other && r.clientId ? r.clientId.toHexString() : null,
-          submitted: r.createdAt.toISOString(),
-          status: friendly(String(r.status)),
-          services: (r.data.supports ?? []).map((sp, i) => ({
-            name: sp.support,
-            status: friendly(
-              String((r.services?.[i] as { status?: string } | undefined)?.status ?? r.status),
-            ),
-          })),
-          // Whoever made the referral answers what Medisense asks, for themselves or someone else.
-          actionNeeded:
-            String(r.status) === "Needs Information" ? "Send the information we asked for" : "",
-          question:
-            String(r.status) === "Needs Information"
-              ? (r.infoRequests.find((q) => !q.answeredAt)?.message ?? "")
-              : "",
-          asked:
-            String(r.status) === "Needs Information"
-              ? (r.infoRequests.find((q) => !q.answeredAt)?.items ?? []).map((i) => i.label)
-              : [],
-          canWithdraw: !other && !["Accepted", "Declined", "Withdrawn"].includes(String(r.status)),
-          // Patients see the status path only; internal notes stay with staff.
-          timeline: r.history.map((h) => ({
-            status: friendly(String(h.status)),
-            at: h.at.toISOString(),
-            note: "",
-          })),
-        };
-      }),
     careTeam: care,
     representatives: [
       ...familyAccess,
-      ...(c.contacts ?? []).map((x) => ({
-        name: x.name,
-        role: x.role,
-        relationship: x.relationship,
-        status: x.revoked
-          ? "Revoked"
-          : x.authorityExpires && x.authorityExpires < new Date().toISOString().slice(0, 10)
-            ? "Expired"
-            : x.state,
-        expires: x.authorityExpires,
-        scope: x.authorityScope,
-      })),
+      // Only people given a part of the record. An emergency contact or a referrer sees nothing.
+      ...(c.contacts ?? [])
+        .filter((x) => x.relationship !== "Self" && x.authorityScope.length > 0)
+        .map((x) => ({
+          name: x.name,
+          role: x.role,
+          relationship: x.relationship,
+          status: x.revoked
+            ? "Revoked"
+            : x.authorityExpires && x.authorityExpires < new Date().toISOString().slice(0, 10)
+              ? "Expired"
+              : x.state,
+          expires: x.authorityExpires,
+          scope: x.authorityScope,
+        })),
     ],
     requests: e.requests
       .map((r) => ({
@@ -667,12 +590,15 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       }))
       .reverse(),
     appointments,
-    bookingRequests: e.bookings.map((b) => ({ ...b, at: b.at.toISOString() })).reverse(),
+    bookingRequests: flow.bookingRequests,
+    bookable: flow.bookable,
+    offers: flow.offers,
+    questions: flow.questions,
+    updates: flow.updates,
     plans: shared,
     questionnaires,
     documents,
     uploads: e.uploads.map((x) => ({ ...x, at: x.at.toISOString() })).reverse(),
-    invoices,
     consents: consentItems.map((ci) => {
       const got = (c.consents ?? []).find((x) => x.key === ci.key);
       const w = (e.consentRequests ?? []).filter((x) => x.key === ci.key).at(-1);
@@ -698,6 +624,11 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
 
 export async function portalAction(u: UserDoc, a: PortalAction) {
   const c = await clientOf(u);
+  if (isFlowAction(a)) {
+    const message = await portalFlowAction(u, c, a);
+    await audit(u, `Patient portal: ${a.type.replace("-", " ")}`, c._id);
+    return { ok: true, message };
+  }
   const e = await extFor(c);
   const col = await extCol();
   const db = await collections();
@@ -736,53 +667,6 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
       text = `Asked to change ${a.field.toLowerCase()}; our team reviews identity changes`;
       break;
     }
-    case "contact":
-      if (a.field === "Email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.to))
-        throw new UserFacingError("Enter a valid email address.");
-      if (a.field === "Mobile phone" && !/^\+?[\d\s]{8,15}$/.test(a.to))
-        throw new UserFacingError("Enter a valid mobile number.");
-      set.pending = { field: a.field, to: a.to, code: CODE };
-      text = `Sent a verification code to the new ${a.field.toLowerCase()}`;
-      break;
-    case "verify": {
-      if (!e.pending || e.pending.field !== a.field)
-        throw new UserFacingError("There's nothing waiting to verify.", 409);
-      if (a.code !== e.pending.code)
-        throw new UserFacingError("That code doesn't match. Check it and try again.");
-      if (a.field === "Email") {
-        await db.clients.updateOne({ _id: c._id }, { $set: { email: e.pending.to } });
-        set.verified = { ...e.verified, email: true };
-      } else {
-        await db.clients.updateOne({ _id: c._id }, { $set: { phone: e.pending.to } });
-        set.verified = { ...e.verified, phone: true };
-      }
-      set.pending = null;
-      text = `Verified your new ${a.field.toLowerCase()}`;
-      break;
-    }
-    case "medical": {
-      const req = {
-        id: randomUUID(),
-        field: "Health information",
-        from: "",
-        to: a.text,
-        kind: "Medical record",
-        status: "Pending",
-        reason: "",
-        at: now,
-        decidedBy: "",
-      };
-      set.requests = [...e.requests, req];
-      await requestTask(
-        u,
-        c,
-        "Review a patient's health-record correction request",
-        req.id,
-        "Clinical",
-      );
-      text = "Asked for a correction to your health information; your clinician reviews it";
-      break;
-    }
     case "withdraw": {
       const r = e.requests.find((x) => x.id === a.id);
       if (!r || r.status !== "Pending")
@@ -814,67 +698,6 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
       set.ndisRevealedAt = now;
       text = "Viewed your NDIS number";
       break;
-    case "booking": {
-      if (a.mode !== "Telehealth" && a.mode !== "Other community location" && !a.address)
-        throw new UserFacingError("Add the address for an in-person visit.");
-      if (["School", "Daycare", "Day Program"].includes(a.mode) && !a.siteContact)
-        throw new UserFacingError(
-          "Add the site contact for a school, daycare or day program visit.",
-        );
-      if (a.mode === "Other community location" && a.otherLocation.length < 3)
-        throw new UserFacingError("Describe the community location.");
-      const b = {
-        id: randomUUID(),
-        service: a.service,
-        mode: a.mode,
-        window: a.window,
-        purpose: a.purpose,
-        status: "Requested",
-        at: now,
-      };
-      set.bookings = [...e.bookings, b];
-      await insertTask(u.name, {
-        title: `Booking request: ${c.name} (${a.service}, ${a.mode})`,
-        category: "Scheduling",
-        status: "New",
-        priority: "Normal",
-        urgentReason: "",
-        team: "Scheduling",
-        assigneeId: null,
-        assigneeName: null,
-        related: {
-          kind: "Participant",
-          ref: c.mrn ?? c.name,
-          label: c.name,
-          href: `/care/${c._id.toHexString()}`,
-        },
-        clientId: c._id,
-        referralId: null,
-        appointmentId: null,
-        participant: c.name,
-        service: a.service,
-        discipline: a.service,
-        locationType: a.mode,
-        dueAt: new Date(now.getTime() + 2 * DAY),
-        sla: "Standard",
-        visibility: "Internal",
-        source: "Rule",
-        ruleCode: "PAT-20",
-        ruleVersion: 1,
-        idemKey: `booking:${b.id}`,
-        restrictedNote: null,
-        recordingHref: null,
-        suggestion: false,
-        scenario: null,
-        checklist: [
-          { label: `Preferred: ${a.window}` },
-          ...(a.device ? [{ label: `Telehealth device: ${a.device}` }] : []),
-        ],
-        historyNote: "Requested in the patient app",
-      });
-      text = `Requested a ${a.service} visit (${a.mode}); it's not confirmed until Scheduling books it`;
-      break;
-    }
     case "confirm": {
       const ap = await db.appointments.findOne({
         _id: new ObjectId(a.appointmentId),
@@ -884,29 +707,6 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
         throw new UserFacingError("That visit can't be confirmed.", 409);
       await db.appointments.updateOne({ _id: ap._id }, { $set: { confirmedByPatient: now } });
       text = `Confirmed your ${ap.discipline} visit`;
-      break;
-    }
-    case "change": {
-      const ap = await db.appointments.findOne({
-        _id: new ObjectId(a.appointmentId),
-        clientId: c._id,
-      });
-      if (!ap || ap.status !== "booked")
-        throw new UserFacingError("Only an upcoming visit can change.", 409);
-      if (a.kind === "Cancel" && !a.acknowledge)
-        throw new UserFacingError("Please confirm you've read the cancellation policy.");
-      set.changes = [
-        ...e.changes,
-        {
-          appointmentId: a.appointmentId,
-          type: a.kind,
-          reason: a.reason,
-          status: "Pending",
-          at: now,
-        },
-      ];
-      await requestTask(u, c, `${a.kind} request for ${ap.ref ?? "a visit"}`, "", "Scheduling");
-      text = `Asked to ${a.kind.toLowerCase()} your visit; it stays booked until Scheduling replies`;
       break;
     }
     case "acknowledge":
@@ -994,98 +794,6 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
       );
       text = "Sent your question to your therapist; your plan doesn't change until they reply";
       break;
-    case "upload":
-      if (!(uploadTypes as readonly string[]).includes(a.mime))
-        throw new UserFacingError("Upload a PDF, JPG, PNG or Word document.");
-      if (a.size > MAX_UPLOAD) throw new UserFacingError("Files must be 10 MB or smaller.");
-      if (!a.consent)
-        throw new UserFacingError(
-          "Confirm you're happy for us to keep this document with your record.",
-        );
-      set.uploads = [
-        ...e.uploads,
-        { name: a.name, category: a.category, status: "Received, waiting for review", at: now },
-      ];
-      text = `Uploaded ${a.name}`;
-      break;
-    case "pay": {
-      const inv = (await patientInvoices(c._id)).find((i) => i.id === a.invoiceId);
-      if (!inv) throw new UserFacingError("Invoice not found.", 404);
-      if (inv.total - inv.paid <= 0)
-        throw new UserFacingError("This invoice is already paid.", 409);
-      set.payments = [...e.payments, { invoiceId: a.invoiceId, method: a.method, at: now }];
-      text = `Payment submitted for ${inv.number} (demo only: no money is taken)`;
-      break;
-    }
-    case "referral-answer": {
-      if (!a.text.trim() && !a.file)
-        throw new UserFacingError("Write an answer or attach a document.");
-      // Their own referral, or one they made for someone else.
-      const ref = await db.referrals.findOne({
-        reference: a.ref,
-        $or: [...(c.mrn ? [{ mrn: c.mrn }] : []), { "referredBy.userId": u._id }],
-      });
-      if (!ref) throw new UserFacingError("Referral not found.", 404);
-      await answerInfo(
-        ref,
-        [a.text.trim(), a.file ? `Attached: ${a.file}` : ""].filter(Boolean).join(". "),
-        [],
-      );
-      if (a.file)
-        set.uploads = [
-          ...e.uploads,
-          { name: a.file, category: "Referral", status: "Received, waiting for review", at: now },
-        ];
-      text = `Sent the information for ${a.ref}; it's back with our team`;
-      break;
-    }
-    case "referral-withdraw": {
-      if (!c.mrn) throw new UserFacingError("Referral not found.", 404);
-      await withdrawReferral(
-        await patientReferral(c.mrn, a.ref),
-        `Withdrawn by the patient: ${a.reason}`,
-      );
-      text = `Withdrew referral ${a.ref}`;
-      break;
-    }
-    case "dispute": {
-      const inv = (await patientInvoices(c._id)).find((i) => i.id === a.invoiceId);
-      if (!inv) throw new UserFacingError("Invoice not found.", 404);
-      set.disputes = [...(e.disputes ?? []), { invoiceId: a.invoiceId, reason: a.reason, at: now }];
-      await insertTask(u.name, {
-        title: `Invoice query: ${inv.number} (${c.name})`,
-        category: "Billing",
-        status: "New",
-        priority: "Normal",
-        urgentReason: "",
-        team: "Finance",
-        assigneeId: null,
-        assigneeName: null,
-        related: { kind: "Invoice", ref: inv.number, label: inv.number, href: "/care/billing" },
-        clientId: c._id,
-        referralId: null,
-        appointmentId: null,
-        participant: c.name,
-        service: "",
-        discipline: "",
-        locationType: "",
-        dueAt: new Date(now.getTime() + 3 * DAY),
-        sla: "Standard",
-        visibility: "Internal",
-        source: "Rule",
-        ruleCode: "PAT-22",
-        ruleVersion: 1,
-        idemKey: `dispute:${a.invoiceId}:${now.getTime()}`,
-        restrictedNote: null,
-        recordingHref: null,
-        suggestion: false,
-        scenario: null,
-        checklist: [{ label: a.reason.slice(0, 120) }],
-        historyNote: "Raised from the patient app",
-      });
-      text = `Raised a query about invoice ${inv.number}; Finance will reply`;
-      break;
-    }
     case "consent-withdraw": {
       const item = consentItems.find((x) => x.key === a.key);
       if (!item) throw new UserFacingError("Consent not found.", 404);
@@ -1117,6 +825,63 @@ export async function portalAction(u: UserDoc, a: PortalAction) {
     { clientId: c._id.toHexString() },
   );
   return { ok: true, message: text };
+}
+
+/** The nearest kind the patient's document list knows. */
+const UPLOAD_KIND = {
+  Referral: "Referral letter",
+  "NDIS Plan": "NDIS plan",
+  "Previous Assessment": "Report",
+  Consent: "Other",
+  Other: "Other",
+} as const;
+
+/** Keeps a file the patient sent with their documents, and gives admin a task to check it. */
+export async function portalUpload(u: UserDoc, form: FormData) {
+  const c = await clientOf(u);
+  const file = form.get("file");
+  const category = docCategories.find((x) => x === form.get("category"));
+  if (!(file instanceof File) || !file.size) throw new UserFacingError("Choose a file to send.");
+  if (!category) throw new UserFacingError("Choose what kind of document it is.");
+  if (!(uploadTypes as readonly string[]).includes(file.type))
+    throw new UserFacingError("Upload a PDF, JPG, PNG or Word document.");
+  if (file.size > MAX_UPLOAD) throw new UserFacingError("Files must be 4 MB or smaller.");
+  if (form.get("consent") !== "yes")
+    throw new UserFacingError("Confirm you're happy for us to keep this document with the record.");
+  const e = await extFor(c);
+  const now = new Date();
+  const name = file.name.slice(0, 160) || "Document";
+  const { documents } = await collections();
+  await documents.insertOne({
+    _id: new ObjectId(),
+    referralId: null,
+    clientId: c._id,
+    kind: UPLOAD_KIND[category],
+    name,
+    mime: file.type,
+    size: file.size,
+    data: new Binary(Buffer.from(await file.arrayBuffer())),
+    uploadedBy: u.name,
+    at: now,
+  });
+  await (
+    await extCol()
+  ).updateOne(
+    { _id: c._id },
+    {
+      $set: {
+        uploads: [
+          ...e.uploads,
+          { name, category, status: "Received, waiting for review", at: now },
+        ],
+        activity: [...e.activity, { at: now, text: `Uploaded ${name}` }].slice(-60),
+      },
+    },
+  );
+  await requestTask(u, c, "Check a document the patient sent", now.toISOString());
+  await audit(u, "Patient portal: uploaded a document", c._id);
+  await publish([u._id], "care", { clientId: c._id.toHexString() });
+  return { ok: true, message: "Document sent. Our team will check it." };
 }
 
 async function requestTask(

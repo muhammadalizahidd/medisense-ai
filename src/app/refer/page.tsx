@@ -10,7 +10,7 @@ export default function ReferPage() {
   return (
     <PublicShell
       title="Make a referral"
-      description="For participants, families, support coordinators and other referrers. No account needed: you'll get a reference number and a private link to follow the referral."
+      description="For participants, families, support coordinators and other referrers. No account needed: you'll get a reference number, and we contact the person from there."
     >
       <VisitorAssistant />
       <ReferralForm />

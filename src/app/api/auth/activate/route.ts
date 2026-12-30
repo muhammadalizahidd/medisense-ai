@@ -3,7 +3,6 @@ import { allowAttempt, hashPassword, inviteMatches, startSession } from "@/serve
 import { collections } from "@/server/db";
 import { handle, readJson, UserFacingError } from "@/server/http";
 import { claimMrnTry, clearMrnTries } from "@/server/mrn-tries";
-import { referralByCode } from "@/server/referrals";
 import { sessionUser } from "@/server/session-user";
 import { PASSWORD_MIN } from "@/lib/live/password";
 
@@ -25,8 +24,8 @@ const schema = z.object({
 const CODE_DAYS = 365;
 
 /**
- * A patient signs in with their email and the code from their referral or the care team. Once the
- * referral is accepted it opens the patient app; before that it shows the referral's progress.
+ * A patient signs in with their email and the MRN from the care team, once their referral is
+ * accepted.
  * Wrong tries are counted for each email in the database, so they can't be spread across servers.
  */
 export async function POST(request: Request) {
@@ -43,14 +42,9 @@ export async function POST(request: Request) {
     const user = await users.findOne({ email, role: "client", login: { $ne: "managed" } });
 
     if (!user || !inviteMatches(user, code)) {
-      // Their account may be for someone else, such as a parent following a child's referral.
-      const pending = await referralByCode(email, code);
-      if (pending) {
-        await clearMrnTries(email);
-        return { pending: true, referral: pending };
-      }
+      // The same words whether or not a referral is waiting: nothing about one is shown here.
       throw new UserFacingError(
-        "That email and MRN don't match a referral or a patient record. Check both, or ask your care team.",
+        "That email and MRN don't match a patient account. If you were referred recently, we'll contact you once the referral is accepted.",
       );
     }
     await clearMrnTries(email);

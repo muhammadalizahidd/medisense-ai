@@ -24,6 +24,7 @@ import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import {
+  adminsOf,
   dayStats,
   firstName,
   needsYouToday,
@@ -31,11 +32,11 @@ import {
   queueCounts,
   referralWait,
   therapistOf,
-  working,
   type NeedsItem,
+  working,
 } from "@/lib/admin-flow/derive";
 import { clock, dayLong, dayShort, nowMin } from "@/lib/admin-flow/time";
-import { ADMINS, type FlowState } from "@/lib/admin-flow/types";
+import { type FlowState } from "@/lib/admin-flow/types";
 import { useSession } from "@/lib/live/client";
 import { canOpenPage, pageAccessFor } from "@/lib/permissions/pages";
 import { act } from "./use-flow";
@@ -50,6 +51,7 @@ const kindLook: Record<string, { icon: LucideIcon; text: string; tile: string }>
     tile: "bg-available-bg text-available",
   },
   Cancelled: { icon: CalendarX, text: "text-over", tile: "bg-over-bg text-over" },
+  "Visit clash": { icon: CalendarX, text: "text-over", tile: "bg-over-bg text-over" },
   "Did not attend": { icon: CalendarX, text: "text-over", tile: "bg-over-bg text-over" },
   "Offer waiting": {
     icon: UserPlus,
@@ -102,7 +104,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
     tone: string;
   }[] = [
     {
-      href: "/care/referrals",
+      href: "/care/intake",
       icon: Inbox,
       label: "Referrals",
       value: q.referrals.open,
@@ -114,8 +116,8 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       href: "/care/operations/changes",
       icon: CalendarClock,
       label: "Change requests",
-      value: q.changes.new,
-      sub: `new · ${q.changes.waiting} waiting on family`,
+      value: q.changes.new + q.changes.bookings,
+      sub: `${q.changes.new} to change · ${q.changes.bookings} new visits asked for · ${q.changes.waiting} waiting on family`,
       edge: "border-l-available-dot",
       tone: "text-available",
     },
@@ -147,7 +149,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       tone: "text-over",
     },
     {
-      href: offer ? `/care/referrals/${offer.id}/match` : "/care/referrals",
+      href: offer ? `/care/intake?who=${offer.id}` : "/care/intake",
       icon: UserPlus,
       label: "Offers waiting",
       value: q.offers,
@@ -304,7 +306,7 @@ function Home({ state, me }: { state: FlowState; me: string }) {
           <section className="rounded-card border border-border bg-surface p-5 text-small">
             <h2 className="text-section font-semibold text-ink-900">Team</h2>
             <dl className="mt-2 divide-y divide-border">
-              {ADMINS.slice(0, 2).map((a) => (
+              {adminsOf(state).map((a) => (
                 <div key={a} className="flex justify-between py-2.5">
                   <dt className="text-ink-500">{a}</dt>
                   <dd className="font-semibold text-ink-900">{ownerCount(a)} items</dd>

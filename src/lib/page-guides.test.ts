@@ -47,7 +47,7 @@ describe("page guides", () => {
 
   it("matches real URLs to their route pattern", () => {
     expect(guideFor("/care/plans/6af8")?.title).toBe("Treatment plan");
-    expect(guideFor("/care/new")?.title).toBe("Enter a referral");
+    expect(guideFor("/care/intake?who=new")?.title).toBe("Intake");
     expect(guideFor("/care/6af8")?.title).toBe("Patient record");
     expect(guideFor("/therapist/sessions/abc?tab=notes")?.title).toBe("Session workspace");
   });

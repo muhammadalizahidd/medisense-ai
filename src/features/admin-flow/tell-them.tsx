@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, Phone } from "lucide-react";
+import { ChevronDown, Mail, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,19 +14,27 @@ export const waitingToHear = (state: FlowState) =>
 export function TellThem({ referrals }: { referrals: Referral[] }) {
   if (!referrals.length) return null;
   return (
-    <section
-      aria-label="Tell them about the decision"
-      className="rounded-card border border-watch-dot bg-surface"
-    >
-      <h2 className="border-b border-border px-5 py-3 text-section font-semibold text-ink-900">
-        Tell them it was declined · {referrals.length}
-      </h2>
-      <ul className="divide-y divide-border">
+    <details className="group rounded-card border border-border bg-surface">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2 text-small [&::-webkit-details-marker]:hidden">
+        <Phone className="size-4 flex-none text-watch" aria-hidden="true" />
+        <span className="font-semibold text-ink-900">
+          {referrals.length} {referrals.length === 1 ? "person" : "people"} to tell they were
+          declined
+        </span>
+        <span className="hidden truncate text-ink-500 sm:block">
+          {referrals.map((r) => `${r.first} ${r.last}`).join(", ")}
+        </span>
+        <ChevronDown
+          className="ml-auto size-4 flex-none text-ink-500 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <ul className="max-h-72 divide-y divide-border overflow-y-auto border-t border-border">
         {referrals.map((r) => (
           <Item key={r.id} r={r} />
         ))}
       </ul>
-    </section>
+    </details>
   );
 }
 
@@ -43,7 +51,7 @@ function Item({ r }: { r: Referral }) {
   return (
     <li className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5 text-small">
       <div className="min-w-64 flex-1">
-        <Link href={`/care/referrals/${r.id}`} className="font-semibold text-ink-900">
+        <Link href={`/care/intake?who=${r.id}`} className="font-semibold text-ink-900">
           {r.first} {r.last}
         </Link>
         <p className="text-ink-700">{r.declineMessage ?? r.declineReason}</p>

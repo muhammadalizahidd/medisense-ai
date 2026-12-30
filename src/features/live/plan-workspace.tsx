@@ -142,10 +142,10 @@ export function PlanWorkspace({
         }
         actions={<LiveBadge />}
       />
-      <section className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift xl:grid-cols-12">
+      <section className="grid overflow-hidden rounded-card border border-border bg-surface xl:grid-cols-12">
         <div className="border-b border-border p-6 xl:col-span-4 xl:border-r xl:border-b-0">
           <p className="text-label font-semibold tracking-[0.08em] text-ink-500 uppercase">
-            Participant
+            Patient
           </p>
           <p className="mt-1 type-display text-h2 text-ink-900">{p.participant}</p>
           <p className="font-mono text-caption text-ink-500">{p.participantId}</p>
@@ -164,7 +164,7 @@ export function PlanWorkspace({
                 p.informed === "Agreed" ? "healthy" : p.informed === "Declined" ? "over" : "watch"
               }
             >
-              Participant {p.informed.toLowerCase()}
+              Patient {p.informed.toLowerCase()}
             </Tag>
             <Tag tone="outline">Review {p.reviewDate ? dayOnly(p.reviewDate) : "not set"}</Tag>
             {p.coSign.required && (
@@ -550,7 +550,7 @@ function Overview({ p, post }: { p: PlanFullDto; post: Post }) {
               </Field>
             </div>
             <div className="sm:col-span-2">
-              <Field label="Participant priorities and preferences">
+              <Field label="Patient priorities and preferences">
                 <textarea
                   className={textArea}
                   disabled={!edit}
@@ -778,7 +778,7 @@ function Overview({ p, post }: { p: PlanFullDto; post: Post }) {
                 )}
                 {draft && (
                   <Button size="sm" variant="ghost" onClick={() => setDecline(true)}>
-                    Participant declined
+                    Patient declined
                   </Button>
                 )}
               </div>
@@ -802,7 +802,7 @@ function Overview({ p, post }: { p: PlanFullDto; post: Post }) {
       </div>
       {decline && (
         <Sheet
-          title="Participant declined"
+          title="Patient declined"
           onClose={() => setDecline(false)}
           footer={
             <Button
@@ -899,7 +899,7 @@ function Goals({ p, post }: { p: PlanFullDto; post: Post }) {
                 className={textArea}
                 value={aiNotes}
                 onChange={(e) => setAiNotes(e.target.value)}
-                placeholder="Your notes and the participant's priorities"
+                placeholder="Your notes and the patient's priorities"
                 aria-label="Notes for AI"
               />
               <Button
@@ -1070,7 +1070,7 @@ function GoalCard({
   const draft = ["Draft", "Pending Review", "Ready for Approval"].includes(p.state);
   const live = ["Active", "Under Review", "Paused"].includes(p.state);
   return (
-    <article className="overflow-hidden rounded-card border border-border bg-surface shadow-lift">
+    <article className="overflow-hidden rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-start gap-4 border-b border-border px-5 py-4">
         <span className="flex size-11 flex-none items-center justify-center rounded-card bg-accent-fill text-section font-bold text-on-accent">
           G{p.goals.findIndex((x) => x.id === g.id) + 1}
@@ -1550,7 +1550,7 @@ function Interventions({ p, post }: { p: PlanFullDto; post: Post }) {
         {p.interventions.map((i) => (
           <article
             key={i.id}
-            className="flex flex-col overflow-hidden rounded-card border border-border bg-surface shadow-lift"
+            className="flex flex-col overflow-hidden rounded-card border border-border bg-surface"
           >
             <header className="flex items-start gap-3 px-5 pt-5">
               <span className="flex size-10 flex-none items-center justify-center rounded-card bg-available-bg text-available">
@@ -1972,7 +1972,7 @@ function Progress({ p, post }: { p: PlanFullDto; post: Post }) {
                 className={textArea}
                 value={r.notes}
                 onChange={(e) => setR({ ...r, notes: e.target.value })}
-                placeholder="Outcomes, participant feedback, barriers and your decision"
+                placeholder="Outcomes, patient feedback, barriers and your decision"
                 aria-label="Review notes"
               />
               {r.decision === "Continue" && (
@@ -2094,7 +2094,7 @@ function Sharing({ p, post }: { p: PlanFullDto; post: Post }) {
           ))}
         </fieldset>
       </FCard>
-      <FCard icon={Share2} title="What the participant sees" className="xl:col-span-5">
+      <FCard icon={Share2} title="What the patient sees" className="xl:col-span-5">
         {p.sharing.shared ? (
           <>
             <p className="text-small text-ink-900">

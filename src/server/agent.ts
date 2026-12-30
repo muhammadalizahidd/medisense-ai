@@ -454,11 +454,15 @@ registerTool("SendApprovedMessage", async (u, a) => {
     taskId: null,
     clientId: null,
     history: [
-      { at: now, by: u.name, action: "Queued from an AI agent proposal (simulated delivery)" },
+      {
+        at: now,
+        by: u.name,
+        action: "Approved from an AI agent proposal; waiting for an email or text service",
+      },
     ],
     createdAt: now,
   });
-  return `Message ${ref} queued to ${s(a.recipient)} (simulated delivery)`;
+  return `Message ${ref} saved for ${s(a.recipient)}. No email or text service is connected, so it waits in Messages`;
 });
 
 export async function decide(u: UserDoc, runId: string, confirm: boolean, reason = "") {
@@ -635,7 +639,7 @@ const features: Feature[] = [
       });
       return {
         answer: docs.length
-          ? "Candidate values below come from the referral form next to each file; file contents aren't read in this prototype. Staff confirm before anything is stored."
+          ? "Candidate values below come from the referral form next to each file; file contents aren't read. Staff confirm before anything is stored."
           : "No uploaded referral documents.",
         facts,
         records: refs.slice(0, 4).map((r) => ({ label: s(r.reference), href: refHref(r) })),
@@ -1230,7 +1234,7 @@ const features: Feature[] = [
           title: `Signature reminder for ${s(a.ref)}`,
           record: { label: s(a.ref), href: "/care/funding?tab=agreements" },
           before: "Unsigned",
-          after: "Reminder queued (simulated)",
+          after: "Reminder saved in Messages",
           preconditions: [{ label: "Signatory verified", ok: true }],
           approver: "Admin",
           args: {
@@ -1411,7 +1415,7 @@ const features: Feature[] = [
         ((i.lines as R[]) ?? []).reduce((t, l) => t + num(l.amount), 0) -
         ((i.payments as R[]) ?? []).reduce((t, p) => t + num(p.amount), 0);
       return {
-        answer: `${list.length} invoice(s) are outstanding (simulated ledger; not a live payment system).`,
+        answer: `${list.length} invoice(s) are outstanding.`,
         facts: list
           .slice(0, 6)
           .map(
@@ -1453,7 +1457,7 @@ const features: Feature[] = [
                 title: `Payment reminder for ${s(i.number)}`,
                 record: { label: s(i.number), href: "/care/billing?tab=invoices" },
                 before: "Overdue, no reminder",
-                after: "Reminder queued (simulated)",
+                after: "Reminder saved in Messages",
                 preconditions: [{ label: "Invoice not disputed", ok: s(i.status) !== "Disputed" }],
                 approver: "Finance",
                 args: {
@@ -1846,7 +1850,7 @@ async function briefing() {
     {
       label: "Open referrals",
       value: refs,
-      href: "/care/referrals",
+      href: "/care/intake",
       tone: refs ? "watch" : "neutral",
     },
     {

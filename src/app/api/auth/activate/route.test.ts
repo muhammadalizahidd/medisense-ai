@@ -91,10 +91,11 @@ describe("signing in with an MRN", () => {
     expect(state.started).toBe(1);
   });
 
-  it("shows a referral's progress to the email it uses", async () => {
+  it("says nothing about a waiting referral, whoever asks", async () => {
     state.referralEmail = "mum@example.test";
     const res = await send({ email: "mum@example.test", code: MRN });
-    expect(await res.json()).toMatchObject({ pending: true });
+    expect(res.ok).toBe(false);
+    expect(JSON.stringify(await res.json())).not.toMatch(/REF-|pending/);
     expect(state.started).toBe(0);
   });
 

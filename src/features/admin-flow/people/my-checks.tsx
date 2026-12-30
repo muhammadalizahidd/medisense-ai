@@ -33,14 +33,13 @@ import {
 } from "@/lib/admin-flow/people";
 import { dayFromIso, dayShort, isoOfDay } from "@/lib/admin-flow/time";
 import {
-  CLINICAL_LEAD,
   SERVICE_NAME,
   type CheckFile,
   type CheckKind,
   type StaffCheck,
   type Therapist,
 } from "@/lib/admin-flow/types";
-import { act } from "../use-flow";
+import { act, useLead } from "../use-flow";
 import { Panel } from "../ui";
 import {
   CheckIcon,
@@ -82,6 +81,7 @@ const cols = "xl:grid-cols-[2.25rem_minmax(0,1.6fr)_8.5rem_8rem_minmax(0,1fr)_6.
 
 /** My registration and checks: add or renew a document; the clinical lead verifies each one. */
 export function MyChecks({ t }: { t: Therapist }) {
+  const lead = useLead();
   const [renewing, setRenewing] = useState<CheckKind | null>(null);
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<StaffCheck | null>(null);
@@ -124,7 +124,7 @@ export function MyChecks({ t }: { t: Therapist }) {
                 : [
                     sum.expired ? `${sum.expired} expired` : "",
                     sum.missing ? `${sum.missing} missing` : "",
-                    sum.review ? `${sum.review} waiting for ${firstName(CLINICAL_LEAD)}` : "",
+                    sum.review ? `${sum.review} waiting for ${firstName(lead)}` : "",
                   ]
                     .filter(Boolean)
                     .join(" · ") || can.why}
@@ -139,7 +139,7 @@ export function MyChecks({ t }: { t: Therapist }) {
       <ol className="grid divide-border overflow-hidden rounded-card border border-border bg-surface max-md:divide-y md:grid-cols-3 md:divide-x">
         {[
           ["Add or renew", "Type, number, expiry and a copy of the document"],
-          ["Awaiting review", `${CLINICAL_LEAD}, clinical lead, checks it`],
+          ["Awaiting review", `${lead}, clinical lead, checks it`],
           ["Verified", "Counts towards being able to take new patients"],
         ].map(([title, text], i) => (
           <li key={title} className="flex items-center gap-3 px-5 py-3.5">
@@ -234,7 +234,7 @@ export function MyChecks({ t }: { t: Therapist }) {
                           : c?.renewal
                             ? `Sent ${dayShort(c.renewal.sentD)}`
                             : look === "review"
-                              ? `Waiting for ${CLINICAL_LEAD}`
+                              ? `Waiting for ${lead}`
                               : look === "renew" && c?.remindedD !== undefined
                                 ? `Reminder sent ${dayShort(c.remindedD)}`
                                 : c?.checkedBy && c.checkedD !== undefined
@@ -393,6 +393,7 @@ function AddDialog({
   kinds: CheckKind[];
   onClose: () => void;
 }) {
+  const lead = useLead();
   const all = kinds.includes("manual") ? kinds : [...kinds, "manual" as const];
   const open = all.filter((k) => checkOf(t, k)?.state !== "review" && !checkOf(t, k)?.renewal);
   const [kind, setKind] = useState<CheckKind | null>(
@@ -401,13 +402,13 @@ function AddDialog({
   return (
     <Dialog
       title="Add a document"
-      description={`${CLINICAL_LEAD}, clinical lead, checks it before it counts.`}
+      description={`${lead}, clinical lead, checks it before it counts.`}
       size="md"
       onRequestClose={onClose}
     >
       {kind === null ? (
         <p className="text-body text-ink-700">
-          Every document is already waiting for {CLINICAL_LEAD} to review it.
+          Every document is already waiting for {lead} to review it.
         </p>
       ) : (
         <div className="space-y-4">
@@ -433,6 +434,7 @@ function AddDialog({
 }
 
 function SendForm({ t, kind, onClose }: { t: Therapist; kind: CheckKind; onClose: () => void }) {
+  const lead = useLead();
   const ask = ASK[kind];
   const [issuer, setIssuer] = useState("");
   const [number, setNumber] = useState("");
@@ -510,8 +512,8 @@ function SendForm({ t, kind, onClose }: { t: Therapist; kind: CheckKind; onClose
         <p className="mt-1.5 text-caption font-medium text-over">{errors.file}</p>
       )}
       <p className="mt-3 text-small text-ink-500">
-        Goes to {CLINICAL_LEAD}, clinical lead. Nothing is checked against a live register; a person
-        checks and records the decision.
+        Goes to {lead}, clinical lead. Nothing is checked against a live register; a person checks
+        and records the decision.
       </p>
     </div>
   );

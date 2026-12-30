@@ -7,11 +7,10 @@ import { useAiEnabled } from "@/components/ai/ai-switch";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/premium";
-import { BrandMark, PhoneFrame } from "@/features/mobile/phone-frame";
+import { PhoneFrame } from "@/features/mobile/phone-frame";
 import {
   AppCard,
   AppEmpty,
-  AppLargeTitle,
   AppList,
   AppPage,
   AppRow,
@@ -22,20 +21,18 @@ import {
   SkeletonList,
   type AppTab,
 } from "@/features/mobile/ui";
-import { api, useLiveEvents, useResource, useSession } from "@/lib/live/client";
+import { useLiveEvents, useResource, useSession } from "@/lib/live/client";
 import type {
   AppointmentDto,
   ClientHomeDto,
   MessageDto,
-  PublicReferralDto,
   SessionUser,
   DemoAccount,
 } from "@/lib/live/types";
-import { PendingReferral, ReferralOverlay, SentCard, type SentReferral } from "./app-referral";
+import { ReferralOverlay, SentCard, type SentReferral } from "./app-referral";
 import { ErrorNote } from "./bits";
-import { CancelVisitPanel } from "./cancel-visit";
 import { ChatOverlay } from "./chat-overlay";
-import { PatientDetailsCard, PatientSignInCard, RateVisitPanel } from "./patient-panels";
+import { EmergencyContactForm, PatientSignInCard, RateVisitPanel } from "./patient-panels";
 import { ConversationList, useConversations, useUnreadMessages } from "./conversations";
 import { PatientHome } from "./patient-home";
 import { PatientWelcome } from "./patient-welcome";
@@ -66,13 +63,13 @@ const tabs: AppTab[] = [
 const frame = {
   name: "Patient app",
   description:
-    "For patients and families: what needs their attention, every visit, the plan their clinician shared, and their own details, documents and payments.",
+    "For patients and families: what needs their attention, every visit, the plan their clinician shared, and their own details and documents.",
   features: [
     "Sign in with your email: a password or a code",
-    "Confirm, change or request visits",
+    "Request, change or cancel visits",
     "Read your plan, log home activities, check in weekly",
     "Keep your details current; corrections go to staff",
-    "Documents, uploads, invoices and referrals in one place",
+    "Ask for therapy for yourself or your family",
   ],
 };
 
@@ -81,14 +78,13 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   const [tab, setTab] = useState("home");
   /** The part of the Me tab a home shortcut asked for. */
   const [meView, setMeView] = useState<MeView>();
-  /** "me/referrals" opens the Me tab on that part. */
+  /** "me/requests" opens the Me tab on that part. */
   const go = (to: string) => {
     const [id = "home", view] = to.split("/");
     setMeView(view as MeView | undefined);
     setTab(id);
   };
   const [chat, setChat] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState<AppointmentDto | null>(null);
   const [rating, setRating] = useState<AppointmentDto | null>(null);
   /** The referral form for a visitor, or a request from a signed-in account. */
   const [referring, setReferring] = useState<OpenRequest | "visitor" | null>(null);
@@ -97,11 +93,6 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
   const [asking, setAsking] = useState(false);
   const ai = useAiEnabled();
   const [sent, setSent] = useState<SentReferral | null>(null);
-  const [pending, setPending] = useState<{
-    referral: PublicReferralDto;
-    email: string;
-    code: string;
-  } | null>(null);
   const [formKey, setFormKey] = useState(0);
   /** The sign-in sheet on the welcome screen, and which way in it opens on. */
   const [signingIn, setSigningIn] = useState<"sign-in" | "activate" | "email-code" | null>(null);
@@ -150,15 +141,9 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         <SignInForm
           key={`${formKey}-${signingIn}`}
           initialMode={signingIn}
-          initialEmail={sent?.appEmail ?? ""}
-          initialCode={sent?.appCode ?? ""}
           onSignedIn={() => {
             setSigningIn(null);
             reload();
-          }}
-          onPending={(referral, c) => {
-            setSigningIn(null);
-            setPending({ referral, ...c });
           }}
         />
       </AppSheet>
@@ -188,54 +173,15 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
           ))
         }
       >
-        {pending ? (
-          <>
-            <p className="flex items-center gap-2 px-4 pt-3 text-app-brand font-bold tracking-tight text-ink-900">
-              <BrandMark />
-              Medisense
-            </p>
-            <AppLargeTitle eyebrow="Referral progress" title="Your Referral" />
-            <AppPage className="gap-4! pt-4">
-              {user && (
-                <p className="rounded-control bg-watch-bg px-3 py-2 text-body text-watch">
-                  You&apos;re signed in as staff. Sign in with a patient account to use this app.
-                </p>
-              )}
-              <PendingReferral
-                referral={pending.referral}
-                onBack={() => setPending(null)}
-                onRefresh={async () => {
-                  const r = await api<{ pending?: boolean; referral?: PublicReferralDto }>(
-                    "/api/auth/activate",
-                    { body: { email: pending.email, code: pending.code } },
-                  ).catch(() => null);
-                  if (r?.referral) setPending({ ...pending, referral: r.referral });
-                  else setPending(null);
-                }}
-              />
-            </AppPage>
-          </>
-        ) : (
-          <PatientWelcome
-            staff={Boolean(user)}
-            sent={
-              sent && (
-                <SentCard
-                  sent={sent}
-                  onUseCode={() => {
-                    setFormKey((k) => k + 1);
-                    setSigningIn("activate");
-                  }}
-                />
-              )
-            }
-            quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
-            onSignIn={() => setSigningIn("sign-in")}
-            onEmailCode={() => setSigningIn("email-code")}
-            onRegister={() => setRegistering(true)}
-            onRefer={sent ? undefined : () => setReferring("visitor")}
-          />
-        )}
+        <PatientWelcome
+          staff={Boolean(user)}
+          sent={sent && <SentCard sent={sent} />}
+          quick={<QuickSignIn accounts={demoAccounts} onSignedIn={() => setTab("home")} />}
+          onSignIn={() => setSigningIn("sign-in")}
+          onEmailCode={() => setSigningIn("email-code")}
+          onRegister={() => setRegistering(true)}
+          onRefer={sent ? undefined : () => setReferring("visitor")}
+        />
       </PhoneFrame>
     );
   }
@@ -268,7 +214,6 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
       onTab={(id) => {
         go(id);
         setChat(null);
-        setCancelling(null);
         setRating(null);
       }}
       overlay={
@@ -302,15 +247,6 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
                   onDone={() => undefined}
                 />
               </AppSheet>
-            ) : cancelling ? (
-              <AppSheet size="large" title="Cancel or Change" onClose={() => setCancelling(null)}>
-                <CancelVisitPanel
-                  visit={cancelling}
-                  staff={false}
-                  onClose={() => setCancelling(null)}
-                  onChanged={() => undefined}
-                />
-              </AppSheet>
             ) : undefined)}
         </>
       }
@@ -319,7 +255,6 @@ export function ClientApp({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
         tab={tab}
         user={user}
         onChat={setChat}
-        onCancel={setCancelling}
         onRate={setRating}
         onOpenVisits={() => setTab("visits")}
         onSignedOut={reload}
@@ -335,7 +270,6 @@ function ClientTabs({
   tab,
   user,
   onChat,
-  onCancel,
   onRate,
   onOpenVisits,
   onSignedOut,
@@ -346,7 +280,6 @@ function ClientTabs({
   tab: string;
   user: SessionUser;
   onChat: (id: string) => void;
-  onCancel: (visit: AppointmentDto) => void;
   onRate: (visit: AppointmentDto) => void;
   onOpenVisits: () => void;
   onSignedOut: () => void;
@@ -463,11 +396,13 @@ function ClientTabs({
         footer={
           <>
             {data && (
-              <PatientDetailsCard
-                key={JSON.stringify([data.phone, data.emergencyContact])}
-                home={data}
-                onSaved={home.reload}
-              />
+              <AppCard title="Emergency contact">
+                <EmergencyContactForm
+                  key={JSON.stringify(data.emergencyContact)}
+                  contact={data.emergencyContact}
+                  onSaved={home.reload}
+                />
+              </AppCard>
             )}
             <PatientSignInCard />
             <button
@@ -494,7 +429,7 @@ function ClientTabs({
       data={data ?? null}
       conversations={chats.data?.conversations ?? []}
       onChat={onChat}
-      onChange={onCancel}
+      onChange={onOpenVisits}
       onOpenVisits={onOpenVisits}
       onTab={onTab}
     />

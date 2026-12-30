@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navigationFor } from "@/lib/navigation";
+import { adminPagesFor, navigationFor } from "@/lib/navigation";
 import { legacyCanOpen, legacyPageAccess } from "@/test/legacy-pages";
 import { ALL_APPS, NO_APPS } from "./apps";
 import { builtInRoles, defaultPermissionsFor, permissionIds } from "./catalogue";
@@ -36,14 +36,40 @@ describe("page access equals the old menu", () => {
     }
   });
 
-  it.each(builtInRoles)("$name's sidebar lists the same pages", ({ slug, name }) => {
-    const everything = navigationFor("Admin", null, { liveOnly: true }).flatMap((g) =>
-      g.items.map((i) => i.href),
+  it.each(builtInRoles)("$name reaches the same pages from the menu", ({ slug, name }) => {
+    const reach = (access: Parameters<typeof adminPagesFor>[0]) =>
+      adminPagesFor(access).flatMap((g) => g.items.map((i) => i.href));
+    expect(reach(accessFor(slug))).toEqual(
+      reach(null).filter(
+        (href) => legacyCanOpen(href, [name]) && canOpenPage(href, accessFor(slug)),
+      ),
     );
-    const shown = navigationFor("Admin", accessFor(slug), { liveOnly: true }).flatMap((g) =>
-      g.items.map((i) => i.href),
-    );
-    expect(shown).toEqual(everything.filter((href) => legacyCanOpen(href, [name])));
+  });
+
+  it("keeps every page of the longer menu it replaced", () => {
+    const reach = adminPagesFor(superAdmin).flatMap((g) => g.items.map((i) => i.href));
+    const before = [
+      "/admin/home /care/messages /care/operations /care /care/oversight /care/records",
+      "/care/therapists /care/hr /care/schedule /care/funding /care/reports /care/coordination",
+      "/care/sessions /care/documentation /telehealth/recordings /care/schedule/resources",
+      "/care/schedule/reminders /care/schedule/exceptions /care/referrals/automation",
+      "/care/billing /care/hr/timesheets /care/hr/pay /care/reports/system/types",
+      "/care/reports/system/therapy /care/reports/system/patients /care/reports/sample",
+      "/care/reports/system/therapists /care/reports/system/visits /care/system-stats",
+      "/care/system-audit /care/audits /care/ai-oversight /care/policies /care/users",
+    ];
+    for (const href of before.join(" ").split(" ")) expect(reach).toContain(href);
+    expect(reach).toContain("/care/intake");
+    expect(new Set(reach).size).toBe(reach.length);
+  });
+
+  it("shows eleven places at most, and only sections with a page the person can open", () => {
+    const menu = (access: Parameters<typeof navigationFor>[1]) =>
+      navigationFor("Admin", access, { liveOnly: true }).flatMap((g) => g.items);
+    expect(menu(superAdmin)).toHaveLength(11);
+    for (const { slug } of builtInRoles)
+      for (const item of menu(accessFor(slug)))
+        expect(canOpenPage(item.href, accessFor(slug)), `${slug} ${item.href}`).toBe(true);
   });
 
   it("opens every page for the Super Admin, including the dashboard and User control", () => {

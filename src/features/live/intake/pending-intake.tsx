@@ -48,7 +48,7 @@ export function PendingIntake() {
       <section className="rounded-card border border-border bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
           <div>
-            <h2 className="text-section font-semibold text-ink-900">Pending intake</h2>
+            <h2 className="text-section font-semibold text-ink-900">Records to finish</h2>
             <p className="text-small text-ink-700">
               Booked with only the basics. Finish each record before the visit, soonest first.
             </p>

@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { AppCard } from "@/features/mobile/ui";
 import { api, useResource } from "@/lib/live/client";
 import { slotLabel } from "@/lib/live/time";
-import type { AppointmentDto, ClientHomeDto } from "@/lib/live/types";
+import type { AppointmentDto } from "@/lib/live/types";
 import { Stars } from "./bits";
 import { PASSWORD_MIN } from "@/lib/live/password";
 
@@ -91,92 +91,70 @@ export function RateVisitPanel({
   );
 }
 
-/** The patient keeps their phone number and emergency contact current. */
-export function PatientDetailsCard({
-  home,
+type EmergencyContact = { name: string; relationship: string; phone: string };
+
+/** Who to phone in an emergency. The patient keeps it current, and it saves straight away. */
+export function EmergencyContactForm({
+  contact,
   onSaved,
 }: {
-  home: ClientHomeDto;
+  contact: EmergencyContact | null;
   onSaved: () => void;
 }) {
-  const [phone, setPhone] = useState(home.phone ?? "");
-  const [name, setName] = useState(home.emergencyContact?.name ?? "");
-  const [relationship, setRelationship] = useState(home.emergencyContact?.relationship ?? "");
-  const [contactPhone, setContactPhone] = useState(home.emergencyContact?.phone ?? "");
-  const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({
-    busy: false,
-    error: null,
-    done: false,
-  });
-  const anyContact = name || relationship || contactPhone;
+  const [name, setName] = useState(contact?.name ?? "");
+  const [relationship, setRelationship] = useState(contact?.relationship ?? "");
+  const [phone, setPhone] = useState(contact?.phone ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    setState({ busy: true, error: null, done: false });
+    setBusy(true);
+    setError(null);
     try {
       await api("/api/care/me", {
         method: "PUT",
         body: {
-          phone: phone.trim() || null,
-          emergencyContact: anyContact ? { name, relationship, phone: contactPhone } : null,
+          emergencyContact: name || relationship || phone ? { name, relationship, phone } : null,
         },
       });
-      setState({ busy: false, error: null, done: true });
+      toast("Emergency contact saved.", { tone: "success" });
       onSaved();
     } catch (e) {
-      setState({
-        busy: false,
-        error: e instanceof Error ? e.message : "Couldn't save your details.",
-        done: false,
-      });
+      setError(e instanceof Error ? e.message : "Couldn't save the contact.");
     }
+    setBusy(false);
   }
 
   return (
-    <AppCard title="Your details">
-      <form onSubmit={save} className="flex flex-col gap-3">
-        <Field label="Your phone">
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        <p className="text-caption font-semibold text-ink-700">Emergency contact</p>
-        <Field label="Name">
-          <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Relationship" hint="For example mother, partner or carer.">
-          <input
-            value={relationship}
-            onChange={(e) => setRelationship(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Their phone">
-          <input
-            type="tel"
-            value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        {state.error && (
-          <p role="alert" className="text-small text-over">
-            {state.error}
-          </p>
-        )}
-        {state.done && (
-          <p role="status" className="text-small text-healthy">
-            Saved. Your care team can see these details.
-          </p>
-        )}
-        <Button type="submit" variant="primary" disabled={state.busy}>
-          {state.busy ? "Saving…" : "Save details"}
-        </Button>
-      </form>
-    </AppCard>
+    <form onSubmit={save} className="flex flex-col gap-3">
+      <Field label="Name">
+        <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+      </Field>
+      <Field label="Relationship" hint="For example mother, partner or carer.">
+        <input
+          value={relationship}
+          onChange={(e) => setRelationship(e.target.value)}
+          className={inputClass}
+        />
+      </Field>
+      <Field label="Their phone">
+        <input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          className={inputClass}
+        />
+      </Field>
+      {error && (
+        <p role="alert" className="text-small text-over">
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" disabled={busy}>
+        {busy ? "Saving…" : "Save contact"}
+      </Button>
+    </form>
   );
 }
 

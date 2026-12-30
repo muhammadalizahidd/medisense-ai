@@ -13,6 +13,7 @@ import { isStandalone, usesDemoStore } from "@/lib/standalone";
  */
 const Sidebar = dynamic(() => import("./sidebar").then((m) => m.Sidebar));
 const TopBar = dynamic(() => import("./top-bar").then((m) => m.TopBar));
+const SectionTabs = dynamic(() => import("./section-tabs").then((m) => m.SectionTabs));
 const TabBar = dynamic(() => import("./tab-bar").then((m) => m.TabBar));
 const PageGuideFloating = dynamic(() => import("./page-guide").then((m) => m.PageGuideFloating));
 const DemoStoreHydrator = dynamic(() =>
@@ -37,6 +38,10 @@ export function ChromeSidebar() {
 
 export function ChromeTopBar() {
   return useStaffPage() ? <TopBar /> : null;
+}
+
+export function ChromeSectionTabs() {
+  return useStaffPage() ? <SectionTabs /> : null;
 }
 
 export function ChromeTabBar() {

@@ -322,6 +322,10 @@ export const docActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("observations"), text: t(6000) }),
   z.object({
     type: z.literal("dictation"),
+    phrases: z
+      .array(z.object({ at: z.number().int().min(0), text: t(1000) }))
+      .min(1)
+      .max(500),
     seconds: z.number().int().min(1).max(3600),
     language: t(40),
   }),

@@ -6,6 +6,7 @@ import { Suspense, type ReactNode } from "react";
 import {
   ChromeDemoStore,
   ChromePageGuide,
+  ChromeSectionTabs,
   ChromeSidebar,
   ChromeTabBar,
   ChromeTopBar,
@@ -84,6 +85,9 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
                 fallback={<div className="min-h-(--topbar-h) border-b border-border bg-topbar" />}
               >
                 <ChromeTopBar />
+              </Suspense>
+              <Suspense fallback={null}>
+                <ChromeSectionTabs />
               </Suspense>
             </div>
             <div className="min-w-0 flex-1">

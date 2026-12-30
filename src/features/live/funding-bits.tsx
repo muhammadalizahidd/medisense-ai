@@ -125,7 +125,7 @@ export function FCard({
   return (
     <section
       className={cn(
-        "flex flex-col overflow-hidden rounded-card border border-border bg-surface shadow-lift",
+        "flex flex-col overflow-hidden rounded-card border border-border bg-surface",
         className,
       )}
     >
@@ -179,7 +179,7 @@ export function Caveat({ children }: { children: ReactNode }) {
   );
 }
 
-export const th = "px-4 py-3 font-medium whitespace-nowrap";
+export const th = "px-4 py-3 text-left label-caps font-semibold whitespace-nowrap text-ink-500";
 export const td = "px-4 py-3 align-top";
 
 export function relativeDays(days: number | null) {

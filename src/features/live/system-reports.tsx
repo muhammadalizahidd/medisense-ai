@@ -377,7 +377,6 @@ export function SystemReportsPage({ group }: { group: Group }) {
             <ChartColumn className="size-6" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="label-caps text-ink-500">System reports</p>
             <h1 className="type-display text-h2 leading-tight text-ink-900">{meta.title}</h1>
             <p className="mt-0.5 text-small text-ink-700">{meta.line}</p>
           </div>

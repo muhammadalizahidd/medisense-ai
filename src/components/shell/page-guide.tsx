@@ -11,7 +11,7 @@ import { guideFor, type PageGuide } from "@/lib/page-guides";
 import { cn } from "@/lib/cn";
 
 /** The guide panel: purpose, what you can do, how it works, and what you get. */
-function GuidePanel({ guide, onClose }: { guide: PageGuide; onClose: () => void }) {
+export function GuidePanel({ guide, onClose }: { guide: PageGuide; onClose: () => void }) {
   const ai = useAiEnabled();
   // Lines about the switched-off features leave; the rest read as written.
   const kept = (lines: readonly string[]) => (ai ? lines : lines.filter((l) => !mentionsAi(l)));
@@ -66,7 +66,7 @@ function GuidePanel({ guide, onClose }: { guide: PageGuide; onClose: () => void 
   );
 }
 
-function useGuide() {
+export function useGuide() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const guide = guideFor(pathname);

@@ -87,7 +87,7 @@ export function CoordTask({
         }
         actions={<LiveBadge />}
       />
-      <section className="grid overflow-hidden rounded-card border border-border bg-surface shadow-lift sm:grid-cols-2 xl:grid-cols-5">
+      <section className="grid overflow-hidden rounded-card border border-border bg-surface sm:grid-cols-2 xl:grid-cols-5">
         {[
           [
             "Participant",
@@ -734,10 +734,10 @@ function CategoryPanel({ t, post }: { t: TaskFull; post: Post }) {
       return (
         <FCard
           icon={MessageSquare}
-          title="Message the participant"
+          title="Message the patient"
           sub={
             f.consentOk
-              ? `Approved recipient: ${f.recipient || "Participant"}`
+              ? `Approved recipient: ${f.recipient || "Patient"}`
               : "Messaging is disabled: no consent to contact on record"
           }
         >

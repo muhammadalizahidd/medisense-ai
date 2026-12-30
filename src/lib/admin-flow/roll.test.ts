@@ -90,4 +90,43 @@ describe("the saved workflow on later days", () => {
     expect(dayFromIso("2026-12-24")).toBe(1);
     expect(addBusinessDays(0, 1)).toBe(1);
   });
+
+  it("reminds a therapist about a late close-off once, then tells the clinical lead", () => {
+    at("2026-12-07T09:00:00");
+    const s = seedFlow();
+    s.closeOff = s.closeOff.slice(0, 1).map((c) => ({ ...c, bdAgo: 1 }));
+    s.notices = [];
+    s.visits = [];
+    const id = s.closeOff[0]?.therapistId;
+    at("2026-12-09T09:00:00");
+    const two = rollForward(s);
+    const late = (f: typeof s) => f.notices.filter((n) => n.title === "Visits to close off");
+    expect(late(two).map((n) => n.to)).toEqual([id]);
+    at("2026-12-10T09:00:00");
+    const three = rollForward(two);
+    expect(late(three)).toHaveLength(1);
+    expect(three.notices.filter((n) => n.to === "lead")).toHaveLength(0);
+    at("2026-12-17T09:00:00");
+    expect(rollForward(three).notices.filter((n) => n.to === "lead")).toHaveLength(1);
+  });
+
+  it("closes an incident only once the clinical lead has decided", () => {
+    at("2026-12-22T09:00:00");
+    const s = seedFlow();
+    const i = s.incidents[0];
+    if (!i) throw new Error("no incident");
+    i.status = "open";
+    const decide = {
+      type: "incident.decide",
+      id: i.id,
+      reportable: "yes",
+      note: "Fall in the bathroom",
+    };
+    expect(() => applyAction(s, decide, admin)).toThrow(/clinical lead/);
+    const lead: Actor = { name: "Test Lead", role: "admin", canTriage: true };
+    applyAction(s, decide, lead);
+    expect(i.status).toBe("open");
+    applyAction(s, { type: "incident.notified", id: i.id, note: "Phoned" }, lead);
+    expect(i.status).toBe("closed");
+  });
 });

@@ -103,7 +103,7 @@ export function PolicyLibrary() {
     <>
       <PageHeader
         eyebrow="Ask Medisense"
-        title="Policy library"
+        title="Policies"
         description="The approved policies Ask Medisense quotes, with versions and effective dates."
         actions={
           canManage && (

@@ -16,6 +16,7 @@ import { collections } from "./db";
 import { appointmentDto, nameMap, seriesLookup } from "./dto";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
+import { mustScope, scopeAllows } from "./family";
 import { isSlotFree, openSlots, worksOn } from "./matching";
 import type { AppointmentDoc, TherapistDoc, UserDoc } from "./models";
 
@@ -158,6 +159,14 @@ export async function visitFor(user: UserDoc, id: ObjectId): Promise<Access> {
       (user.role === "therapist" && user.therapistId?.equals(visit.therapistId)) ||
       (user.role === "client" && user.clientId?.equals(visit.clientId)));
   if (!visit || !owns) throw new UserFacingError("Visit not found.", 404);
+  // Someone looking after a patient reaches only the visits shared with them.
+  if (user.role === "client")
+    mustScope(
+      user,
+      visit.modality === "Telehealth" && !scopeAllows(user, "Appointments")
+        ? "Telehealth"
+        : "Appointments",
+    );
   return { visit, actsFor: user.role === "admin" ? "admin" : user.role };
 }
 
@@ -192,12 +201,13 @@ export const cancelSchema = z.object({
   /** Staff record who called it off. A client's own cancellation is always client-side. */
   by: z.enum(["client", "medisense"]).optional(),
   reason: z.enum(cancelReasons),
+  note: z.string().trim().max(300).default(""),
 });
 
 export async function cancelVisit(
   user: UserDoc,
   id: ObjectId,
-  input: z.infer<typeof cancelSchema>,
+  input: z.input<typeof cancelSchema>,
 ) {
   const { appointments } = await collections();
   const { visit, actsFor } = await visitFor(user, id);
@@ -222,6 +232,7 @@ export async function cancelVisit(
         cancellation: {
           by,
           reason: input.reason,
+          ...(input.note ? { note: input.note } : {}),
           noticeHours: outcome.noticeHours,
           chargeable: outcome.late,
           actorName: user.name,
@@ -244,7 +255,7 @@ export async function cancelVisit(
     { client, therapist },
     {
       title: `${outcome.late ? "Late cancellation" : "Visit cancelled"}: ${client.name}`,
-      body: `${visit.discipline} with ${therapist.name}, ${when}. ${input.reason}.${outcome.late ? ` ${outcome.noticeHours} hours' notice.` : ""}`,
+      body: `${visit.discipline} with ${therapist.name}, ${when}. ${input.reason}.${input.note ? ` "${input.note}"` : ""}${outcome.late ? ` ${outcome.noticeHours} hours' notice.` : ""}`,
     },
   );
   await audit(
@@ -260,9 +271,13 @@ export async function cancelVisit(
 
 /* ------------------------------------------------------------- rebook */
 
+/** Patients ask for a visit; the admin team books it. */
+const ASK_US = "Request a visit from Appointments and we'll book it for you.";
+
 export async function newTimesFor(user: UserDoc, id: ObjectId) {
   const { appointments } = await collections();
-  const { visit } = await visitFor(user, id);
+  const { visit, actsFor } = await visitFor(user, id);
+  if (actsFor === "client") throw new UserFacingError(ASK_US, 409);
   const { therapist } = await partiesOf(visit);
   const held = await appointments
     .find({ therapistId: therapist._id, holdsSlot: true, start: { $gte: new Date() } })
@@ -279,7 +294,8 @@ export async function rebookVisit(
   input: z.infer<typeof rebookSchema>,
 ) {
   const { appointments } = await collections();
-  const { visit } = await visitFor(user, id);
+  const { visit, actsFor } = await visitFor(user, id);
+  if (actsFor === "client") throw new UserFacingError(ASK_US, 409);
   if (!["cancelled", "late-cancelled"].includes(visit.status)) {
     throw new UserFacingError("Cancel the visit before booking a new time.", 409);
   }
@@ -391,6 +407,7 @@ export async function recordOutcome(
 
 /** Recent and upcoming visits for whoever is asking: a client sees theirs, a therapist theirs. */
 export async function listVisits(user: UserDoc): Promise<AppointmentDto[]> {
+  if (user.role === "client") mustScope(user, "Appointments");
   const { appointments, clients, therapists } = await collections();
   const filter =
     user.role === "client" && user.clientId

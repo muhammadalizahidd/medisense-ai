@@ -83,20 +83,6 @@ export const canMove = (from: ReferralStatus, to: ReferralStatus) =>
 /** Statuses where the referral is finished and nothing more can happen to it. */
 export const isFinal = (status: ReferralStatus) => referralMoves[status].length === 0;
 
-/** Plain words for the person who sent the referral, on the tracking page. */
-export const statusForSubmitter: Record<ReferralStatus, string> = {
-  Submitted: "Received. Our intake team will review it shortly.",
-  "Needs Information": "We need a little more information from you. See below.",
-  "Under Admin Review": "Our intake team is reviewing the referral.",
-  "Clinical Triage": "A senior clinician is reviewing the referral.",
-  "Funding Review": "We're confirming funding and the service agreement.",
-  Waitlisted: "The referral is on our waitlist. We'll contact you when a place opens.",
-  Accepted: "Accepted. We're matching a therapist and will contact the booking contact.",
-  Declined: "We're unable to accept this referral. Our team will contact you to explain.",
-  Withdrawn: "This referral was withdrawn.",
-  Closed: "This referral is closed.",
-};
-
 export const referralSupportSchema = z.object({
   support: z.enum(supports),
   frequency: z.enum(frequencies),

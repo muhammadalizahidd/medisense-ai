@@ -90,7 +90,8 @@ function cancelReasonFor(said: string): (typeof cancelReasons)[number] {
 }
 
 function roleOf(u: UserDoc): BookingAgentDto["role"] {
-  if (u.role === "admin" || u.role === "therapist" || u.role === "client") return u.role;
+  // Patients ask for visits in the portal, and admin books them, so the checks are never skipped.
+  if (u.role === "admin" || u.role === "therapist") return u.role;
   throw new UserFacingError("The booking agent isn't available for this account.", 409);
 }
 

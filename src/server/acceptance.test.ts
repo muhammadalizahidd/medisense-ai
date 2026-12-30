@@ -82,7 +82,6 @@ vi.mock("./people-live", () => ({ LIVE_DISCIPLINE: { OT: "Occupational Therapy" 
 vi.mock("./photos", () => ({ carryReferralPhoto: async () => undefined }));
 vi.mock("./referral-inbox", () => ({ carryIntakeFiles: async () => undefined }));
 vi.mock("./held-visits", () => ({ releaseHeldVisits: async () => undefined }));
-vi.mock("./family", () => ({ linkReferredPatient: async () => true }));
 vi.mock("./permissions", () => ({ can: (u: UserDoc) => u.staffRoles?.includes("Intake Officer") }));
 
 import { acceptPatient, LoginQuestion } from "./acceptance";

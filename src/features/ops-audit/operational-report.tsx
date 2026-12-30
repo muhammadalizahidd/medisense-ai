@@ -162,7 +162,7 @@ export function OperationalReport() {
             <div className="flex items-center gap-3">
               <SolidIcon icon={BarChart3} tone="text-accent" size="md" />
               <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
-                System comparison
+                Compare dates
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">

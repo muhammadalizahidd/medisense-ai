@@ -115,7 +115,6 @@ export function PayRates({
             </section>
           )}
           <MetricBand
-            size="stat-sm"
             label="Pay methods"
             metrics={[
               { label: "Therapists", value: rows.length, caption: "Active clinicians" },
@@ -178,15 +177,15 @@ export function PayRates({
           ) : (
             <TableFrame>
               <table className="table-stack w-full text-left text-small md:min-w-240">
-                <thead className="sticky top-0 border-b border-border bg-sunken text-caption text-ink-500">
+                <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
                   <tr>
-                    <th className="px-5 py-3 font-medium">Therapist</th>
-                    <th className="px-4 py-3 font-medium">Pay method</th>
-                    <th className="px-4 py-3 font-medium">Current rate</th>
-                    <th className="px-4 py-3 font-medium">Late cancellation and Did not attend</th>
-                    <th className="px-4 py-3 font-medium">From</th>
-                    <th className="px-4 py-3 font-medium">Next change</th>
-                    <th className="px-4 py-3 font-medium">
+                    <th className="px-5 py-3">Therapist</th>
+                    <th className="px-4 py-3">Pay method</th>
+                    <th className="px-4 py-3">Current rate</th>
+                    <th className="px-4 py-3">Late cancellation and Did not attend</th>
+                    <th className="px-4 py-3">From</th>
+                    <th className="px-4 py-3">Next change</th>
+                    <th className="px-4 py-3">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>

@@ -252,7 +252,7 @@ type Action = { label: string; icon: LucideIcon } & (
 const actions: Action[] = [
   { label: "New patient", icon: UserPlus, sheet: "patient" },
   { label: "Book appointment", icon: CalendarPlus, sheet: "visit" },
-  { label: "Add referral", icon: FileInput, href: "/care?add=referral" },
+  { label: "Add referral", icon: FileInput, href: "/care/intake?add=email" },
   { label: "Add clinical note", icon: FileCheck2, href: "/case-notes/mia-robinson" },
   { label: "Create care plan", icon: Layers, href: "/patients" },
   { label: "Log session", icon: CirclePlay, href: "/sessions/oliver-grant" },
@@ -264,7 +264,7 @@ const actionTile =
 
 export function QuickActions() {
   const router = useRouter();
-  const [sheet, setSheet] = useState<"visit" | "patient" | null>(null);
+  const [sheet, setSheet] = useState<"visit" | null>(null);
   const { user } = useSession();
   // Signed-in staff book against live records; the sample roles keep the sample sheet.
   const live = user?.role === "admin";
@@ -290,8 +290,8 @@ export function QuickActions() {
             key={a.label}
             type="button"
             onClick={() =>
-              a.sheet === "patient" && (!live || user.permissions.includes("referrals.process"))
-                ? router.push(live ? "/care/referrals/new?patient=1" : "/care?add=patient")
+              a.sheet === "patient"
+                ? router.push("/care/intake?who=new")
                 : setSheet(a.sheet ?? null)
             }
             className={actionTile}
@@ -302,17 +302,13 @@ export function QuickActions() {
       })}
       {sheet && live && (
         <Sheet
-          title={sheet === "patient" ? "Add a patient" : "Book a visit"}
-          description={
-            sheet === "patient"
-              ? "The patient and what they need. Booking a visit is optional; anything not asked here is left for intake."
-              : "Book for an existing patient, or add someone new and book them in one go."
-          }
+          title="Book a visit"
+          description="For someone who is already a patient."
           onClose={() => setSheet(null)}
           size="lg"
           fluid
         >
-          <BookVisitPanel mode={sheet === "patient" ? "add" : "book"} />
+          <BookVisitPanel />
         </Sheet>
       )}
       {sheet === "visit" && !live && (

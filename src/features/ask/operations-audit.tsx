@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   SquarePlus,
   UserRound,
-  ChartColumnBig,
 } from "lucide-react";
 import Link from "next/link";
 import { AuditRulesDialog } from "./audit-rules-dialog";
@@ -163,12 +162,6 @@ export function OperationsAudit() {
 
   const actions = (
     <div className="flex gap-2">
-      <Link
-        href="/care/system-stats"
-        className="inline-flex h-10 items-center gap-2 rounded-control border border-kind-orange/40 bg-kind-orange/12 px-3.5 text-small font-semibold text-kind-orange hover:bg-kind-orange/20 hover:no-underline active:scale-[0.98]"
-      >
-        <ChartColumnBig className="size-4" aria-hidden="true" /> System stats audit
-      </Link>
       <Button onClick={() => setRulesOpen(true)}>
         <SlidersHorizontal className="size-4" aria-hidden="true" /> What we check
       </Button>

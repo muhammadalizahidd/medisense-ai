@@ -31,6 +31,7 @@ import {
   pendingHours,
   pendingLeaveList,
 } from "@/lib/admin-flow/people";
+import { bookingWhen, openBookings } from "@/lib/admin-flow/portal-actions";
 import { seedFlow } from "@/lib/admin-flow/seed";
 import { dayShort } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState } from "@/lib/admin-flow/types";
@@ -94,7 +95,7 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
         items: openReferrals(s).map((r) => ({
           label: `${r.first} ${r.last} · ${r.program}`,
           detail: `${r.stage.replace("-", " ")} · owner ${r.owner ?? "none"}`,
-          href: `/care/referrals/${r.id}`,
+          href: `/care/intake?who=${r.id}`,
         })),
         source: "Referrals inbox",
       };
@@ -103,14 +104,21 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
       const c = changeCounts(s);
       return {
         title: "Change requests",
-        summary: `${c.new} new, ${c.waiting} waiting on the family, ${c.doneWeek} done this week. Admin answers within 1 business day.`,
-        items: s.changes
-          .filter((x) => x.status === "new" || x.status === "waiting")
-          .map((x) => ({
-            label: `${x.patient} · ${x.summary}`,
-            detail: `${x.status === "new" ? "New" : "Waiting on family"} · from ${x.from.name}`,
-            href: `/care/operations/changes?id=${x.id}`,
+        summary: `${c.new} new, ${c.waiting} waiting on the family, ${c.doneWeek} done this week, and ${c.bookings} new visits asked for from the portal. Admin answers within 1 business day.`,
+        items: [
+          ...openBookings(s).map((b) => ({
+            label: `${b.patient} · asked for a ${b.discipline} visit`,
+            detail: `${b.place} · ${bookingWhen(b)} · from ${b.from.name}`,
+            href: `/care/operations/changes?show=bookings&id=${b.id}`,
           })),
+          ...s.changes
+            .filter((x) => x.status === "new" || x.status === "waiting")
+            .map((x) => ({
+              label: `${x.patient} · ${x.summary}`,
+              detail: `${x.status === "new" ? "New" : "Waiting on family"} · from ${x.from.name}`,
+              href: `/care/operations/changes?id=${x.id}`,
+            })),
+        ],
         source: "Change requests",
       };
     }
@@ -199,7 +207,7 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
         items: [
           ...app.map((r) => ({
             label: `${r.patient} · ${r.kind === "health" ? "health info" : r.kind}`,
-            detail: `${r.summary} · from ${r.from.name}`,
+            detail: `${r.summary} · from ${r.from.name}${r.reply ? ` · answered: ${r.reply}` : ""}`,
             href: `/care/operations/app-requests?id=${r.id}`,
           })),
           ...texts.map((t) => ({
