@@ -5,11 +5,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { firstName, openTexts, textNeedsFix } from "@/lib/admin-flow/derive";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import type { FailedText, FlowState } from "@/lib/admin-flow/types";
+import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -27,7 +29,7 @@ function reasonLook(t: FailedText): { label: string; cls: string } {
     case "landline":
       return { label: "Landline · can't get texts", cls: "bg-watch-bg text-watch" };
     case "phone-off":
-      return { label: "Phone off · retry 2 pm", cls: "bg-sunken text-ink-700" };
+      return { label: "Phone off · try again later", cls: "bg-sunken text-ink-700" };
     case "stop":
       return { label: "Replied STOP · call instead", cls: "bg-sunken text-ink-700" };
   }
@@ -41,7 +43,18 @@ function List({ state }: { state: FlowState }) {
   const [picked, setSel] = useState<string | null>(null);
   // A link to one item opens it; a click in the list wins after that.
   const sel = picked ?? wanted;
-  const open = openTexts(state);
+  const f = useQueueFilters(state);
+  const sort = useSort();
+  const all = openTexts(state);
+  const open = sort.apply(
+    all.filter((t) => f.match({ ...t, words: `${t.to.name} ${t.to.number} ${t.message}` })),
+    {
+      patient: (t) => t.patient,
+      message: (t) => t.sentD * 1440 + t.sentMin,
+      to: (t) => t.to.name,
+      why: (t) => reasonLook(t).label,
+    },
+  );
   const fix = open.filter((t) => textNeedsFix(t.reason));
   const nothing = open.filter((t) => !textNeedsFix(t.reason));
   const selected = state.texts.find((t) => t.id === sel) ?? fix[0] ?? nothing[0];
@@ -61,7 +74,7 @@ function List({ state }: { state: FlowState }) {
         </span>
         <span className="flex items-center gap-2">
           <RefreshCw className="size-4 text-accent" aria-hidden="true" />
-          Phone off: resent automatically once
+          Phone off: try again later, or call
         </span>
         <span className="flex items-center gap-2">
           <Ban className="size-4 text-ink-500" aria-hidden="true" />
@@ -70,14 +83,28 @@ function List({ state }: { state: FlowState }) {
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          <QueueFilters
+            state={state}
+            f={f}
+            hide={["therapy", "therapist"]}
+            placeholder="Patient, contact or number"
+          />
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
-                  <th className={th}>Patient</th>
-                  <th className={th}>Message</th>
-                  <th className={th}>Sent to</th>
-                  <th className={th}>Why it failed</th>
+                  <SortTh sort={sort} id="patient" className={th}>
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="message" className={th}>
+                    Message
+                  </SortTh>
+                  <SortTh sort={sort} id="to" className={th}>
+                    Sent to
+                  </SortTh>
+                  <SortTh sort={sort} id="why" className={th}>
+                    Why it failed
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -145,7 +172,7 @@ function List({ state }: { state: FlowState }) {
                 {open.length === 0 && (
                   <tr>
                     <td colSpan={4} className="px-5 py-10 text-center text-ink-500">
-                      Every text this week was delivered.
+                      {f.on ? "No text matches these filters." : "No failed texts."}
                     </td>
                   </tr>
                 )}
@@ -153,7 +180,7 @@ function List({ state }: { state: FlowState }) {
             </table>
           </div>
           <Footnote
-            left={`Failed this week: ${open.length} of 412 texts`}
+            left={`${open.length} failed text${open.length === 1 ? "" : "s"} to deal with`}
             right="New numbers are checked when they are typed in"
           />
         </div>
@@ -297,7 +324,7 @@ function Detail({ t }: { t: FailedText }) {
         <>
           <p className="mt-4 rounded-card bg-sunken px-4 py-3 text-small text-ink-700">
             {t.reason === "phone-off"
-              ? "The phone was off. It is resent automatically once at 2 pm. Nothing to fix."
+              ? "The phone was off, so the number itself is fine. Call, or send it again later."
               : t.reason === "stop"
                 ? `${who} replied STOP, so Medisense never texts this number again. Call instead.`
                 : "This is a landline, which can't receive texts. Call, and ask for a mobile."}

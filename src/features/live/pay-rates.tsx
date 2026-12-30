@@ -8,7 +8,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Sheet } from "@/components/ui/sheet";
 import { TableFrame } from "@/components/ui/table-frame";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -63,16 +64,23 @@ export function PayRates({
     "/api/care/hr/pay",
     (e) => e.type === "care",
   );
-  const [method, setMethod] = useState<"" | PayMethod | "none">("");
+  const [method, setMethod] = useState<(PayMethod | "none")[]>([]);
+  const sort = useSort();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const missing = rows.filter((r) => !r.current);
-  const shown = rows.filter(
+  const found = rows.filter(
     (r) =>
-      (!method || (method === "none" ? !r.current : r.current?.method === method)) &&
+      fits(method, r.current?.method ?? "none") &&
       (!q || r.name.toLowerCase().includes(q.trim().toLowerCase())),
   );
+  const shown = sort.apply(found, {
+    name: (r) => r.name,
+    method: (r) => r.current && payMethodLabel[r.current.method],
+    from: (r) => r.current?.effectiveFrom,
+    next: (r) => r.upcoming?.effectiveFrom,
+  });
   const count = (m: PayMethod) => rows.filter((r) => r.current?.method === m).length;
   const selected = rows.find((r) => r.therapistId === open) ?? null;
 
@@ -109,7 +117,7 @@ export function PayRates({
                   Their earnings show &ldquo;Pay rate not set&rdquo; until one is added.
                 </span>
               </span>
-              <Button size="sm" onClick={() => setMethod("none")}>
+              <Button size="sm" onClick={() => setMethod(["none"])}>
                 Show them
               </Button>
             </section>
@@ -141,11 +149,11 @@ export function PayRates({
           <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
             <span className="mr-1 label-caps text-ink-500">Filter</span>
             <div className="w-48 flex-none">
-              <Select
+              <MultiSelect
                 aria-label="Pay method"
                 className="h-9"
                 value={method}
-                onChange={(e) => setMethod(e.target.value as typeof method)}
+                onChange={setMethod}
               >
                 <option value="">Any pay method</option>
                 {payMethods.map((m) => (
@@ -154,7 +162,7 @@ export function PayRates({
                   </option>
                 ))}
                 <option value="none">No pay rate</option>
-              </Select>
+              </MultiSelect>
             </div>
             <span className="ml-auto text-caption text-ink-500">
               {data.canManage
@@ -179,12 +187,20 @@ export function PayRates({
               <table className="table-stack w-full text-left text-small md:min-w-240">
                 <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
                   <tr>
-                    <th className="px-5 py-3">Therapist</th>
-                    <th className="px-4 py-3">Pay method</th>
+                    <SortTh sort={sort} id="name" className="px-5 py-3">
+                      Therapist
+                    </SortTh>
+                    <SortTh sort={sort} id="method" className="px-4 py-3">
+                      Pay method
+                    </SortTh>
                     <th className="px-4 py-3">Current rate</th>
                     <th className="px-4 py-3">Late cancellation and Did not attend</th>
-                    <th className="px-4 py-3">From</th>
-                    <th className="px-4 py-3">Next change</th>
+                    <SortTh sort={sort} id="from" className="px-4 py-3">
+                      From
+                    </SortTh>
+                    <SortTh sort={sort} id="next" className="px-4 py-3">
+                      Next change
+                    </SortTh>
                     <th className="px-4 py-3">
                       <span className="sr-only">Actions</span>
                     </th>

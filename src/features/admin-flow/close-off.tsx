@@ -3,6 +3,8 @@
 import { AlertTriangle, Bell, CalendarPlus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { cn } from "@/lib/cn";
 import {
   closeOffRows,
@@ -14,6 +16,7 @@ import {
 } from "@/lib/admin-flow/derive";
 import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
 import { type FlowState } from "@/lib/admin-flow/types";
+import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act } from "./use-flow";
 import { Footnote, FlowScreen, Initials, StageCard, td, th } from "./ui";
 
@@ -29,7 +32,25 @@ const statusLook: Record<CloseOffRow["status"], { label: string; cls: string }> 
 };
 
 function List({ state }: { state: FlowState }) {
-  const rows = closeOffRows(state);
+  const f = useQueueFilters(state);
+  const [status, setStatus] = useState<CloseOffRow["status"][]>([]);
+  const sort = useSort();
+  const all = closeOffRows(state);
+  const rows = sort.apply(
+    all.filter(
+      (r) =>
+        f.match({ patient: "", therapistId: r.therapist.id, words: r.therapist.discipline }) &&
+        fits(status, r.status),
+    ),
+    {
+      name: (r) => r.therapist.name,
+      open: (r) => r.open,
+      late: (r) => r.late,
+      started: (r) => r.started.count,
+      oldest: (r) => r.oldest,
+      status: (r) => statusLook[r.status].label,
+    },
+  );
   const totals = closeOffTotals(state);
   const [sel, setSel] = useState(rows[0]?.therapist.id ?? "");
   const selected = rows.find((r) => r.therapist.id === sel) ?? rows[0];
@@ -67,16 +88,44 @@ function List({ state }: { state: FlowState }) {
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <QueueFilters state={state} f={f} hide={["program"]} placeholder="Therapist" />
+            <MultiSelect
+              chip
+              prefix="Status"
+              aria-label="Status"
+              value={status}
+              onChange={setStatus}
+            >
+              {(["lead", "remind", "reminded", "on-time"] as const).map((x) => (
+                <option key={x} value={x}>
+                  {statusLook[x].label}
+                </option>
+              ))}
+            </MultiSelect>
+          </div>
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-180 border-collapse text-small">
+            <table className="w-full min-w-160 border-collapse text-small [&_td]:px-2 [&_td:first-child]:pl-4 [&_th]:px-2 [&_th:first-child]:pl-4">
               <thead>
                 <tr>
-                  <th className={th}>Therapist</th>
-                  <th className={th}>Open</th>
-                  <th className={th}>Late</th>
-                  <th className={th}>Started, not ended</th>
-                  <th className={th}>Oldest · last reminder</th>
-                  <th className={th}>Status</th>
+                  <SortTh sort={sort} id="name" className={th}>
+                    Therapist
+                  </SortTh>
+                  <SortTh sort={sort} id="open" className={th}>
+                    Open
+                  </SortTh>
+                  <SortTh sort={sort} id="late" className={th}>
+                    Late
+                  </SortTh>
+                  <SortTh sort={sort} id="started" className={th}>
+                    Started, not ended
+                  </SortTh>
+                  <SortTh sort={sort} id="oldest" className={th}>
+                    Oldest · last reminder
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={th}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -139,7 +188,7 @@ function List({ state }: { state: FlowState }) {
                       <td className={td}>
                         <span
                           className={cn(
-                            "rounded-tag px-2.5 py-1 text-caption font-semibold",
+                            "inline-block rounded-tag px-2.5 py-1 text-caption font-semibold",
                             statusLook[r.status].cls,
                           )}
                         >
@@ -149,6 +198,15 @@ function List({ state }: { state: FlowState }) {
                     </tr>
                   );
                 })}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-10 text-center text-ink-500">
+                      {all.length
+                        ? "No therapist matches these filters."
+                        : "Every visit is closed off."}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

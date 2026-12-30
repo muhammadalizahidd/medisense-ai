@@ -74,14 +74,14 @@ export function adminWork(flow: FlowState | undefined, area: string | undefined)
           ...therapyCounts(s, visitsIn(s, NO_FILTERS)).map((x) => ({
             label: SERVICE_NAME[x.key],
             detail: `${x.n} visits today`,
-            href: listHref({ ...NO_FILTERS, therapy: x.key }, { show: "visits" }),
+            href: listHref({ ...NO_FILTERS, therapy: [x.key] }, { show: "visits" }),
           })),
           ...room.rows.map((r) => ({
             label: `Room in ${SERVICE_NAME[r.discipline]}`,
             detail: r.cells
               .map((c) => (c.team ? `${c.area} ${c.n} places` : `${c.area} no therapist`))
               .join(" · "),
-            href: listHref({ ...NO_FILTERS, therapy: r.discipline }, { show: "room" }),
+            href: listHref({ ...NO_FILTERS, therapy: [r.discipline] }, { show: "room" }),
           })),
         ],
         source: "Dashboard",

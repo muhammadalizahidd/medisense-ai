@@ -1024,7 +1024,7 @@ async function reportRows(u: UserDoc, filter: Record<string, unknown> = {}): Pro
   const q =
     u.role === "therapist" ? { ...filter, therapistId: u.therapistId ?? new ObjectId() } : filter;
   if (u.role !== "therapist" && u.role !== "admin") return [];
-  const reps = await s.reports.find(q).sort({ dueAt: 1 }).limit(500).toArray();
+  const reps = await s.reports.find(q).sort({ dueAt: 1 }).limit(5000).toArray();
   const clients = await db.clients
     .find(
       { _id: { $in: reps.map((r) => r.clientId) } },

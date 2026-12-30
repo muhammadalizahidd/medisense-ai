@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
+import { programOf } from "@/lib/live/program";
 import { intervalText } from "@/lib/live/ot-flow";
 import { slotLabel } from "@/lib/live/time";
 import { restrictedDisciplines } from "@/lib/live/records";
@@ -613,13 +614,15 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
   };
 }
 
+/** Every plan on file. Counts on the Dashboard and Clinical are made from this list. */
+const LIST_MOST = 5000;
 export async function planList(u: UserDoc): Promise<PlanRow[]> {
   const db = await collections();
   const mine = u.role === "therapist";
   const plans = await db.plans
     .find(mine ? { therapistId: u.therapistId ?? new ObjectId() } : {})
     .sort({ updatedAt: -1 })
-    .limit(400)
+    .limit(LIST_MOST)
     .toArray();
   const extMap = new Map(
     (await (await exts()).find({ _id: { $in: plans.map((p) => p._id) } }).toArray()).map((e) => [
@@ -658,6 +661,7 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
       support: p.support,
       discipline,
       clinician: p.therapistName,
+      program: programOf(c.funding, c.dateOfBirth),
       state: e.state,
       version: p.version,
       goals: p.goals.length,
@@ -673,6 +677,12 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
       assessmentId: homes.get(workspaceKey(p)) ?? null,
     });
   }
+  const team = new Map(
+    (await db.therapists.find({}, { projection: { name: 1 } }).toArray()).map((t) => [
+      t._id.toHexString(),
+      t.name,
+    ]),
+  );
   // Episodes accepted for treatment with no plan yet (section 3: Not Started).
   for (const c of clients) {
     for (const n of c.needs.filter(
@@ -691,7 +701,8 @@ export async function planList(u: UserDoc): Promise<PlanRow[]> {
         needId: n.id,
         support: n.support,
         discipline: n.discipline,
-        clinician: "",
+        clinician: team.get(n.therapistId?.toHexString() ?? "") ?? "",
+        program: programOf(c.funding, c.dateOfBirth),
         state: "Not Started",
         version: 0,
         goals: 0,

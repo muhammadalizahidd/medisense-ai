@@ -6,7 +6,7 @@ export function readFilter(request: Request) {
   return earningsFilterSchema.parse({
     from: q.get("from") || undefined,
     to: q.get("to") || undefined,
-    service: q.get("service") || undefined,
-    therapist: q.get("therapist") || undefined,
+    service: q.getAll("service"),
+    therapist: q.getAll("therapist"),
   });
 }

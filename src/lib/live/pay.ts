@@ -498,10 +498,11 @@ export interface PayRatesBoardDto {
 export const earningsFilterSchema = z.object({
   from: day.optional(),
   to: day.optional(),
-  service: z.string().max(80).optional(),
+  /** Each may name several; none means everything. */
+  service: z.array(z.string().max(80)).max(60).optional(),
   therapist: z
-    .string()
-    .regex(/^[a-f0-9]{24}$/)
+    .array(z.string().regex(/^[a-f0-9]{24}$/))
+    .max(500)
     .optional(),
 });
 export type EarningsFilter = z.infer<typeof earningsFilterSchema>;

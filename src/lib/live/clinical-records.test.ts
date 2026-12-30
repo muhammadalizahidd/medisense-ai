@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { AssessRow } from "./assess";
 import {
   auditKind,
   clinicalCsv,
   clinicalRows,
   markUnusual,
+  workInProgress,
   type AuditRow,
 } from "./clinical-records";
 import type { SessionRow } from "./sessions";
@@ -74,6 +76,57 @@ describe("the clinical records list", () => {
     } as unknown as PlanRow;
     const [p] = clinicalRows({ ...lists, plans: [plan] }, now).plans;
     expect(p).toMatchObject({ href: null, group: "none" });
+  });
+
+  it("counts plans and assessments in progress the way the tabs do", () => {
+    const plan = (over: object) =>
+      ({
+        id: "p",
+        clientId: "c",
+        participant: "P",
+        ref: "R",
+        goals: 4,
+        achieved: 1,
+        planned: 10,
+        state: "Active",
+        reviewDate: "2027-06-01",
+        reviewOverdue: false,
+        ...over,
+      }) as unknown as PlanRow;
+    const assess = (over: object) =>
+      ({
+        id: "a",
+        participant: "P",
+        updatedAt: "2026-12-01",
+        due: null,
+        ...over,
+      }) as unknown as AssessRow;
+    const rows = clinicalRows(
+      {
+        ...lists,
+        plans: [
+          plan({}),
+          plan({ reviewDate: "2027-01-05" }),
+          plan({ reviewDate: "2026-12-01", reviewOverdue: true }),
+          plan({ state: "Completed" }),
+          plan({ state: "Draft" }),
+        ],
+        assessments: [
+          assess({ status: "In Progress" }),
+          assess({ status: "Pending Signature" }),
+          assess({ status: "In Progress", due: "2026-12-20T00:00:00Z" }),
+          assess({ status: "Finalised" }),
+        ],
+      },
+      now,
+    );
+    const w = workInProgress(rows);
+    expect(w.plans).toHaveLength(3);
+    expect(w).toMatchObject({ reviewOverdue: 1, reviewSoon: 1, planDrafts: 1 });
+    expect(w.assessments).toHaveLength(3);
+    expect(w).toMatchObject({ overdue: 1, awaiting: 1, draft: 1 });
+    expect(w.next[0]?.tone).toBe("over");
+    expect(rows.plans[0]?.facts[0]).toMatchObject({ text: "1 of 4", bar: 25 });
   });
 
   it("exports one line per row and defuses formulas", () => {

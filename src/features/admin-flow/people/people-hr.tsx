@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Field, inputClass } from "@/components/ui/sheet";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -38,6 +39,7 @@ import {
   type LeaveType,
   type Therapist,
 } from "@/lib/admin-flow/types";
+import { QueueFilters, useQueueFilters } from "../queue-filters";
 import { act, useQueryParam } from "../use-flow";
 import { Empty, FlowHeader, FlowScreen, Initials, td, th } from "../ui";
 import { Pick, Tag } from "./bits";
@@ -308,38 +310,61 @@ function WhosAway({ state }: { state: FlowState }) {
 }
 
 function Balances({ state }: { state: FlowState }) {
-  const [q, setQ] = useState("");
-  const list = state.therapists.filter(
-    (t) =>
-      t.status !== "invited" &&
-      t.status !== "inactive" &&
-      `${t.name} ${t.discipline}`.toLowerCase().includes(q.toLowerCase()),
-  );
+  const f = useQueueFilters(state);
+  const sort = useSort();
   const waiting = (t: Therapist) =>
     state.leave
       .filter((l) => l.therapistId === t.id && l.status === "pending")
       .reduce((n, l) => n + l.workDays, 0);
+  const list = sort.apply(
+    state.therapists.filter(
+      (t) =>
+        t.status !== "invited" &&
+        t.status !== "inactive" &&
+        f.match({
+          patient: "",
+          therapistId: t.id,
+          words: `${t.discipline} ${regionLabel(t.area)}`,
+        }),
+    ),
+    {
+      name: (t) => t.name,
+      annual: (t) => t.leave.annual.left,
+      personal: (t) => t.leave.personal.left,
+      training: (t) => t.leave.training,
+      waiting,
+    },
+  );
   return (
     <section className="rounded-card border border-border bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <h2 className="text-section font-semibold text-ink-900">Leave balances</h2>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search therapists"
-          aria-label="Search therapists"
-          className={cn(inputClass, "w-60")}
+        <QueueFilters
+          state={state}
+          f={f}
+          hide={["program", "therapist"]}
+          placeholder="Therapist or region"
         />
       </header>
       <div className="overflow-x-auto">
         <table className="w-full min-w-180 text-body">
           <thead>
             <tr>
-              <th className={th}>Therapist</th>
-              <th className={cn(th, "text-right")}>Annual leave left</th>
-              <th className={cn(th, "text-right")}>Personal leave left</th>
-              <th className={cn(th, "text-right")}>Training used</th>
-              <th className={cn(th, "text-right")}>Waiting</th>
+              <SortTh sort={sort} id="name" className={th}>
+                Therapist
+              </SortTh>
+              <SortTh sort={sort} id="annual" className={cn(th, "text-right")}>
+                Annual leave left
+              </SortTh>
+              <SortTh sort={sort} id="personal" className={cn(th, "text-right")}>
+                Personal leave left
+              </SortTh>
+              <SortTh sort={sort} id="training" className={cn(th, "text-right")}>
+                Training used
+              </SortTh>
+              <SortTh sort={sort} id="waiting" className={cn(th, "text-right")}>
+                Waiting
+              </SortTh>
             </tr>
           </thead>
           <tbody>

@@ -23,6 +23,7 @@ import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page";
 import { StageCard } from "@/components/ui/stage-card";
 import { Segmented } from "@/components/ui/segmented";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
@@ -243,7 +244,7 @@ function FilterBar({
   setF: (p: Partial<Filters>) => void;
 }) {
   const [more, setMore] = useState(false);
-  const extra = [f.service, f.payer, f.therapist, f.status].filter(Boolean).length;
+  const extra = [f.service, f.payer, f.therapist, f.status].flat().length;
   const active = Boolean(extra || f.search || f.preset !== "This Financial Year");
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
@@ -301,10 +302,10 @@ function FilterBar({
           onClick={() =>
             setF({
               preset: "This Financial Year",
-              service: "",
-              payer: "",
-              therapist: "",
-              status: "",
+              service: [],
+              payer: [],
+              therapist: [],
+              status: [],
               search: "",
             })
           }
@@ -320,72 +321,72 @@ function FilterBar({
       {more && (
         <Modal
           title="More filters"
-          description="Narrow every tab to one service, payer, therapist or invoice status."
+          description="Narrow every tab by service, payer, therapist or invoice status. Choose as many as you need."
           onClose={() => setMore(false)}
         >
           <div className="grid gap-4 p-6 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <span className="text-caption font-semibold text-ink-700">Service</span>
-              <Select
+              <MultiSelect
                 aria-label="Service"
                 className="h-9"
                 value={f.service}
-                onChange={(e) => setF({ service: e.target.value })}
+                onChange={(v) => setF({ service: v })}
               >
                 <option value="">All services</option>
                 {hub.services.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-caption font-semibold text-ink-700">Payer</span>
-              <Select
+              <MultiSelect
                 aria-label="Payer"
                 className="h-9"
                 value={f.payer}
-                onChange={(e) => setF({ payer: e.target.value })}
+                onChange={(v) => setF({ payer: v })}
               >
                 <option value="">All payers</option>
                 {fundingPaths.map((p) => (
                   <option key={p}>{p}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-caption font-semibold text-ink-700">Therapist</span>
-              <Select
+              <MultiSelect
                 aria-label="Therapist"
                 className="h-9"
                 value={f.therapist}
-                onChange={(e) => setF({ therapist: e.target.value })}
+                onChange={(v) => setF({ therapist: v })}
               >
                 <option value="">All therapists</option>
                 {hub.clinicians.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-caption font-semibold text-ink-700">Invoice status</span>
-              <Select
+              <MultiSelect
                 aria-label="Invoice status"
                 className="h-9"
                 value={f.status}
-                onChange={(e) => setF({ status: e.target.value })}
+                onChange={(v) => setF({ status: v })}
               >
                 <option value="">All statuses</option>
                 {[...invoiceStatuses07, "Overdue"].map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
           </div>
           <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
             <Button
               variant="ghost"
               disabled={!extra}
-              onClick={() => setF({ service: "", payer: "", therapist: "", status: "" })}
+              onClick={() => setF({ service: [], payer: [], therapist: [], status: [] })}
             >
               Clear these
             </Button>
@@ -410,7 +411,7 @@ function Overview({
   f: Filters;
   go: (t: FinanceTab, p?: Partial<Filters>) => void;
 }) {
-  const invoices = filterInvoices(hub.invoices, { ...f, status: "" }, hub);
+  const invoices = filterInvoices(hub.invoices, { ...f, status: [] }, hub);
   const lines = filterLines(hub.billables, f);
   const open = invoices.filter(
     (i) => ["Issued", "Part-Paid", "Disputed"].includes(i.status) && i.balance > 0,
@@ -521,14 +522,14 @@ function Overview({
       label: "Outstanding",
       value: aud(open.reduce((s, i) => s + i.balance, 0)),
       sub: `${open.length} open invoice${open.length === 1 ? "" : "s"}`,
-      onClick: () => go("invoices", { status: "" }),
+      onClick: () => go("invoices", { status: [] }),
     },
     {
       label: "Overdue",
       value: aud(overdue.reduce((s, i) => s + i.balance, 0)),
       sub: `${overdue.length} past the due date`,
       tone: overdue.length ? "over" : undefined,
-      onClick: () => go("invoices", { status: "Overdue" }),
+      onClick: () => go("invoices", { status: ["Overdue"] }),
     },
     {
       label: "Claim exceptions",
@@ -854,7 +855,7 @@ function Overview({
 
 function Reports({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
   const [group, setGroup] = useState<(typeof reportGroupings)[number]>("Payer");
-  const invoices = filterInvoices(hub.invoices, { ...f, status: "" }, hub).filter(
+  const invoices = filterInvoices(hub.invoices, { ...f, status: [] }, hub).filter(
     (i) => i.issuedAt && i.status !== "Voided",
   );
   const lines = filterLines(hub.billables, f);

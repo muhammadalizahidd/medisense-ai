@@ -314,7 +314,7 @@ export async function sessionList(u: UserDoc): Promise<SessionRow[]> {
   };
   if (u.role === "therapist") q.therapistId = u.therapistId ?? new ObjectId();
   else if (u.role !== "admin") return [];
-  const appts = await db.appointments.find(q).sort({ start: -1 }).limit(900).toArray();
+  const appts = await db.appointments.find(q).sort({ start: -1 }).limit(5000).toArray();
   const exts = await (
     await sessionExts()
   )

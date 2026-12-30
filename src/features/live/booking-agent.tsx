@@ -394,27 +394,32 @@ export function BookingAgent({
                   </ul>
                 </Agent>
               )}
-              <Agent>
-                <p className="mb-2 font-semibold text-ink-900">Try saying</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {(isClient
-                    ? [
-                        "Book a video visit on Tuesday morning",
-                        "Move my next visit to Friday afternoon",
-                        "Cancel my next visit",
-                      ]
-                    : [
-                        `Book ${d.patients[0]?.name.split(" ")[0] ?? "Harper"} on Tuesday morning`,
-                        `Reschedule ${d.patients[1]?.name.split(" ")[0] ?? "Alex"}'s visit to Friday`,
-                        `Book ${d.patients[2]?.name.split(" ")[0] ?? "Mason"} by video next week`,
-                      ]
-                  ).map((s) => (
-                    <Chip key={s} onClick={() => void sendText(s)}>
-                      {s}
-                    </Chip>
-                  ))}
-                </div>
-              </Agent>
+              {(isClient || d.patients.length > 0) && (
+                <Agent>
+                  <p className="mb-2 font-semibold text-ink-900">Try saying</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(isClient
+                      ? [
+                          "Book a video visit on Tuesday morning",
+                          "Move my next visit to Friday afternoon",
+                          "Cancel my next visit",
+                        ]
+                      : [
+                          (who: string) => `Book ${who} on Tuesday morning`,
+                          (who: string) => `Reschedule ${who}'s visit to Friday`,
+                          (who: string) => `Book ${who} by video next week`,
+                        ].flatMap((say, i) => {
+                          const who = d.patients[i]?.name.split(" ")[0];
+                          return who ? [say(who)] : [];
+                        })
+                    ).map((s) => (
+                      <Chip key={s} onClick={() => void sendText(s)}>
+                        {s}
+                      </Chip>
+                    ))}
+                  </div>
+                </Agent>
+              )}
             </>
           )}
 
@@ -675,7 +680,7 @@ export function BookingAgent({
               placeholder={
                 isClient
                   ? "e.g. Book a video visit on Tuesday morning"
-                  : "e.g. Book Harper on Tuesday morning"
+                  : "e.g. Book a patient on Tuesday morning"
               }
               className={cn(
                 "min-w-0 flex-1 text-small",

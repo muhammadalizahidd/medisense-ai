@@ -19,7 +19,9 @@ import {
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { inputClass } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -41,6 +43,7 @@ import {
   type FlowState,
 } from "@/lib/admin-flow/types";
 import { Tag } from "./people/bits";
+import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Chip, Empty, Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -116,10 +119,21 @@ function Bookings({ state }: { state: FlowState }) {
   const wanted = useQueryParam("id");
   const [picked, setSel] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
-  const all = state.bookingRequests ?? [];
+  const f = useQueueFilters(state);
+  const sort = useSort();
+  const every = state.bookingRequests ?? [];
+  const all = sort.apply(
+    every.filter((b) => f.match({ ...b, words: b.from.name })),
+    {
+      patient: (b) => b.patient,
+      service: (b) => SERVICE_NAME[b.discipline],
+      received: (b) => b.receivedD * 1440 + b.receivedMin,
+      status: (b) => b.status,
+    },
+  );
   const open = all.filter((b) => b.status === "new");
   const done = all.filter((b) => b.status !== "new");
-  const selected = all.find((b) => b.id === (picked ?? wanted)) ?? open[0];
+  const selected = every.find((b) => b.id === (picked ?? wanted)) ?? open[0];
   const rows = [...open, ...(showDone ? done : done.filter((b) => b.id === selected?.id))];
   return (
     <>
@@ -132,18 +146,29 @@ function Bookings({ state }: { state: FlowState }) {
       </header>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          {every.length > 0 && <QueueFilters state={state} f={f} />}
           {rows.length === 0 ? (
-            <Empty>No new visits have been asked for.</Empty>
+            <Empty>
+              {f.on ? "No request matches these filters." : "No new visits have been asked for."}
+            </Empty>
           ) : (
             <div className="overflow-x-auto rounded-card border border-border bg-surface">
               <table className="w-full min-w-180 border-collapse text-small">
                 <thead>
                   <tr>
-                    <th className={th}>Patient</th>
-                    <th className={th}>Service</th>
+                    <SortTh sort={sort} id="patient" className={th}>
+                      Patient
+                    </SortTh>
+                    <SortTh sort={sort} id="service" className={th}>
+                      Service
+                    </SortTh>
                     <th className={th}>When suits</th>
-                    <th className={th}>Received</th>
-                    <th className={th}>Status</th>
+                    <SortTh sort={sort} id="received" className={th}>
+                      Received
+                    </SortTh>
+                    <SortTh sort={sort} id="status" className={th}>
+                      Status
+                    </SortTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -316,8 +341,23 @@ function BookingDetail({ state, b }: { state: FlowState; b: BookingRequest }) {
 
 function Changes({ state }: { state: FlowState }) {
   const wanted = useQueryParam("id");
-  const open = state.changes.filter((c) => c.status === "new" || c.status === "waiting");
-  const done = state.changes.filter((c) => c.status === "done" || c.status === "declined");
+  const f = useQueueFilters(state);
+  const [kinds, setKinds] = useState<ChangeKind[]>([]);
+  const sort = useSort();
+  const list = sort.apply(
+    state.changes.filter(
+      (c) => f.match({ ...c, words: `${c.from.name} ${c.detail}` }) && fits(kinds, c.kind),
+    ),
+    {
+      patient: (c) => c.patient,
+      request: (c) => kindLook[c.kind].label,
+      from: (c) => c.from.name,
+      received: (c) => c.receivedD * 1440 + c.receivedMin,
+      status: (c) => c.status,
+    },
+  );
+  const open = list.filter((c) => c.status === "new" || c.status === "waiting");
+  const done = list.filter((c) => c.status === "done" || c.status === "declined");
   const [picked, setSel] = useState<string | null>(null);
   // A link to one item opens it; a click in the list wins after that.
   const sel = picked ?? wanted;
@@ -383,15 +423,41 @@ function Changes({ state }: { state: FlowState }) {
 
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <QueueFilters state={state} f={f} />
+            <MultiSelect
+              chip
+              prefix="Request"
+              aria-label="Kind of request"
+              value={kinds}
+              onChange={setKinds}
+            >
+              {(Object.keys(kindLook) as ChangeKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {kindLook[k].label}
+                </option>
+              ))}
+            </MultiSelect>
+          </div>
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
-                  <th className={th}>Patient</th>
-                  <th className={th}>Request</th>
-                  <th className={th}>From</th>
-                  <th className={th}>Received</th>
-                  <th className={th}>Status</th>
+                  <SortTh sort={sort} id="patient" className={th}>
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="request" className={th}>
+                    Request
+                  </SortTh>
+                  <SortTh sort={sort} id="from" className={th}>
+                    From
+                  </SortTh>
+                  <SortTh sort={sort} id="received" className={th}>
+                    Received
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={th}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -481,7 +547,9 @@ function Changes({ state }: { state: FlowState }) {
                 {open.length === 0 && !showDone && (
                   <tr>
                     <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
-                      No change requests are open.
+                      {f.on || kinds.length
+                        ? "No request matches these filters."
+                        : "No change requests are open."}
                     </td>
                   </tr>
                 )}

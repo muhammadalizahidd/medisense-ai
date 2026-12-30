@@ -33,7 +33,9 @@ import {
   type PolicyStatus,
   type PolicyVersionDto,
 } from "@/lib/ask/policies";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { cn } from "@/lib/cn";
+import { fits, toggled } from "@/lib/filters";
 import { api, ApiError, useResource } from "@/lib/live/client";
 import { EmptyNote, ErrorNote, Skeleton } from "@/features/live/bits";
 import { TextArea, TextField } from "@/features/live/form-bits";
@@ -74,7 +76,8 @@ export function PolicyLibrary() {
   const params = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(params.get("version"));
   const [adding, setAdding] = useState<{ revise: PolicyVersionDto | null } | null>(null);
-  const [filter, setFilter] = useState<"all" | PolicyStatus>("all");
+  const [filter, setFilter] = useState<PolicyStatus[]>([]);
+  const sort = useSort();
 
   const policies = useMemo(() => {
     const byPolicy = new Map<string, PolicyVersionDto[]>();
@@ -94,8 +97,14 @@ export function PolicyLibrary() {
   if (!r.data) return <Skeleton className="h-[640px]" />;
   const { canManage, versions } = r.data;
   const open = versions.find((v) => v.id === openId) ?? null;
-  const shown = policies.filter(
-    (p) => filter === "all" || p.versions.some((v) => v.status === filter),
+  const shown = sort.apply(
+    policies.filter((p) => p.versions.some((v) => fits(filter, v.status))),
+    {
+      Policy: (p) => p.current.title,
+      Version: (p) => p.current.version,
+      Status: (p) => statusLabel[p.current.status],
+      Sections: (p) => p.current.sections,
+    },
   );
   const count = (s: PolicyStatus) => versions.filter((v) => v.status === s).length;
 
@@ -163,11 +172,11 @@ export function PolicyLibrary() {
               <button
                 key={s}
                 type="button"
-                aria-pressed={filter === s}
-                onClick={() => setFilter(s)}
+                aria-pressed={s === "all" ? !filter.length : filter.includes(s)}
+                onClick={() => setFilter((x) => (s === "all" ? [] : toggled(x, s)))}
                 className={cn(
                   "h-8 cursor-pointer rounded-full border px-3 text-caption font-semibold transition-colors",
-                  filter === s
+                  (s === "all" ? !filter.length : filter.includes(s))
                     ? "border-accent-fill bg-accent-tint text-accent"
                     : "border-border text-ink-700 hover:border-accent-fill",
                 )}
@@ -197,11 +206,22 @@ export function PolicyLibrary() {
                     "Sections",
                     "Approved",
                     "",
-                  ].map((h) => (
-                    <th key={h} className="px-4 py-2.5 label-caps text-ink-500">
-                      {h}
-                    </th>
-                  ))}
+                  ].map((h) =>
+                    ["Policy", "Version", "Status", "Sections"].includes(h) ? (
+                      <SortTh
+                        key={h}
+                        sort={sort}
+                        id={h}
+                        className="px-4 py-2.5 label-caps text-ink-500"
+                      >
+                        {h}
+                      </SortTh>
+                    ) : (
+                      <th key={h} className="px-4 py-2.5 label-caps text-ink-500">
+                        {h}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>

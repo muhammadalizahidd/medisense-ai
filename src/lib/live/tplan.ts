@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Program } from "./program";
 
 /**
  * Module 13: treatment plans and goals. Plans turn approved assessment findings and participant
@@ -389,6 +390,8 @@ export type PlanRow = {
   support: string;
   discipline: string;
   clinician: string;
+  /** The program it is counted under, as visits are. */
+  program: Program;
   state: PlanState;
   version: number;
   goals: number;

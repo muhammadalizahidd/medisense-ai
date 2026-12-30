@@ -20,7 +20,7 @@ import type { AppointmentDoc, UserDoc } from "./models";
 export async function listClients() {
   const { clients, therapists, db } = await collections();
   const [found, team] = await Promise.all([
-    clients.find().sort({ createdAt: -1 }).limit(200).toArray(),
+    clients.find().sort({ createdAt: -1 }).limit(5000).toArray(),
     therapists.find({}, { projection: { name: 1 } }).toArray(),
   ]);
   // Records from before Module 03 get their profile built from the referral, once.

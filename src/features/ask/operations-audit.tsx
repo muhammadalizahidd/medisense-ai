@@ -22,8 +22,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page";
 import { SearchField } from "@/components/ui/search-field";
-import { Segmented } from "@/components/ui/segmented";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect, toggled } from "@/components/ui/multi-select";
 import { TablePager, usePaged } from "@/components/ui/table-pager";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
@@ -66,7 +65,7 @@ const sevLabel: Record<Finding["severity"], string> = {
 const sevOrder: Record<Finding["severity"], number> = { high: 0, medium: 1, low: 2 };
 const PAGE = 20;
 
-type Sev = "all" | Finding["severity"];
+type Severity = Finding["severity"];
 
 const runTone: Record<AuditRunDto["status"], TagTone> = {
   complete: "healthy",
@@ -91,10 +90,10 @@ export function OperationsAudit() {
   const r = useResource<Overview>(`/api/care/audits${runParam ? `?run=${runParam}` : ""}`);
   const [busy, setBusy] = useState(false);
   const [showRunning, setShowRunning] = useState(false);
-  const [check, setCheck] = useState("all");
-  const [sev, setSev] = useState<Sev>("all");
+  const [check, setCheck] = useState<string[]>([]);
+  const [sev, setSev] = useState<Severity[]>([]);
   const [query, setQuery] = useState("");
-  const [owner, setOwner] = useState("all");
+  const [owner, setOwner] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -104,9 +103,9 @@ export function OperationsAudit() {
   const rows = inView
     .filter(
       (f) =>
-        (check === "all" || f.check === check) &&
-        (sev === "all" || f.severity === sev) &&
-        (owner === "all" || (f.owner ?? "") === owner) &&
+        fits(check, f.check) &&
+        fits(sev, f.severity) &&
+        fits(owner, f.owner ?? "") &&
         (!q || `${f.subject} ${f.detail} ${f.owner ?? ""}`.toLowerCase().includes(q)),
     )
     .sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
@@ -193,10 +192,11 @@ export function OperationsAudit() {
       </>
     );
 
-  const chosen = run.checks.find((c) => c.id === check);
+  const one = check.length === 1 ? check[0] : undefined;
+  const chosen = run.checks.find((c) => c.id === one);
   const infoFor = (id: string) => run.checks.find((c) => c.id === id);
   const shortName = (id: string) => infoFor(id)?.name ?? id;
-  const chosenCov = run.coverage.find((c) => c.check === check);
+  const chosenCov = run.coverage.find((c) => c.check === one);
   const inCheck = (id: string) => inView.filter((f) => f.check === id).length;
   const owners = [
     ...inView
@@ -208,10 +208,8 @@ export function OperationsAudit() {
   ]
     .filter(([o]) => o)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const bySev = (v: Sev) =>
-    inView.filter(
-      (f) => (check === "all" || f.check === check) && (v === "all" || f.severity === v),
-    ).length;
+  const bySev = (v: Severity) =>
+    inView.filter((f) => fits(check, f.check) && f.severity === v).length;
 
   return (
     <>
@@ -265,13 +263,15 @@ export function OperationsAudit() {
             },
             ...run.coverage.map((c) => ({ ...c, count: c.ran ? inCheck(c.check) : 0 })),
           ].map((c) => {
-            const on = check === c.check;
+            const on = c.check === "all" ? !check.length : check.includes(c.check);
             return (
               <li key={c.check}>
                 <button
                   type="button"
                   aria-pressed={on}
-                  onClick={() => refilter(setCheck)(on && c.check !== "all" ? "all" : c.check)}
+                  onClick={() =>
+                    refilter(setCheck)(c.check === "all" ? [] : toggled(check, c.check))
+                  }
                   className={cn(
                     "flex h-full w-full cursor-pointer flex-col justify-between gap-2 rounded-control border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow] duration-(--duration-fast) hover:shadow-lift",
                     on
@@ -340,40 +340,40 @@ export function OperationsAudit() {
 
           <div className="flex flex-col gap-3 border-b border-border bg-sunken px-5 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Segmented<Sev>
-                label="Priority"
+              <MultiSelect
+                aria-label="Priority"
                 value={sev}
                 onChange={refilter(setSev)}
-                options={[
-                  { id: "all", label: `All ${bySev("all")}` },
-                  { id: "high", label: `Urgent ${bySev("high")}` },
-                  { id: "medium", label: `Soon ${bySev("medium")}` },
-                  { id: "low", label: `When you can ${bySev("low")}` },
-                ]}
-              />
+                className="w-48"
+              >
+                <option value="">Any priority</option>
+                <option value="high">{`Urgent (${bySev("high")})`}</option>
+                <option value="medium">{`Soon (${bySev("medium")})`}</option>
+                <option value="low">{`When you can (${bySev("low")})`}</option>
+              </MultiSelect>
               <span className="flex items-center gap-2 text-small text-ink-700">
                 Owner
-                <Select
+                <MultiSelect
                   aria-label="Owner"
                   value={owner}
-                  onChange={(e) => refilter(setOwner)(e.target.value)}
+                  onChange={refilter(setOwner)}
                   className="w-56"
                 >
-                  <option value="all">Everyone</option>
+                  <option value="">Everyone</option>
                   {owners.map(([o, n]) => (
                     <option key={o} value={o}>
-                      {o} ({n})
+                      {`${o} (${n})`}
                     </option>
                   ))}
-                </Select>
+                </MultiSelect>
               </span>
-              {(check !== "all" || sev !== "all" || q || owner !== "all") && (
+              {(check.length > 0 || sev.length > 0 || q || owner.length > 0) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setCheck("all");
-                    setSev("all");
-                    setOwner("all");
+                    setCheck([]);
+                    setSev([]);
+                    setOwner([]);
                     setQuery("");
                     paged.reset();
                   }}
@@ -414,7 +414,7 @@ export function OperationsAudit() {
           ) : rows.length === 0 ? (
             <div className="p-5">
               <EmptyNote title="Nothing here">
-                {check === "all" && sev === "all" && !q
+                {!check.length && !sev.length && !q
                   ? "All clear. Every check passed."
                   : "Try another filter."}
               </EmptyNote>

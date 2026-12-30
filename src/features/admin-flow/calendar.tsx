@@ -12,6 +12,7 @@ import {
   Clock,
   Pencil,
   CircleCheck,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,15 +22,16 @@ import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
+import { dayStats, firstName, therapistOf } from "@/lib/admin-flow/derive";
 import {
-  changeCounts,
-  closeOffTotals,
-  dayStats,
-  firstName,
-  missedCounts,
-  referralCounts,
-  therapistOf,
-} from "@/lib/admin-flow/derive";
+  fitsVisit,
+  isNarrowed,
+  NO_FILTERS,
+  readFilters,
+  therapistsIn,
+  visitsIn,
+  type Filters,
+} from "@/lib/admin-flow/dashboard";
 import {
   closureApplies,
   closureForAll,
@@ -70,11 +72,14 @@ import {
   type Visit,
   type VisitType,
 } from "@/lib/admin-flow/types";
+import { CalendarFigures, ScheduleWaiting } from "./calendar-figures";
+import { KindCounts, TeamWeek } from "./calendar-week";
+import { FilterBar } from "./dashboard/filter-bar";
 import { Closures } from "./people/closures";
 import { RecordLeave } from "./people/people-hr";
 import { visitDot, visitEdge } from "./book-visit";
 import { act, setQueryParam } from "./use-flow";
-import { FlowScreen, Initials, StageCard } from "./ui";
+import { FlowScreen, Initials } from "./ui";
 import { VisitPopup } from "./visit-popup";
 import { must } from "@/lib/admin-flow/time";
 
@@ -107,8 +112,7 @@ function upcomingHolidays(from: number, n = 3) {
 function Calendar({ state }: { state: FlowState }) {
   const [view, setView] = useState<View>("day");
   const [d, setD] = useState(() => (isWorkday(0) ? 0 : addBusinessDays(0, 1)));
-  const [therapistId, setTherapistId] = useState("sarah-thompson");
-  const [area, setArea] = useState("all");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [group, setGroup] = useState<"service" | "area">("service");
   // The address is written back only after it was read, or the defaults would wipe it on load.
   const [urlRead, setUrlRead] = useState(false);
@@ -124,10 +128,10 @@ function Calendar({ state }: { state: FlowState }) {
     const v = p.get("view");
     if (v === "week" || v === "month" || v === "day" || v === "closures") setView(v);
     if (p.get("d")) setD(Number(p.get("d")));
-    if (p.get("therapist")) setTherapistId(p.get("therapist") ?? "sarah-thompson");
-    // The URL may say "north" or "North"; the filter uses the stored name.
-    const a = p.get("area")?.toLowerCase();
-    setArea(AREAS.find((x) => x.toLowerCase() === a) ?? "all");
+    const read = readFilters(p);
+    // Older links name one area, in any case.
+    const area = AREAS.find((x) => x.toLowerCase() === p.get("area")?.toLowerCase());
+    setFilters(area ? { ...read, region: [area] } : read);
     setUrlRead(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
@@ -135,9 +139,19 @@ function Calendar({ state }: { state: FlowState }) {
     if (!urlRead) return;
     setQueryParam("view", view === "day" ? null : view);
     setQueryParam("d", d === 0 ? null : String(d));
-    setQueryParam("therapist", view === "week" ? therapistId : null);
-    setQueryParam("area", area === "all" ? null : area.toLowerCase());
-  }, [urlRead, view, d, therapistId, area]);
+    setQueryParam("area", null);
+    for (const key of ["region", "therapy", "program", "setting", "therapist"] as const)
+      setQueryParam(key, filters[key].join(",") || null);
+  }, [urlRead, view, d, filters]);
+
+  /** The filters with the dates on show, which is what the Dashboard's figures count over. */
+  const f: Filters = {
+    ...filters,
+    period: view === "week" || view === "month" ? view : "date",
+    d,
+  };
+  const set = (change: Partial<Filters>) => setFilters((x) => ({ ...x, ...change }));
+  const only = filters.therapist.length === 1 ? filters.therapist[0] : undefined;
 
   const step = view === "day" ? 1 : view === "week" ? 7 : 28;
   const move = (dir: number) => {
@@ -150,7 +164,7 @@ function Calendar({ state }: { state: FlowState }) {
     view === "day"
       ? `${dayShort(d)} ${yearOf(d)}`
       : view === "week"
-        ? `${dateOf(mondayOf(d))} – ${dateOf(mondayOf(d) + 4)} ${monthName(mondayOf(d) + 4)} ${yearOf(mondayOf(d) + 4)}`
+        ? weekTitle(mondayOf(d))
         : `${monthName(d)} ${yearOf(d)}`;
   const holidays = upcomingHolidays(Math.min(d, 0));
   // A visit lives in the shared state; the open popup follows its latest copy.
@@ -177,7 +191,7 @@ function Calendar({ state }: { state: FlowState }) {
           </Button>
           <ButtonLink
             variant="primary"
-            href={`/care/schedule/book${view === "week" ? `?therapist=${therapistId}` : ""}`}
+            href={`/care/schedule/book${only ? `?therapist=${only}` : ""}`}
           >
             <CalendarPlus className="size-4" aria-hidden="true" />
             Book a visit
@@ -185,7 +199,8 @@ function Calendar({ state }: { state: FlowState }) {
         </div>
       </header>
 
-      {view === "day" && <CountCards state={state} d={d} area={area} />}
+      <CalendarFigures state={state} f={f} />
+      <ScheduleWaiting state={state} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div
@@ -218,8 +233,14 @@ function Calendar({ state }: { state: FlowState }) {
           <ChevronRight className="size-4" aria-hidden="true" />
         </Button>
         <h2 className="ml-2 text-h2 font-bold text-ink-900">{label}</h2>
-        {view === "day" && (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {view === "week" && only && (
+            <Button onClick={() => set({ therapist: [] })}>
+              <Users className="size-4" aria-hidden="true" />
+              Whole team
+            </Button>
+          )}
+          {(view === "day" || (view === "week" && !only)) && (
             <SearchField
               label="Find a therapist"
               placeholder="Find a therapist"
@@ -227,148 +248,75 @@ function Calendar({ state }: { state: FlowState }) {
               onChange={(e) => setQuery(e.target.value)}
               className="h-10 w-56"
             />
-            <Select
-              chip
-              prefix="Group"
-              value={group}
-              onChange={(e) => setGroup(e.target.value as "service" | "area")}
-            >
-              <option value="service">Service</option>
-              <option value="area">Area</option>
-            </Select>
-            <Select chip prefix="Area" value={area} onChange={(e) => setArea(e.target.value)}>
-              <option value="all">All</option>
-              {AREAS.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </Select>
-            <span className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3 text-small font-semibold text-ink-900">
-              <Switch
-                on={freeOnly}
-                label="Free time only"
-                onToggle={() => setFreeOnly((f) => !f)}
-              />
-              Free time only
-            </span>
-          </div>
-        )}
-        {view === "week" && (
-          <span className="ml-auto text-small text-ink-500">
-            Week view shows one therapist at a time
-          </span>
-        )}
+          )}
+          {view === "day" && (
+            <>
+              <Select
+                chip
+                prefix="Group"
+                value={group}
+                onChange={(e) => setGroup(e.target.value as "service" | "area")}
+              >
+                <option value="service">Service</option>
+                <option value="area">Area</option>
+              </Select>
+              <span className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3 text-small font-semibold text-ink-900">
+                <Switch
+                  on={freeOnly}
+                  label="Free time only"
+                  onToggle={() => setFreeOnly((x) => !x)}
+                />
+                Free time only
+              </span>
+            </>
+          )}
+        </div>
       </div>
+      <FilterBar state={state} filters={f} set={set} periods={false} />
 
       {view === "day" && (
         <DayView
           state={state}
-          d={d}
-          area={area}
+          f={f}
           group={group}
           query={query}
           freeOnly={freeOnly}
           onOpen={setOpen}
         />
       )}
-      {view === "week" && (
-        <WeekView
-          state={state}
-          d={d}
-          therapistId={therapistId}
-          setTherapistId={setTherapistId}
-          onOpen={setOpen}
-        />
-      )}
+      {view === "week" &&
+        (only ? (
+          <WeekView
+            state={state}
+            f={f}
+            therapistId={only}
+            setTherapistId={(id) => set({ therapist: [id] })}
+            onOpen={setOpen}
+          />
+        ) : (
+          <TeamWeek
+            state={state}
+            f={f}
+            query={query}
+            onTherapist={(id) => set({ therapist: [id] })}
+            onDay={(x) => {
+              setD(x);
+              setView("day");
+            }}
+          />
+        ))}
       {view === "month" && (
         <MonthView
           state={state}
-          d={d}
+          f={f}
           onPick={(x) => {
             setD(x);
             setView("day");
           }}
         />
       )}
-      {adding && (
-        <RecordLeave
-          state={state}
-          therapistId={view === "week" ? therapistId : undefined}
-          onClose={() => setAdding(false)}
-        />
-      )}
+      {adding && <RecordLeave state={state} therapistId={only} onClose={() => setAdding(false)} />}
       {live && <VisitPopup state={state} visit={live} onClose={() => setOpen(null)} />}
-    </div>
-  );
-}
-
-function inArea(t: Therapist, area: string) {
-  return area === "all" || t.area === area;
-}
-
-function CountCards({ state, d, area }: { state: FlowState; d: number; area: string }) {
-  const ids = new Set(state.therapists.filter((t) => inArea(t, area)).map((t) => t.id));
-  const stats = dayStats(state, d, area === "all" ? undefined : ids);
-  const ch = changeCounts(state);
-  const ms = missedCounts(state);
-  const co = closeOffTotals(state);
-  const rf = referralCounts(state);
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-      <StageCard
-        icon={Clock}
-        label={d === 0 ? "Visits today" : `Visits ${dayShort(d)}`}
-        value={stats.total}
-        sub={`${stats.done} done · ${stats.toGo} to go${stats.cancelled ? ` · ${stats.cancelled} cancelled` : ""}`}
-        tone="healthy"
-      />
-      <StageCard
-        icon={Pencil}
-        label="Not closed off"
-        value={stats.notClosed.length}
-        sub={
-          stats.notClosed
-            .map(
-              (v) => `${v.patient} · ${firstName(therapistOf(state, v.therapistId)?.name ?? "")}`,
-            )
-            .join(", ") || "All closed off"
-        }
-        tone="watch"
-        href="/care/operations/close-off"
-      />
-      <StageCard
-        icon={CalendarPlus}
-        label="Change requests"
-        value={ch.new}
-        sub={`new · ${ch.waiting} waiting on family`}
-        tone="available"
-        href="/care/operations/changes"
-      />
-      <StageCard
-        icon={AlertTriangle}
-        label="Cancelled, missed"
-        value={ms.needYou}
-        sub="need you"
-        tone="over"
-        href="/care/operations/missed"
-      />
-      <StageCard
-        icon={Pencil}
-        label="Late close-offs"
-        value={co.late}
-        sub="late, all therapists"
-        tone="watch"
-        href="/care/operations/close-off"
-      />
-      <StageCard
-        icon={CircleCheck}
-        label="Ready to match"
-        value={rf.ready}
-        sub="Referrals"
-        tone="healthy"
-        href="/care/intake"
-      />
     </div>
   );
 }
@@ -402,30 +350,28 @@ function freeGaps(state: FlowState, d: number, visits: Visit[], t: Therapist, mi
 
 function DayView({
   state,
-  d,
-  area,
+  f,
   group,
   query,
   freeOnly,
   onOpen,
 }: {
   state: FlowState;
-  d: number;
-  area: string;
+  f: Filters;
   group: "service" | "area";
   query: string;
   freeOnly: boolean;
   onOpen: (v: Visit) => void;
 }) {
+  const { d } = f;
   const router = useRouter();
   const holiday = holidayName(d);
-  const tall = area !== "all" || !!query.trim() || freeOnly;
+  const tall = isNarrowed(f) || !!query.trim() || freeOnly;
   const [closed, setClosed] = useState<Record<string, boolean>>({ Nursing: true });
-  const all = state.therapists.filter(
+  const all = therapistsIn(state, f).filter(
     (t) =>
       t.status !== "invited" &&
       t.status !== "inactive" &&
-      inArea(t, area) &&
       t.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const off = all.filter((t) => offLabel(state, t, d));
@@ -458,7 +404,7 @@ function DayView({
       <div className="min-w-240">
         <div className="sticky top-0 z-10 flex border-b border-border bg-sunken">
           <div className="w-64 flex-none px-4 py-3 label-caps text-ink-700">
-            {workingList.length} of {all.length} working{area !== "all" ? ` · ${area}` : ""}
+            {workingList.length} of {all.length} working
           </div>
           <div className="relative h-11 flex-1">
             {hours.map((h) => (
@@ -486,7 +432,7 @@ function DayView({
             const shut = closed[g.key] && !tall;
             const visits = g.list
               .flatMap(dayVisits)
-              .filter((v) => v.status !== "cancelled" && v.status !== "held");
+              .filter((v) => v.status !== "cancelled" && v.status !== "held" && fitsVisit(v, f));
             return (
               <div key={g.key}>
                 <button
@@ -518,6 +464,7 @@ function DayView({
                       t={t}
                       d={d}
                       visits={dayVisits(t)}
+                      f={f}
                       tall={tall}
                       freeOnly={freeOnly}
                       onOpen={onOpen}
@@ -544,7 +491,7 @@ function DayView({
           extra={
             tall
               ? "Click free time to book · click a visit to open it"
-              : "Compact rows · filter by area to see travel and free time"
+              : "Compact rows · choose a filter to see travel and free time"
           }
         />
       </div>
@@ -557,6 +504,7 @@ function Row({
   t,
   d,
   visits,
+  f,
   tall,
   freeOnly,
   onOpen,
@@ -566,13 +514,16 @@ function Row({
   t: Therapist;
   d: number;
   visits: Visit[];
+  f: Filters;
   tall: boolean;
   freeOnly: boolean;
   onOpen: (v: Visit) => void;
   onFree: (start: number) => void;
 }) {
   const sorted = [...visits].sort((a, b) => a.start - b.start);
-  const counted = sorted.filter((v) => v.status !== "cancelled" && v.status !== "held");
+  const counted = sorted.filter(
+    (v) => v.status !== "cancelled" && v.status !== "held" && fitsVisit(v, f),
+  );
   const gaps = tall ? freeGaps(state, d, visits, t) : [];
   const blocks = dayBlocks(state, t, d).filter((b) => b.kind !== "off");
   const h = hoursOn(t, d);
@@ -663,7 +614,7 @@ function Row({
                     {v.travel.min}m
                   </span>
                 )}
-                <VisitBlock v={v} tall={tall} onOpen={onOpen} />
+                <VisitBlock v={v} tall={tall} faded={!fitsVisit(v, f)} onOpen={onOpen} />
               </span>
             );
           })}
@@ -679,7 +630,18 @@ function Row({
   );
 }
 
-function VisitBlock({ v, tall, onOpen }: { v: Visit; tall: boolean; onOpen: (v: Visit) => void }) {
+function VisitBlock({
+  v,
+  tall,
+  faded,
+  onOpen,
+}: {
+  v: Visit;
+  tall: boolean;
+  /** Outside the program or setting chosen; still drawn, as the time is taken. */
+  faded: boolean;
+  onOpen: (v: Visit) => void;
+}) {
   const done = v.status === "done" || v.status === "dna";
   return (
     <button
@@ -697,7 +659,7 @@ function VisitBlock({ v, tall, onOpen }: { v: Visit; tall: boolean; onOpen: (v: 
             : v.status === "held"
               ? "border border-dashed border-available bg-available-bg"
               : tint[v.type],
-        done && "opacity-75",
+        faded ? "opacity-30" : done && "opacity-75",
       )}
       style={{ left: pct(v.start), width: width(v.start, v.start + v.length) }}
     >
@@ -796,19 +758,19 @@ const wy = (m: number) => ((m - W_START) / 60) * W_HOUR_PX;
 
 function WeekView({
   state,
-  d,
+  f,
   therapistId,
   setTherapistId,
   onOpen,
 }: {
   state: FlowState;
-  d: number;
+  f: Filters;
   therapistId: string;
   setTherapistId: (id: string) => void;
   onOpen: (v: Visit) => void;
 }) {
   const t = therapistOf(state, therapistId) ?? must(state.therapists[0], "therapist");
-  const mon = mondayOf(d);
+  const mon = mondayOf(f.d);
   const days = [0, 1, 2, 3, 4].map((i) => mon + i);
   const [drag, setDrag] = useState<string | null>(null);
   const visits = state.visits.filter((v) => v.therapistId === t.id && v.d >= mon && v.d <= mon + 4);
@@ -817,11 +779,10 @@ function WeekView({
   );
   const offers = visits.filter((v) => v.status === "offer");
   const booked = counted.reduce((n, v) => n + v.length, 0);
-  const travel = counted.reduce(
-    (n, v) => n + (v.travel?.min ?? (v.place === "Telehealth" ? 0 : 15)),
-    0,
-  );
-  const km = counted.reduce((n, v) => n + (v.travel?.km ?? (v.place === "Telehealth" ? 0 : 9)), 0);
+  // Only travel somebody recorded; a visit without any is said, never guessed.
+  const travelled = counted.flatMap((v) => v.travel ?? []);
+  const travel = travelled.reduce((n, x) => n + x.min, 0);
+  const km = travelled.reduce((n, x) => n + x.km, 0);
   const openMinutes = days.reduce((n, x) => {
     const day = bookable(state, t, x);
     return n + (day ? day.end - day.start : 0);
@@ -920,10 +881,7 @@ function WeekView({
             const c = list.filter((v) => v.status === "booked" || v.status === "done");
             const held = list.filter((v) => v.status === "held").length;
             const off = list.filter((v) => v.status === "offer").length;
-            const k = c.reduce(
-              (n, v) => n + (v.travel?.km ?? (v.place === "Telehealth" ? 0 : 9)),
-              0,
-            );
+            const k = c.reduce((n, v) => n + (v.travel?.km ?? 0), 0);
             return (
               <div
                 key={x}
@@ -1060,6 +1018,7 @@ function WeekView({
                           className={cn(
                             "absolute inset-x-1.5 cursor-pointer overflow-hidden rounded-control border-l-4 px-2 py-1 text-left text-caption",
                             visitEdge[v.type],
+                            !fitsVisit(v, f) && "opacity-30",
                             v.status === "offer"
                               ? "hatch-offer border border-dashed border-visit-assessment"
                               : v.status === "held"
@@ -1138,7 +1097,7 @@ function WeekView({
             {[
               ["Booked", `${duration(booked)} of ${Math.round(openMinutes / 60)} h`],
               ["Visits", `${counted.length}${offers.length ? ` + ${offers.length} offer` : ""}`],
-              ["Travel", `${duration(travel)} · ${km} km`],
+              ["Travel", travelled.length ? `${duration(travel)} · ${km} km` : "None recorded"],
               [
                 "Free afternoons",
                 freeAfternoons.map((x) => weekdayName(x).slice(0, 3)).join(", ") || "None",
@@ -1188,16 +1147,33 @@ function WeekView({
   );
 }
 
+/** "5 – 9 October 2026", naming both months when the week runs over the end of one. */
+function weekTitle(monday: number) {
+  const friday = monday + 4;
+  const sameYear = yearOf(monday) === yearOf(friday);
+  const start =
+    monthName(monday) === monthName(friday)
+      ? `${dateOf(monday)}`
+      : `${dateOf(monday)} ${monthName(monday)}${sameYear ? "" : ` ${yearOf(monday)}`}`;
+  return `${start} – ${dateOf(friday)} ${monthName(friday)} ${yearOf(friday)}`;
+}
+
 function MonthView({
   state,
-  d,
+  f,
   onPick,
 }: {
   state: FlowState;
-  d: number;
+  f: Filters;
   onPick: (d: number) => void;
 }) {
+  const { d } = f;
   const month = monthName(d);
+  const team = new Set(therapistsIn(state, f).map((t) => t.id));
+  const mine = {
+    ...state,
+    visits: state.visits.filter((v) => team.has(v.therapistId) && fitsVisit(v, f)),
+  };
   // The grid starts on the Monday on or before the 1st.
   const first = d - (dateOf(d) - 1);
   const start = mondayOf(first);
@@ -1220,8 +1196,9 @@ function MonthView({
       {shown.map((w) => (
         <div key={w[0]} className="grid grid-cols-5">
           {w.map((x) => {
-            const stats = dayStats(state, x);
-            const offers = state.visits.filter((v) => v.d === x && v.status === "offer").length;
+            const stats = dayStats(mine, x);
+            const planned = visitsIn(state, f, { from: x, to: x });
+            const offers = mine.visits.filter((v) => v.d === x && v.status === "offer").length;
             const out = monthName(x) !== month;
             return (
               <button
@@ -1229,7 +1206,7 @@ function MonthView({
                 type="button"
                 onClick={() => onPick(x)}
                 className={cn(
-                  "min-h-28 cursor-pointer border-r border-b border-border p-3 text-left align-top hover:bg-sunken",
+                  "flex min-h-28 cursor-pointer flex-col items-start border-r border-b border-border p-3 text-left hover:bg-sunken",
                   out && "bg-canvas text-ink-400",
                   isHoliday(x) && "hatch-closed",
                   x === 0 && "ring-2 ring-accent-fill ring-inset",
@@ -1249,7 +1226,10 @@ function MonthView({
                   </span>
                 ) : (
                   <span className="mt-1 block space-y-0.5 text-caption text-ink-700">
-                    <span className="block font-semibold">{stats.total} visits</span>
+                    <b className="block text-small text-ink-900">
+                      {stats.total} visit{stats.total === 1 ? "" : "s"}
+                    </b>
+                    <KindCounts visits={planned} named />
                     {(() => {
                       const c = closureForAll(state, x);
                       return c ? (

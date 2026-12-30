@@ -25,7 +25,8 @@ import { Button } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Field, inputClass, Sheet } from "@/components/ui/sheet";
 import { TableFrame } from "@/components/ui/table-frame";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
@@ -312,18 +313,24 @@ function AccountTable({
   onChanged: () => void;
   onCreate: () => void;
 }) {
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<UserStatus[]>([]);
   const [query, setQuery] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const now = useNow() ?? 0;
   const q = query.trim().toLowerCase();
-  const rows = all
-    .filter((u) => !status || u.status === status)
+  const sort = useSort();
+  const found = all
+    .filter((u) => fits(status, u.status))
     .filter(
       (u) =>
         !q ||
         `${u.name} ${u.email} ${u.phone ?? ""} ${u.staffRoles.join(" ")}`.toLowerCase().includes(q),
     );
+  const rows = sort.apply(found, {
+    name: (u) => u.name,
+    status: (u) => u.status,
+    last: (u) => u.lastSignInAt,
+  });
   const close = () => setAction(null);
 
   return (
@@ -333,22 +340,17 @@ function AccountTable({
           Filter
         </span>
         <div className="w-52 flex-none">
-          <Select
-            aria-label="Status"
-            className="h-9"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
+          <MultiSelect aria-label="Status" className="h-9" value={status} onChange={setStatus}>
             <option value="">Any status</option>
             {(Object.keys(STATUS_TONE) as UserStatus[]).map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
-        {status && (
+        {status.length > 0 && (
           <button
             type="button"
-            onClick={() => setStatus("")}
+            onClick={() => setStatus([])}
             className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
           >
             Clear filter
@@ -386,11 +388,17 @@ function AccountTable({
           <table className="table-stack w-full text-left text-small md:min-w-240">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3">User</th>
+                <SortTh sort={sort} id="name" className="px-5 py-3">
+                  User
+                </SortTh>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Responsibilities</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Last sign-in</th>
+                <SortTh sort={sort} id="status" className="px-4 py-3">
+                  Status
+                </SortTh>
+                <SortTh sort={sort} id="last" className="px-4 py-3">
+                  Last sign-in
+                </SortTh>
                 <th className="px-5 py-3 text-right">
                   <span className="sr-only">Manage</span>
                 </th>
@@ -939,7 +947,7 @@ function CreateUserSheet({
             className={inputClass}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Priya Raman"
+            placeholder="First and last name"
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">

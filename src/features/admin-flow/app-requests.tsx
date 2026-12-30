@@ -16,10 +16,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { inputClass } from "@/components/ui/sheet";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { cn } from "@/lib/cn";
 import { firstName, openAppRequests, therapistOf } from "@/lib/admin-flow/derive";
 import { businessDaysBetween, clock, dayShort } from "@/lib/admin-flow/time";
 import type { AppRequest, FlowState } from "@/lib/admin-flow/types";
+import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, td, th } from "./ui";
 
@@ -72,12 +74,24 @@ function List({ state }: { state: FlowState }) {
   const [picked, setSel] = useState<string | null>(null);
   // A link to one item opens it; a click in the list wins after that.
   const sel = picked ?? wanted;
-  const open = openAppRequests(state);
+  const f = useQueueFilters(state);
+  const sort = useSort();
+  const all = openAppRequests(state);
+  const open = sort.apply(
+    all.filter((r) => f.match({ ...r, words: `${r.from.name} ${r.summary}` })),
+    {
+      patient: (r) => r.patient,
+      request: (r) => kindLook[r.kind].label,
+      from: (r) => r.from.name,
+      received: (r) => r.receivedD * 1440 + r.receivedMin,
+      status: (r) => r.status,
+    },
+  );
   const selected = state.appRequests.find((r) => r.id === sel) ?? open[0];
   const done = state.appRequests.filter((r) => r.status === "approved" || r.status === "declined");
   const rows = selected && !open.includes(selected) ? [...open, selected] : open;
-  const approved = 11 + done.filter((r) => r.status === "approved").length;
-  const declined = 1 + done.filter((r) => r.status === "declined").length;
+  const approved = done.filter((r) => r.status === "approved").length;
+  const declined = done.filter((r) => r.status === "declined").length;
   return (
     <div className="space-y-5">
       <header>
@@ -103,15 +117,26 @@ function List({ state }: { state: FlowState }) {
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          <QueueFilters state={state} f={f} />
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
-                  <th className={th}>Patient</th>
-                  <th className={th}>Request</th>
-                  <th className={th}>From</th>
-                  <th className={th}>Received</th>
-                  <th className={th}>Status</th>
+                  <SortTh sort={sort} id="patient" className={th}>
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="request" className={th}>
+                    Request
+                  </SortTh>
+                  <SortTh sort={sort} id="from" className={th}>
+                    From
+                  </SortTh>
+                  <SortTh sort={sort} id="received" className={th}>
+                    Received
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={th}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -163,7 +188,9 @@ function List({ state }: { state: FlowState }) {
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
-                      No requests waiting. New ones from the patient app appear here.
+                      {f.on
+                        ? "No request matches these filters."
+                        : "No requests waiting. New ones from the patient app appear here."}
                     </td>
                   </tr>
                 )}
@@ -171,7 +198,7 @@ function List({ state }: { state: FlowState }) {
             </table>
           </div>
           <Footnote
-            left={`Approved this week: ${approved} · declined: ${declined}`}
+            left={`Approved: ${approved} · declined: ${declined}`}
             right="Health info always goes to the treating therapist too"
           />
         </div>
@@ -276,7 +303,7 @@ function Detail({ state, r }: { state: FlowState; r: AppRequest }) {
         )}
       </ul>
       {open ? (
-        <div className="mt-5 grid grid-cols-[auto_auto_1fr] gap-2">
+        <div className="mt-5 flex flex-wrap gap-2">
           <Button
             onClick={() => {
               setText("");
@@ -296,6 +323,7 @@ function Detail({ state, r }: { state: FlowState; r: AppRequest }) {
           </Button>
           <Button
             variant="primary"
+            className="grow"
             loading={busy === "approve"}
             onClick={() => void run("approve")}
           >

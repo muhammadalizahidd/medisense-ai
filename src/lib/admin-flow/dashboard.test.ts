@@ -6,12 +6,14 @@ vi.hoisted(() => {
 });
 
 import {
+  filterQuery,
   funnelRows,
   headlineNumbers,
   kindCounts,
   needs,
   NO_FILTERS,
   programCounts,
+  readFilters,
   referralFunnel,
   roomFor,
   searchFlow,
@@ -144,11 +146,11 @@ describe("the Dashboard agrees with the screens it opens", () => {
 
 describe("filters", () => {
   const parts: Filters[][] = [
-    (["North", "South"] as const).map((region) => ({ ...all, region })),
-    SETTINGS.map((setting) => ({ ...all, setting })),
-    PROGRAMS.map((program) => ({ ...all, program })),
-    therapyCounts(s, s.visits).map((x) => ({ ...all, therapy: x.key })),
-    s.therapists.map((t) => ({ ...all, therapist: t.id })),
+    (["North", "South"] as const).map((region) => ({ ...all, region: [region] })),
+    SETTINGS.map((setting) => ({ ...all, setting: [setting] })),
+    PROGRAMS.map((program) => ({ ...all, program: [program] })),
+    therapyCounts(s, s.visits).map((x) => ({ ...all, therapy: [x.key] })),
+    s.therapists.map((t) => ({ ...all, therapist: [t.id] })),
   ];
   it("split every chart into parts that add up to the whole", () => {
     for (const list of parts) {
@@ -167,6 +169,26 @@ describe("filters", () => {
       );
       expect((list ?? []).reduce((n, f) => n + tasksIn(s, f).length, 0)).toBe(41);
     }
+  });
+});
+
+describe("choosing several at once", () => {
+  it("adds the choices together", () => {
+    const n = (f: Partial<Filters>) => visitsIn(s, { ...all, ...f }).length;
+    expect(n({ program: ["NDIS", "DVA"] })).toBe(
+      n({ program: ["NDIS"] }) + n({ program: ["DVA"] }),
+    );
+    expect(n({ region: ["North", "South"] })).toBe(63);
+  });
+
+  it("keeps them in the address", () => {
+    const f: Filters = {
+      ...all,
+      program: ["NDIS", "Aged Care"],
+      region: ["North"],
+      therapist: ["a", "b"],
+    };
+    expect(readFilters(new URLSearchParams(filterQuery(f)))).toEqual(f);
   });
 });
 

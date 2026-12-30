@@ -19,7 +19,9 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Sheet } from "@/components/ui/sheet";
 import { TableFrame } from "@/components/ui/table-frame";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
@@ -164,28 +166,36 @@ export function FundingOverview() {
 
 function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
   const [query, setQuery] = useState("");
-  const [management, setManagement] = useState("");
-  const [evidence, setEvidence] = useState("");
-  const [booking, setBooking] = useState("");
-  const rows = useMemo(
+  const [management, setManagement] = useState<string[]>([]);
+  const [evidence, setEvidence] = useState<string[]>([]);
+  const [booking, setBooking] = useState<string[]>([]);
+  const sort = useSort();
+  const found = useMemo(
     () =>
       o.rows.filter((r) => {
         const q = query.trim().toLowerCase();
         if (q && !`${r.participant} ${r.mrn ?? ""} ${r.planRef ?? ""}`.toLowerCase().includes(q))
           return false;
         if (
-          management &&
-          !(r.management === management || r.budgets.some((b) => b.management === management))
+          management.length &&
+          !(fits(management, r.management) || r.budgets.some((b) => fits(management, b.management)))
         ) {
           return false;
         }
-        if (evidence && r.evidence !== evidence) return false;
-        if (booking && r.booking !== booking) return false;
+        if (!fits(evidence, r.evidence)) return false;
+        if (!fits(booking, r.booking)) return false;
         return true;
       }),
     [o.rows, query, management, evidence, booking],
   );
-  const filtering = Boolean(query || management || evidence || booking);
+  const rows = sort.apply(found, {
+    patient: (r) => r.participant,
+    plan: (r) => r.management,
+    ends: (r) => r.end,
+    evidence: (r) => r.evidence,
+    booking: (r) => r.booking,
+  });
+  const filtering = Boolean(query || management.length || evidence.length || booking.length);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
@@ -200,52 +210,52 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
           />
         </label>
         <div className="w-48 flex-none">
-          <Select
+          <MultiSelect
             aria-label="Management"
             className="h-9"
             value={management}
-            onChange={(e) => setManagement(e.target.value)}
+            onChange={setManagement}
           >
             <option value="">Any management</option>
             {["Plan Managed", "Self-Managed", "Agency Managed", "Unknown"].map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <div className="w-44 flex-none">
-          <Select
+          <MultiSelect
             aria-label="Evidence"
             className="h-9"
             value={evidence}
-            onChange={(e) => setEvidence(e.target.value)}
+            onChange={setEvidence}
           >
             <option value="">Any evidence</option>
             {["Missing", "Under Review", "Verified", "Rejected", "No plan"].map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <div className="w-44 flex-none">
-          <Select
+          <MultiSelect
             aria-label="Booking readiness"
             className="h-9"
             value={booking}
-            onChange={(e) => setBooking(e.target.value)}
+            onChange={setBooking}
           >
             <option value="">Any readiness</option>
             {["Ready", "Conditional", "Blocked"].map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         {filtering && (
           <button
             type="button"
             onClick={() => {
               setQuery("");
-              setManagement("");
-              setEvidence("");
-              setBooking("");
+              setManagement([]);
+              setEvidence([]);
+              setBooking([]);
             }}
             className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
           >
@@ -269,12 +279,22 @@ function ParticipantsTab({ o }: { o: FundingOverviewDto }) {
           <table className="w-full min-w-[980px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Patient</th>
-                <th className={th}>Plan and management</th>
-                <th className={th}>Plan ends</th>
-                <th className={th}>Evidence</th>
+                <SortTh sort={sort} id="patient" className={th}>
+                  Patient
+                </SortTh>
+                <SortTh sort={sort} id="plan" className={th}>
+                  Plan and management
+                </SortTh>
+                <SortTh sort={sort} id="ends" className={th}>
+                  Plan ends
+                </SortTh>
+                <SortTh sort={sort} id="evidence" className={th}>
+                  Evidence
+                </SortTh>
                 <th className={th}>Agreement</th>
-                <th className={th}>Booking</th>
+                <SortTh sort={sort} id="booking" className={th}>
+                  Booking
+                </SortTh>
                 <th className={cn(th, "text-right")}>Alerts</th>
               </tr>
             </thead>
@@ -536,17 +556,27 @@ function AckSheet({
 /* ------------------------------------------------------------------ agreements */
 
 function AgreementsTab({ o }: { o: FundingOverviewDto }) {
-  const [status, setStatus] = useState("");
-  const rows = o.agreements.filter((a) => !status || a.status === status);
+  const [status, setStatus] = useState<string[]>([]);
+  const sort = useSort();
+  const rows = sort.apply(
+    o.agreements.filter((a) => fits(status, a.status)),
+    {
+      ref: (a) => a.ref,
+      patient: (a) => a.participant,
+      start: (a) => a.start,
+      estimate: (a) => a.total,
+      status: (a) => a.status,
+    },
+  );
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-52 flex-none">
-          <Select
+          <MultiSelect
             aria-label="Agreement status"
             className="h-9"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={setStatus}
           >
             <option value="">Any status</option>
             {[
@@ -563,7 +593,7 @@ function AgreementsTab({ o }: { o: FundingOverviewDto }) {
             ].map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <span className="text-caption text-ink-500">
           New agreements start from a patient&apos;s funding record.
@@ -583,12 +613,22 @@ function AgreementsTab({ o }: { o: FundingOverviewDto }) {
           <table className="w-full min-w-[920px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Agreement</th>
-                <th className={th}>Patient</th>
+                <SortTh sort={sort} id="ref" className={th}>
+                  Agreement
+                </SortTh>
+                <SortTh sort={sort} id="patient" className={th}>
+                  Patient
+                </SortTh>
                 <th className={th}>Signatory</th>
-                <th className={th}>Period</th>
-                <th className={cn(th, "text-right")}>Estimate</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="start" className={th}>
+                  Period
+                </SortTh>
+                <SortTh sort={sort} id="estimate" className={cn(th, "text-right")}>
+                  Estimate
+                </SortTh>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -670,23 +710,27 @@ export function PayersTab({
     payer: PayerDto;
     kind: "verify" | "inactivate" | "replace";
   } | null>(null);
-  const [kind, setKind] = useState("");
-  const rows = o.payers.filter((p) => !kind || p.kind === kind);
+  const [kind, setKind] = useState<string[]>([]);
+  const sort = useSort();
+  const rows = sort.apply(
+    o.payers.filter((p) => fits(kind, p.kind)),
+    {
+      name: (p) => p.name,
+      kind: (p) => p.kind,
+      delivery: (p) => p.deliveryMethod,
+      status: (p) => p.status,
+    },
+  );
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
         <div className="w-56 flex-none">
-          <Select
-            aria-label="Payer type"
-            className="h-9"
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
+          <MultiSelect aria-label="Payer type" className="h-9" value={kind} onChange={setKind}>
             <option value="">All payer types</option>
             {payerKinds.map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <span className="text-caption text-ink-500">
           Payer contact details are for invoicing only. Clinical notes are never sent to payers.
@@ -708,11 +752,19 @@ export function PayersTab({
           <table className="w-full min-w-[980px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Payer</th>
-                <th className={th}>Type</th>
+                <SortTh sort={sort} id="name" className={th}>
+                  Payer
+                </SortTh>
+                <SortTh sort={sort} id="kind" className={th}>
+                  Type
+                </SortTh>
                 <th className={th}>Invoice contact</th>
-                <th className={th}>Delivery</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="delivery" className={th}>
+                  Delivery
+                </SortTh>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
                 <th className={cn(th, "text-right")}>Actions</th>
               </tr>
             </thead>

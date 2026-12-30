@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const filter = earningsFilterSchema.omit({ therapist: true }).parse({
       from: q.get("from") || undefined,
       to: q.get("to") || undefined,
-      service: q.get("service") || undefined,
+      service: q.getAll("service").filter(Boolean),
     });
     return myEarnings(user, filter);
   });

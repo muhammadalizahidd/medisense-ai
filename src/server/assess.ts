@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { generateJson } from "@/lib/ai/engine";
 import { AiError, rethrowDisabled } from "@/lib/ai/types";
+import { programOf } from "@/lib/live/program";
 import {
   contextDomains,
   essentialDomains,
@@ -660,6 +661,8 @@ export async function assessDetail(u: UserDoc, id: ObjectId): Promise<AssessDto>
   };
 }
 
+/** Every assessment on file. Counts on the Dashboard and Clinical are made from this list. */
+const LIST_MOST = 5000;
 export async function assessQueue(
   u: UserDoc,
   clientId: ObjectId | null = null,
@@ -669,7 +672,7 @@ export async function assessQueue(
     ...(u.role === "therapist" ? { therapistId: u.therapistId ?? new ObjectId() } : {}),
     ...(clientId ? { clientId } : {}),
   };
-  const list = await db.assessments.find(filter).sort({ updatedAt: -1 }).limit(400).toArray();
+  const list = await db.assessments.find(filter).sort({ updatedAt: -1 }).limit(LIST_MOST).toArray();
   // The queue needs counts and states only; reports, histories and free text stay in the database.
   const extMap = new Map(
     (
@@ -718,7 +721,7 @@ export async function assessQueue(
         .find(
           { _id: { $in: list.map((a) => a.clientId) } },
           {
-            projection: { name: 1, mrn: 1, suburb: 1, funding: 1 },
+            projection: { name: 1, mrn: 1, suburb: 1, funding: 1, dateOfBirth: 1 },
           },
         )
         .toArray()
@@ -759,6 +762,7 @@ export async function assessQueue(
       updatedAt: a.updatedAt.toISOString(),
       place: c?.suburb ?? "",
       program: c?.funding ?? "",
+      group: programOf(c?.funding, c?.dateOfBirth),
       needId: a.needId ?? null,
       signedAt: a.signed?.at.toISOString() ?? null,
       reviewed: isOt(e) && Boolean(e.ot?.review?.signed),

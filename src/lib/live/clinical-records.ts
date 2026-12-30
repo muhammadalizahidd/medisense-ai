@@ -12,6 +12,16 @@ import type { PlanRow } from "./tplan";
 export type RecordTab = "assessments" | "plans" | "sessions" | "reviews" | "discharges" | "reports";
 export type RecordTone = "over" | "watch" | "healthy" | "available" | "neutral";
 
+/** One more thing worth knowing about a record, shown in its own column. */
+export type RecordFact = {
+  text: string;
+  /** What the column sorts by. */
+  sort: number | string | null;
+  /** 0 to 100, drawn as a small bar beside the words. */
+  bar?: number;
+  tone?: RecordTone;
+};
+
 export type ClinicalRow = {
   id: string;
   /** Where it opens, or null when there is nothing to open yet. */
@@ -23,6 +33,10 @@ export type ClinicalRow = {
   sub: string;
   therapist: string;
   discipline: string;
+  /** NDIS, Aged Care and so on; empty when this list doesn't carry it. */
+  program: string;
+  /** In the order of RECORD_FACTS for its tab. */
+  facts: RecordFact[];
   /** The date the row is filed under: due, visit or signing, as an ISO time. Empty when none. */
   at: string;
   status: string;
@@ -47,6 +61,22 @@ export const RECORD_TABS: { id: RecordTab; label: string; noun: string; date: st
   { id: "reports", label: "Reports and letters", noun: "Document", date: "Due" },
 ];
 
+/** The extra columns of each tab. */
+export const RECORD_FACTS: Record<RecordTab, readonly string[]> = {
+  assessments: ["Progress", "Risk"],
+  plans: ["Goals achieved", "Sessions planned"],
+  sessions: [],
+  reviews: ["Goals improving"],
+  discharges: ["Goals achieved"],
+  reports: [],
+};
+
+/** A share of goals as words and a bar; a plan with no goals has neither. */
+const share = (n: number, of: number): RecordFact =>
+  of > 0
+    ? { text: `${n} of ${of}`, sort: n / of, bar: Math.round((n / of) * 100) }
+    : { text: "None yet", sort: null };
+
 export const RECORD_GROUPS: Record<RecordTab, { id: string; label: string; alert?: boolean }[]> = {
   assessments: [
     { id: "overdue", label: "Overdue", alert: true },
@@ -57,9 +87,10 @@ export const RECORD_GROUPS: Record<RecordTab, { id: string; label: string; alert
   ],
   plans: [
     { id: "review", label: "Review overdue", alert: true },
+    { id: "soon", label: "Review in 14 days" },
     { id: "none", label: "No plan yet" },
     { id: "draft", label: "Draft" },
-    { id: "active", label: "Active" },
+    { id: "active", label: "Active, review later" },
     { id: "ended", label: "Ended" },
   ],
   sessions: [
@@ -101,6 +132,17 @@ function assessment(a: AssessRow, now: number): ClinicalRow {
     sub: [a.purpose, a.ref].filter(Boolean).join(" · "),
     therapist: a.clinician,
     discipline: a.discipline,
+    program: a.group ?? "",
+    facts: [
+      signed
+        ? { text: "Complete", sort: 100, bar: 100 }
+        : { text: `${a.progress ?? 0}%`, sort: a.progress ?? 0, bar: a.progress ?? 0 },
+      {
+        text: a.risk || "Unknown",
+        sort: a.risk || null,
+        tone: a.risk === "Escalated" ? "over" : a.risk === "Concern" ? "watch" : "neutral",
+      },
+    ],
     at: a.signedAt ?? a.due ?? a.updatedAt,
     status: late ? `Overdue · ${a.status.toLowerCase()}` : a.status,
     tone: late
@@ -124,7 +166,10 @@ function assessment(a: AssessRow, now: number): ClinicalRow {
   };
 }
 
-function plan(p: PlanRow): ClinicalRow {
+/** How far ahead a review counts as coming up, as on Clinical oversight. */
+const REVIEW_AHEAD_DAYS = 14;
+
+function plan(p: PlanRow, now: number): ClinicalRow {
   const active = ["Active", "Under Review", "Paused"].includes(p.state);
   const ended = ["Superseded", "Completed", "Discontinued"].includes(p.state);
   const group = !p.id
@@ -132,7 +177,9 @@ function plan(p: PlanRow): ClinicalRow {
     : p.reviewOverdue
       ? "review"
       : active
-        ? "active"
+        ? p.reviewDate && Date.parse(p.reviewDate) <= now + REVIEW_AHEAD_DAYS * 86_400_000
+          ? "soon"
+          : "active"
         : ended
           ? "ended"
           : "draft";
@@ -143,21 +190,25 @@ function plan(p: PlanRow): ClinicalRow {
     patient: p.participant,
     mrn: p.participantId,
     title: p.id ? `${p.discipline} plan · version ${p.version}` : `${p.discipline} · no plan yet`,
-    sub: p.id
-      ? `${p.goals} goal${p.goals === 1 ? "" : "s"}, ${p.achieved} achieved · ${p.ref}`
-      : p.support,
+    sub: p.id ? [p.support, p.ref].filter(Boolean).join(" · ") : p.support,
     therapist: p.clinician,
     discipline: p.discipline,
+    program: p.program ?? "",
+    facts: p.id
+      ? [
+          share(p.achieved, p.goals),
+          p.planned
+            ? { text: String(p.planned), sort: p.planned }
+            : { text: "Not set", sort: null },
+        ]
+      : [
+          { text: "–", sort: null },
+          { text: "–", sort: null },
+        ],
     at: p.reviewDate,
     status: p.reviewOverdue ? "Review overdue" : p.state,
     tone:
-      group === "review"
-        ? "over"
-        : group === "active"
-          ? "healthy"
-          : group === "ended"
-            ? "neutral"
-            : "watch",
+      group === "review" ? "over" : active ? "healthy" : group === "ended" ? "neutral" : "watch",
     group,
   };
 }
@@ -179,6 +230,8 @@ function session(s: SessionRow, now: number): ClinicalRow {
       .join(" · "),
     therapist: s.therapist,
     discipline: s.discipline,
+    program: s.group ?? "",
+    facts: [],
     at: s.start,
     status: missed
       ? s.attendance === "No Show"
@@ -211,6 +264,7 @@ const episode = (e: EpisodeRow) => ({
   mrn: e.participantId,
   therapist: e.clinician,
   discipline: e.discipline,
+  program: "",
 });
 
 const ended = (e: EpisodeRow) => e.state === "Discharged" || e.state === "Closed";
@@ -218,7 +272,8 @@ const ended = (e: EpisodeRow) => e.state === "Discharged" || e.state === "Closed
 const review = (e: EpisodeRow): ClinicalRow => ({
   ...episode(e),
   title: `${e.discipline} review`,
-  sub: `${e.service} · ${e.improving} of ${e.goals} goals improving`,
+  sub: e.service,
+  facts: [share(e.improving, e.goals)],
   at: e.reviewDue ?? "",
   status: e.reviewOverdue ? "Overdue" : e.state === "Under Review" ? "Under review" : "Coming up",
   tone: e.reviewOverdue ? "over" : "available",
@@ -228,7 +283,8 @@ const review = (e: EpisodeRow): ClinicalRow => ({
 const discharge = (e: EpisodeRow): ClinicalRow => ({
   ...episode(e),
   title: `${e.discipline} · ${e.state.toLowerCase()}`,
-  sub: `${e.service} · ${e.achieved} of ${e.goals} goals achieved`,
+  sub: e.service,
+  facts: [share(e.achieved, e.goals)],
   at: "",
   status: e.reportStatus !== "No report" ? `Report: ${e.reportStatus}` : e.state,
   tone: "neutral",
@@ -248,6 +304,8 @@ function report(r: ReportRow): ClinicalRow {
     sub: [r.purpose, r.ref].filter(Boolean).join(" · "),
     therapist: r.author,
     discipline: r.discipline,
+    program: "",
+    facts: [],
     at: r.dueAt,
     status: r.overdue ? `Overdue · ${r.status.toLowerCase()}` : r.status,
     tone:
@@ -280,7 +338,7 @@ export function clinicalRows(lists: ClinicalLists, now: number): Record<RecordTa
     });
   return {
     assessments: sort(lists.assessments.map((a) => assessment(a, now))),
-    plans: sort(lists.plans.map(plan)),
+    plans: sort(lists.plans.map((p) => plan(p, now))),
     sessions: sort(lists.sessions.map((s) => session(s, now))),
     reviews: sort(lists.episodes.filter((e) => e.reviewDue && !ended(e)).map(review)),
     discharges: sort(lists.episodes.filter(ended).map(discharge)),
@@ -288,8 +346,45 @@ export function clinicalRows(lists: ClinicalLists, now: number): Record<RecordTa
   };
 }
 
+/* ------------------------------------------------------------------ work in progress */
+
+/** Plans being worked to, and assessments not finished: the same groups the Records tabs count. */
+export const IN_PROGRESS: Record<"plans" | "assessments", readonly string[]> = {
+  plans: ["review", "soon", "active"],
+  assessments: ["overdue", "awaiting", "draft"],
+};
+
+/** The Dashboard's and Clinical's figures for plans and assessments. */
+export function workInProgress(
+  lists: Pick<ReturnType<typeof clinicalRows>, "plans" | "assessments">,
+) {
+  const plans = lists.plans.filter((r) => IN_PROGRESS.plans.includes(r.group));
+  const assessments = lists.assessments.filter((r) => IN_PROGRESS.assessments.includes(r.group));
+  const n = (rows: ClinicalRow[], group: string) => rows.filter((r) => r.group === group).length;
+  return {
+    plans,
+    assessments,
+    reviewOverdue: n(plans, "review"),
+    reviewSoon: n(plans, "soon"),
+    noPlan: n(lists.plans, "none"),
+    planDrafts: n(lists.plans, "draft"),
+    overdue: n(assessments, "overdue"),
+    awaiting: n(assessments, "awaiting"),
+    draft: n(assessments, "draft"),
+    /** What to look at first: the oldest late work, then what is due soonest. */
+    next: [
+      ...plans.filter((r) => r.group !== "active"),
+      ...assessments.filter((r) => r.group !== "draft"),
+    ].sort(
+      (a, b) =>
+        Number(b.tone === "over") - Number(a.tone === "over") ||
+        (a.at || "9").localeCompare(b.at || "9"),
+    ),
+  };
+}
+
 export function clinicalCsv(rows: ClinicalRow[]) {
-  const head = ["Patient", "MRN", "Record", "Details", "Therapist", "Date", "Status"];
+  const head = ["Patient", "MRN", "Record", "Details", "Program", "Therapist", "Date", "Status"];
   return [
     head,
     ...rows.map((r) => [
@@ -297,6 +392,7 @@ export function clinicalCsv(rows: ClinicalRow[]) {
       r.mrn,
       r.title,
       r.sub,
+      r.program,
       r.therapist,
       r.at.slice(0, 10),
       r.status,

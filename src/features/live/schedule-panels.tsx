@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { fits, MultiSelect, toggled } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Field, Sheet } from "@/components/ui/sheet";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
@@ -67,8 +69,18 @@ export function ResourcesPanel({
     (e) => e.type === "care",
   );
   const [leaveFor, setLeaveFor] = useState<ResourceRow | null>(null);
-  const [discipline, setDiscipline] = useState("");
-  const rows = (data?.resources ?? []).filter((r) => !discipline || r.discipline === discipline);
+  const [discipline, setDiscipline] = useState<string[]>([]);
+  const sort = useSort();
+  const rows = sort.apply(
+    (data?.resources ?? []).filter((r) => fits(discipline, r.discipline)),
+    {
+      name: (r) => r.name,
+      week: (r) => {
+        const work = r.days.reduce((n, d) => n + (d.leave ? 0 : d.working), 0);
+        return work ? r.days.reduce((n, d) => n + d.booked, 0) / work : null;
+      },
+    },
+  );
   const days = data?.resources[0]?.days ?? [];
 
   return (
@@ -97,17 +109,17 @@ export function ResourcesPanel({
         </div>
         <div className="flex items-center gap-3">
           <div className="w-52">
-            <Select
+            <MultiSelect
               aria-label="Therapy type"
               className="h-9"
               value={discipline}
-              onChange={(e) => setDiscipline(e.target.value)}
+              onChange={setDiscipline}
             >
               <option value="">Any therapy type</option>
               {[...new Set((data?.resources ?? []).map((r) => r.discipline))].sort().map((d) => (
                 <option key={d}>{d}</option>
               ))}
-            </Select>
+            </MultiSelect>
           </div>
           <span className="flex items-center gap-3 text-caption text-ink-500">
             <span className="flex items-center gap-1">
@@ -132,13 +144,17 @@ export function ResourcesPanel({
           <table className="w-full min-w-[960px] text-left text-small">
             <thead className="sticky top-0 z-[1] bg-sunken shadow-[inset_0_-1px_0_var(--color-border)]">
               <tr className="label-caps">
-                <th className="px-4 py-2.5">Therapist</th>
+                <SortTh sort={sort} id="name" className="px-4 py-2.5">
+                  Therapist
+                </SortTh>
                 {days.map((d) => (
                   <th key={d.date} className="px-3 py-2.5">
                     {fmt(`${d.date}T00:00:00+10:00`, { weekday: "short", day: "numeric" })}
                   </th>
                 ))}
-                <th className="px-4 py-2.5">Week</th>
+                <SortTh sort={sort} id="week" className="px-4 py-2.5">
+                  Week
+                </SortTh>
                 <th className="px-4 py-2.5" />
               </tr>
             </thead>
@@ -330,12 +346,13 @@ const templates: Record<string, (e: ScheduleEventDto) => string> = {
 };
 
 export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
-  const [status, setStatus] = useState("");
-  const [channel, setChannel] = useState("");
+  const [status, setStatus] = useState<string[]>([]);
+  const sort = useSort();
+  const [channel, setChannel] = useState<string[]>([]);
   const [preview, setPreview] = useState<{ e: ScheduleEventDto; trigger: string } | null>(null);
-  const rows = board.events
+  const queued = board.events
     .flatMap((e) => e.reminders.map((r) => ({ e, r })))
-    .filter(({ r }) => (!status || r.status === status) && (!channel || r.channel === channel))
+    .filter(({ r }) => fits(status, r.status) && fits(channel, r.channel))
     .sort((a, b) =>
       a.r.status === "Queued" && b.r.status !== "Queued"
         ? -1
@@ -343,6 +360,13 @@ export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
           ? 1
           : b.r.due.localeCompare(a.r.due),
     );
+  const rows = sort.apply(queued, {
+    patient: ({ e }) => e.patient,
+    therapist: ({ e }) => e.therapist,
+    appointment: ({ e }) => e.start,
+    reminder: ({ r }) => r.due,
+    status: ({ r }) => r.status,
+  });
   const counts = (s: string) =>
     board.events.reduce((n, e) => n + e.reminders.filter((r) => r.status === s).length, 0);
 
@@ -359,11 +383,11 @@ export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
               <button
                 key={s}
                 type="button"
-                aria-pressed={status === s}
-                onClick={() => setStatus(status === s ? "" : s)}
+                aria-pressed={status.includes(s)}
+                onClick={() => setStatus((x) => toggled(x, s))}
                 className={cn(
                   "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-caption font-semibold transition-all active:scale-95",
-                  status === s
+                  status.includes(s)
                     ? "border-accent-fill bg-accent-fill text-on-accent"
                     : "border-border-strong bg-surface text-ink-700 hover:-translate-y-px hover:border-accent hover:text-accent",
                 )}
@@ -372,7 +396,7 @@ export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
                 <span
                   className={cn(
                     "rounded-full px-1.5 text-label",
-                    status === s ? "bg-on-accent/20" : "bg-sunken text-ink-500",
+                    status.includes(s) ? "bg-on-accent/20" : "bg-sunken text-ink-500",
                   )}
                 >
                   {counts(s)}
@@ -381,17 +405,12 @@ export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
             ))}
           </div>
           <div className="w-40">
-            <Select
-              aria-label="Channel"
-              className="h-9"
-              value={channel}
-              onChange={(e) => setChannel(e.target.value)}
-            >
+            <MultiSelect aria-label="Channel" className="h-9" value={channel} onChange={setChannel}>
               <option value="">Any channel</option>
               <option>SMS</option>
               <option>Email</option>
               <option>Other</option>
-            </Select>
+            </MultiSelect>
           </div>
         </header>
         <div className="max-h-[560px] overflow-auto">
@@ -401,12 +420,22 @@ export function RemindersPanel({ board }: { board: ScheduleBoardDto }) {
             <table className="w-full text-left text-small">
               <thead className="sticky top-0 z-[1] bg-sunken text-left label-caps text-ink-500 shadow-[inset_0_-1px_0_var(--color-border)]">
                 <tr>
-                  <th className="px-4 py-3">Patient</th>
-                  <th className="px-4 py-3">Therapist</th>
-                  <th className="px-4 py-3">Appointment</th>
+                  <SortTh sort={sort} id="patient" className="px-4 py-3">
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="therapist" className="px-4 py-3">
+                    Therapist
+                  </SortTh>
+                  <SortTh sort={sort} id="appointment" className="px-4 py-3">
+                    Appointment
+                  </SortTh>
                   <th className="px-4 py-3">Visit type</th>
-                  <th className="px-4 py-3">Reminder</th>
-                  <th className="px-4 py-3">Status</th>
+                  <SortTh sort={sort} id="reminder" className="px-4 py-3">
+                    Reminder
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className="px-4 py-3">
+                    Status
+                  </SortTh>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -590,7 +619,7 @@ export function ExceptionsPanel({
   monday: string;
   onOpen: (e: ScheduleEventDto) => void;
 }) {
-  const [kind, setKind] = useState<keyof typeof kindLabel | "">("");
+  const [kind, setKind] = useState<(keyof typeof kindLabel)[]>([]);
   const audit = useResource<{ resources: unknown[]; audit: AuditRow[] }>(
     `/api/care/schedule/resources?week=${monday}`,
     (e) => e.type === "care",
@@ -598,9 +627,7 @@ export function ExceptionsPanel({
   const live = board.events.filter(
     (e) => e.status === "Held" || e.status === "Confirmed" || e.status === "In Progress",
   );
-  const flagged = live.filter(
-    (e) => e.flags.some((f) => !kind || f.kind === kind) && e.flags.length > 0,
-  );
+  const flagged = live.filter((e) => e.flags.some((f) => fits(kind, f.kind)) && e.flags.length > 0);
   const count = (k: keyof typeof kindLabel) =>
     live.filter((e) => e.flags.some((f) => f.kind === k)).length;
 
@@ -610,11 +637,11 @@ export function ExceptionsPanel({
         <header className="flex flex-wrap gap-2 border-b border-border p-3">
           <button
             type="button"
-            aria-pressed={kind === ""}
-            onClick={() => setKind("")}
+            aria-pressed={!kind.length}
+            onClick={() => setKind([])}
             className={cn(
               "h-8 cursor-pointer rounded-full border px-3 text-caption font-semibold transition-all active:scale-95",
-              kind === ""
+              !kind.length
                 ? "border-accent-fill bg-accent-fill text-on-accent"
                 : "border-border-strong text-ink-700 hover:border-accent hover:text-accent",
             )}
@@ -625,11 +652,11 @@ export function ExceptionsPanel({
             <button
               key={k}
               type="button"
-              aria-pressed={kind === k}
-              onClick={() => setKind(k)}
+              aria-pressed={kind.includes(k)}
+              onClick={() => setKind((x) => toggled(x, k))}
               className={cn(
                 "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-caption font-semibold transition-all active:scale-95",
-                kind === k
+                kind.includes(k)
                   ? "border-accent-fill bg-accent-fill text-on-accent"
                   : "border-border-strong text-ink-700 hover:-translate-y-px hover:border-accent hover:text-accent",
               )}
@@ -638,7 +665,7 @@ export function ExceptionsPanel({
               <span
                 className={cn(
                   "rounded-full px-1.5 text-label",
-                  kind === k ? "bg-on-accent/20" : "bg-sunken text-ink-500",
+                  kind.includes(k) ? "bg-on-accent/20" : "bg-sunken text-ink-500",
                 )}
               >
                 {count(k)}
@@ -683,7 +710,7 @@ export function ExceptionsPanel({
                     <span className="block text-caption text-ink-500">{e.therapist}</span>
                     <span className="mt-1 flex flex-wrap gap-1">
                       {e.flags
-                        .filter((f) => !kind || f.kind === kind)
+                        .filter((f) => fits(kind, f.kind))
                         .map((f, i) => (
                           <span
                             key={i}

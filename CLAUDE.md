@@ -93,6 +93,9 @@ Plan, what moved and what retired: `docs/admin-layout-plan.md`.
 - **Every figure is counted from records.** Caseloads and patient totals come from `withPeople` (`src/lib/admin-flow/caseloads.ts`), oversight and clinical records from `src/server/clinical-live.ts`. The 293 patients and per-therapist figures elsewhere in this file are for the sample screens only.
 - **No made-up records.** The sample loaders run only with `SAMPLE_DATA=on` (`src/server/sample-data.ts`); a new database starts with staff and settings alone. `withoutSamples` (`src/lib/admin-flow/without-samples.ts`) takes the starting records out of a saved workflow.
 - **Nothing pretends to send.** No email or text service is connected (decided 30 Dec 2026), so those messages say "Not sent". People are told in the app.
+- **Filters take several choices** (30 Dec 2026, `docs/admin-dashboard-clinical-plan.md`): `MultiSelect` with `fits`, and `useSort` with `SortTh` on tables; an empty choice means everything. Date ranges and page tabs stay one choice. Daily-operations lists use `queue-filters.tsx`.
+- **Dashboard and Calendar** share `FigureStrip` and the same filters (`src/lib/admin-flow/dashboard.ts`), so their figures always agree. Calendar week shows the whole team until one therapist is chosen.
+- **Open incidents** on Clinical is one quiet row with Review, never a red block (Ali, 30 Dec 2026).
 - **Bank lines** come from the bank's CSV (`src/lib/live/bank-csv.ts`). Uploading a plan only files it.
 
 ## Next steps (agreed backlog)

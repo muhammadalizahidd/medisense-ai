@@ -48,8 +48,7 @@ export const patientOf = (s: FlowState, id: string | null | undefined) =>
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 /** The office's admins and its clinical lead, from the staff accounts. */
-export const adminsOf = (s: FlowState): readonly string[] =>
-  s.team?.admins.length ? s.team.admins : ADMINS;
+export const adminsOf = (s: FlowState): readonly string[] => (s.team ? s.team.admins : ADMINS);
 export const leadOf = (s: FlowState) => s.team?.lead || CLINICAL_LEAD;
 
 /** Accepted services nobody has said yes to. Referrals from before this was kept have none marked. */

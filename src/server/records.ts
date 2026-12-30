@@ -1000,7 +1000,7 @@ async function myDiscipline(id: ObjectId) {
 export async function recordList(u: UserDoc): Promise<RecordListItem[]> {
   const db = await collections();
   const col = await records();
-  const all = await db.clients.find({}).sort({ name: 1 }).limit(400).toArray();
+  const all = await db.clients.find({}).sort({ name: 1 }).limit(5000).toArray();
   // Independent reads run together; appointments bring only the two fields this list uses.
   const [recList, therapists, next] = await Promise.all([
     col

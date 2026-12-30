@@ -14,10 +14,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { fits, MultiSelect, toggled } from "@/components/ui/multi-select";
 import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { TablePager, usePaged } from "@/components/ui/table-pager";
 import { Tabs, useTab } from "@/components/ui/tabs";
 import { ErrorNote, Skeleton } from "@/features/live/bits";
@@ -28,11 +30,13 @@ import {
   auditKinds,
   clinicalCsv,
   clinicalRows,
+  RECORD_FACTS,
   RECORD_GROUPS,
   RECORD_TABS,
   type AuditKind,
   type AuditRow,
   type ClinicalRow,
+  type RecordFact,
   type RecordTab,
   type RecordTone,
 } from "@/lib/live/clinical-records";
@@ -93,6 +97,9 @@ export function ClinicalRecords() {
     onCare,
   );
   const now = useNow();
+  const [link] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search),
+  );
   const lists = useMemo(
     () =>
       now
@@ -149,33 +156,85 @@ export function ClinicalRecords() {
       ) : !current?.data || !lists ? (
         <Skeleton className="h-150" />
       ) : (
-        <RecordList key={tab} tab={tab} all={lists[tab]} />
+        <RecordList key={tab} tab={tab} all={lists[tab]} link={link} />
       )}
     </div>
   );
 }
 
-function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
+/** A link here can name what to show: ?tab=plans&group=review&therapist=A,B. */
+const asked = (link: URLSearchParams | null | undefined, name: string) =>
+  (link?.get(name) ?? "").split(",").filter(Boolean);
+
+export function RecordList({
+  tab,
+  all,
+  link,
+  only,
+  lead,
+}: {
+  tab: RecordTab;
+  all: ClinicalRow[];
+  link?: URLSearchParams | null;
+  /** Just these statuses, for work in progress; the export and audit tools are left out. */
+  only?: readonly string[];
+  /** Sits before the search box. */
+  lead?: ReactNode;
+}) {
   const meta = RECORD_TABS.find((t) => t.id === tab);
-  const groups = RECORD_GROUPS[tab];
-  const [group, setGroup] = useState("all");
+  const groups = RECORD_GROUPS[tab].filter((g) => !only || only.includes(g.id));
+  const facts = RECORD_FACTS[tab];
+  const sort = useSort();
+  const fromLink = !link?.get("tab") || link.get("tab") === tab ? link : null;
+  const [group, setGroup] = useState(() => asked(fromLink, "group"));
   const [q, setQ] = useState("");
-  const [therapist, setTherapist] = useState("");
-  const [discipline, setDiscipline] = useState("");
+  const [therapist, setTherapist] = useState(() => asked(fromLink, "therapist"));
+  const [discipline, setDiscipline] = useState(() => asked(fromLink, "service"));
+  const [program, setProgram] = useState(() => asked(fromLink, "program"));
   const [sample, setSample] = useState<string[] | null>(null);
   const text = q.trim().toLowerCase();
-  const rows = all.filter((r) =>
-    sample
-      ? sample.includes(r.id)
-      : (group === "all" || r.group === group) &&
-        (!therapist || r.therapist === therapist) &&
-        (!discipline || r.discipline === discipline) &&
-        (!text ||
-          `${r.patient} ${r.mrn} ${r.therapist} ${r.title} ${r.sub}`.toLowerCase().includes(text)),
+  /** Everything but the status chips, whose counts follow the other filters. */
+  const near = all.filter(
+    (r) =>
+      fits(therapist, r.therapist) &&
+      fits(discipline, r.discipline) &&
+      fits(program, r.program) &&
+      (!text ||
+        `${r.patient} ${r.mrn} ${r.therapist} ${r.title} ${r.sub}`.toLowerCase().includes(text)),
   );
-  const { rows: page, pager } = usePaged(rows);
+  const found = sample
+    ? all.filter((r) => sample.includes(r.id))
+    : near.filter((r) => fits(group, r.group));
+  const rows = sort.apply(found, {
+    patient: (r) => r.patient,
+    title: (r) => r.title,
+    program: (r) => r.program,
+    therapist: (r) => r.therapist,
+    date: (r) => r.at,
+    status: (r) => r.status,
+    ...Object.fromEntries(
+      facts.map((name, i) => [name, (r: ClinicalRow) => r.facts[i]?.sort ?? null]),
+    ),
+  });
+  const { rows: page, pager } = usePaged(rows, only ? 10 : 25);
+  const filtering = !!(
+    therapist.length ||
+    discipline.length ||
+    program.length ||
+    group.length ||
+    text
+  );
+  const clear = () => {
+    setTherapist([]);
+    setDiscipline([]);
+    setProgram([]);
+    setGroup([]);
+    setQ("");
+  };
   const names = [...new Set(all.map((r) => r.therapist).filter(Boolean))].sort();
   const disciplines = [...new Set(all.map((r) => r.discipline).filter(Boolean))].sort();
+  const programs = [...new Set(all.map((r) => r.program).filter(Boolean))].sort();
+  const cols = 4 + facts.length + Number(!!meta?.date) + Number(programs.length > 0);
   const label = meta?.label ?? "Records";
   const log = (kind: string, record: string, detail: string) =>
     act({ type: "record.action", kind, patient: "All patients", record, detail }, { quiet: true });
@@ -202,6 +261,7 @@ function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        {lead}
         <SearchField
           label="Search records"
           value={q}
@@ -209,33 +269,57 @@ function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
           placeholder="Patient, MRN, therapist or number"
           className="w-72 max-w-full"
         />
-        <Select
+        <MultiSelect
           chip
           prefix="Therapist"
+          aria-label="Therapist"
           value={therapist}
-          onChange={(e) => setTherapist(e.target.value)}
+          onChange={setTherapist}
         >
-          <option value="">Everyone</option>
           {names.map((n) => (
             <option key={n} value={n}>
               {n}
             </option>
           ))}
-        </Select>
-        <Select
+        </MultiSelect>
+        <MultiSelect
           chip
           prefix="Service"
+          aria-label="Service"
           value={discipline}
-          onChange={(e) => setDiscipline(e.target.value)}
+          onChange={setDiscipline}
         >
-          <option value="">All</option>
           {disciplines.map((n) => (
             <option key={n} value={n}>
               {n}
             </option>
           ))}
-        </Select>
-        <span className="ml-auto flex flex-wrap gap-2">
+        </MultiSelect>
+        {programs.length > 0 && (
+          <MultiSelect
+            chip
+            prefix="Program"
+            aria-label="Program"
+            value={program}
+            onChange={setProgram}
+          >
+            {programs.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </MultiSelect>
+        )}
+        {filtering && !sample && (
+          <button
+            type="button"
+            onClick={clear}
+            className="min-h-8 cursor-pointer px-1.5 text-small font-semibold text-accent"
+          >
+            Clear filters
+          </button>
+        )}
+        <span className={cn("ml-auto flex flex-wrap gap-2", only && "hidden")}>
           <Button
             disabled={!rows.length}
             onClick={() => {
@@ -270,16 +354,16 @@ function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
       ) : (
         groups.length > 0 && (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
-            <Chip active={group === "all"} onClick={() => setGroup("all")} count={all.length}>
+            <Chip active={!group.length} onClick={() => setGroup([])} count={near.length}>
               All
             </Chip>
             {groups.map((g) => {
-              const n = all.filter((r) => r.group === g.id).length;
+              const n = near.filter((r) => r.group === g.id).length;
               return (
                 <Chip
                   key={g.id}
-                  active={group === g.id}
-                  onClick={() => setGroup(g.id)}
+                  active={group.includes(g.id)}
+                  onClick={() => setGroup((x) => toggled(x, g.id))}
                   count={n}
                   tone={g.alert && n > 0 ? "over" : undefined}
                 >
@@ -291,23 +375,45 @@ function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
         )
       )}
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <table className="w-full min-w-200 border-collapse text-small">
+        <table className="w-full min-w-240 border-collapse text-small">
           <thead>
             <tr>
-              <th className={th}>Patient</th>
-              <th className={th}>{meta?.noun}</th>
-              <th className={th}>Therapist</th>
-              {meta?.date && <th className={th}>{meta.date}</th>}
-              <th className={th}>Status</th>
+              <SortTh sort={sort} id="patient" className={th}>
+                Patient
+              </SortTh>
+              <SortTh sort={sort} id="title" className={th}>
+                {meta?.noun}
+              </SortTh>
+              {programs.length > 0 && (
+                <SortTh sort={sort} id="program" className={th}>
+                  Program
+                </SortTh>
+              )}
+              {facts.map((name) => (
+                <SortTh key={name} sort={sort} id={name} className={th}>
+                  {name}
+                </SortTh>
+              ))}
+              <SortTh sort={sort} id="therapist" className={th}>
+                Therapist
+              </SortTh>
+              {meta?.date && (
+                <SortTh sort={sort} id="date" className={th}>
+                  {meta.date}
+                </SortTh>
+              )}
+              <SortTh sort={sort} id="status" className={th}>
+                Status
+              </SortTh>
             </tr>
           </thead>
           <tbody>
             {page.map((r) => (
-              <Row key={r.id} r={r} dated={!!meta?.date} />
+              <Row key={r.id} r={r} dated={!!meta?.date} program={programs.length > 0} />
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
+                <td colSpan={cols} className="px-5 py-10 text-center text-ink-500">
                   {all.length ? "Nothing matches these filters." : `No ${label.toLowerCase()} yet.`}
                 </td>
               </tr>
@@ -316,12 +422,45 @@ function RecordList({ tab, all }: { tab: RecordTab; all: ClinicalRow[] }) {
         </table>
       </div>
       <TablePager {...pager} />
-      <Footnote left="What needs attention comes first" right="Opening a record is logged" />
+      <Footnote
+        left={sort.chosen ? "Sorted by the heading you chose" : "What needs attention comes first"}
+        right="Click a heading to sort · opening a record is logged"
+      />
     </div>
   );
 }
 
-function Row({ r, dated }: { r: ClinicalRow; dated: boolean }) {
+function Fact({ fact }: { fact: RecordFact | undefined }) {
+  if (!fact) return null;
+  return (
+    <span className="flex items-center gap-2.5 whitespace-nowrap">
+      {fact.bar !== undefined && (
+        <span
+          className="h-1.5 w-14 flex-none overflow-hidden rounded-full bg-track"
+          aria-hidden="true"
+        >
+          <span
+            className="block h-full rounded-full bg-accent-fill"
+            style={{ width: `${fact.bar}%` }}
+          />
+        </span>
+      )}
+      <span
+        className={cn(
+          fact.tone === "over"
+            ? "font-semibold text-over"
+            : fact.tone === "watch"
+              ? "font-semibold text-watch"
+              : "text-ink-900",
+        )}
+      >
+        {fact.text}
+      </span>
+    </span>
+  );
+}
+
+function Row({ r, dated, program }: { r: ClinicalRow; dated: boolean; program: boolean }) {
   return (
     <tr className="border-t border-border hover:bg-sunken/60">
       <td className={td}>
@@ -347,7 +486,13 @@ function Row({ r, dated }: { r: ClinicalRow; dated: boolean }) {
         )}
         <span className="text-ink-500">{r.sub}</span>
       </td>
-      <td className={cn(td, "text-ink-900")}>{r.therapist || "—"}</td>
+      {program && <td className={cn(td, "whitespace-nowrap text-ink-700")}>{r.program || "—"}</td>}
+      {r.facts.map((fact, i) => (
+        <td key={i} className={td}>
+          <Fact fact={fact} />
+        </td>
+      ))}
+      <td className={cn(td, "whitespace-nowrap text-ink-900")}>{r.therapist || "—"}</td>
       {dated && <td className={cn(td, "whitespace-nowrap text-ink-900")}>{day(r.at)}</td>}
       <td className={td}>
         <span
@@ -377,8 +522,9 @@ const auditLook: Record<AuditKind, { icon: LucideIcon; tone: string }> = {
 function AuditLog() {
   const [days, setDays] = useState<"7" | "30">("7");
   const [q, setQ] = useState("");
-  const [who, setWho] = useState("");
-  const [action, setAction] = useState("");
+  const [who, setWho] = useState<string[]>([]);
+  const [action, setAction] = useState<AuditKind[]>([]);
+  const sort = useSort();
   const [unusual, setUnusual] = useState(false);
   const { data, error, reload } = useResource<{ rows: AuditRow[] }>(
     `/api/care/records/audit?days=${days}`,
@@ -388,12 +534,20 @@ function AuditLog() {
   const text = q.trim().toLowerCase();
   const shown = all.filter(
     (e) =>
-      (!who || e.who === who) &&
-      (!action || e.action === action) &&
+      fits(who, e.who) &&
+      fits(action, e.action) &&
       (!unusual || e.unusual) &&
       (!text || `${e.who} ${e.patient} ${e.what}`.toLowerCase().includes(text)),
   );
-  const { rows, pager } = usePaged(shown);
+  const { rows, pager } = usePaged(
+    sort.apply(shown, {
+      when: (e) => e.at,
+      who: (e) => e.who,
+      action: (e) => e.action,
+      what: (e) => e.what,
+      patient: (e) => e.patient,
+    }),
+  );
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (!data) return <Skeleton className="h-150" />;
   const count = (k: AuditKind) => all.filter((e) => e.action === k).length;
@@ -442,22 +596,22 @@ function AuditLog() {
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
         </Select>
-        <Select chip prefix="Who" value={who} onChange={(e) => setWho(e.target.value)}>
+        <MultiSelect chip prefix="Who" aria-label="Who" value={who} onChange={setWho}>
           <option value="">Anyone</option>
           {people.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
-        </Select>
-        <Select chip prefix="Action" value={action} onChange={(e) => setAction(e.target.value)}>
+        </MultiSelect>
+        <MultiSelect chip prefix="Action" aria-label="Action" value={action} onChange={setAction}>
           <option value="">Any</option>
           {auditKinds.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
-        </Select>
+        </MultiSelect>
         <Button
           className="ml-auto"
           disabled={!shown.length}
@@ -499,11 +653,21 @@ function AuditLog() {
         <table className="w-full min-w-200 border-collapse text-small">
           <thead>
             <tr>
-              <th className={th}>When</th>
-              <th className={th}>Who</th>
-              <th className={th}>Action</th>
-              <th className={th}>Details</th>
-              <th className={th}>Patient</th>
+              <SortTh sort={sort} id="when" className={th}>
+                When
+              </SortTh>
+              <SortTh sort={sort} id="who" className={th}>
+                Who
+              </SortTh>
+              <SortTh sort={sort} id="action" className={th}>
+                Action
+              </SortTh>
+              <SortTh sort={sort} id="what" className={th}>
+                Details
+              </SortTh>
+              <SortTh sort={sort} id="patient" className={th}>
+                Patient
+              </SortTh>
             </tr>
           </thead>
           <tbody>

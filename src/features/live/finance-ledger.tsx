@@ -35,6 +35,7 @@ import {
   type PaymentDto,
   type StatementLineDto,
 } from "@/lib/live/finance";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { cn } from "@/lib/cn";
 import { toast } from "@/components/ui/toast";
 import { EmptyNote } from "./bits";
@@ -60,7 +61,16 @@ import { todayInput } from "@/lib/live/time";
 /* ------------------------------------------------------------------ invoices */
 
 export function InvoicesTab({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
-  const rows = filterInvoices(hub.invoices, f, hub);
+  const sort = useSort();
+  const rows = sort.apply(filterInvoices(hub.invoices, f, hub), {
+    number: (i) => i.number,
+    patient: (i) => i.participant,
+    billTo: (i) => i.billTo.name,
+    dates: (i) => i.issuedAt ?? i.createdAt,
+    total: (i) => i.total,
+    balance: (i) => i.balance,
+    status: invoiceShownStatus,
+  });
   return (
     <TableFrame>
       {rows.length === 0 ? (
@@ -73,13 +83,27 @@ export function InvoicesTab({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
         <table className="w-full min-w-[1100px] text-left text-small">
           <thead className="border-b border-border bg-sunken label-caps">
             <tr>
-              <th className={th}>Invoice</th>
-              <th className={th}>Patient</th>
-              <th className={th}>Bill to</th>
-              <th className={th}>Issued and due</th>
-              <th className={cn(th, "text-right")}>Total</th>
-              <th className={cn(th, "text-right")}>Balance</th>
-              <th className={th}>Status</th>
+              <SortTh sort={sort} id="number" className={th}>
+                Invoice
+              </SortTh>
+              <SortTh sort={sort} id="patient" className={th}>
+                Patient
+              </SortTh>
+              <SortTh sort={sort} id="billTo" className={th}>
+                Bill to
+              </SortTh>
+              <SortTh sort={sort} id="dates" className={th}>
+                Issued and due
+              </SortTh>
+              <SortTh sort={sort} id="total" className={cn(th, "text-right")}>
+                Total
+              </SortTh>
+              <SortTh sort={sort} id="balance" className={cn(th, "text-right")}>
+                Balance
+              </SortTh>
+              <SortTh sort={sort} id="status" className={th}>
+                Status
+              </SortTh>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -156,6 +180,15 @@ export function InvoicesTab({ hub, f }: { hub: FinanceHubDto; f: Filters }) {
 
 export function ClaimsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => void }) {
   const [open, setOpen] = useState<ClaimDto | null>(null);
+  const sort = useSort();
+  const claims = sort.apply(hub.claims, {
+    ref: (c) => c.ref,
+    patient: (c) => c.participant,
+    lines: (c) => c.lines.length,
+    total: (c) => c.total,
+    paid: (c) => c.paid,
+    status: (c) => c.status,
+  });
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-watch-bg bg-watch-bg px-4 py-3 text-small text-ink-900">
@@ -175,17 +208,29 @@ export function ClaimsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => v
           <table className="w-full min-w-[960px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Claim</th>
-                <th className={th}>Patient</th>
-                <th className={th}>Lines</th>
-                <th className={cn(th, "text-right")}>Total</th>
-                <th className={cn(th, "text-right")}>Remitted</th>
+                <SortTh sort={sort} id="ref" className={th}>
+                  Claim
+                </SortTh>
+                <SortTh sort={sort} id="patient" className={th}>
+                  Patient
+                </SortTh>
+                <SortTh sort={sort} id="lines" className={th}>
+                  Lines
+                </SortTh>
+                <SortTh sort={sort} id="total" className={cn(th, "text-right")}>
+                  Total
+                </SortTh>
+                <SortTh sort={sort} id="paid" className={cn(th, "text-right")}>
+                  Remitted
+                </SortTh>
                 <th className={th}>Checks</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {hub.claims.map((c) => (
+              {claims.map((c) => (
                 <tr key={c.id} data-row-link="" onClick={() => setOpen(c)}>
                   <td className={cn(td, "font-mono font-semibold text-ink-900")}>{c.ref}</td>
                   <td className={td}>
@@ -402,6 +447,15 @@ function History({ items }: { items: { at: string; by: string; action: string }[
 export function PaymentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => void }) {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<PaymentDto | null>(null);
+  const sort = useSort();
+  const payments = sort.apply(hub.payments, {
+    date: (p) => p.receivedOn,
+    payer: (p) => p.payer,
+    reference: (p) => p.reference,
+    amount: (p) => p.amount,
+    unapplied: (p) => p.unapplied,
+    status: (p) => p.status,
+  });
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
@@ -425,17 +479,29 @@ export function PaymentsTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () =>
           <table className="w-full min-w-[1000px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Payment</th>
-                <th className={th}>Payer</th>
-                <th className={th}>Reference</th>
-                <th className={cn(th, "text-right")}>Amount</th>
-                <th className={cn(th, "text-right")}>Unapplied</th>
+                <SortTh sort={sort} id="date" className={th}>
+                  Payment
+                </SortTh>
+                <SortTh sort={sort} id="payer" className={th}>
+                  Payer
+                </SortTh>
+                <SortTh sort={sort} id="reference" className={th}>
+                  Reference
+                </SortTh>
+                <SortTh sort={sort} id="amount" className={cn(th, "text-right")}>
+                  Amount
+                </SortTh>
+                <SortTh sort={sort} id="unapplied" className={cn(th, "text-right")}>
+                  Unapplied
+                </SortTh>
                 <th className={th}>Allocated to</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {hub.payments.map((p) => (
+              {payments.map((p) => (
                 <tr key={p.id} className="cursor-pointer" onClick={() => setOpen(p)}>
                   <td className={td}>
                     <span className="font-mono font-semibold text-ink-900">{p.ref}</span>
@@ -792,6 +858,14 @@ function AllocateSheet({
 
 export function ReconTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => void }) {
   const [open, setOpen] = useState<StatementLineDto | null>(null);
+  const sort = useSort();
+  const statement = sort.apply(hub.statement, {
+    date: (l) => l.date,
+    description: (l) => l.description,
+    amount: (l) => l.amount,
+    matched: (l) => l.paymentRef,
+    status: (l) => l.status,
+  });
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
@@ -838,16 +912,26 @@ export function ReconTab({ hub, onDone }: { hub: FinanceHubDto; onDone: () => vo
           <table className="w-full min-w-[980px] text-left text-small">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className={th}>Date</th>
-                <th className={th}>Bank description</th>
-                <th className={cn(th, "text-right")}>Amount</th>
+                <SortTh sort={sort} id="date" className={th}>
+                  Date
+                </SortTh>
+                <SortTh sort={sort} id="description" className={th}>
+                  Bank description
+                </SortTh>
+                <SortTh sort={sort} id="amount" className={cn(th, "text-right")}>
+                  Amount
+                </SortTh>
                 <th className={th}>Best suggestion</th>
-                <th className={th}>Matched payment</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="matched" className={th}>
+                  Matched payment
+                </SortTh>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {hub.statement.map((l) => (
+              {statement.map((l) => (
                 <tr key={l.id} className="cursor-pointer" onClick={() => setOpen(l)}>
                   <td className={td}>{dayLabel(l.date)}</td>
                   <td className={td}>

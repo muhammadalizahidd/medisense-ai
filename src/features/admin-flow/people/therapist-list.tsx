@@ -13,7 +13,8 @@ import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { useRowLink } from "@/components/ui/row-link";
 import { SearchField } from "@/components/ui/search-field";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Tabs, useTab } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import {
@@ -36,6 +37,8 @@ import {
 import { dayYear, mondayOf } from "@/lib/admin-flow/time";
 import {
   DISCIPLINES,
+  type Area,
+  type Discipline,
   type FlowState,
   type StaffStatus,
   type Therapist,
@@ -114,10 +117,10 @@ function List({ state }: { state: FlowState }) {
     { id: "leave", label: "On leave this week", count: team.filter(awayThisWeek).length },
   ] as const;
   const [tab, setTab] = useTab<(typeof tabs)[number]["id"]>(tabs);
-  const [therapy, setTherapy] = useState("");
-  const [area, setArea] = useState("");
-  const [status, setStatus] = useState("");
-  const [service, setService] = useState("");
+  const [therapy, setTherapy] = useState<Discipline[]>([]);
+  const [area, setArea] = useState<Area[]>([]);
+  const [status, setStatus] = useState<Therapist["status"][]>([]);
+  const [service, setService] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
   const [can, setCan] = useState(false);
@@ -126,18 +129,19 @@ function List({ state }: { state: FlowState }) {
     ...new Set(team.flatMap((t) => t.services.filter((x) => x.ok).map((x) => x.name))),
   ].sort();
   const q = query.trim().toLowerCase();
-  const rows = team
+  const sort = useSort();
+  const urgent = team
     .filter(
       (t) =>
         (tab === "all" ||
           (tab === "attention" && notes.get(t.id)) ||
           (tab === "pending" && (t.status === "pending" || t.status === "invited")) ||
           (tab === "leave" && awayThisWeek(t))) &&
-        (!therapy || t.discipline === therapy) &&
-        (!area || t.area === area) &&
-        (!status || t.status === status) &&
+        fits(therapy, t.discipline) &&
+        fits(area, t.area) &&
+        fits(status, t.status) &&
         (!can || newPatients(t).ok) &&
-        (!service || t.services.some((x) => x.ok && x.name === service)) &&
+        (!service.length || t.services.some((x) => x.ok && service.includes(x.name))) &&
         (!q ||
           `${t.name} ${t.staffId} ${t.discipline} ${t.services.map((x) => x.name).join(" ")}`
             .toLowerCase()
@@ -148,7 +152,18 @@ function List({ state }: { state: FlowState }) {
       const y = notes.get(b.id)?.rank ?? 50;
       return x - y || b.caseload / b.limit - a.caseload / a.limit || a.name.localeCompare(b.name);
     });
-  const filtered = !!(therapy || area || status || service || q || can) || tab !== "all";
+  const rows = sort.apply(urgent, {
+    Therapist: (t) => t.name,
+    Status: (t) => statusLook[t.status].label,
+    Works: (t) => weekHours(weekOn(t, 0)),
+    "Approved services": (t) => t.services.filter((x) => x.ok).length,
+    "Registration and checks": (t) => checksCell(t).label,
+    Caseload: (t) => t.caseload / t.limit,
+    "Needs attention": (t) => notes.get(t.id)?.rank ?? 50,
+  });
+  const filtered =
+    !!(therapy.length || area.length || status.length || service.length || q || can) ||
+    tab !== "all";
   const shown = all || filtered ? rows : rows.slice(0, 10);
 
   const exportCsv = () => {
@@ -264,50 +279,40 @@ function List({ state }: { state: FlowState }) {
       </div>
       <Tabs label="Therapists" tabs={tabs} value={tab} onChange={setTab} />
       <div className="flex flex-wrap items-center gap-2.5">
-        <Select
-          chip
-          value={therapy}
-          aria-label="Therapy"
-          onChange={(e) => setTherapy(e.target.value)}
-        >
+        <MultiSelect chip value={therapy} aria-label="Therapy" onChange={setTherapy}>
           <option value="">Any therapy</option>
           {DISCIPLINES.map((d) => (
             <option key={d}>{d}</option>
           ))}
-        </Select>
-        <Select chip value={area} aria-label="Region" onChange={(e) => setArea(e.target.value)}>
+        </MultiSelect>
+        <MultiSelect chip value={area} aria-label="Region" onChange={setArea}>
           <option value="">Both regions</option>
           <option value="North">Brisbane North</option>
           <option value="South">Brisbane South</option>
-        </Select>
-        <Select chip value={status} aria-label="Status" onChange={(e) => setStatus(e.target.value)}>
+        </MultiSelect>
+        <MultiSelect chip value={status} aria-label="Status" onChange={setStatus}>
           <option value="">Any status</option>
           {(["active", "pending", "invited", "paused"] as const).map((k) => (
             <option key={k} value={k}>
               {statusLook[k].label}
             </option>
           ))}
-        </Select>
-        <Select
-          chip
-          value={service}
-          aria-label="Service"
-          onChange={(e) => setService(e.target.value)}
-        >
+        </MultiSelect>
+        <MultiSelect chip value={service} aria-label="Service" onChange={setService}>
           <option value="">Eligible for any service</option>
           {services.map((x) => (
             <option key={x}>{x}</option>
           ))}
-        </Select>
+        </MultiSelect>
         {filtered && tab === "all" && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
-              setTherapy("");
-              setArea("");
-              setStatus("");
-              setService("");
+              setTherapy([]);
+              setArea([]);
+              setStatus([]);
+              setService([]);
               setQuery("");
               setCan(false);
             }}
@@ -325,7 +330,12 @@ function List({ state }: { state: FlowState }) {
       </div>
       {rows.length === 0 ? (
         <Empty>
-          {tab === "leave" && !therapy && !area && !status && !service && !q
+          {tab === "leave" &&
+          !therapy.length &&
+          !area.length &&
+          !status.length &&
+          !service.length &&
+          !q
             ? "Nobody is on leave this week."
             : "No therapist matches these filters."}
         </Empty>
@@ -348,9 +358,9 @@ function List({ state }: { state: FlowState }) {
                   "Caseload",
                   "Needs attention",
                 ].map((h) => (
-                  <th key={h} scope="col" className={cn(th, "px-3 whitespace-normal!")}>
+                  <SortTh key={h} sort={sort} id={h} className={cn(th, "px-3 whitespace-normal!")}>
                     {h}
-                  </th>
+                  </SortTh>
                 ))}
               </tr>
             </thead>
@@ -491,8 +501,10 @@ function List({ state }: { state: FlowState }) {
       <Footnote
         left={
           <>
-            Showing {shown.length} of {filtered ? rows.length : team.length} · sorted by what needs
-            attention, most urgent first
+            Showing {shown.length} of {filtered ? rows.length : team.length} ·{" "}
+            {sort.chosen
+              ? "sorted by the heading you chose"
+              : "sorted by what needs attention, most urgent first"}
             {shown.length < rows.length && (
               <button
                 type="button"

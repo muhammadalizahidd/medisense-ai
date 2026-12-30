@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { portalHost } from "./portal-host";
 import { cn } from "@/lib/cn";
 
-type Option = { value: string; label: string; disabled?: boolean };
+export type Option = { value: string; label: string; disabled?: boolean };
 
 /** Shaped like a native change event, so screens can swap `<select>` for this without other edits. */
 export type SelectChange = { target: { value: string } };
@@ -29,7 +29,7 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-function optionsOf(children: ReactNode): Option[] {
+export function optionsOf(children: ReactNode): Option[] {
   const out: Option[] = [];
   Children.forEach(children, (child) => {
     if (

@@ -1,4 +1,5 @@
 import "server-only";
+import { fits } from "@/lib/filters";
 import { ObjectId } from "mongodb";
 import { hourlyRates } from "@/lib/live/clinical";
 import { lineMoney } from "@/lib/live/finance";
@@ -329,9 +330,7 @@ const newestFirst = (a: FeeRowFull, b: FeeRowFull) =>
 function applyFilter(rows: FeeRowFull[], f: EarningsFilter) {
   return rows.filter(
     (r) =>
-      (!f.from || r.day >= f.from) &&
-      (!f.to || r.day <= f.to) &&
-      (!f.service || r.service === f.service),
+      (!f.from || r.day >= f.from) && (!f.to || r.day <= f.to) && fits(f.service ?? [], r.service),
   );
 }
 
@@ -372,7 +371,7 @@ async function reportScope(user: UserDoc, f: EarningsFilter) {
     .find({}, { projection: { name: 1, discipline: 1, active: 1 } })
     .sort({ name: 1 })
     .toArray();
-  const chosen = f.therapist ? staff.filter((t) => t._id.toHexString() === f.therapist) : staff;
+  const chosen = staff.filter((t) => fits(f.therapist ?? [], t._id.toHexString()));
   const rows = applyFilter(
     await feeRows(
       chosen.map((t) => t._id),
@@ -462,7 +461,7 @@ export async function therapistEarningVisits(
   therapistId: ObjectId,
   f: EarningsFilter,
 ): Promise<FinanceEarningRowDto[]> {
-  const { rows } = await reportScope(user, { ...f, therapist: therapistId.toHexString() });
+  const { rows } = await reportScope(user, { ...f, therapist: [therapistId.toHexString()] });
   return rows
     .sort(newestFirst)
     .map((r) => ({ ...myRow(r), billedCents: r.billedCents, billed: r.billed }));

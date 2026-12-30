@@ -139,7 +139,7 @@ export async function docList(u: UserDoc): Promise<DocRow[]> {
   const col = await docCol();
   const q = u.role === "therapist" ? { therapistId: u.therapistId ?? new ObjectId() } : {};
   if (u.role !== "therapist" && u.role !== "admin") return [];
-  const docs = await col.find(q).sort({ encounterAt: -1 }).limit(600).toArray();
+  const docs = await col.find(q).sort({ encounterAt: -1 }).limit(5000).toArray();
   const clients = await db.clients
     .find(
       { _id: { $in: docs.map((d) => d.clientId) } },

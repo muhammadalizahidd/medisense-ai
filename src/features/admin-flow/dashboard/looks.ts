@@ -76,41 +76,41 @@ export const therapyLook: Record<Discipline, Look> = {
 
 export const programLook: Record<
   Program,
-  { icon: LucideIcon; edge: string; text: string; tile: string }
+  { icon: LucideIcon; bar: string; text: string; tile: string }
 > = {
   NDIS: {
     icon: Puzzle,
-    edge: "border-l-program-ndis",
+    bar: "bg-program-ndis",
     text: "text-program-ndis",
     tile: "bg-program-ndis-bg text-program-ndis",
   },
   "Aged Care": {
     icon: HeartHandshake,
-    edge: "border-l-program-aged",
+    bar: "bg-program-aged",
     text: "text-program-aged",
     tile: "bg-program-aged-bg text-program-aged",
   },
   "Early Childhood": {
     icon: Baby,
-    edge: "border-l-program-early",
+    bar: "bg-program-early",
     text: "text-program-early",
     tile: "bg-program-early-bg text-program-early",
   },
   DVA: {
     icon: Medal,
-    edge: "border-l-available",
+    bar: "bg-available",
     text: "text-available",
     tile: "bg-available-bg text-available",
   },
   "Workers Comp": {
     icon: HardHat,
-    edge: "border-l-program-workers",
+    bar: "bg-program-workers",
     text: "text-program-workers",
     tile: "bg-program-workers-bg text-program-workers",
   },
   Private: {
     icon: CircleUserRound,
-    edge: "border-l-program-private",
+    bar: "bg-program-private",
     text: "text-program-private",
     tile: "bg-program-private-bg text-program-private",
   },

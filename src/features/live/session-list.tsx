@@ -25,7 +25,8 @@ import { programLook } from "@/components/ui/care-tags";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Paged } from "@/components/ui/table-pager";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
@@ -83,10 +84,11 @@ export function SessionList({
   );
   const clock = useNow();
   const [range, setRange] = useState<Range>("all");
-  const [att, setAtt] = useState("");
-  const [mode, setMode] = useState("");
-  const [service, setService] = useState("");
+  const [att, setAtt] = useState<string[]>([]);
+  const [mode, setMode] = useState<string[]>([]);
+  const [service, setService] = useState<string[]>([]);
   const [program, setProgram] = useState<Program | "all">("all");
+  const sort = useSort();
   const [q, setQ] = useState("");
   const mine = base === "/therapist/sessions";
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
@@ -106,11 +108,9 @@ export function SessionList({
   };
   const services = [...new Set(all.map((r) => r.discipline))].sort();
   const query = q.trim().toLowerCase();
-  const base0 = all
-    .filter(inRange)
-    .filter((r) => (!att || r.attendance === att) && (!mode || r.mode === mode));
-  const rows = base0
-    .filter((r) => !service || r.discipline === service)
+  const base0 = all.filter(inRange).filter((r) => fits(att, r.attendance) && fits(mode, r.mode));
+  const nearest = base0
+    .filter((r) => fits(service, r.discipline))
     .filter((r) => program === "all" || r.group === program)
     .filter(
       (r) =>
@@ -127,6 +127,13 @@ export function SessionList({
         Math.abs(new Date(a.start).getTime() - now) - Math.abs(new Date(b.start).getTime() - now)
       );
     });
+  const rows = sort.apply(nearest, {
+    patient: (r) => r.participant,
+    when: (r) => r.start,
+    mode: (r) => r.mode,
+    note: (r) => r.record,
+    attendance: (r) => r.attendance,
+  });
   const happened = (r: SessionRow) =>
     ["Completed", "Partially Completed", "Safety Stop"].includes(r.attendance);
   const today = all.filter((r) => {
@@ -181,7 +188,7 @@ export function SessionList({
             kpiTone: "available",
             onClick: () => {
               setRange("all");
-              setAtt("In Progress");
+              setAtt(["In Progress"]);
             },
           },
           {
@@ -193,7 +200,7 @@ export function SessionList({
             tone: "watch",
             onClick: () => {
               setRange("past");
-              setAtt("Completed");
+              setAtt(["Completed"]);
             },
           },
           {
@@ -204,7 +211,7 @@ export function SessionList({
             tone: all.some((r) => r.attendance === "No Show") ? "over" : undefined,
             onClick: () => {
               setRange("all");
-              setAtt("No Show");
+              setAtt(["No Show"]);
             },
           },
           {
@@ -238,43 +245,33 @@ export function SessionList({
           ]}
         />
         <div className="w-48">
-          <Select
-            aria-label="Attendance"
-            className="h-9"
-            value={att}
-            onChange={(e) => setAtt(e.target.value)}
-          >
+          <MultiSelect aria-label="Attendance" className="h-9" value={att} onChange={setAtt}>
             <option value="">Any attendance</option>
             {attendanceStates.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <div className="w-48">
-          <Select
-            aria-label="Mode"
-            className="h-9"
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
+          <MultiSelect aria-label="Mode" className="h-9" value={mode} onChange={setMode}>
             <option value="">Any mode</option>
             {sessionModes.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <div className="w-52">
-          <Select
+          <MultiSelect
             aria-label="Therapy type"
             className="h-9"
             value={service}
-            onChange={(e) => setService(e.target.value)}
+            onChange={setService}
           >
             <option value="">Any therapy type</option>
             {services.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
           <Search className="size-4 text-ink-500" aria-hidden="true" />
@@ -298,7 +295,7 @@ export function SessionList({
         </label>
       </div>
       <Paged
-        key={`${range}|${att}|${mode}|${service}|${program}|${query}`}
+        key={`${range}|${att}|${mode}|${service}|${program}|${query}|${sort.key}`}
         rows={rows}
         noun="sessions"
       >
@@ -344,12 +341,22 @@ export function SessionList({
               <table className="w-full text-left text-small">
                 <thead className={tableHead}>
                   <tr>
-                    <th className={th}>Patient</th>
-                    <th className={th}>When</th>
-                    <th className={th}>Mode</th>
-                    <th className={th}>Note</th>
+                    <SortTh sort={sort} id="patient" className={th}>
+                      Patient
+                    </SortTh>
+                    <SortTh sort={sort} id="when" className={th}>
+                      When
+                    </SortTh>
+                    <SortTh sort={sort} id="mode" className={th}>
+                      Mode
+                    </SortTh>
+                    <SortTh sort={sort} id="note" className={th}>
+                      Note
+                    </SortTh>
                     <th className={th}>Next step</th>
-                    <th className={th}>Attendance</th>
+                    <SortTh sort={sort} id="attendance" className={th}>
+                      Attendance
+                    </SortTh>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

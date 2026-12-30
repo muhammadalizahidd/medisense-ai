@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  ChevronDown,
   CircleHelp,
   ClipboardList,
   FilePen,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { SearchField } from "@/components/ui/search-field";
 import { useState } from "react";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
@@ -29,10 +31,16 @@ import {
 } from "@/lib/admin-flow/derive";
 import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
 import { type ClinicalLoad, type FlowState, type Incident } from "@/lib/admin-flow/types";
+import { ErrorNote, Skeleton } from "@/features/live/bits";
+import { toggled } from "@/lib/filters";
+import { IN_PROGRESS, workInProgress } from "@/lib/live/clinical-records";
+import { usePlansAndAssessments } from "./clinical-lists";
+import { RecordList } from "./clinical-records";
+import { useOpens } from "./dashboard/use-opens";
 import { act } from "./use-flow";
 import { Footnote, FlowScreen, Initials, StageCard } from "./ui";
 
-const head = "bg-sunken px-3 py-2.5 label-caps font-semibold text-ink-500";
+const head = "bg-sunken px-2 py-2.5 label-caps font-semibold text-ink-500";
 
 export function ClinicalOversight() {
   return (
@@ -121,17 +129,30 @@ function Num({ n, worst }: { n: number; worst: number }) {
 
 function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean }) {
   const c = oversightCounts(state);
+  const incidents = openIncidents(state);
   const rows = rowsFor(state);
   const [sel, setSel] = useState(rows[0]?.load.therapistId ?? "");
-  const [group, setGroup] = useState<Group | "all">("all");
+  const [group, setGroup] = useState<Group[]>([]);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [query, setQuery] = useState("");
+  const [showIncidents, setShowIncidents] = useState(false);
+  const sort = useSort();
+  const opens = useOpens();
   const q = query.trim().toLowerCase();
-  const list = rows
-    .filter((r) => group === "all" || r.status.group === group)
+  const narrowed = rows
+    .filter((r) => !group.length || group.includes(r.status.group))
     .filter((r) => !focus || r.load[focus] > 0)
     .filter((r) => !q || `${r.name} ${r.discipline}`.toLowerCase().includes(q))
     .sort((a, b) => (focus ? b.load[focus] - a.load[focus] : b.open - a.open));
+  const list = sort.apply(narrowed, {
+    name: (r) => r.name,
+    open: (r) => r.open,
+    reports: (r) => r.load.reports,
+    plans: (r) => r.load.plans,
+    late: (r) => r.late,
+    tasks: (r) => r.load.tasks,
+    status: (r) => r.status.label,
+  });
   const selected = list.find((r) => r.load.therapistId === sel) ?? list[0];
   const worst = {
     open: Math.max(1, ...rows.map((r) => r.open)),
@@ -144,8 +165,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
     active: focus === f,
     onClick: () => setFocus((x) => (x === f ? null : f)),
   });
-  const filtering = !!q || !!focus || group !== "all";
-  const incidents = openIncidents(state);
+  const filtering = !!q || !!focus || group.length > 0;
   const totals = rows.reduce(
     (t, r) => ({
       reports: t.reports + r.load.reports,
@@ -169,8 +189,14 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           icon={ShieldAlert}
           label="Open incidents"
           value={c.incidents}
-          sub={`${c.decisionToday} needs a decision today`}
+          sub={
+            c.incidents === 0
+              ? "none open"
+              : `${c.decisionToday} need${c.decisionToday === 1 ? "s" : ""} a decision today`
+          }
           tone="over"
+          active={showIncidents}
+          onClick={incidents.length ? () => setShowIncidents((x) => !x) : undefined}
         />
         <StageCard
           icon={FilePen}
@@ -207,39 +233,64 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
       </div>
 
       {incidents.length > 0 && (
-        <section className="overflow-hidden rounded-card border border-over/40 bg-surface">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-over/30 bg-over-bg px-5 py-3">
-            <h2 className="flex items-center gap-2 text-section text-over">
-              <ShieldAlert className="size-4" aria-hidden="true" />
-              Open incidents
-            </h2>
-            <p className="text-small font-semibold text-over">
-              Some NDIS reportable incidents must be notified within 24 hours: decide straight away
-            </p>
-          </header>
-          <ul className="divide-y divide-border">
-            {incidents.map((i) => (
-              <IncidentRow key={i.id} state={state} i={i} canDecide={canDecide} />
-            ))}
-          </ul>
+        <section
+          aria-label="Open incidents"
+          className="overflow-hidden rounded-card border border-border bg-surface"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
+            <ShieldAlert className="size-5 flex-none text-ink-500" aria-hidden="true" />
+            <div className="min-w-0 flex-1 basis-72">
+              <h2 className="flex flex-wrap items-center gap-2 text-body font-semibold text-ink-900">
+                {incidents.length} open incident{incidents.length === 1 ? "" : "s"}
+                {c.decisionToday > 0 && (
+                  <span className="rounded-tag bg-over-bg px-2 py-0.5 text-caption font-semibold text-over">
+                    {c.decisionToday} to decide today
+                  </span>
+                )}
+              </h2>
+              <p className="text-small text-ink-500">
+                Some NDIS reportable incidents must be notified within 24 hours.
+              </p>
+            </div>
+            <Button
+              aria-expanded={showIncidents}
+              aria-controls="open-incidents"
+              onClick={() => setShowIncidents((x) => !x)}
+            >
+              {showIncidents ? "Hide" : "Review"}
+              <ChevronDown
+                className={cn("size-4 transition-transform", showIncidents && "rotate-180")}
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
+          {showIncidents && (
+            <ul id="open-incidents" className="divide-y divide-border border-t border-border">
+              {incidents.map((i) => (
+                <IncidentRow key={i.id} state={state} i={i} canDecide={canDecide} />
+              ))}
+            </ul>
+          )}
         </section>
       )}
+
+      {opens("/care/records") && <WorkInProgress />}
 
       <div className="grid grid-cols-1 items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-w-0 rounded-card border border-border bg-surface">
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
             <h2 className="mr-2 text-section font-semibold text-ink-900">By therapist</h2>
             <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
-              {[{ id: "all" as const, label: "All" }, ...GROUPS].map((g) => {
+              {[{ id: null, label: "All" }, ...GROUPS].map((g) => {
                 const n =
-                  g.id === "all" ? rows.length : rows.filter((r) => r.status.group === g.id).length;
-                const on = group === g.id;
+                  g.id === null ? rows.length : rows.filter((r) => r.status.group === g.id).length;
+                const on = g.id === null ? !group.length : group.includes(g.id);
                 return (
                   <button
-                    key={g.id}
+                    key={g.label}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setGroup(g.id)}
+                    onClick={() => setGroup((x) => (g.id === null ? [] : toggled(x, g.id)))}
                     className={cn(
                       "inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
                       on
@@ -265,13 +316,27 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
             <table className="w-full border-collapse text-small whitespace-nowrap">
               <thead>
                 <tr>
-                  <th className={cn(head, "pl-4 text-left")}>Therapist</th>
-                  <th className={cn(head, "text-left")}>Open</th>
-                  <th className={cn(head, "text-right")}>Reports</th>
-                  <th className={cn(head, "text-right")}>Plans</th>
-                  <th className={cn(head, "text-right")}>Close-offs</th>
-                  <th className={cn(head, "text-right")}>Tasks</th>
-                  <th className={cn(head, "pr-4 text-left")}>Status</th>
+                  <SortTh sort={sort} id="name" className={cn(head, "pl-4 text-left")}>
+                    Therapist
+                  </SortTh>
+                  <SortTh sort={sort} id="open" className={cn(head, "text-left")}>
+                    Open
+                  </SortTh>
+                  <SortTh sort={sort} id="reports" className={cn(head, "text-right")}>
+                    Reports
+                  </SortTh>
+                  <SortTh sort={sort} id="plans" className={cn(head, "text-right")}>
+                    Plans
+                  </SortTh>
+                  <SortTh sort={sort} id="late" className={cn(head, "text-right")}>
+                    Close-offs
+                  </SortTh>
+                  <SortTh sort={sort} id="tasks" className={cn(head, "text-right")}>
+                    Tasks
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={cn(head, "pr-4 text-left")}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -294,11 +359,13 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
                           className="flex cursor-pointer items-center gap-2.5 text-left"
                         >
                           <Initials name={r.name} size="sm" />
-                          <span className="font-semibold text-ink-900">{r.name}</span>
-                          <span className="text-caption text-ink-500">{r.discipline}</span>
+                          <span>
+                            <span className="block font-semibold text-ink-900">{r.name}</span>
+                            <span className="block text-caption text-ink-500">{r.discipline}</span>
+                          </span>
                         </button>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-2.5">
                         <span className="flex items-center gap-2">
                           <span className="w-5 text-right font-semibold text-ink-900">
                             {r.open}
@@ -318,7 +385,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
                       <Num n={r.load.plans} worst={worst.plans} />
                       <Num n={r.late} worst={worst.late} />
                       <Num n={r.load.tasks} worst={worst.tasks} />
-                      <td className="py-2.5 pr-4 pl-3">
+                      <td className="py-2.5 pr-4 pl-2">
                         <span
                           className={cn(
                             "rounded-tag px-2.5 py-1 text-caption font-semibold",
@@ -344,7 +411,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
                           onClick={() => {
                             setQuery("");
                             setFocus(null);
-                            setGroup("all");
+                            setGroup([]);
                           }}
                         >
                           Show everyone
@@ -358,7 +425,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
           </div>
           <div className="border-t border-border px-4 py-2.5 text-caption text-ink-500">
             <Footnote
-              left={`${list.length} of ${state.therapists.length} therapists shown · most overdue first`}
+              left={`${list.length} of ${state.therapists.length} therapists shown · ${sort.chosen ? "sorted by the heading you chose" : "most overdue first"}`}
               right={`${totals.reports} reports · ${totals.plans} plans · ${totals.late} close-offs · ${totals.tasks} tasks`}
             />
           </div>
@@ -366,6 +433,58 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
         {selected && <Detail key={selected.load.therapistId} state={state} r={selected} />}
       </div>
     </div>
+  );
+}
+
+/** Every plan being worked to and every assessment not finished, across all patients. */
+function WorkInProgress() {
+  const { lists, error, retry } = usePlansAndAssessments();
+  const [tab, setTab] = useState<"plans" | "assessments">("plans");
+  const w = lists ? workInProgress(lists) : null;
+  const tabs = [
+    { id: "plans" as const, label: "Active treatment plans", n: w?.plans.length },
+    { id: "assessments" as const, label: "Open assessments", n: w?.assessments.length },
+  ];
+  return (
+    <section aria-labelledby="work-in-progress" className="space-y-3">
+      <h2 id="work-in-progress" className="text-section font-semibold text-ink-900">
+        Treatment plans and assessments in progress
+      </h2>
+      {error ? (
+        <ErrorNote message={error} onRetry={retry} />
+      ) : !w ? (
+        <Skeleton className="h-96" />
+      ) : (
+        <RecordList
+          key={tab}
+          tab={tab}
+          all={w[tab]}
+          only={IN_PROGRESS[tab]}
+          lead={
+            <div
+              role="group"
+              aria-label="Plans or assessments"
+              className="flex rounded-control border border-border bg-surface p-1"
+            >
+              {tabs.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-pressed={tab === x.id}
+                  onClick={() => setTab(x.id)}
+                  className={cn(
+                    "h-8 cursor-pointer rounded-control px-3 text-small font-semibold whitespace-nowrap",
+                    tab === x.id ? "bg-select text-on-select" : "text-ink-700 hover:bg-sunken",
+                  )}
+                >
+                  {x.label} <span className="opacity-80">{x.n}</span>
+                </button>
+              ))}
+            </div>
+          }
+        />
+      )}
+    </section>
   );
 }
 
@@ -399,7 +518,7 @@ function IncidentRow({
           className={cn(
             "inline-flex items-center gap-1 rounded-tag px-2.5 py-1 text-caption font-semibold",
             i.reportable === "unsure"
-              ? "bg-over-bg text-over"
+              ? "bg-watch-bg text-watch"
               : i.reportable === "yes"
                 ? "bg-over-bg text-over"
                 : "bg-sunken text-ink-700",

@@ -752,8 +752,8 @@ export async function financeHub(user: UserDoc): Promise<FinanceHubDto> {
   const rules = await chargeRules();
   const [billables, invoices, claims, payments, statement, adjustments, clients, items] =
     await Promise.all([
-      db.billables.find().sort({ start: -1 }).limit(800).toArray(),
-      db.invoices.find().sort({ updatedAt: -1 }).limit(400).toArray(),
+      db.billables.find().sort({ start: -1 }).limit(5000).toArray(),
+      db.invoices.find().sort({ updatedAt: -1 }).limit(5000).toArray(),
       db.claims.find().sort({ updatedAt: -1 }).toArray(),
       db.payments.find().sort({ createdAt: -1 }).toArray(),
       db.statement.find().sort({ importedAt: -1, date: -1 }).toArray(),

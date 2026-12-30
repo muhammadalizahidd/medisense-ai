@@ -18,7 +18,9 @@ import { Button } from "@/components/ui/button";
 import { MetricBand } from "@/components/ui/metric-band";
 import { PageHeader } from "@/components/ui/page";
 import { Avatar } from "@/components/ui/premium";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Segmented } from "@/components/ui/segmented";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { inputClass } from "@/components/ui/sheet";
 import { TableFrame } from "@/components/ui/table-frame";
 import { TabPanel, Tabs, useTab } from "@/components/ui/tabs";
@@ -617,14 +619,20 @@ function Team({
   today: string;
   onChanged: () => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = useState<Exclude<Filter, "All">[]>([]);
+  const sort = useSort();
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const q = query.trim().toLowerCase();
-  const rows = all
-    .filter((r) => filter === "All" || r.status === filter)
+  const found = all
+    .filter((r) => fits(filter, r.status))
     .filter((r) => !q || `${r.staffName} ${r.discipline} ${r.region}`.toLowerCase().includes(q));
+  const rows = sort.apply(found, {
+    name: (r) => r.staffName,
+    status: (r) => r.status,
+    checks: (r) => r.checks.length,
+  });
   const missing = all.filter(
     (r) => (r.status === "Not submitted" || r.status === "Returned") && r.open,
   );
@@ -648,18 +656,20 @@ function Team({
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
-        <Segmented
-          label="Status"
-          value={filter}
-          onChange={setFilter}
-          options={filters.map((f) => ({
-            id: f,
-            label:
+        <div className="w-52">
+          <MultiSelect aria-label="Status" className="h-9" value={filter} onChange={setFilter}>
+            <option value="">{`Any status (${all.length})`}</option>
+            {filters.flatMap((f) =>
               f === "All"
-                ? `All (${all.length})`
-                : `${f} (${all.filter((r) => r.status === f).length})`,
-          }))}
-        />
+                ? []
+                : [
+                    <option key={f} value={f}>
+                      {`${f} (${all.filter((r) => r.status === f).length})`}
+                    </option>,
+                  ],
+            )}
+          </MultiSelect>
+        </div>
         <label className="ml-auto flex h-9 w-64 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
           <Search className="size-4 text-ink-500" aria-hidden="true" />
           <input
@@ -684,14 +694,20 @@ function Team({
           <table className="table-stack w-full text-left text-small md:min-w-240">
             <thead className="sticky top-0 border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-5 py-3">Clinician</th>
-                <th className="px-4 py-3">Status</th>
+                <SortTh sort={sort} id="name" className="px-5 py-3">
+                  Clinician
+                </SortTh>
+                <SortTh sort={sort} id="status" className="px-4 py-3">
+                  Status
+                </SortTh>
                 <th className="px-4 py-3 text-right">Rostered</th>
                 <th className="px-4 py-3 text-right">Worked</th>
                 <th className="px-4 py-3 text-right">Overtime</th>
                 <th className="px-4 py-3 text-right">Leave</th>
                 <th className="px-4 py-3">Visits</th>
-                <th className="px-4 py-3">Checks</th>
+                <SortTh sort={sort} id="checks" className="px-4 py-3">
+                  Checks
+                </SortTh>
                 <th className="px-4 py-3">
                   <span className="sr-only">Actions</span>
                 </th>

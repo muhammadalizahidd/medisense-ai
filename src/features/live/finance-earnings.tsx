@@ -15,6 +15,7 @@ import {
   type TherapistEarningsReportDto,
   type TherapistEarningsRowDto,
 } from "@/lib/live/pay";
+import { fits } from "@/lib/filters";
 import { shortDate } from "@/lib/live/time";
 import { EmptyNote, ErrorNote, Skeleton } from "./bits";
 import { td, th, type Filters } from "./finance-bits";
@@ -33,11 +34,10 @@ const percent = (p: number | null) => (p === null ? "—" : `${p.toFixed(1)}%`);
 /** Billing reports: what each therapist was billed for, what they earned, and the margin. */
 export function TherapistEarnings({ f }: { f: Filters }) {
   const base = new URLSearchParams({ from: f.from, to: f.to });
-  if (f.service) base.set("service", f.service);
-  // The finance filter bar names therapists; the report takes ids, so look the id up by name.
+  for (const x of f.service) base.append("service", x);
+  // The finance filter bar names therapists; the report takes ids, so look the ids up by name.
   const [names, setNames] = useState<TherapistEarningsReportDto["therapists"]>([]);
-  const chosen = f.therapist ? names.find((t) => t.name === f.therapist) : undefined;
-  if (chosen) base.set("therapist", chosen.id);
+  for (const t of names) if (f.therapist.includes(t.name)) base.append("therapist", t.id);
   const query = base.toString();
   const { data, error, loading, reload } = useResource<TherapistEarningsReportDto>(
     `/api/care/billing/earnings?${query}`,
@@ -46,7 +46,7 @@ export function TherapistEarnings({ f }: { f: Filters }) {
   if (data && data.therapists !== names && data.therapists.length !== names.length)
     setNames(data.therapists);
   const [open, setOpen] = useState<TherapistEarningsRowDto | null>(null);
-  const rows = (data?.rows ?? []).filter((r) => !f.therapist || r.therapist === f.therapist);
+  const rows = (data?.rows ?? []).filter((r) => fits(f.therapist, r.therapist));
   const t = data?.totals;
 
   return (
@@ -143,7 +143,7 @@ export function TherapistEarnings({ f }: { f: Filters }) {
                 </tr>
               ))}
             </tbody>
-            {t && !f.therapist && (
+            {t && rows.length === data?.rows.length && (
               <tfoot className="border-t border-border-strong bg-sunken font-semibold text-ink-900">
                 <tr>
                   <td className={td} colSpan={2}>

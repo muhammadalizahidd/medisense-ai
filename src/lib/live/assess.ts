@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { otActions, type OtFlow } from "./ot-flow";
+import type { Program } from "./program";
 
 /**
  * Module 12: clinical assessments and the assessment builder. Templates are documentation aids,
@@ -573,6 +574,8 @@ export type AssessRow = {
   /** The patient's suburb and funding stream, for the Clinical work list. */
   place: string;
   program: string;
+  /** The program it is counted under, as visits are. */
+  group: Program;
   /** The service it belongs to, which links it to its treatment plan. */
   needId: string | null;
   signedAt: string | null;

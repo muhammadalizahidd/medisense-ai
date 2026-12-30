@@ -4,7 +4,8 @@ import { AlertTriangle, CheckCircle2, Layers, Lock, ShieldAlert, History } from 
 import { useState } from "react";
 import { AiChip, AiIcon, RuleMark } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { RecordCard, RecordPopup } from "@/components/ui/record-popup";
 import { TableFrame } from "@/components/ui/table-frame";
 import { Tag } from "@/components/ui/tag";
@@ -69,17 +70,27 @@ export function QueueTab({
   onDone: () => void;
 }) {
   const [view, setView] = useState<(typeof views)[number]["id"]>("attention");
-  const [exception, setException] = useState("");
+  const [exception, setException] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [open, setOpen] = useState<BillableDto | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const base = filterLines(hub.billables, f);
-  const rows = base.filter(
+  const sort = useSort();
+  const found = base.filter(
     (l) =>
       views.find((v) => v.id === view)!.match(l) &&
-      (!exception || l.flags.some((x) => x.kind === exception)),
+      (!exception.length || l.flags.some((x) => fits(exception, x.kind))),
   );
+  const rows = sort.apply(found, {
+    line: (l) => l.ref,
+    patient: (l) => l.participant,
+    delivered: (l) => l.start,
+    payer: (l) => l.payerRoute,
+    amount: (l) => l.amounts.total,
+    checks: (l) => l.flags.length,
+    status: (l) => l.status,
+  });
   const ready = rows.filter((l) => l.status === "Ready");
   const total = rows.reduce((s, l) => s + l.amounts.total, 0);
 
@@ -142,17 +153,17 @@ export function QueueTab({
           ))}
         </div>
         <div className="w-56 flex-none">
-          <Select
+          <MultiSelect
             aria-label="Billing exception"
             className="h-9"
             value={exception}
-            onChange={(e) => setException(e.target.value)}
+            onChange={setException}
           >
             <option value="">Any exception</option>
             {exceptionKinds.map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </Select>
+          </MultiSelect>
         </div>
         <span className="ml-auto text-caption text-ink-500">
           {rows.length} line{rows.length === 1 ? "" : "s"} · {aud(total)}
@@ -223,14 +234,28 @@ export function QueueTab({
                     onChange={(e) => setPicked(e.target.checked ? ready.map((r) => r.id) : [])}
                   />
                 </th>
-                <th className={th}>Line</th>
-                <th className={th}>Patient and service</th>
-                <th className={th}>Delivered</th>
-                <th className={th}>Payer route</th>
+                <SortTh sort={sort} id="line" className={th}>
+                  Line
+                </SortTh>
+                <SortTh sort={sort} id="patient" className={th}>
+                  Patient and service
+                </SortTh>
+                <SortTh sort={sort} id="delivered" className={th}>
+                  Delivered
+                </SortTh>
+                <SortTh sort={sort} id="payer" className={th}>
+                  Payer route
+                </SortTh>
                 <th className={th}>Pricing</th>
-                <th className={cn(th, "text-right")}>Amount</th>
-                <th className={th}>Checks</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="amount" className={cn(th, "text-right")}>
+                  Amount
+                </SortTh>
+                <SortTh sort={sort} id="checks" className={th}>
+                  Checks
+                </SortTh>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

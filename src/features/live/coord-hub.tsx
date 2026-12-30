@@ -7,7 +7,9 @@ import { AiDraft } from "@/components/ai/provenance";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
 import { TabPanel, useTab } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
@@ -62,17 +64,20 @@ export function CoordHub({
   // Inside Work and approvals the page's own tabs own the address.
   const [tab, setTab] = embedded ? localTab : addressTab;
   const [scope, setScope] = useState<Scope>(base === "/therapist/coordination" ? "mine" : "team");
-  const [category, setCategory] = useState("");
-  const [status, setStatus] = useState("");
+  const [category, setCategory] = useState<string[]>([]);
+  const [status, setStatus] = useState<string[]>([]);
+  const [owner, setOwner] = useState<string[]>([]);
+  const [priority, setPriority] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [create, setCreate] = useState(false);
+  const sort = useSort();
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (loading || !data || clock === null) return <Skeleton className="h-[760px]" />;
   const all = data.rows.filter((r) => r.suggestion !== "pending");
   const suggestions = data.rows.filter((r) => r.suggestion === "pending");
   const open = all.filter((r) => !["Completed", "Cancelled"].includes(r.status));
   const query = q.trim().toLowerCase();
-  const rows = all
+  const urgent = all
     .filter((r) =>
       scope === "mine"
         ? r.mine
@@ -82,7 +87,13 @@ export function CoordHub({
             ? r.status.startsWith("Waiting")
             : true,
     )
-    .filter((r) => (!category || r.category === category) && (!status || r.status === status))
+    .filter(
+      (r) =>
+        fits(category, r.category) &&
+        fits(status, r.status) &&
+        fits(owner, r.assignee) &&
+        fits(priority, r.priority),
+    )
     .filter(
       (r) =>
         !query ||
@@ -97,6 +108,15 @@ export function CoordHub({
           priorities.indexOf(a.priority as (typeof priorities)[number]) ||
         (a.dueAt ?? "9").localeCompare(b.dueAt ?? "9"),
     );
+  const rows = sort.apply(urgent, {
+    task: (r) => r.title,
+    patient: (r) => r.participant,
+    owner: (r) => r.assignee,
+    source: (r) => r.source,
+    priority: (r) => -priorities.indexOf(r.priority as (typeof priorities)[number]),
+    due: (r) => r.dueAt,
+    status: (r) => r.status,
+  });
   const today = new Date(clock).toISOString().slice(0, 10);
   const review = all.filter((r) => r.status === "Pending Review");
   return (
@@ -126,7 +146,7 @@ export function CoordHub({
             onClick: () => {
               setTab("work");
               setScope("mine");
-              setStatus("");
+              setStatus([]);
             },
           },
           {
@@ -184,30 +204,50 @@ export function CoordHub({
               ]}
             />
             <div className="w-52">
-              <Select
+              <MultiSelect
                 aria-label="Category"
                 className="h-9"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={setCategory}
               >
                 <option value="">Any category</option>
                 {categories.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="w-48">
-              <Select
-                aria-label="Status"
-                className="h-9"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
+              <MultiSelect aria-label="Status" className="h-9" value={status} onChange={setStatus}>
                 <option value="">Any status</option>
                 {statuses.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </Select>
+              </MultiSelect>
+            </div>
+            <div className="w-44">
+              <MultiSelect
+                aria-label="Priority"
+                className="h-9"
+                value={priority}
+                onChange={setPriority}
+              >
+                <option value="">Any priority</option>
+                {priorities.map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </MultiSelect>
+            </div>
+            <div className="w-44">
+              <MultiSelect aria-label="Owner" className="h-9" value={owner} onChange={setOwner}>
+                <option value="">Any owner</option>
+                {[...new Set(all.map((r) => r.assignee).filter(Boolean))].sort().map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </MultiSelect>
             </div>
             <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
               <Search className="size-4 text-ink-500" aria-hidden="true" />
@@ -234,13 +274,27 @@ export function CoordHub({
             <table className="w-full text-left text-small">
               <thead className={tableHead}>
                 <tr>
-                  <th className={th}>Task</th>
-                  <th className={th}>Patient</th>
-                  <th className={th}>Owner</th>
-                  <th className={th}>Source</th>
-                  <th className={th}>Priority</th>
-                  <th className={th}>Due</th>
-                  <th className={th}>Status</th>
+                  <SortTh sort={sort} id="task" className={th}>
+                    Task
+                  </SortTh>
+                  <SortTh sort={sort} id="patient" className={th}>
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="owner" className={th}>
+                    Owner
+                  </SortTh>
+                  <SortTh sort={sort} id="source" className={th}>
+                    Source
+                  </SortTh>
+                  <SortTh sort={sort} id="priority" className={th}>
+                    Priority
+                  </SortTh>
+                  <SortTh sort={sort} id="due" className={th}>
+                    Due
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={th}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -268,7 +322,13 @@ export function CoordHub({
                         <span className="text-ink-500">General</span>
                       )}
                     </td>
-                    <td className={cn(td, r.mine ? "font-semibold text-ink-900" : "text-ink-700")}>
+                    <td
+                      className={cn(
+                        td,
+                        "whitespace-nowrap",
+                        r.mine ? "font-semibold text-ink-900" : "text-ink-700",
+                      )}
+                    >
                       {r.mine ? "You" : r.assignee}
                     </td>
                     <td className={cn(td, "text-ink-700")}>

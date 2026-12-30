@@ -18,13 +18,21 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRowLink } from "@/components/ui/row-link";
 import { SearchField } from "@/components/ui/search-field";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { TablePager, usePaged } from "@/components/ui/table-pager";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { referralWait, therapistOf } from "@/lib/admin-flow/derive";
 import { clock, dayShort } from "@/lib/admin-flow/time";
-import { PROGRAMS, SERVICE_NAME, type FlowState } from "@/lib/admin-flow/types";
+import {
+  DISCIPLINES,
+  PROGRAMS,
+  SERVICE_NAME,
+  type Discipline,
+  type FlowState,
+  type Program,
+} from "@/lib/admin-flow/types";
 import { PendingIntake } from "@/features/live/intake/pending-intake";
 import { TellThem, waitingToHear } from "../tell-them";
 import { FlowProgram, StageCard, td, th, type CardTone } from "../ui";
@@ -132,17 +140,31 @@ function People({
   onStage: (stage: StageId) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [program, setProgram] = useState("all");
+  const [program, setProgram] = useState<Program[]>([]);
+  const [service, setService] = useState<Discipline[]>([]);
+  const sort = useSort();
   const here = STAGES.find((s) => s.id === stage);
   const all = peopleIn(state, stage);
-  const rows = all.filter(
-    (p) => finds(p, query) && (program === "all" || p.r?.program === program),
+  const found = all.filter(
+    (p) =>
+      finds(p, query) &&
+      fits(program, p.r?.program) &&
+      (!service.length || !!p.r?.services.some((s) => service.includes(s.discipline))),
   );
+  const matching = space === "matching";
+  const rows = sort.apply(found, {
+    patient: nameOf,
+    program: (p) => p.r?.program,
+    services: (p) => p.r?.services.map((s) => SERVICE_NAME[s.discipline]).join(", "),
+    by: (p) =>
+      matching ? therapistOf(state, p.r?.offer?.therapistId)?.name : (p.r?.channel ?? p.e?.via),
+    date: (p) => (matching ? p.r?.offer?.answerByD : (p.r?.receivedD ?? p.e?.receivedD)),
+    status: (p) => (p.r ? stageName(p.r) : "To check"),
+  });
   const paged = usePaged(rows, 25);
   const rowLink = useRowLink();
-  const narrowed = !!query.trim() || program !== "all";
+  const narrowed = !!query.trim() || program.length > 0 || service.length > 0;
   const from = stage === START[space] ? "" : `&stage=${stage}`;
-  const matching = space === "matching";
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface">
       <div className="flex flex-wrap items-center gap-3 px-5 py-4">
@@ -169,22 +191,38 @@ function People({
             }}
             className="max-sm:w-full"
           />
-          <Select
+          <MultiSelect
             aria-label="Program"
             className="sm:w-40!"
             value={program}
-            onChange={(e) => {
-              setProgram(e.target.value);
+            onChange={(v) => {
+              setProgram(v);
               paged.reset();
             }}
           >
-            <option value="all">Every program</option>
+            <option value="">Every program</option>
             {PROGRAMS.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
-          </Select>
+          </MultiSelect>
+          <MultiSelect
+            aria-label="Service"
+            className="sm:w-44!"
+            value={service}
+            onChange={(v) => {
+              setService(v);
+              paged.reset();
+            }}
+          >
+            <option value="">Every service</option>
+            {DISCIPLINES.map((d) => (
+              <option key={d} value={d}>
+                {SERVICE_NAME[d]}
+              </option>
+            ))}
+          </MultiSelect>
         </div>
       </div>
       {rows.length === 0 ? (
@@ -196,12 +234,24 @@ function People({
           <table className="w-full border-t border-border text-small">
             <thead>
               <tr>
-                <th className={cn(th, "pl-5")}>Patient</th>
-                <th className={cn(th, "max-lg:hidden")}>Program</th>
-                <th className={cn(th, "max-md:hidden")}>Services</th>
-                <th className={cn(th, "max-xl:hidden")}>{matching ? "Therapist" : "Came by"}</th>
-                <th className={cn(th, "max-md:hidden")}>{matching ? "Answer by" : "Received"}</th>
-                <th className={th}>Status</th>
+                <SortTh sort={sort} id="patient" className={cn(th, "pl-5")}>
+                  Patient
+                </SortTh>
+                <SortTh sort={sort} id="program" className={cn(th, "max-lg:hidden")}>
+                  Program
+                </SortTh>
+                <SortTh sort={sort} id="services" className={cn(th, "max-md:hidden")}>
+                  Services
+                </SortTh>
+                <SortTh sort={sort} id="by" className={cn(th, "max-xl:hidden")}>
+                  {matching ? "Therapist" : "Came by"}
+                </SortTh>
+                <SortTh sort={sort} id="date" className={cn(th, "max-md:hidden")}>
+                  {matching ? "Answer by" : "Received"}
+                </SortTh>
+                <SortTh sort={sort} id="status" className={th}>
+                  Status
+                </SortTh>
                 <th className={cn(th, "w-10 pr-5")}>
                   <span className="sr-only">Open</span>
                 </th>

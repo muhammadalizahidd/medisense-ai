@@ -4,7 +4,8 @@ import { CalendarPlus, ChevronRight, FileText, Landmark, Search } from "lucide-r
 import Link from "next/link";
 import { useState } from "react";
 import { MetricBand } from "@/components/ui/metric-band";
-import { Select } from "@/components/ui/select";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
 import type { ClientStage, ClientSummaryDto, ReferralSummaryDto } from "@/lib/live/types";
@@ -33,12 +34,13 @@ export function CareBoard() {
   );
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
-  const [service, setService] = useState("");
-  const [clinician, setClinician] = useState("");
+  const [status, setStatus] = useState<string[]>([]);
+  const [service, setService] = useState<string[]>([]);
+  const [clinician, setClinician] = useState<string[]>([]);
   const [incomplete, setIncomplete] = useState(false);
   const [booking, setBooking] = useState<ClientSummaryDto | null>(null);
   const rowLink = useRowLink();
+  const sort = useSort();
   const work = usePatientWork();
   const now = useNow();
   const weekAgo = now === null ? Infinity : now - 7 * 86_400_000;
@@ -52,7 +54,7 @@ export function CareBoard() {
   ].sort();
   const digits = (v: string) => v.replace(/\D/g, "");
   const q = query.trim().toLowerCase();
-  const rows = clients
+  const found = clients
     .filter((c) =>
       filter === "all"
         ? true
@@ -60,9 +62,13 @@ export function CareBoard() {
           ? new Date(c.createdAt).getTime() > weekAgo
           : c.stage === filter,
     )
-    .filter((c) => !status || c.participantStatus === status)
-    .filter((c) => !service || c.needs.some((n) => n.support === service))
-    .filter((c) => !clinician || c.needs.some((n) => n.therapistName === clinician))
+    .filter((c) => fits(status, c.participantStatus))
+    .filter((c) => !service.length || c.needs.some((n) => service.includes(n.support)))
+    .filter(
+      (c) =>
+        !clinician.length ||
+        c.needs.some((n) => !!n.therapistName && clinician.includes(n.therapistName)),
+    )
     .filter((c) => !incomplete || (c.completeness ?? 0) < 100)
     .filter(
       (c) =>
@@ -72,7 +78,12 @@ export function CareBoard() {
           .includes(q) ||
         (digits(q).length >= 4 && digits(c.phone ?? "").includes(digits(q))),
     );
-  const filtering = Boolean(status || service || clinician || incomplete);
+  const rows = sort.apply(found, {
+    name: (c) => c.name,
+    therapies: (c) => c.needs.map((n) => n.support).join(", "),
+    status: (c) => c.participantStatus,
+  });
+  const filtering = Boolean(status.length || service.length || clinician.length || incomplete);
   // A searched MRN or name that is still a referral (not yet a patient) is found there instead.
   const referralHits =
     q && rows.length === 0
@@ -137,43 +148,38 @@ export function CareBoard() {
             Filter
           </span>
           <div className="w-40 flex-none">
-            <Select
+            <MultiSelect
               aria-label="Patient status"
               className="h-9"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={setStatus}
             >
               <option value="">Any status</option>
               {participantStatuses.map((x) => (
                 <option key={x}>{x}</option>
               ))}
-            </Select>
+            </MultiSelect>
           </div>
           <div className="w-56 flex-none">
-            <Select
-              aria-label="Service"
-              className="h-9"
-              value={service}
-              onChange={(e) => setService(e.target.value)}
-            >
+            <MultiSelect aria-label="Service" className="h-9" value={service} onChange={setService}>
               <option value="">Any service</option>
               {services.map((x) => (
                 <option key={x}>{x}</option>
               ))}
-            </Select>
+            </MultiSelect>
           </div>
           <div className="w-48 flex-none">
-            <Select
+            <MultiSelect
               aria-label="Clinician"
               className="h-9"
               value={clinician}
-              onChange={(e) => setClinician(e.target.value)}
+              onChange={setClinician}
             >
               <option value="">Any clinician</option>
               {clinicians.map((x) => (
                 <option key={x}>{x}</option>
               ))}
-            </Select>
+            </MultiSelect>
           </div>
           <button
             type="button"
@@ -192,9 +198,9 @@ export function CareBoard() {
             <button
               type="button"
               onClick={() => {
-                setStatus("");
-                setService("");
-                setClinician("");
+                setStatus([]);
+                setService([]);
+                setClinician([]);
                 setIncomplete(false);
               }}
               className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
@@ -268,9 +274,15 @@ export function CareBoard() {
           <table className="table-stack w-full text-left text-small md:min-w-200">
             <thead className="border-b border-border bg-sunken label-caps">
               <tr>
-                <th className="px-3 py-3">Patient</th>
-                <th className="px-3 py-3">Therapies</th>
-                <th className="px-3 py-3">Status</th>
+                <SortTh sort={sort} id="name" className="px-3 py-3">
+                  Patient
+                </SortTh>
+                <SortTh sort={sort} id="therapies" className="px-3 py-3">
+                  Therapies
+                </SortTh>
+                <SortTh sort={sort} id="status" className="px-3 py-3">
+                  Status
+                </SortTh>
                 <th className="px-3 py-3">Assessment</th>
                 <th className="px-3 py-3">Treatment plan</th>
                 <th className="px-3 py-3 text-right">Actions</th>

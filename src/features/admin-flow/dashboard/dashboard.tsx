@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   ShieldX,
   Stethoscope,
+  Target,
   Thermometer,
   TrendingUp,
   UserPlus,
@@ -35,7 +36,9 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/button";
+import { ErrorNote, Skeleton } from "@/features/live/bits";
 import { cn } from "@/lib/cn";
+import { clinicalWork, recordsHref } from "@/lib/admin-flow/clinical-work";
 import {
   headlineNumbers,
   isNarrowed,
@@ -61,11 +64,13 @@ import {
   type NeedId,
   type Opens,
 } from "@/lib/admin-flow/dashboard";
-import { clock, dayLong, dayShort, mondayOf, nowMin } from "@/lib/admin-flow/time";
+import { clock, dayFromIso, dayLong, dayShort, mondayOf, nowMin } from "@/lib/admin-flow/time";
 import { SERVICE_NAME, type FlowState } from "@/lib/admin-flow/types";
+import { usePlansAndAssessments } from "../clinical-lists";
 import { FlowScreen } from "../ui";
 import { useFlow } from "../use-flow";
 import { Gauge, Ring, WeekChart } from "./charts";
+import { FigureStrip, type Figure } from "./figure-strip";
 import { FilterBar } from "./filter-bar";
 import { HeaderSearch } from "./header-search";
 import { kindLook, PROGRAM_ORDER, programLook, settingLook, therapyLook } from "./looks";
@@ -112,13 +117,13 @@ function Board({ state }: { state: FlowState }) {
       <Strip state={state} f={f} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_25.5rem]">
         <div className="grid gap-4 lg:grid-cols-2">
-          <Weekly state={state} f={f} opens={opens} />
-          <Where state={state} f={f} />
-          <Therapies state={state} f={f} />
-          <VisitTypes state={state} f={f} />
-          <Programs state={state} f={f} />
           <Referrals state={state} f={f} opens={opens} />
-          <Room state={state} f={f} />
+          {opens("/care/records") && <ClinicalWork state={state} f={f} />}
+          <Weekly state={state} f={f} opens={opens} />
+          <Therapies state={state} f={f} />
+          <Programs state={state} f={f} />
+          <VisitTypes state={state} f={f} />
+          <Where state={state} f={f} />
         </div>
         <aside
           aria-label="Today and what needs action"
@@ -127,6 +132,7 @@ function Board({ state }: { state: FlowState }) {
           <Team state={state} f={f} />
           <Attention state={state} f={f} opens={opens} />
           <Tasks state={state} f={f} />
+          <Room state={state} f={f} />
         </aside>
       </div>
       <p className="px-1 text-small text-ink-500">
@@ -192,13 +198,19 @@ const None = ({ children }: { children: ReactNode }) => (
 function StatusLine({ state, f, opens }: Gated) {
   const st = todayStatus(state, f, opens);
   const n = st.list.length;
+  // "Act today" beside it can still hold something, so the line never claims there is nothing.
+  const act = needs(state, f, opens)
+    .filter((x) => x.group === "act")
+    .reduce((sum, x) => sum + x.items.length, 0);
   const title =
-    st.level === "good"
-      ? // Never call the day on track because of queues this person's role hides.
-        todayStatus(state, f).level === "good"
-        ? "Today is on track · nothing needs you right now"
-        : "Nothing in your queues needs you right now"
-      : `Today is ${st.level === "mostly" ? "mostly on track" : "behind"} · ${n} thing${n === 1 ? " needs" : "s need"} you before ${st.by}`;
+    st.level === "good" && act > 0
+      ? `Nothing is urgent · ${act} thing${act === 1 ? "" : "s"} to act on today`
+      : st.level === "good"
+        ? // Never call the day on track because of queues this person's role hides.
+          todayStatus(state, f).level === "good"
+          ? "Today is on track · nothing needs you right now"
+          : "Nothing in your queues needs you right now"
+        : `Today is ${st.level === "mostly" ? "mostly on track" : "behind"} · ${n} thing${n === 1 ? " needs" : "s need"} you before ${st.by}`;
   return (
     <section
       aria-label="Today at a glance"
@@ -251,14 +263,7 @@ function Strip({ state, f }: Part) {
       {n.done} done · {n.visits - n.done} to go
     </span>
   );
-  const cells: {
-    icon: LucideIcon;
-    tile: string;
-    label: string;
-    value: number;
-    sub: ReactNode;
-    href: string;
-  }[] = [
+  const cells: Figure[] = [
     {
       icon: CalendarCheck,
       tile: "bg-cat-1/10 text-cat-1",
@@ -299,7 +304,7 @@ function Strip({ state, f }: Part) {
       label: "Telehealth",
       value: n.telehealth,
       sub: <span className="text-ink-500">{n.telehealthShare}% of visits</span>,
-      href: listHref({ ...f, setting: "Telehealth" }, { show: "visits" }),
+      href: listHref({ ...f, setting: ["Telehealth"] }, { show: "visits" }),
     },
     {
       icon: Users,
@@ -332,34 +337,7 @@ function Strip({ state, f }: Part) {
       href: listHref(f, { show: "tasks", due: "due" }),
     },
   ];
-  return (
-    <section
-      aria-label="Key numbers"
-      className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 xl:grid-cols-6"
-    >
-      {cells.map((c) => (
-        <Link
-          key={c.label}
-          href={c.href}
-          className="flex items-center gap-2.5 bg-surface px-3 py-4 hover:bg-sunken hover:no-underline 2xl:gap-3.5 2xl:px-4.5"
-        >
-          <span
-            className={cn(
-              "inline-flex size-10 flex-none items-center justify-center rounded-control 2xl:size-12",
-              c.tile,
-            )}
-          >
-            <c.icon className="size-5.5" aria-hidden="true" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-body font-medium text-ink-500">{c.label}</span>
-            <b className="block text-kpi font-bold text-ink-900">{c.value}</b>
-            <span className="block truncate text-caption 2xl:text-small">{c.sub}</span>
-          </span>
-        </Link>
-      ))}
-    </section>
-  );
+  return <FigureStrip label="Key numbers" figures={cells} />;
 }
 
 function Weekly({ state, f, opens }: Gated) {
@@ -422,7 +400,7 @@ function Where({ state, f }: Part) {
           parts={settingCounts(visits).map((x) => ({
             ...x,
             look: settingLook[x.key],
-            href: listHref({ ...f, setting: x.key }, { show: "visits" }),
+            href: listHref({ ...f, setting: [x.key] }, { show: "visits" }),
           }))}
         />
       )}
@@ -451,100 +429,255 @@ function VisitTypes({ state, f }: Part) {
   );
 }
 
+const share = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
+
+/** One bar cut into its parts; the list or table beneath it names them. */
+function SplitBar({ parts }: { parts: { key: string; n: number; bar: string }[] }) {
+  return (
+    <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track">
+      {parts
+        .filter((x) => x.n > 0)
+        .map((x) => (
+          <span key={x.key} className={cn("min-w-1", x.bar)} style={{ flexGrow: x.n }} />
+        ))}
+    </div>
+  );
+}
+
+const breakdownHead = "pb-2 label-caps font-semibold text-ink-500";
+
+function Breakdown({
+  noun,
+  columns,
+  rows,
+}: {
+  noun: string;
+  columns: string[];
+  rows: { key: string; name: string; bar: string; href: string; cells: string[] }[];
+}) {
+  return (
+    <table className="mt-4 w-full border-collapse text-body">
+      <thead>
+        <tr>
+          <th className={cn(breakdownHead, "text-left")}>{noun}</th>
+          {columns.map((c) => (
+            <th key={c} className={cn(breakdownHead, "w-20 text-right")}>
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className="border-t border-border hover:bg-sunken">
+            <th scope="row" className="p-0 text-left font-medium">
+              <Link
+                href={r.href}
+                className="flex min-h-10 items-center gap-2.5 text-ink-900 hover:text-accent"
+              >
+                <i className={cn("size-2.5 flex-none rounded-full", r.bar)} aria-hidden="true" />
+                {r.name}
+              </Link>
+            </th>
+            {r.cells.map((c, i) => (
+              <td
+                key={columns[i]}
+                className={cn(
+                  "text-right",
+                  i === 0 ? "font-semibold text-ink-900" : "text-ink-700",
+                )}
+              >
+                {c}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Therapies({ state, f }: Part) {
-  const rows = therapyCounts(state, visitsIn(state, f));
-  const most = Math.max(1, ...rows.map((r) => r.n));
+  const visits = visitsIn(state, f);
+  const rows = therapyCounts(state, visits);
   return (
     <Card
       icon={Stethoscope}
       title="Therapy services"
-      sub={`Visits ${periodWords(f)} · ${rows.length} service${rows.length === 1 ? "" : "s"}`}
+      sub={`${visits.length} visit${visits.length === 1 ? "" : "s"} ${periodWords(f)}`}
     >
       {rows.length === 0 ? (
         <None>No visits {periodWords(f)} match these filters.</None>
       ) : (
-        <ul className={cn(rows.length > 6 ? "space-y-1" : "space-y-2.5")}>
-          {rows.map(({ key, n }) => {
-            const look = therapyLook[key];
-            return (
-              <li key={key}>
-                <Link
-                  href={listHref({ ...f, therapy: key }, { show: "visits" })}
-                  className="flex items-center gap-3 rounded-control hover:bg-sunken hover:no-underline"
-                >
-                  <span
-                    className={cn(
-                      "inline-flex flex-none items-center justify-center rounded-control",
-                      rows.length > 6 ? "size-7" : "size-9",
-                      look.tile,
-                    )}
-                  >
-                    <look.icon className="size-4.5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex justify-between gap-2 text-body font-semibold text-ink-900">
-                      <span className="truncate">{SERVICE_NAME[key]}</span>
-                      <b>{n}</b>
-                    </span>
-                    <span className="mt-1 block h-2 overflow-hidden rounded-full bg-track">
-                      <span
-                        className={cn("block h-full rounded-full", look.bar)}
-                        style={{ width: `${(n / most) * 100}%` }}
-                      />
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <SplitBar parts={rows.map((x) => ({ ...x, bar: therapyLook[x.key].bar }))} />
+          <Breakdown
+            noun="Service"
+            columns={["Visits", "Share"]}
+            rows={rows.map(({ key, n }) => ({
+              key,
+              name: SERVICE_NAME[key],
+              bar: therapyLook[key].bar,
+              href: listHref({ ...f, therapy: [key] }, { show: "visits" }),
+              cells: [String(n), `${share(n, visits.length)}%`],
+            }))}
+          />
+        </>
       )}
     </Card>
   );
 }
 
 function Programs({ state, f }: Part) {
-  const rows = programCounts(state, f, visitsIn(state, f));
+  const visits = visitsIn(state, f);
+  const all = programCounts(state, f, visits);
+  const rows = PROGRAM_ORDER.flatMap((p) => all.find((x) => x.program === p) ?? []);
+  const patients = rows.reduce((n, x) => n + x.patients, 0);
   return (
     <Card
       icon={Wallet}
       title="Programs"
-      sub={`Visits ${periodWords(f)} · patients in care${f.setting === "all" ? "" : " in every setting"}`}
+      sub={`${patients} patient${patients === 1 ? "" : "s"} in care${f.setting.length ? ", in every setting" : ""}`}
     >
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        {PROGRAM_ORDER.flatMap((p) => rows.find((r) => r.program === p) ?? []).map((r) => {
-          const look = programLook[r.program];
-          return (
-            <li key={r.program}>
-              <Link
-                href={listHref({ ...f, program: r.program }, { show: "visits" })}
-                className={cn(
-                  "block h-full rounded-control border-l-4 bg-sunken px-2.5 py-2.5 hover:no-underline hover:shadow-lift",
-                  look.edge,
-                )}
-              >
-                <span
-                  className={cn(
-                    "inline-flex size-9 items-center justify-center rounded-control",
-                    look.tile,
-                  )}
+      {rows.length === 0 ? (
+        <None>No program matches these filters.</None>
+      ) : (
+        <>
+          <SplitBar
+            parts={rows.map((x) => ({
+              key: x.program,
+              n: x.patients,
+              bar: programLook[x.program].bar,
+            }))}
+          />
+          <Breakdown
+            noun="Program"
+            columns={["Patients", "Share", "Visits"]}
+            rows={rows.map((x) => ({
+              key: x.program,
+              name: x.program,
+              bar: programLook[x.program].bar,
+              href: listHref({ ...f, program: [x.program] }, { show: "patients" }),
+              cells: [String(x.patients), `${share(x.patients, patients)}%`, String(x.visits)],
+            }))}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
+const NEXT_SHOWN = 3;
+
+/** Treatment plans and assessments being worked on, counted by the Records page's own rules. */
+function ClinicalWork({ state, f }: Part) {
+  const { lists, error, retry } = usePlansAndAssessments();
+  const w = lists ? clinicalWork(state, f, lists) : null;
+  const halves = w && [
+    {
+      id: "plans" as const,
+      label: "Active treatment plans",
+      n: w.plans.length,
+      notes: [
+        { n: w.reviewOverdue, label: "review overdue", group: ["review"], late: true },
+        { n: w.reviewSoon, label: "review in 14 days", group: ["soon"] },
+        { n: w.noPlan, label: "no plan yet", group: ["none"] },
+      ],
+    },
+    {
+      id: "assessments" as const,
+      label: "Open assessments",
+      n: w.assessments.length,
+      notes: [
+        { n: w.overdue, label: "overdue", group: ["overdue"], late: true },
+        { n: w.awaiting, label: "to review or sign", group: ["awaiting"] },
+        { n: w.draft, label: "in progress", group: ["draft"] },
+      ],
+    },
+  ];
+  return (
+    <Card
+      icon={Target}
+      title="Assessments and treatment plans"
+      sub={`In progress now${f.setting.length ? ", in every setting" : ""}`}
+      link={{
+        href: recordsHref(state, f, "plans"),
+        label: "Records",
+        about: "Open clinical records",
+      }}
+    >
+      {error ? (
+        <ErrorNote message={error} onRetry={retry} />
+      ) : !w || !halves ? (
+        <Skeleton className="h-72" />
+      ) : (
+        <>
+          <div className="grid gap-x-6 gap-y-5 @sm:grid-cols-2">
+            {halves.map((half) => (
+              <div key={half.id}>
+                <Link
+                  href={recordsHref(state, f, half.id)}
+                  className="group block hover:no-underline"
                 >
-                  <look.icon className="size-4.5" aria-hidden="true" />
-                </span>
-                <b className={cn("mt-1.5 block text-h2 leading-tight font-bold", look.text)}>
-                  {r.visits}
-                </b>
-                <span className="block text-small font-semibold text-ink-900 2xl:text-body">
-                  {r.program}
-                </span>
-                <span className="block text-caption text-ink-500 2xl:text-small">
-                  {r.patients} patient{r.patients === 1 ? "" : "s"}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+                  <b className="block text-kpi font-bold text-ink-900 group-hover:text-accent">
+                    {half.n}
+                  </b>
+                  <span className="block text-body font-medium text-ink-700">{half.label}</span>
+                </Link>
+                <ul className="mt-2 border-t border-border">
+                  {half.notes.map((x) => (
+                    <li key={x.label} className="border-b border-border">
+                      <Link
+                        href={recordsHref(state, f, half.id, x.group)}
+                        className="flex min-h-9 items-center justify-between gap-2 text-small text-ink-700 hover:bg-sunken hover:no-underline"
+                      >
+                        <span className="first-letter:uppercase">{x.label}</span>
+                        <b className={x.late && x.n > 0 ? "text-over" : "text-ink-900"}>{x.n}</b>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <h3 className="mt-5 label-caps text-ink-500">Due next</h3>
+          {w.next.length === 0 ? (
+            <p className="mt-1.5 text-small text-ink-500">Nothing is due in the next 14 days.</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-border">
+              {w.next.slice(0, NEXT_SHOWN).map((r) => (
+                <li key={r.id}>
+                  <Link
+                    href={r.href ?? "/care/records"}
+                    className="flex min-h-12 items-center gap-3 py-1.5 hover:bg-sunken hover:no-underline"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-body font-semibold text-ink-900">
+                        {r.patient}
+                      </span>
+                      <span className="block truncate text-small text-ink-500">
+                        {[r.title, r.therapist].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "flex-none text-small font-semibold",
+                        r.tone === "over" ? "text-over" : "text-ink-700",
+                      )}
+                    >
+                      {r.tone === "over"
+                        ? "Overdue"
+                        : r.group === "soon"
+                          ? `Review ${dayShort(dayFromIso(r.at.slice(0, 10)))}`
+                          : r.status}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </Card>
   );
 }
@@ -677,7 +810,7 @@ function Room({ state, f }: Part) {
                       ) : (
                         <Link
                           href={listHref(
-                            { ...f, therapy: row.discipline, region: c.area },
+                            { ...f, therapy: [row.discipline], region: [c.area] },
                             { show: "room" },
                           )}
                           aria-label={`${SERVICE_NAME[row.discipline]}, Brisbane ${c.area}: ${c.n} places free`}

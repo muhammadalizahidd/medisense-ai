@@ -2,9 +2,10 @@
 
 import { ArrowRight, Check, CircleCheck, MessageSquare } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort, type Sort } from "@/components/ui/sort";
 import { Tag, type TagTone } from "@/components/ui/tag";
 import {
   bucketOf,
@@ -31,6 +32,7 @@ import {
   type NeedItem,
   type TeamState,
 } from "@/lib/admin-flow/dashboard";
+import { fits, toggled } from "@/lib/filters";
 import { adminsOf, therapistOf } from "@/lib/admin-flow/derive";
 import { newPatients } from "@/lib/admin-flow/people";
 import { clock, clockRange, dayShort, nowMin } from "@/lib/admin-flow/time";
@@ -66,6 +68,7 @@ function OpenRecord({ href }: { href: string }) {
 function List({ state }: { state: FlowState }) {
   const { filters: f, set, query } = useFilters();
   const opens = useOpens();
+  const sort = useSort();
   const get = (k: string) => query.get(k) ?? "";
   const show = get("show") || "visits";
   const part = { state, f };
@@ -114,7 +117,7 @@ function List({ state }: { state: FlowState }) {
       break;
     }
     case "cover": {
-      const t = therapistOf(state, f.therapist);
+      const t = therapistOf(state, f.therapist[0]);
       const rows = t ? visitsToCover(state, t.id) : [];
       page = {
         title: t ? `${t.name}'s visits today` : "Visits to cover",
@@ -134,7 +137,7 @@ function List({ state }: { state: FlowState }) {
         title={page.title}
         sub={page.sub}
         back={{
-          href: listHref(show === "cover" ? { ...f, therapist: "all" } : f, {}).replace(
+          href: listHref(show === "cover" ? { ...f, therapist: [] } : f, {}).replace(
             "/admin/home/list",
             "/admin/home",
           ),
@@ -142,12 +145,28 @@ function List({ state }: { state: FlowState }) {
         }}
       />
       {show !== "cover" && <FilterBar state={state} filters={f} set={set} />}
-      {page.body}
+      <SortContext.Provider value={sort}>{page.body}</SortContext.Provider>
     </div>
   );
 }
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+const SortContext = createContext<Sort | null>(null);
+/** The list's rows in the order its headings ask for. */
+function Sorted<T>({
+  rows,
+  by,
+  children,
+}: {
+  rows: readonly T[];
+  by: Record<string, (row: T) => string | number | null | undefined>;
+  children: (rows: T[]) => ReactNode;
+}) {
+  const sort = useContext(SortContext);
+  return children(sort ? sort.apply(rows, by) : [...rows]);
+}
+const picked = (value: string) => value.split(",").filter(Boolean);
 
 /** Chips that change one part of the address and keep the filters. */
 function Tabs({
@@ -156,11 +175,14 @@ function Tabs({
   name,
   value,
   options,
+  many: several,
 }: {
   f: Filters;
   extra: Record<string, string>;
   name: string;
   value: string;
+  /** Several can be on at once, for kinds of thing rather than stages of one journey. */
+  many?: boolean;
   options: { id: string; label: string; n: number; tone?: "over" }[];
 }) {
   return (
@@ -168,16 +190,17 @@ function Tabs({
       {options.map((o) => (
         <Chip
           key={o.id || "all"}
-          active={value === o.id}
+          active={several && o.id ? picked(value).includes(o.id) : value === o.id}
           count={o.n}
           tone={o.tone}
-          onClick={() =>
+          onClick={() => {
+            const next = several && o.id ? toggled(picked(value), o.id).join(",") : o.id;
             window.history.replaceState(
               null,
               "",
-              listHref(f, o.id ? { ...extra, [name]: o.id } : extra),
-            )
-          }
+              listHref(f, next ? { ...extra, [name]: next } : extra),
+            );
+          }}
         >
           {o.label}
         </Chip>
@@ -186,17 +209,33 @@ function Tabs({
   );
 }
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
+function Table({
+  head,
+  children,
+}: {
+  /** A heading with an id sorts the list. */
+  head: (string | { id: string; label: string })[];
+  children: ReactNode;
+}) {
+  const sort = useContext(SortContext);
   return (
     <div className="overflow-x-auto rounded-card border border-border bg-surface">
       <table className="w-full min-w-3xl text-small">
         <thead>
           <tr>
-            {head.map((h) => (
-              <th key={h} className={th}>
-                {h || <span className="sr-only">Actions</span>}
-              </th>
-            ))}
+            {head.map((h) =>
+              typeof h !== "string" && sort ? (
+                <SortTh key={h.id} sort={sort} id={h.id} className={th}>
+                  {h.label}
+                </SortTh>
+              ) : (
+                <th key={typeof h === "string" ? h : h.id} className={th}>
+                  {(typeof h === "string" ? h : h.label) || (
+                    <span className="sr-only">Actions</span>
+                  )}
+                </th>
+              ),
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">{children}</tbody>
@@ -221,11 +260,12 @@ const ALL_ASSESSMENTS = "Assessments";
 function visitsPage({ state, f }: Part, kind: string) {
   const all = visitsIn(state, f);
   const isAssessment = (v: Visit) => v.type === "Assessment";
-  const rows = !kind
-    ? all
-    : all.filter((v) => (kind === ALL_ASSESSMENTS ? isAssessment(v) : kindOf(v) === kind));
+  const kinds = picked(kind);
+  const rows = all.filter(
+    (v) => fits(kinds, kindOf(v)) || (kinds.includes(ALL_ASSESSMENTS) && isAssessment(v)),
+  );
   return {
-    title: kind || "Visits",
+    title: kinds.length === 1 ? kind : "Visits",
     sub: `${many(rows.length, "visit")} ${periodWords(f)}`,
     body: (
       <>
@@ -233,6 +273,7 @@ function visitsPage({ state, f }: Part, kind: string) {
           f={f}
           extra={{ show: "visits" }}
           name="kind"
+          many
           value={kind}
           options={[
             { id: "", label: "All visits", n: all.length },
@@ -274,13 +315,34 @@ function Visits({ state, rows, empty }: { state: FlowState; rows: Visit[]; empty
   const works = useOpens()("/care/schedule");
   const [most, setMost] = useState(PAGE);
   const visit = state.visits.find((v) => v.id === open);
-  const sorted = [...rows].sort((a, b) => a.d - b.d || a.start - b.start);
+  const sort = useContext(SortContext);
+  const inOrder = [...rows].sort((a, b) => a.d - b.d || a.start - b.start);
+  const sorted = sort
+    ? sort.apply(inOrder, {
+        when: (v) => v.d * 1440 + v.start,
+        patient: (v) => v.patient,
+        visit: (v) => (v.reassess ? "Review assessment" : v.type),
+        where: settingOf,
+        therapist: (v) => therapistOf(state, v.therapistId)?.name,
+        status: (v) => visitStatus(state, v).label,
+      })
+    : inOrder;
   return (
     <>
       {rows.length === 0 ? (
         <Empty>{empty}</Empty>
       ) : (
-        <Table head={["When", "Patient", "Visit", "Where", "Therapist", "Status", ""]}>
+        <Table
+          head={[
+            { id: "when", label: "When" },
+            { id: "patient", label: "Patient" },
+            { id: "visit", label: "Visit" },
+            { id: "where", label: "Where" },
+            { id: "therapist", label: "Therapist" },
+            { id: "status", label: "Status" },
+            "",
+          ]}
+        >
           {sorted.slice(0, most).map((v) => {
             const t = therapistOf(state, v.therapistId);
             const st = visitStatus(state, v);
@@ -395,11 +457,13 @@ function NotStarted({ state, rows }: { state: FlowState; rows: Visit[] }) {
 /* Tasks. */
 function tasksPage({ state, f }: Part, due: string) {
   const all = tasksIn(state, f);
-  const of = (id: string) =>
-    all.filter((t) =>
-      id === "" ? true : id === "none" ? !t.owner : id === "due" ? t.dueD <= 0 : bucketOf(t) === id,
-    );
-  const rows = [...of(due)].sort((a, b) => a.dueD - b.dueD);
+  const isIn = (t: Task, id: string) =>
+    id === "none" ? !t.owner : id === "due" ? t.dueD <= 0 : bucketOf(t) === id;
+  const of = (id: string) => all.filter((t) => isIn(t, id));
+  const wanted = picked(due);
+  const rows = all
+    .filter((t) => !wanted.length || wanted.some((id) => isIn(t, id)))
+    .sort((a, b) => a.dueD - b.dueD);
   return {
     title: "Tasks",
     sub: `${many(rows.length, "open task")}`,
@@ -409,6 +473,7 @@ function tasksPage({ state, f }: Part, due: string) {
           f={f}
           extra={{ show: "tasks" }}
           name="due"
+          many
           value={due}
           options={[
             { id: "", label: "All open", n: all.length },
@@ -422,10 +487,20 @@ function tasksPage({ state, f }: Part, due: string) {
         {rows.length === 0 ? (
           <Empty>No open tasks match these filters.</Empty>
         ) : (
-          <Table head={["Task", "Due", "Owner", ""]}>
-            {rows.map((t) => (
-              <TaskRow key={t.id} state={state} task={t} />
-            ))}
+          <Table
+            head={[
+              { id: "task", label: "Task" },
+              { id: "due", label: "Due" },
+              { id: "owner", label: "Owner" },
+              "",
+            ]}
+          >
+            <Sorted
+              rows={rows}
+              by={{ task: (t) => t.title, due: (t) => t.dueD, owner: (t) => t.owner }}
+            >
+              {(list) => list.map((t) => <TaskRow key={t.id} state={state} task={t} />)}
+            </Sorted>
           </Table>
         )}
       </>
@@ -506,32 +581,53 @@ function roomPage({ state, f }: Part) {
       rows.length === 0 ? (
         <Empty>No therapist matches these filters.</Empty>
       ) : (
-        <Table head={["Therapist", "Region", "Patients", "Places free", "Takes", ""]}>
-          {rows.map((t) => {
-            const ok = newPatients(t);
-            return (
-              <tr key={t.id}>
-                <td className={td}>
-                  <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
-                </td>
-                <td className={td}>Brisbane {t.area}</td>
-                <td className={td}>
-                  {t.caseload} of {t.limit}
-                </td>
-                <td className={td}>
-                  {ok.ok ? (
-                    <b className="text-section text-ink-900">{placesFree(t)}</b>
-                  ) : (
-                    <Tag tone="over">Not taking new patients</Tag>
-                  )}
-                </td>
-                <td className={`${td} max-w-70 text-ink-500`}>{t.programs.join(", ")}</td>
-                <td className={td}>
-                  <OpenRecord href={`/care/therapists/${t.id}`} />
-                </td>
-              </tr>
-            );
-          })}
+        <Table
+          head={[
+            { id: "name", label: "Therapist" },
+            { id: "region", label: "Region" },
+            { id: "patients", label: "Patients" },
+            { id: "free", label: "Places free" },
+            "Takes",
+            "",
+          ]}
+        >
+          <Sorted
+            rows={rows}
+            by={{
+              name: (t) => t.name,
+              region: (t) => t.area,
+              patients: (t) => t.caseload,
+              free: placesFree,
+            }}
+          >
+            {(list) =>
+              list.map((t) => {
+                const ok = newPatients(t);
+                return (
+                  <tr key={t.id}>
+                    <td className={td}>
+                      <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
+                    </td>
+                    <td className={td}>Brisbane {t.area}</td>
+                    <td className={td}>
+                      {t.caseload} of {t.limit}
+                    </td>
+                    <td className={td}>
+                      {ok.ok ? (
+                        <b className="text-section text-ink-900">{placesFree(t)}</b>
+                      ) : (
+                        <Tag tone="over">Not taking new patients</Tag>
+                      )}
+                    </td>
+                    <td className={`${td} max-w-70 text-ink-500`}>{t.programs.join(", ")}</td>
+                    <td className={td}>
+                      <OpenRecord href={`/care/therapists/${t.id}`} />
+                    </td>
+                  </tr>
+                );
+              })
+            }
+          </Sorted>
         </Table>
       ),
   };
@@ -541,7 +637,7 @@ function patientsPage({ state, f }: Part) {
   const rows = teamToday(state, f)
     .list.map(({ therapist: t }) => ({
       t,
-      mix: t.mix.filter((m) => m.n > 0 && (f.program === "all" || m.program === f.program)),
+      mix: t.mix.filter((m) => m.n > 0 && fits(f.program, m.program)),
     }))
     .map((x) => ({ ...x, n: x.mix.reduce((a, m) => a + m.n, 0) }))
     .filter((x) => x.n > 0)
@@ -553,30 +649,45 @@ function patientsPage({ state, f }: Part) {
       rows.length === 0 ? (
         <Empty>No patients in care match these filters.</Empty>
       ) : (
-        <Table head={["Therapist", "Region", "Patients", "By program", ""]}>
-          {rows.map(({ t, mix, n }) => (
-            <tr key={t.id}>
-              <td className={td}>
-                <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
-              </td>
-              <td className={td}>Brisbane {t.area}</td>
-              <td className={td}>
-                <b className="text-section text-ink-900">{n}</b>
-              </td>
-              <td className={td}>
-                <span className="flex flex-wrap gap-x-4 gap-y-1">
-                  {mix.map((m) => (
-                    <span key={m.program} className="whitespace-nowrap text-ink-700">
-                      {m.program} <b className="text-ink-900">{m.n}</b>
+        <Table
+          head={[
+            { id: "name", label: "Therapist" },
+            { id: "region", label: "Region" },
+            { id: "patients", label: "Patients" },
+            "By program",
+            "",
+          ]}
+        >
+          <Sorted
+            rows={rows}
+            by={{ name: (x) => x.t.name, region: (x) => x.t.area, patients: (x) => x.n }}
+          >
+            {(list) =>
+              list.map(({ t, mix, n }) => (
+                <tr key={t.id}>
+                  <td className={td}>
+                    <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
+                  </td>
+                  <td className={td}>Brisbane {t.area}</td>
+                  <td className={td}>
+                    <b className="text-section text-ink-900">{n}</b>
+                  </td>
+                  <td className={td}>
+                    <span className="flex flex-wrap gap-x-4 gap-y-1">
+                      {mix.map((m) => (
+                        <span key={m.program} className="whitespace-nowrap text-ink-700">
+                          {m.program} <b className="text-ink-900">{m.n}</b>
+                        </span>
+                      ))}
                     </span>
-                  ))}
-                </span>
-              </td>
-              <td className={td}>
-                <OpenRecord href={`/care/therapists/${t.id}`} />
-              </td>
-            </tr>
-          ))}
+                  </td>
+                  <td className={td}>
+                    <OpenRecord href={`/care/therapists/${t.id}`} />
+                  </td>
+                </tr>
+              ))
+            }
+          </Sorted>
         </Table>
       ),
   };
@@ -592,7 +703,7 @@ const teamLook: Record<TeamState, { label: string; tone: TagTone }> = {
 function TeamAction({ f, id, unwell }: { f: Filters; id: string; unwell: boolean }) {
   const opens = useOpens();
   return unwell && opens("/care/schedule") ? (
-    <ButtonLink size="sm" href={listHref({ ...f, therapist: id }, { show: "cover" })}>
+    <ButtonLink size="sm" href={listHref({ ...f, therapist: [id] }, { show: "cover" })}>
       Cover visits
     </ButtonLink>
   ) : (
@@ -603,8 +714,9 @@ const TEAM_STATES: TeamState[] = ["working", "off", "leave", "unwell", "blocked"
 
 function teamPage({ state, f }: Part, only: string) {
   const team = teamToday(state, f);
-  const rows = only ? team.list.filter((x) => x.state === only) : team.list;
-  const today = visitsIn(state, { ...f, program: "all", setting: "all" }, { from: 0, to: 0 });
+  const rows = team.list.filter((x) => fits(picked(only), x.state));
+  const visitsToday = (id: string) => today.filter((v) => v.therapistId === id).length;
+  const today = visitsIn(state, { ...f, program: [], setting: [] }, { from: 0, to: 0 });
   return {
     title: "Team today",
     sub: `${team.working} of ${many(team.total, "therapist")} working`,
@@ -614,6 +726,7 @@ function teamPage({ state, f }: Part, only: string) {
           f={f}
           extra={{ show: "team" }}
           name="state"
+          many
           value={only}
           options={[
             { id: "", label: "Everyone", n: team.total },
@@ -623,22 +736,42 @@ function teamPage({ state, f }: Part, only: string) {
         {rows.length === 0 ? (
           <Empty>Nobody matches this today.</Empty>
         ) : (
-          <Table head={["Therapist", "Region", "Today", "Visits today", ""]}>
-            {rows.map(({ therapist: t, state: st }) => (
-              <tr key={t.id}>
-                <td className={td}>
-                  <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
-                </td>
-                <td className={td}>Brisbane {t.area}</td>
-                <td className={td}>
-                  <Tag tone={teamLook[st].tone}>{teamLook[st].label}</Tag>
-                </td>
-                <td className={td}>{today.filter((v) => v.therapistId === t.id).length}</td>
-                <td className={td}>
-                  <TeamAction f={f} id={t.id} unwell={st === "unwell"} />
-                </td>
-              </tr>
-            ))}
+          <Table
+            head={[
+              { id: "name", label: "Therapist" },
+              { id: "region", label: "Region" },
+              { id: "today", label: "Today" },
+              { id: "visits", label: "Visits today" },
+              "",
+            ]}
+          >
+            <Sorted
+              rows={rows}
+              by={{
+                name: (x) => x.therapist.name,
+                region: (x) => x.therapist.area,
+                today: (x) => teamLook[x.state].label,
+                visits: (x) => visitsToday(x.therapist.id),
+              }}
+            >
+              {(list) =>
+                list.map(({ therapist: t, state: st }) => (
+                  <tr key={t.id}>
+                    <td className={td}>
+                      <Person name={t.name} sub={SERVICE_NAME[t.discipline]} />
+                    </td>
+                    <td className={td}>Brisbane {t.area}</td>
+                    <td className={td}>
+                      <Tag tone={teamLook[st].tone}>{teamLook[st].label}</Tag>
+                    </td>
+                    <td className={td}>{visitsToday(t.id)}</td>
+                    <td className={td}>
+                      <TeamAction f={f} id={t.id} unwell={st === "unwell"} />
+                    </td>
+                  </tr>
+                ))
+              }
+            </Sorted>
           </Table>
         )}
       </>
@@ -670,41 +803,65 @@ function referralsPage({ state, f }: Part, stage: string, open: string) {
         {rows.length === 0 ? (
           <Empty>No referrals match these filters.</Empty>
         ) : (
-          <Table head={["Patient", "Service", "Region", "Received", "Therapist", "Now", ""]}>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td className={td}>
-                  <b className="mb-1 block font-semibold text-ink-900">{r.patient}</b>
-                  <FlowProgram program={r.program} />
-                </td>
-                <td className={td}>{SERVICE_NAME[r.discipline]}</td>
-                <td className={td}>Brisbane {r.area}</td>
-                <td className={td}>{dayShort(r.receivedD)}</td>
-                <td className={td}>
-                  {therapistOf(state, r.therapistId)?.name ?? "Not matched yet"}
-                </td>
-                <td className={td}>
-                  <Tag
-                    tone={
-                      r.stage === "visited"
-                        ? "healthy"
-                        : r.stage === "received"
-                          ? "watch"
-                          : "available"
-                    }
-                  >
-                    {r.now}
-                  </Tag>
-                </td>
-                <td className={td}>
-                  {r.href ? (
-                    <OpenRecord href={r.href} />
-                  ) : (
-                    <span className="text-ink-500">Closed</span>
-                  )}
-                </td>
-              </tr>
-            ))}
+          <Table
+            head={[
+              { id: "patient", label: "Patient" },
+              { id: "service", label: "Service" },
+              { id: "region", label: "Region" },
+              { id: "received", label: "Received" },
+              { id: "therapist", label: "Therapist" },
+              { id: "now", label: "Now" },
+              "",
+            ]}
+          >
+            <Sorted
+              rows={rows}
+              by={{
+                patient: (r) => r.patient,
+                service: (r) => SERVICE_NAME[r.discipline],
+                region: (r) => r.area,
+                received: (r) => r.receivedD,
+                therapist: (r) => therapistOf(state, r.therapistId)?.name,
+                now: (r) => r.now,
+              }}
+            >
+              {(list) =>
+                list.map((r) => (
+                  <tr key={r.id}>
+                    <td className={td}>
+                      <b className="mb-1 block font-semibold text-ink-900">{r.patient}</b>
+                      <FlowProgram program={r.program} />
+                    </td>
+                    <td className={td}>{SERVICE_NAME[r.discipline]}</td>
+                    <td className={td}>Brisbane {r.area}</td>
+                    <td className={td}>{dayShort(r.receivedD)}</td>
+                    <td className={td}>
+                      {therapistOf(state, r.therapistId)?.name ?? "Not matched yet"}
+                    </td>
+                    <td className={td}>
+                      <Tag
+                        tone={
+                          r.stage === "visited"
+                            ? "healthy"
+                            : r.stage === "received"
+                              ? "watch"
+                              : "available"
+                        }
+                      >
+                        {r.now}
+                      </Tag>
+                    </td>
+                    <td className={td}>
+                      {r.href ? (
+                        <OpenRecord href={r.href} />
+                      ) : (
+                        <span className="text-ink-500">Closed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              }
+            </Sorted>
           </Table>
         )}
       </>

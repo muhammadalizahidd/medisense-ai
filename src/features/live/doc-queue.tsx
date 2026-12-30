@@ -9,7 +9,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/segmented";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { Field, Sheet, inputClass } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { useNow, useResource } from "@/lib/live/client";
@@ -55,12 +57,13 @@ export function DocQueue({
   const [chosen, setChosen] = useState<Group | null>(null);
   const clock = useNow();
   const router = useRouter();
-  const [status, setStatus] = useState("");
-  const [type, setType] = useState("");
-  const [discipline, setDiscipline] = useState("");
-  const [priority, setPriority] = useState("");
-  const [source, setSource] = useState("");
+  const [status, setStatus] = useState<string[]>([]);
+  const [type, setType] = useState<string[]>([]);
+  const [discipline, setDiscipline] = useState<string[]>([]);
+  const [priority, setPriority] = useState<string[]>([]);
+  const [source, setSource] = useState<string[]>([]);
   const [range, setRange] = useState<Range>("all");
+  const sort = useSort();
   const [q, setQ] = useState("");
   const [wizard, setWizard] = useState(false);
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
@@ -74,13 +77,13 @@ export function DocQueue({
   const group: Group = chosen ?? (mine && toWrite.length ? "write" : "draft");
   const disciplines = [...new Set(all.map((r) => r.discipline))].sort();
   const query = q.trim().toLowerCase();
-  const rows = all
+  const found = all
     .filter((r) =>
       group === "draft" ? !isSigned(r.status) : group === "signed" ? isSigned(r.status) : true,
     )
-    .filter((r) => !status || (status === "Overdue" ? r.overdue : r.status === status))
-    .filter((r) => (!type || r.noteType === type) && (!discipline || r.discipline === discipline))
-    .filter((r) => (!priority || r.priority === priority) && (!source || r.capture === source))
+    .filter((r) => fits(status, r.status) || (r.overdue && status.includes("Overdue")))
+    .filter((r) => fits(type, r.noteType) && fits(discipline, r.discipline))
+    .filter((r) => fits(priority, r.priority) && fits(source, r.capture))
     .filter((r) => {
       const age = now - new Date(r.encounterAt).getTime();
       return range === "all" || (range === "today" ? age < DAY : age < Number(range) * DAY);
@@ -90,6 +93,15 @@ export function DocQueue({
         !query ||
         `${r.ref} ${r.participant} ${r.participantId} ${r.noteType}`.toLowerCase().includes(query),
     );
+  const rows = sort.apply(found, {
+    note: (r) => r.noteType,
+    patient: (r) => r.participant,
+    encounter: (r) => r.encounterAt,
+    capture: (r) => r.capture,
+    checks: (r) => r.warnings,
+    priority: (r) => ["Escalated", "Overdue", "Due Soon", "Routine"].indexOf(r.priority),
+    status: (r) => r.status,
+  });
   const open = all.filter((r) => !["Signed", "Addendum"].includes(r.status));
   return (
     <>
@@ -117,21 +129,21 @@ export function DocQueue({
             label: "Open notes",
             value: open.length,
             sub: "not yet signed",
-            onClick: () => setStatus(""),
+            onClick: () => setStatus([]),
           },
           {
             label: "Overdue",
             value: all.filter((r) => r.overdue).length,
             sub: "unsigned after 48 hours",
             tone: all.some((r) => r.overdue) ? "over" : undefined,
-            onClick: () => setStatus("Overdue"),
+            onClick: () => setStatus(["Overdue"]),
           },
           {
             label: "AI drafts",
             value: all.filter((r) => r.status === "AI Draft").length,
             sub: "waiting for your review",
             tone: "watch",
-            onClick: () => setStatus("AI Draft"),
+            onClick: () => setStatus(["AI Draft"]),
           },
           {
             label: "Warnings",
@@ -143,13 +155,13 @@ export function DocQueue({
             label: "Awaiting co-sign",
             value: all.filter((r) => r.status === "Awaiting Co-sign").length,
             sub: "with the supervisor",
-            onClick: () => setStatus("Awaiting Co-sign"),
+            onClick: () => setStatus(["Awaiting Co-sign"]),
           },
           {
             label: "Signed",
             value: all.filter((r) => ["Signed", "Addendum"].includes(r.status)).length,
             sub: `${all.filter((r) => r.aiUsed).length} used AI, all verified`,
-            onClick: () => setStatus("Signed"),
+            onClick: () => setStatus(["Signed"]),
           },
         ]}
       />
@@ -209,71 +221,66 @@ export function DocQueue({
               ]}
             />
             <div className="w-44">
-              <Select
-                aria-label="Status"
-                className="h-9"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
+              <MultiSelect aria-label="Status" className="h-9" value={status} onChange={setStatus}>
                 <option value="">All statuses</option>
                 {[...docStatuses, "Overdue"].map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="w-52">
-              <Select
+              <MultiSelect
                 aria-label="Document type"
                 className="h-9"
                 value={type}
-                onChange={(e) => setType(e.target.value)}
+                onChange={setType}
               >
                 <option value="">Any document type</option>
                 {noteTypes.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             {disciplines.length > 1 && (
               <div className="w-48">
-                <Select
+                <MultiSelect
                   aria-label="Discipline"
                   className="h-9"
                   value={discipline}
-                  onChange={(e) => setDiscipline(e.target.value)}
+                  onChange={setDiscipline}
                 >
                   <option value="">Any discipline</option>
                   {disciplines.map((d) => (
                     <option key={d}>{d}</option>
                   ))}
-                </Select>
+                </MultiSelect>
               </div>
             )}
             <div className="w-44">
-              <Select
+              <MultiSelect
                 aria-label="Capture method"
                 className="h-9"
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
+                onChange={setSource}
               >
                 <option value="">Any capture method</option>
                 {captureMethods.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <div className="w-40">
-              <Select
+              <MultiSelect
                 aria-label="Priority"
                 className="h-9"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value)}
+                onChange={setPriority}
               >
                 <option value="">Any priority</option>
                 {["Routine", "Due Soon", "Overdue", "Escalated"].map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </Select>
+              </MultiSelect>
             </div>
             <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
               <Search className="size-4 text-ink-500" aria-hidden="true" />
@@ -297,7 +304,7 @@ export function DocQueue({
             </label>
           </div>
           <Paged
-            key={`${status}|${type}|${discipline}|${priority}|${source}|${range}|${query}`}
+            key={`${status}|${type}|${discipline}|${priority}|${source}|${range}|${query}|${sort.key}`}
             rows={rows}
             noun="notes"
           >
@@ -306,13 +313,27 @@ export function DocQueue({
                 <table className="w-full text-left text-small">
                   <thead className={tableHead}>
                     <tr>
-                      <th className={th}>Note</th>
-                      <th className={th}>Patient</th>
-                      <th className={th}>Encounter</th>
-                      <th className={th}>Capture</th>
-                      <th className={th}>Checks</th>
-                      <th className={th}>Priority</th>
-                      <th className={th}>Status</th>
+                      <SortTh sort={sort} id="note" className={th}>
+                        Note
+                      </SortTh>
+                      <SortTh sort={sort} id="patient" className={th}>
+                        Patient
+                      </SortTh>
+                      <SortTh sort={sort} id="encounter" className={th}>
+                        Encounter
+                      </SortTh>
+                      <SortTh sort={sort} id="capture" className={th}>
+                        Capture
+                      </SortTh>
+                      <SortTh sort={sort} id="checks" className={th}>
+                        Checks
+                      </SortTh>
+                      <SortTh sort={sort} id="priority" className={th}>
+                        Priority
+                      </SortTh>
+                      <SortTh sort={sort} id="status" className={th}>
+                        Status
+                      </SortTh>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">

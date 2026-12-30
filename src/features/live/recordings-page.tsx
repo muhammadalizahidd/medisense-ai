@@ -18,6 +18,7 @@ import { toast } from "@/components/ui/toast";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { cn } from "@/lib/cn";
 import { api, useNow, useResource } from "@/lib/live/client";
 import {
@@ -108,10 +109,10 @@ export function RecordingsPage({
   const [open, setOpen] = useState<string | null>(null);
   const [asking, setAsking] = useState<RecordingDto | null>(null);
   const [q, setQ] = useState("");
-  const [therapy, setTherapy] = useState("");
-  const [therapist, setTherapist] = useState("");
+  const [therapy, setTherapy] = useState<string[]>([]);
+  const [therapist, setTherapist] = useState<string[]>([]);
   const [range, setRange] = useState("90");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<string[]>([]);
   const [access, setAccess] = useState<Access>("");
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the address once after mount
@@ -130,9 +131,9 @@ export function RecordingsPage({
           `${r.patient} ${r.therapist} ${r.discipline} ${r.purpose}`
             .toLowerCase()
             .includes(query)) &&
-        (!therapy || r.discipline === therapy) &&
-        (!therapist || r.therapist === therapist) &&
-        (!note || r.note === note) &&
+        fits(therapy, r.discipline) &&
+        fits(therapist, r.therapist) &&
+        fits(note, r.note) &&
         (!access || r.status === access),
     )
     .sort((a, b) => b.at.localeCompare(a.at));
@@ -231,34 +232,49 @@ export function RecordingsPage({
                 className="min-w-0 flex-1 border-0 bg-transparent text-small outline-none focus-visible:shadow-none"
               />
             </label>
-            <FilterPill
-              label="Therapy"
+            <MultiSelect
+              className="w-auto"
+              prefix="Therapy"
+              aria-label="Therapy"
               value={therapy}
               onChange={setTherapy}
-              options={therapies.map((d) => ({ id: d, label: d }))}
-            />
-            <FilterPill
-              label="Therapist"
+            >
+              {therapies.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </MultiSelect>
+            <MultiSelect
+              className="w-auto"
+              prefix="Therapist"
+              aria-label="Therapist"
               value={therapist}
               onChange={setTherapist}
-              options={therapists.map((d) => ({ id: d, label: d }))}
-            />
+            >
+              {therapists.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </MultiSelect>
             <FilterPill
               label="Date"
               value={range}
               onChange={(v) => setRange(v || "all")}
               options={RANGES}
             />
-            <FilterPill
-              label="Note"
+            <MultiSelect
+              className="w-auto"
+              prefix="Note"
+              aria-label="Note"
               value={note}
               onChange={setNote}
-              options={[
-                { id: "signed", label: "Signed" },
-                { id: "draft", label: "In draft" },
-                { id: "none", label: "Not started" },
-              ]}
-            />
+            >
+              <option value="signed">Signed</option>
+              <option value="draft">In draft</option>
+              <option value="none">Not started</option>
+            </MultiSelect>
             <div
               role="radiogroup"
               aria-label="Access"

@@ -4,7 +4,9 @@ import { AlertTriangle, CalendarPlus, CalendarX, Phone, UserX } from "lucide-rea
 import Link from "next/link";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
+import { SortTh, useSort } from "@/components/ui/sort";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { firstName, missedCounts, suggestSlots, therapistOf } from "@/lib/admin-flow/derive";
@@ -17,6 +19,7 @@ import {
   monthName,
 } from "@/lib/admin-flow/time";
 import type { FlowState, MissedCase } from "@/lib/admin-flow/types";
+import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
 import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
 
@@ -34,8 +37,21 @@ function Missed({ state }: { state: FlowState }) {
   // A link to one item opens it; a click in the list wins after that.
   const sel = picked ?? wanted;
   const c = missedCounts(state);
-  const need = state.missed.filter((m) => m.status === "new" || m.status === "open");
-  const hold = state.missed.filter((m) => m.status === "on-hold");
+  const f = useQueueFilters(state);
+  const [what, setWhat] = useState<MissedCase["what"][]>([]);
+  const sort = useSort();
+  const shown = sort.apply(
+    state.missed.filter((m) => f.match({ ...m, words: m.summary }) && fits(what, m.what)),
+    {
+      patient: (m) => m.patient,
+      what: (m) => m.what,
+      next: (m) => m.next.title,
+      when: (m) => m.whenD,
+      status: (m) => m.status,
+    },
+  );
+  const need = shown.filter((m) => m.status === "new" || m.status === "open");
+  const hold = shown.filter((m) => m.status === "on-hold");
   const selected = state.missed.find((m) => m.id === sel) ?? need[0] ?? hold[0];
   const month = monthName(0);
   return (
@@ -68,15 +84,38 @@ function Missed({ state }: { state: FlowState }) {
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <QueueFilters state={state} f={f} />
+            <MultiSelect
+              chip
+              prefix="What happened"
+              aria-label="What happened"
+              value={what}
+              onChange={setWhat}
+            >
+              <option value="cancelled">Cancelled</option>
+              <option value="dna">Did not attend</option>
+            </MultiSelect>
+          </div>
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full min-w-180 border-collapse text-small">
               <thead>
                 <tr>
-                  <th className={th}>Patient</th>
-                  <th className={th}>What happened</th>
-                  <th className={th}>Next step</th>
-                  <th className={th}>When</th>
-                  <th className={th}>Status</th>
+                  <SortTh sort={sort} id="patient" className={th}>
+                    Patient
+                  </SortTh>
+                  <SortTh sort={sort} id="what" className={th}>
+                    What happened
+                  </SortTh>
+                  <SortTh sort={sort} id="next" className={th}>
+                    Next step
+                  </SortTh>
+                  <SortTh sort={sort} id="when" className={th}>
+                    When
+                  </SortTh>
+                  <SortTh sort={sort} id="status" className={th}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -176,7 +215,9 @@ function Missed({ state }: { state: FlowState }) {
                 {need.length + hold.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-5 py-10 text-center text-ink-500">
-                      Nothing to follow up.
+                      {f.on || what.length
+                        ? "Nothing matches these filters."
+                        : "Nothing to follow up."}
                     </td>
                   </tr>
                 )}

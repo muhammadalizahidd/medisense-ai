@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { TagTone } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
+import { fits } from "@/lib/filters";
 import { api } from "@/lib/live/client";
 import {
   presetRange,
@@ -114,21 +115,21 @@ export type Filters = {
   preset: DatePreset;
   from: string;
   to: string;
-  service: string;
-  payer: string;
-  therapist: string;
-  status: string;
+  service: string[];
+  payer: string[];
+  therapist: string[];
+  status: string[];
   search: string;
 };
 
-const KEY = "ms-finance-filters";
+const KEY = "ms-finance-filters-2";
 export const blankFilters = (today: string): Filters => ({
   preset: "This Financial Year",
   ...presetRange("This Financial Year", today),
-  service: "",
-  payer: "",
-  therapist: "",
-  status: "",
+  service: [],
+  payer: [],
+  therapist: [],
+  status: [],
   search: "",
 });
 
@@ -153,8 +154,8 @@ export function useFinanceFilters(today: string) {
 
 const inRange = (iso: string | null | undefined, f: Filters) =>
   !iso || (iso.slice(0, 10) >= f.from && iso.slice(0, 10) <= f.to);
-const svc = (s: string, f: Filters) => !f.service || s === f.service;
-const pay = (p: string, f: Filters) => !f.payer || p === f.payer;
+const svc = (s: string, f: Filters) => fits(f.service, s);
+const pay = (p: string, f: Filters) => fits(f.payer, p);
 const q = (text: string, f: Filters) =>
   !f.search || text.toLowerCase().includes(f.search.trim().toLowerCase());
 
@@ -164,7 +165,7 @@ export function filterLines(lines: BillableDto[], f: Filters) {
       inRange(l.start, f) &&
       svc(l.support, f) &&
       pay(l.path, f) &&
-      (!f.therapist || l.therapist === f.therapist) &&
+      fits(f.therapist, l.therapist) &&
       q(`${l.ref} ${l.participant} ${l.support} ${l.payerRoute}`, f),
   );
 }
@@ -179,10 +180,10 @@ export function filterInvoices(invoices: InvoiceDto07[], f: Filters, hub: Financ
     const lines = hub.billables.filter((b) => b.invoice?.id === i.id);
     return (
       inRange(i.issuedAt ?? i.createdAt, f) &&
-      (!f.service || services.includes(f.service)) &&
+      (!f.service.length || services.some((s) => fits(f.service, s))) &&
       pay(String(i.path), f) &&
-      (!f.therapist || lines.some((l) => l.therapist === f.therapist)) &&
-      (!f.status || invoiceShownStatus(i) === f.status || i.status === f.status) &&
+      (!f.therapist.length || lines.some((l) => fits(f.therapist, l.therapist))) &&
+      (fits(f.status, invoiceShownStatus(i)) || fits(f.status, i.status)) &&
       q(`${i.number} ${i.participant} ${i.payer} ${i.billTo.name}`, f)
     );
   });

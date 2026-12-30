@@ -1,3 +1,4 @@
+import { fits } from "@/lib/filters";
 import { daysLate, isCounted, openIncidents, openTexts, therapistOf } from "./derive";
 import {
   CHECK_SHORT,
@@ -55,24 +56,28 @@ export type Filters = {
   period: Period;
   /** The day a date or an earlier week is shown for; 0 is today. */
   d: number;
-  region: Area | "all";
-  therapy: Discipline | "all";
-  program: Program | "all";
-  setting: Setting | "all";
-  therapist: string;
+  /** Each takes several choices; an empty list means everything. */
+  region: readonly Area[];
+  therapy: readonly Discipline[];
+  program: readonly Program[];
+  setting: readonly Setting[];
+  therapist: readonly string[];
 };
 export const NO_FILTERS: Filters = {
   period: "today",
   d: 0,
-  region: "all",
-  therapy: "all",
-  program: "all",
-  setting: "all",
-  therapist: "all",
+  region: [],
+  therapy: [],
+  program: [],
+  setting: [],
+  therapist: [],
 };
 
-const oneOf = <T extends string>(list: readonly T[], value: string | null): T | "all" =>
-  list.find((x) => x === value) ?? "all";
+/** Choices are kept in the address with commas between them. */
+const chosenIn = <T extends string>(list: readonly T[], value: string | null): T[] => {
+  const asked = (value ?? "").split(",");
+  return list.filter((x) => asked.includes(x));
+};
 
 export function readFilters(q: URLSearchParams): Filters {
   const d = Number(q.get("d") ?? 0);
@@ -81,11 +86,11 @@ export function readFilters(q: URLSearchParams): Filters {
   return {
     period,
     d: period === "today" ? 0 : day,
-    region: oneOf(AREAS, q.get("region")),
-    therapy: oneOf(DISCIPLINES, q.get("therapy")),
-    program: oneOf(PROGRAMS, q.get("program")),
-    setting: oneOf(SETTINGS, q.get("setting")),
-    therapist: q.get("therapist") ?? "all",
+    region: chosenIn(AREAS, q.get("region")),
+    therapy: chosenIn(DISCIPLINES, q.get("therapy")),
+    program: chosenIn(PROGRAMS, q.get("program")),
+    setting: chosenIn(SETTINGS, q.get("setting")),
+    therapist: (q.get("therapist") ?? "").split(",").filter(Boolean),
   };
 }
 
@@ -95,7 +100,7 @@ export function filterQuery(f: Filters, extra: Record<string, string> = {}) {
   if (f.period !== "today") q.set("period", f.period);
   if (f.period !== "today" && f.d !== 0) q.set("d", String(f.d));
   for (const key of ["region", "therapy", "program", "setting", "therapist"] as const)
-    if (f[key] !== "all") q.set(key, f[key]);
+    if (f[key].length) q.set(key, f[key].join(","));
   return q.toString();
 }
 export const listHref = (f: Filters, extra: Record<string, string>) =>
@@ -103,11 +108,7 @@ export const listHref = (f: Filters, extra: Record<string, string>) =>
 
 /** True when something other than the period is chosen. */
 export const isNarrowed = (f: Filters) =>
-  f.region !== "all" ||
-  f.therapy !== "all" ||
-  f.program !== "all" ||
-  f.setting !== "all" ||
-  f.therapist !== "all";
+  [f.region, f.therapy, f.program, f.setting, f.therapist].some((x) => x.length > 0);
 
 export type Range = { from: number; to: number };
 function monthRange(d: number): Range {
@@ -130,10 +131,10 @@ export function periodWords(f: Filters) {
 }
 
 const fitsTherapist = (t: Therapist | undefined, f: Filters) =>
-  (f.region === "all" || t?.area === f.region) &&
-  (f.therapy === "all" || t?.discipline === f.therapy) &&
-  (f.therapist === "all" || t?.id === f.therapist);
-const fitsProgram = (p: Program | undefined, f: Filters) => f.program === "all" || p === f.program;
+  fits(f.region, t?.area) && fits(f.therapy, t?.discipline) && fits(f.therapist, t?.id);
+const fitsProgram = (p: Program | undefined, f: Filters) => fits(f.program, p);
+/** True when the filters pick out therapists, so work with no therapist can't match. */
+const byTeam = (f: Filters) => f.region.length + f.therapy.length + f.therapist.length > 0;
 const byTherapist = (s: FlowState, id: string | null | undefined, f: Filters) =>
   fitsTherapist(therapistOf(s, id), f);
 
@@ -173,18 +174,19 @@ export function kindOf(v: Pick<Visit, "type" | "reassess">): Kind {
   }
 }
 
-export function visitsIn(s: FlowState, f: Filters, r: Range = rangeOf(f)) {
+function visitsWhere(s: FlowState, f: Filters, r: Range, keep: (v: Visit) => boolean) {
   const ids = new Set(therapistsIn(s, f).map((t) => t.id));
   return s.visits.filter(
-    (v) =>
-      v.d >= r.from &&
-      v.d <= r.to &&
-      isCounted(v) &&
-      ids.has(v.therapistId) &&
-      fitsProgram(v.program, f) &&
-      (f.setting === "all" || settingOf(v) === f.setting),
+    (v) => v.d >= r.from && v.d <= r.to && keep(v) && ids.has(v.therapistId) && fitsVisit(v, f),
   );
 }
+/** The program and setting chosen; the therapist's own filters are checked apart. */
+export const fitsVisit = (v: Visit, f: Filters) =>
+  fitsProgram(v.program, f) && fits(f.setting, settingOf(v));
+export const visitsIn = (s: FlowState, f: Filters, r: Range = rangeOf(f)) =>
+  visitsWhere(s, f, r, isCounted);
+export const cancelledIn = (s: FlowState, f: Filters, r: Range = rangeOf(f)) =>
+  visitsWhere(s, f, r, (v) => v.status === "cancelled");
 
 const tally = <K extends string>(
   keys: readonly K[],
@@ -211,7 +213,7 @@ export function programCounts(s: FlowState, f: Filters, visits: Visit[]) {
   const list = therapistsIn(s, f);
   const ids = new Set(list.map((t) => t.id));
   const seen = s.people?.filter((p) => p.therapistIds.some((id) => ids.has(id)));
-  return PROGRAMS.filter((p) => f.program === "all" || p === f.program).map((program) => ({
+  return PROGRAMS.filter((p) => fits(f.program, p)).map((program) => ({
     program,
     visits: visits.filter((v) => v.program === program).length,
     patients: seen
@@ -321,9 +323,9 @@ export const placesFree = (t: Therapist) =>
   newPatients(t).ok ? Math.max(0, t.limit - t.caseload) : 0;
 export function roomFor(s: FlowState, f: Filters) {
   const list = therapistsIn(s, f).filter(
-    (t) => f.program === "all" || t.programs.includes(f.program),
+    (t) => !f.program.length || t.programs.some((p) => fits(f.program, p)),
   );
-  const areas = AREAS.filter((a) => f.region === "all" || a === f.region);
+  const areas = AREAS.filter((a) => fits(f.region, a));
   const rows = DISCIPLINES.filter((d) => list.some((t) => t.discipline === d)).map(
     (discipline) => ({
       discipline,
@@ -406,10 +408,10 @@ function liveRow(s: FlowState, r: Referral): FunnelRow {
 }
 
 const fitsReferral = (r: FunnelRow, f: Filters) =>
-  (f.region === "all" || r.area === f.region) &&
-  (f.therapy === "all" || r.discipline === f.therapy) &&
+  fits(f.region, r.area) &&
+  fits(f.therapy, r.discipline) &&
   fitsProgram(r.program, f) &&
-  (f.therapist === "all" || r.therapistId === f.therapist);
+  fits(f.therapist, r.therapistId);
 
 export function funnelRows(s: FlowState, f: Filters): FunnelRow[] {
   const past = s.pastReferrals.map((r): FunnelRow => ({
@@ -458,8 +460,7 @@ export function referralFunnel(s: FlowState, f: Filters) {
 export function tasksIn(s: FlowState, f: Filters) {
   return s.tasks.filter((t) => {
     if (t.done || !fitsProgram(t.program, f)) return false;
-    const narrowed = f.region !== "all" || f.therapy !== "all" || f.therapist !== "all";
-    return !narrowed || byTherapist(s, t.therapistId, f);
+    return !byTeam(f) || byTherapist(s, t.therapistId, f);
   });
 }
 export type Bucket = "overdue" | "today" | "later";
@@ -541,12 +542,15 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
       id: "unwell",
       label: `Therapist unwell · ${toCover} visit${toCover === 1 ? "" : "s"}`,
       group: "act",
-      href: listHref({ ...NO_FILTERS, therapist: unwell[0]?.id ?? "all" }, { show: "cover" }),
+      href: listHref(
+        { ...NO_FILTERS, therapist: unwell[0] ? [unwell[0].id] : [] },
+        { show: "cover" },
+      ),
       items: unwell.map((t) => ({
         id: t.id,
         title: t.name,
         sub: `${visitsToCover(s, t.id).length} visits today need cover or a new time`,
-        href: listHref({ ...NO_FILTERS, therapist: t.id }, { show: "cover" }),
+        href: listHref({ ...NO_FILTERS, therapist: [t.id] }, { show: "cover" }),
       })),
     },
     {
@@ -569,8 +573,7 @@ export function needs(s: FlowState, f: Filters, opens: Opens = opensAll): Need[]
       items: openTexts(s)
         .filter((t) => {
           const visit = s.visits.find((v) => v.patient === t.patient);
-          const narrowed = f.region !== "all" || f.therapy !== "all" || f.therapist !== "all";
-          return fitsProgram(t.program, f) && (!narrowed || byTherapist(s, visit?.therapistId, f));
+          return fitsProgram(t.program, f) && (!byTeam(f) || byTherapist(s, visit?.therapistId, f));
         })
         .map((t) => ({
           id: t.id,
