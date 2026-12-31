@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
@@ -298,7 +299,7 @@ export function TelehealthHub() {
             </Link>{" "}
             › Telehealth
           </p>
-          <h1 className="text-title font-bold text-ink-900">Telehealth</h1>
+          <PageTitle className="text-title font-bold text-ink-900">Telehealth</PageTitle>
           <p className="text-small text-ink-500">
             All telehealth visits · calls are not recorded · consented short clips only
           </p>
@@ -314,7 +315,7 @@ export function TelehealthHub() {
         </div>
       </header>
 
-      <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Summary" className="kpi-row">
         <Figure
           icon={Video}
           tone="available"

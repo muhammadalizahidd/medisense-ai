@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, MessageSquarePlus, MessageSquareText, Search, X } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, Search, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Segmented } from "@/components/ui/segmented";
@@ -158,11 +159,8 @@ export function MessagesPage({
     <div className="flex h-[calc(100dvh-var(--topbar-h)-2.75rem)] min-h-130 flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-control bg-accent-tint text-accent">
-            <MessageSquareText className="size-5" aria-hidden="true" />
-          </span>
           <div>
-            <h1 className="type-display text-h2 leading-7">Messages</h1>
+            <PageTitle className="type-display text-h2 leading-7">Messages</PageTitle>
             <p className="text-caption text-ink-500">
               {conversations.length} conversation{conversations.length === 1 ? "" : "s"}
               {unread > 0 && <span className="font-semibold text-over"> · {unread} unread</span>}

@@ -8,7 +8,7 @@ import {
   type FamilyPatientDto,
   type LinkRequestInput,
 } from "@/lib/live/family";
-import type { PortalDto } from "@/lib/live/portal";
+import type { HistoryDto, PortalAppointment, PortalDto } from "@/lib/live/portal";
 import type { ClientHomeDto } from "@/lib/live/types";
 import { clearCache } from "./cache";
 import { collections } from "./db";
@@ -113,6 +113,7 @@ export function scopePortal(user: UserDoc, d: PortalDto): PortalDto {
     questions: has("Appointments") ? d.questions : [],
     updates,
     plans: has("Care plan") ? d.plans : [],
+    discharge: has("Care plan") ? d.discharge : null,
     questionnaires: has("Care plan") ? d.questionnaires : [],
     documents: has("Documents") ? d.documents : [],
     uploads: has("Documents") ? d.uploads : [],
@@ -128,6 +129,37 @@ export function scopePortal(user: UserDoc, d: PortalDto): PortalDto {
   };
 }
 
+/** The history with only what this person may see; a therapy with nothing left is dropped. */
+export function scopeHistory(user: UserDoc, d: HistoryDto): HistoryDto {
+  if (!user.homeClientId) return d;
+  const has = (m: AccessScope) => scopeAllows(user, m);
+  const visits = (list: PortalAppointment[]) =>
+    has("Appointments")
+      ? list
+      : has("Telehealth")
+        ? list.filter((a) => /tele|video/i.test(a.mode))
+        : [];
+  const plan = has("Care plan");
+  return {
+    therapies: d.therapies
+      .map((t) => ({
+        ...t,
+        about: plan ? t.about : "",
+        discharge: plan ? t.discharge : null,
+        goals: plan ? t.goals : [],
+        plans: plan ? t.plans : [],
+        visits: visits(t.visits),
+        documents: has("Documents") ? t.documents : [],
+      }))
+      .filter((t) => t.discharge || t.plans.length + t.visits.length + t.documents.length > 0),
+    other: {
+      visits: visits(d.other.visits),
+      documents: has("Documents") ? d.other.documents : [],
+    },
+    sent: has("Documents") ? d.sent : [],
+  };
+}
+
 /** The app's home summary with only what this person may see for a linked patient. */
 export function scopeHome(user: UserDoc, d: ClientHomeDto): ClientHomeDto {
   if (!user.homeClientId) return d;
@@ -137,6 +169,7 @@ export function scopeHome(user: UserDoc, d: ClientHomeDto): ClientHomeDto {
     upcoming: has("Appointments") ? d.upcoming : [],
     toRate: has("Appointments") ? d.toRate : [],
     progress: has("Care plan") ? d.progress : { plans: [], reports: [] },
+    dischargeAdvice: has("Care plan") ? d.dischargeAdvice : null,
     team: d.team.map((t) => (has("Messages") ? t : { ...t, conversationId: null })),
   };
 }

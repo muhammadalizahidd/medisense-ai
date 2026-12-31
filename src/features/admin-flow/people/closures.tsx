@@ -82,7 +82,7 @@ export function Closures({
   const [busy, setBusy] = useState(false);
   const list = [...state.closures].filter((c) => c.toD >= 0).sort((a, b) => a.fromD - b.fromD);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <FlowHeader
         title="Opening hours and closures"
         sub="When Medisense sees patients. Calendar, booking, leave and the therapist portal all follow these days."

@@ -805,7 +805,7 @@ export const guides: Record<string, PageGuide> = {
     "Every family reachable again, and held-up requests moving.",
   ),
   "/care/oversight": g(
-    "Clinical oversight",
+    "Clinical",
     "What's overdue in clinical work by therapist, and open incidents, for admin to remind, reassign or escalate without doing the clinical work.",
     [
       "Escalate an incident that needs a reportable decision",
@@ -814,7 +814,7 @@ export const guides: Record<string, PageGuide> = {
       "Filter by status, or press a card to see who has that work",
     ],
     [
-      "Decide open incidents first.",
+      "Press Open incidents if any are waiting, and decide those first.",
       "Choose a therapist to see their reports, plans, close-offs and tasks.",
       "Remind, reassign or escalate.",
     ],
@@ -1677,8 +1677,11 @@ export const guides: Record<string, PageGuide> = {
       "Choose responsibilities and preview the exact menu they'll see",
       "Reset a password, or deactivate and reactivate an account",
       "See who has never signed in or still has to set a password",
+      "Choose what each role can do, area by area, and who has it",
     ],
     [
+      "To change access, open Roles & permissions, choose a role and pick None, Some or Full for each area.",
+      "Check the list of changes, then save. Nothing changes until you do.",
       "Pass the temporary password on in person or by phone; they choose their own at first sign-in.",
       "Deactivate leavers straight away: they're signed out on every device.",
     ],
@@ -1748,6 +1751,7 @@ export const guides: Record<string, PageGuide> = {
       "Request a visit, ask to change one, or cancel it",
       "Join a video visit from Home or Visits when it opens",
       "Find your plan, documents and therapy requests together under Care",
+      "Open History under Care for earlier therapies, plans, visits and how each goal ended",
       "Open your menu, top right, to switch to a family member or change your details",
     ],
     [

@@ -21,7 +21,6 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarX2,
-  ChartColumn,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -52,6 +51,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { SearchField } from "@/components/ui/search-field";
@@ -372,14 +372,9 @@ export function SystemReportsPage({ group }: { group: Group }) {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="grid size-13 flex-none place-items-center rounded-card bg-accent-fill text-on-accent">
-            <ChartColumn className="size-6" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="type-display text-h2 leading-tight text-ink-900">{meta.title}</h1>
-            <p className="mt-0.5 text-small text-ink-700">{meta.line}</p>
-          </div>
+        <div className="min-w-0">
+          <PageTitle>{meta.title}</PageTitle>
+          <p className="mt-1 text-small text-ink-700">{meta.line}</p>
         </div>
         <p className="flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-caption font-medium text-ink-700">
           <span className="size-2 rounded-full bg-live-dot" aria-hidden="true" />
@@ -402,7 +397,7 @@ export function SystemReportsPage({ group }: { group: Group }) {
             <ErrorNote message={error} onRetry={reload} />
           ) : !table ? (
             <div className="flex flex-col gap-5" aria-busy="true">
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+              <div className="kpi-row">
                 {[0, 1, 2, 3, 4].map((i) => (
                   <Skeleton key={i} className="h-24" />
                 ))}
@@ -689,7 +684,7 @@ function Kpis({
   missedOnly: boolean;
 }) {
   return (
-    <section aria-label="Headline figures" className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+    <section aria-label="Headline figures" className="kpi-row">
       {kpis.map((k) => {
         const now = summary.current[k.key];
         const before = summary.previous?.[k.key];
@@ -700,12 +695,14 @@ function Kpis({
         return (
           <div
             key={k.key}
-            className="flex flex-col items-start gap-3 rounded-card border border-border bg-surface p-4 sm:flex-row sm:items-center sm:gap-4"
+            className="flex min-w-0 items-center gap-3 rounded-card border border-border bg-surface px-3.5 py-3"
           >
-            <span className={cn("grid size-12 flex-none place-items-center rounded-card", k.chip)}>
-              <k.icon className="size-5.5" aria-hidden="true" />
+            <span
+              className={cn("grid size-10 flex-none place-items-center rounded-control", k.chip)}
+            >
+              <k.icon className="size-5" aria-hidden="true" />
             </span>
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-1">
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-small font-medium text-ink-700">{k.label}</span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="type-display text-h2 leading-none text-ink-900">
@@ -731,7 +728,7 @@ function Kpis({
               </div>
               {summary.previous && (
                 <span className="text-caption text-ink-500">
-                  vs {numberFmt.format(before ?? 0)} the period before
+                  was {numberFmt.format(before ?? 0)}
                 </span>
               )}
             </div>

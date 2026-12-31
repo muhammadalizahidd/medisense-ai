@@ -5,6 +5,7 @@ import {
   CalendarClock,
   IdCard,
   CalendarX,
+  ChevronRight,
   Clock,
   Flag,
   Inbox,
@@ -21,6 +22,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import {
@@ -75,6 +77,8 @@ function greeting() {
       ? "Good afternoon"
       : "Good evening";
 }
+
+const CARDS = 6;
 
 function Home({ state, me }: { state: FlowState; me: string }) {
   const { user } = useSession();
@@ -144,6 +148,21 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       tone: "watch",
     },
     {
+      href: "/care/hr",
+      icon: IdCard,
+      label: "People and HR",
+      value: q.hr.total,
+      sub:
+        [
+          q.hr.leave ? `${q.hr.leave} leave` : "",
+          q.hr.hours ? `${q.hr.hours} change${q.hr.hours === 1 ? "" : "s"} of hours` : "",
+          q.hr.checks ? `${q.hr.checks} check${q.hr.checks === 1 ? "" : "s"}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Nothing waiting",
+      tone: "watch",
+    },
+    {
       href: "/care/oversight",
       icon: Stethoscope,
       label: "Clinical oversight",
@@ -177,40 +196,43 @@ function Home({ state, me }: { state: FlowState; me: string }) {
       sub: `${q.textsToFix} phone numbers to fix`,
       tone: "over",
     },
-    {
-      href: "/care/hr",
-      icon: IdCard,
-      label: "People and HR",
-      value: q.hr.total,
-      sub:
-        [
-          q.hr.leave ? `${q.hr.leave} leave` : "",
-          q.hr.hours ? `${q.hr.hours} change${q.hr.hours === 1 ? "" : "s"} of hours` : "",
-          q.hr.checks ? `${q.hr.checks} check${q.hr.checks === 1 ? "" : "s"}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || "Nothing waiting",
-      tone: "watch",
-    },
   ];
 
+  const opens = queues.filter((c) => c.href.startsWith("#") || canOpenPage(c.href, access));
+  // The rest stay as links, and only when something is waiting, so the figures keep to one row.
+  const rest = opens.slice(CARDS).filter((c) => c.value > 0);
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Work &amp; approvals</h1>
+        <PageTitle>Work &amp; approvals</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           {greeting()}, {firstName(me)} · {dayLong(0).replace(/ \d{4}$/, "")} · {clock(nowMin())} ·
           everything that needs the admin team, in one place
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        {queues
-          .filter((c) => c.href.startsWith("#") || canOpenPage(c.href, access))
-          .map((c) => (
-            <StageCard key={c.label} {...c} />
-          ))}
+      <div className="kpi-row">
+        {opens.slice(0, CARDS).map((c) => (
+          <StageCard key={c.label} {...c} />
+        ))}
       </div>
+      {rest.length > 0 && (
+        <ul aria-label="Also waiting" className="flex flex-wrap gap-2">
+          {rest.map((c) => (
+            <li key={c.label}>
+              <Link
+                href={c.href}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-surface pr-2 pl-3 text-small text-ink-700 hover:bg-sunken hover:no-underline"
+              >
+                <c.icon className="size-4 text-ink-500" aria-hidden="true" />
+                <b className="text-ink-900">{c.value}</b> {c.label.toLowerCase()}
+                <ChevronRight className="size-3.5 text-ink-400" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">

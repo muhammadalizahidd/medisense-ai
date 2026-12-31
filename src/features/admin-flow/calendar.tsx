@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
@@ -174,8 +175,8 @@ function Calendar({ state }: { state: FlowState }) {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-h1-compact font-bold text-ink-900">Calendar</h1>
+        <div className="min-w-0 flex-1 basis-80">
+          <PageTitle>Calendar</PageTitle>
           <p className="mt-1 text-body text-ink-700">
             Brisbane time · Mon–Fri 9 am – 5 pm · public holidays blocked:{" "}
             {holidays.map((h) => dayShort(h.d)).join(", ")}
@@ -249,30 +250,31 @@ function Calendar({ state }: { state: FlowState }) {
               className="h-10 w-56"
             />
           )}
-          {view === "day" && (
-            <>
-              <Select
-                chip
-                prefix="Group"
-                value={group}
-                onChange={(e) => setGroup(e.target.value as "service" | "area")}
-              >
-                <option value="service">Service</option>
-                <option value="area">Area</option>
-              </Select>
-              <span className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3 text-small font-semibold text-ink-900">
-                <Switch
-                  on={freeOnly}
-                  label="Free time only"
-                  onToggle={() => setFreeOnly((x) => !x)}
-                />
-                Free time only
-              </span>
-            </>
-          )}
         </div>
       </div>
-      <FilterBar state={state} filters={f} set={set} periods={false} />
+      <FilterBar state={state} filters={f} set={set} periods={false}>
+        {view === "day" && (
+          <>
+            <Select
+              chip
+              prefix="Group"
+              value={group}
+              onChange={(e) => setGroup(e.target.value as "service" | "area")}
+            >
+              <option value="service">Service</option>
+              <option value="area">Area</option>
+            </Select>
+            <span className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3 text-small font-semibold text-ink-900">
+              <Switch
+                on={freeOnly}
+                label="Free time only"
+                onToggle={() => setFreeOnly((x) => !x)}
+              />
+              Free time only
+            </span>
+          </>
+        )}
+      </FilterBar>
 
       {view === "day" && (
         <DayView

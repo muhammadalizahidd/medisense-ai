@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { programLook } from "@/components/ui/care-tags";
 import { FilterChips, type ChipOption } from "@/components/ui/filter-chips";
@@ -195,7 +196,7 @@ export function MyPatients() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-title font-bold text-ink-900">My patients</h1>
+          <PageTitle className="text-title font-bold text-ink-900">My patients</PageTitle>
           <p className="mt-1 text-small text-ink-500">
             Patients where you are the treating therapist · clinical work editable for your therapy
             only
@@ -212,7 +213,7 @@ export function MyPatients() {
 
       {data.requests > 0 && <NewRequests onAnswered={reload} />}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="kpi-row">
         <KpiCard
           label="My patients"
           value={counts.all}
@@ -624,7 +625,7 @@ function MyPatientsSkeleton() {
   return (
     <div className="flex flex-col gap-5" aria-busy="true">
       <Skeleton className="h-14 w-96" />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="kpi-row">
         {Array.from({ length: 5 }, (_, i) => (
           <Skeleton key={i} className="h-28" />
         ))}

@@ -3,6 +3,7 @@
 import { Briefcase, Home, Plus, Search, User, Users } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Sheet } from "@/components/ui/sheet";
@@ -77,7 +78,7 @@ export function TherapistMessages({ myId, myName }: { myId: string; myName: stri
   return (
     <div className="flex h-[calc(100dvh-var(--topbar-h)-2.75rem)] min-h-140 flex-col gap-4">
       <header>
-        <h1 className="text-title font-bold text-ink-900">Messages</h1>
+        <PageTitle className="text-title font-bold text-ink-900">Messages</PageTitle>
         <p className="text-caption text-ink-500">
           Families, coordinators and your team · every message saves to the patient record
         </p>

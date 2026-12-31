@@ -1077,10 +1077,7 @@ export function Overview({
   return (
     <div className="flex flex-col gap-5">
       <PeriodBar c={c} />
-      <section
-        aria-label="Headline figures"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
-      >
+      <section aria-label="Headline figures" className="kpi-row">
         {kpis.map((k) => (
           <Kpi key={k.id} r={k.r} icon={k.icon} tone={k.tone} />
         ))}

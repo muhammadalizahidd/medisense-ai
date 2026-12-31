@@ -1,7 +1,8 @@
 "use client";
 
-import { CalendarDays, Diamond, FileText, type LucideIcon, Search, UsersRound } from "lucide-react";
+import { CalendarDays, FileText, type LucideIcon, Search, UsersRound } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
 import { useResource } from "@/lib/live/client";
@@ -58,11 +59,10 @@ export function AiWorkspace() {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex items-center gap-4">
-        <span className="grid size-12 flex-none place-items-center rounded-card bg-accent-fill text-on-accent">
-          <Diamond className="size-5" aria-hidden="true" />
-        </span>
         <div className="min-w-0">
-          <h1 className="type-display text-h2 leading-tight text-ink-900">AI assistants</h1>
+          <PageTitle className="type-display text-h2 leading-tight text-ink-900">
+            AI assistants
+          </PageTitle>
           <p className="text-small text-ink-700">
             Home coach, pre-visit check-ins, concerns, effectiveness insights, care-team
             coordination and your clinical copilot. AI drafts and suggests; you review, approve and

@@ -3,7 +3,6 @@
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
   CalendarClock,
   CalendarX2,
   CheckCircle2,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -35,7 +35,7 @@ import {
   type OpsModule,
   type OpsNewPatient,
 } from "@/lib/ops-audit/operational";
-import { Card, IconTile, PlaceChip, SolidIcon } from "./bits";
+import { Card, IconTile, PlaceChip } from "./bits";
 import { MODULE_LOOK, compareRange, type CompareMode, type Range } from "./compare-modal";
 import { AssessmentsWaiting, DarkKpis, PatientLists, VisitCharts } from "./audit-sections";
 import { CompareSections, ComparePeriods, Summary } from "./compare-modal";
@@ -160,10 +160,9 @@ export function OperationalReport() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-center gap-3">
-              <SolidIcon icon={BarChart3} tone="text-accent" size="md" />
-              <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
+              <PageTitle className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
                 Compare dates
-              </h1>
+              </PageTitle>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {periods.map((p) => (
@@ -454,7 +453,7 @@ export function SystemGrid({ modules }: { modules: OpsModule[] }) {
 export function Skeleton() {
   return (
     <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading the report">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="kpi-row">
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="h-32 animate-pulse rounded-card border border-border bg-sunken" />
         ))}

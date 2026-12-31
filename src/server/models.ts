@@ -420,6 +420,17 @@ export interface ClientNeed {
   reasonCode?: ReasonCode;
 }
 
+export interface Discharge {
+  at: Date;
+  reason: string;
+  byName: string;
+  outcomes?: string;
+  outstandingRisks?: string;
+  advice?: string;
+  handover?: string;
+  signedBy?: string | null;
+}
+
 export interface ClientDoc {
   /** Shared history created by reports-demo.ts; removable in one query. */
   demo?: boolean;
@@ -462,16 +473,9 @@ export interface ClientDoc {
     planEndDate: string;
     planType: string;
   } | null;
-  discharged?: {
-    at: Date;
-    reason: string;
-    byName: string;
-    outcomes?: string;
-    outstandingRisks?: string;
-    advice?: string;
-    handover?: string;
-    signedBy?: string | null;
-  } | null;
+  discharged?: Discharge | null;
+  /** Earlier discharges, kept when the patient comes back. */
+  pastDischarges?: Discharge[];
   /** Booked from the schedule with only a name and phone; intake completes the rest. */
   provisional?: { byName: string; at: Date; note: string } | null;
   /** How far intake has got, section by section (docs/patient-intake-plan.md). */

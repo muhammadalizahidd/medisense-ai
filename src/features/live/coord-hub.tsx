@@ -203,7 +203,7 @@ export function CoordHub({
                 { id: "waiting", label: "Waiting" },
               ]}
             />
-            <div className="w-52">
+            <div className="w-38">
               <MultiSelect
                 aria-label="Category"
                 className="h-9"
@@ -216,7 +216,7 @@ export function CoordHub({
                 ))}
               </MultiSelect>
             </div>
-            <div className="w-48">
+            <div className="w-32">
               <MultiSelect aria-label="Status" className="h-9" value={status} onChange={setStatus}>
                 <option value="">Any status</option>
                 {statuses.map((c) => (
@@ -224,7 +224,7 @@ export function CoordHub({
                 ))}
               </MultiSelect>
             </div>
-            <div className="w-44">
+            <div className="w-32">
               <MultiSelect
                 aria-label="Priority"
                 className="h-9"
@@ -239,7 +239,7 @@ export function CoordHub({
                 ))}
               </MultiSelect>
             </div>
-            <div className="w-44">
+            <div className="w-32">
               <MultiSelect aria-label="Owner" className="h-9" value={owner} onChange={setOwner}>
                 <option value="">Any owner</option>
                 {[...new Set(all.map((r) => r.assignee).filter(Boolean))].sort().map((x) => (
@@ -249,7 +249,7 @@ export function CoordHub({
                 ))}
               </MultiSelect>
             </div>
-            <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
+            <label className="flex h-9 min-w-36 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
               <Search className="size-4 text-ink-500" aria-hidden="true" />
               <input
                 value={q}

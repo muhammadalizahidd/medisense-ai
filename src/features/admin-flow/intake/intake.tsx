@@ -2,29 +2,38 @@
 
 import {
   ArrowLeft,
-  Check,
+  CircleCheck,
   CircleHelp,
   CircleX,
+  ClipboardList,
   FileText,
+  History,
   Link as LinkIcon,
   ListChecks,
   Mail,
   MessageSquare,
+  Paperclip,
   Phone,
   PhoneCall as Answered,
   Plus,
   ShieldAlert,
   ShieldCheck,
+  UserPlus,
   UserRoundSearch,
+  UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { toneTile } from "@/components/ui/page-title";
 import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toast";
 import { leadOf, nextAction, therapistOf, unmatched } from "@/lib/admin-flow/derive";
+import { journeyOf } from "@/lib/admin-flow/journey";
 import { clock, dayShort } from "@/lib/admin-flow/time";
 import { CHANNELS, type FlowState, type Referral } from "@/lib/admin-flow/types";
+import { cn } from "@/lib/cn";
 import type { AcceptedLogin } from "@/lib/live/family-rules";
 import { ReferralDetail } from "@/features/live/referral-detail";
 import { useResource } from "@/lib/live/client";
@@ -35,7 +44,7 @@ import { LoginDetails } from "../portal-access";
 import { RequestOrigin } from "../request-origin";
 import { TellThem } from "../tell-them";
 import { act } from "../use-flow";
-import { Empty, FlowHeader, FlowProgram, FlowScreen, Panel } from "../ui";
+import { Empty, FlowProgram, Initials, FlowScreen, Panel } from "../ui";
 import { Board } from "./board";
 import {
   AskInfo,
@@ -60,7 +69,9 @@ import {
   type StageId,
 } from "./list";
 import { Match } from "./match";
+import { JourneyTrack } from "./journey-track";
 import { Menu } from "./menu";
+import { Workspaces } from "./workspaces";
 
 /** Changes the address without loading the page again; the search params follow it. */
 function go(patch: Record<string, string | null>, replace = false) {
@@ -138,14 +149,10 @@ function View({
   return (
     <>
       {!who ? (
-        <div className="space-y-5">
-          <FlowHeader
-            title={space === "intake" ? "Intake" : "Matching"}
-            sub={
-              space === "intake"
-                ? "Decide who becomes a patient."
-                : "Find a therapist for everyone approved."
-            }
+        <div className="space-y-4">
+          <Workspaces
+            state={state}
+            space={space}
             actions={
               space === "intake" && (
                 <>
@@ -184,9 +191,10 @@ function View({
           />
         </div>
       ) : who === "new" && space === "intake" ? (
-        <div className="@container/person mx-auto w-full max-w-5xl space-y-5">
+        <div className="@container/person mx-auto w-full max-w-5xl space-y-4">
           <CaseHeader
             back={back}
+            leading={<HeadIcon icon={UserPlus} />}
             title={params.get("family") ? "Add a family member" : "Add a patient"}
           />
           <IntakeForm
@@ -203,8 +211,13 @@ function View({
           />
         </div>
       ) : email && space === "intake" ? (
-        <div key={email.id} className="@container/person space-y-5">
-          <CaseHeader back={back} title={`${email.via} to check`} actions={picker} />
+        <div key={email.id} className="@container/person space-y-4">
+          <CaseHeader
+            back={back}
+            leading={<HeadIcon icon={Mail} />}
+            title={`${email.via} to check`}
+            actions={picker}
+          />
           <div className="grid items-start gap-5 @4xl/person:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <EmailOriginal e={email} />
             <div className="@container">
@@ -225,11 +238,12 @@ function View({
           key={r.id}
           className={
             space === "intake"
-              ? "@container/person mx-auto w-full max-w-5xl space-y-5"
-              : "@container/person space-y-5"
+              ? "@container/person mx-auto w-full max-w-5xl space-y-4"
+              : "@container/person space-y-4"
           }
         >
           <PersonHeader r={r} back={back} picker={picker} />
+          <JourneyTrack {...journeyOf(state, r)} />
           {space === "matching" ? (
             <MatchCase state={state} r={r} />
           ) : (
@@ -243,7 +257,7 @@ function View({
           )}
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <CaseHeader back={back} title="Not found" actions={picker} />
           <Empty>
             This person isn&apos;t here any more. Someone may have joined them to another record.
@@ -266,12 +280,14 @@ function copyLink() {
 /** One person's page: a way back, who it is, and what can be done from here. */
 function CaseHeader({
   back,
+  leading,
   title,
   tags,
   meta,
   actions,
 }: {
   back: { label: string; onClick: () => void };
+  leading?: ReactNode;
   title: ReactNode;
   tags?: ReactNode;
   meta?: ReactNode;
@@ -288,16 +304,33 @@ function CaseHeader({
         {back.label}
       </button>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
-            {tags}
+        <div className="flex min-w-0 items-center gap-3.5">
+          {leading}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+              {tags}
+            </div>
+            {meta && <p className="mt-1 text-small text-ink-700">{meta}</p>}
           </div>
-          {meta && <p className="mt-1 text-small text-ink-700">{meta}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </header>
+  );
+}
+
+function HeadIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex size-11 flex-none items-center justify-center rounded-control",
+        toneTile.teal,
+      )}
+    >
+      <Icon className="size-5.5" />
+    </span>
   );
 }
 
@@ -315,6 +348,7 @@ function PersonHeader({
   return (
     <CaseHeader
       back={back}
+      leading={<Initials name={`${r.first} ${r.last}`} size="lg" />}
       title={`${r.first} ${r.last}`}
       tags={
         <>
@@ -370,14 +404,10 @@ function MatchCase({ state, r }: { state: FlowState; r: Referral }) {
   const said = r.stage === "matched" && r.offer?.status === "accepted";
   return (
     <>
-      {said && (
-        <p className="flex items-center gap-2.5 rounded-card bg-healthy-bg px-4 py-3 text-small font-semibold text-healthy">
-          <Check className="size-4 flex-none" aria-hidden="true" />
-          {therapistOf(state, r.offer?.therapistId)?.name ?? "The therapist"} said yes.
-        </p>
-      )}
       {!said && <Match key={`${r.id}-${unmatched(r).length}`} state={state} r={r} />}
       <Panel
+        icon={ClipboardList}
+        tone="blue"
         title="Their details"
         aside={
           <ButtonLink href={`${PATH.intake}?who=${r.id}`} size="sm">
@@ -418,7 +448,7 @@ function IntakeCase({
   const panels = (
     <>
       {r.documents.length > 0 && (
-        <Panel title="Files">
+        <Panel icon={Paperclip} tone="orange" title="Files">
           <ul className="space-y-2.5 text-small">
             {r.documents.map((d, i) => (
               <li key={d.id ?? `${d.name}-${i}`} className="flex gap-2.5">
@@ -448,7 +478,7 @@ function IntakeCase({
         </Panel>
       )}
       {r.activity.length > 0 && (
-        <Panel title="Activity">
+        <Panel icon={History} tone="violet" title="Activity">
           <ol className="space-y-3 text-small">
             {[...r.activity].reverse().map((x, i) => (
               <li key={i}>
@@ -519,7 +549,7 @@ function IntakeCase({
       {r.stage === "declined" && r.told?.state === "waiting" && <TellThem referrals={[r]} />}
       <RequestOrigin state={state} r={r} />
       {open && duplicate && (
-        <Panel title="Is this someone we already know?">
+        <Panel icon={UsersRound} tone="orange" title="Is this someone we already know?">
           <div className="@container">
             <Duplicates state={state} r={r} onOpen={(id) => go({ who: id })} />
           </div>
@@ -531,6 +561,7 @@ function IntakeCase({
         each ? (
           <>
             <Panel
+              icon={ListChecks}
               title="Decide each service"
               aside={
                 <button
@@ -583,13 +614,15 @@ function IntakeCase({
             </section>
           )}
           <div className="grid items-start gap-5 @3xl/person:grid-cols-2">
-            <div className="space-y-5">
-              <Panel title="What was decided">
+            <div className="space-y-4">
+              <Panel icon={CircleCheck} tone="green" title="What was decided">
                 <Decided state={state} r={r} />
               </Panel>
               {!correcting && panels}
             </div>
             <Panel
+              icon={ClipboardList}
+              tone="blue"
               title="Their details"
               aside={
                 <button

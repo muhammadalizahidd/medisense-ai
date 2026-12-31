@@ -76,12 +76,15 @@ export function FilterBar({
   filters: f,
   set,
   periods = true,
+  children,
 }: {
   state: FlowState;
   filters: Filters;
   set: (change: Partial<Filters>) => void;
   /** Off where the page has its own way to choose the dates, as the Calendar does. */
   periods?: boolean;
+  /** The page's own switches, at the end of the row. */
+  children?: ReactNode;
 }) {
   const therapies = DISCIPLINES.filter((d) => state.therapists.some((t) => t.discipline === d));
   const inTeam = (t: Therapist, x: Filters) =>
@@ -105,7 +108,7 @@ export function FilterBar({
   return (
     <section
       aria-label="Filters"
-      className="flex flex-wrap items-center gap-1.5 rounded-card border border-border bg-surface p-3 2xl:gap-2.5"
+      className="flex flex-wrap items-center gap-1.5 rounded-card border border-border bg-surface p-2.5 2xl:gap-2.5"
     >
       {periods && (
         <div
@@ -204,6 +207,7 @@ export function FilterBar({
           Reset
         </button>
       )}
+      {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
     </section>
   );
 }

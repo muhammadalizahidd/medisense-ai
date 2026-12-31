@@ -2029,7 +2029,7 @@ function Sharing({ p, post }: { p: PlanFullDto; post: Post }) {
         sub="Verified recipients only; internal notes are never shared"
         className="xl:col-span-7"
         footer={
-          p.canEdit && (
+          p.canShare && (
             <>
               <Button
                 variant="primary"
@@ -2061,7 +2061,7 @@ function Sharing({ p, post }: { p: PlanFullDto; post: Post }) {
             <label key={c} className="flex items-center gap-2 text-small">
               <input
                 type="checkbox"
-                disabled={!p.canEdit}
+                disabled={!p.canShare}
                 checked={recipients.includes(c)}
                 onChange={(e) =>
                   setRecipients(
@@ -2081,7 +2081,7 @@ function Sharing({ p, post }: { p: PlanFullDto; post: Post }) {
             <label key={g.id} className="flex items-center gap-2 text-small">
               <input
                 type="checkbox"
-                disabled={!p.canEdit}
+                disabled={!p.canShare}
                 checked={goalIds.includes(g.id)}
                 onChange={(e) =>
                   setGoalIds(

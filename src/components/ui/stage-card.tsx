@@ -1,28 +1,34 @@
-import { ArrowRight, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { kpiIconFor } from "./kpi-icon";
 
 export type CardTone = "available" | "watch" | "healthy" | "over" | "neutral";
 
-const topRule: Record<CardTone, string> = {
-  available: "border-t-available-dot",
-  watch: "border-t-watch-dot",
-  healthy: "border-t-healthy-dot",
-  over: "border-t-over-dot",
-  neutral: "border-t-ink-400",
-};
-const figure: Record<CardTone, string> = {
-  available: "text-available",
-  watch: "text-watch",
-  healthy: "text-healthy",
-  over: "text-over",
-  neutral: "text-ink-700",
+const looks: Record<CardTone, { rule: string; tile: string; figure: string }> = {
+  available: {
+    rule: "border-t-available-dot",
+    tile: "bg-available-bg text-available",
+    figure: "text-available",
+  },
+  watch: { rule: "border-t-watch-dot", tile: "bg-watch-bg text-watch", figure: "text-watch" },
+  healthy: {
+    rule: "border-t-healthy-dot",
+    tile: "bg-healthy-bg text-healthy",
+    figure: "text-healthy",
+  },
+  over: { rule: "border-t-over-dot", tile: "bg-over-bg text-over", figure: "text-over" },
+  neutral: {
+    rule: "border-t-border-strong",
+    tile: "bg-accent-tint text-accent",
+    figure: "text-ink-900",
+  },
 };
 
-/** A count card with a coloured top edge. Clicking it filters the list beneath. */
+/** A count card on two lines: what it is, then the figure and its note. It may filter or open a list. */
 export function StageCard({
-  icon: Icon,
+  icon,
   label,
   value,
   sub,
@@ -31,6 +37,7 @@ export function StageCard({
   onClick,
   href,
 }: {
+  /** Chosen from the label when not given. */
   icon?: LucideIcon;
   label: ReactNode;
   value: ReactNode;
@@ -41,28 +48,39 @@ export function StageCard({
   href?: string;
 }) {
   // Nothing waiting is never a warning.
-  const tone = value === 0 || value === "0" ? "neutral" : given;
+  const look = looks[value === 0 || value === "0" ? "neutral" : given];
+  const shown = icon ?? (typeof label === "string" ? kpiIconFor(label) : null);
   const body = (
     <>
-      <span className="flex items-center gap-2 text-body font-semibold text-ink-900">
-        {Icon && <Icon className={cn("size-4 flex-none", figure[tone])} aria-hidden="true" />}
-        <span className="flex-1 sm:truncate">{label}</span>
-        {(onClick || href) && (
-          <ArrowRight
-            className="size-4 flex-none text-ink-500 max-sm:hidden xl:max-2xl:hidden"
+      <span className="flex min-w-0 items-center gap-2 text-small leading-tight font-semibold text-ink-900">
+        {shown && (
+          <span
             aria-hidden="true"
-          />
+            className={cn(
+              "inline-flex size-7 flex-none items-center justify-center rounded-control",
+              look.tile,
+            )}
+          >
+            {createElement(shown, { className: "size-4" })}
+          </span>
+        )}
+        <span className="min-w-0">{label}</span>
+      </span>
+      <span className="mt-1.5 flex min-h-8 items-center gap-2">
+        <span className={cn("flex-none text-h2 leading-tight font-bold tabular-nums", look.figure)}>
+          {value}
+        </span>
+        {sub && (
+          <span className="line-clamp-2 min-w-0 text-caption leading-tight text-ink-500">
+            {sub}
+          </span>
         )}
       </span>
-      <span className={cn("mt-1 block text-h2 leading-tight font-bold", figure[tone])}>
-        {value}
-      </span>
-      {sub && <span className="mt-0.5 block text-small text-ink-500">{sub}</span>}
     </>
   );
   const cls = cn(
-    "block rounded-card border border-t-4 bg-surface px-4 pt-3 pb-3.5 text-left transition-shadow duration-(--duration-fast)",
-    topRule[tone],
+    "flex min-w-0 flex-col items-stretch rounded-card border border-t-[3px] bg-surface px-3.5 py-2.5 text-left transition-shadow duration-(--duration-fast)",
+    look.rule,
     active ? "border-x-accent border-b-accent shadow-focus" : "border-x-border border-b-border",
     (onClick || href) && "cursor-pointer hover:shadow-lift",
   );

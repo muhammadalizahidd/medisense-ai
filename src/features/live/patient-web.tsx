@@ -29,6 +29,7 @@ const PAGES: Record<View, string> = {
   home: "Home",
   visits: "Visits",
   care: "Care plan",
+  history: "History",
   documents: "Documents",
   requests: "Therapy requests",
   messages: "Messages",
@@ -44,6 +45,8 @@ const VIEW_SCOPE: Partial<Record<View, AccessScope>> = {
   documents: "Documents",
   messages: "Messages",
 };
+
+const HISTORY_VIEWS: View[] = ["care", "visits", "documents"];
 
 /**
  * The page in the address: /patient/home, /patient/visits and so on. Switching pages pushes the
@@ -86,8 +89,10 @@ export function PatientWebPortal() {
   const patients = family.data?.patients ?? [];
   const viewing = patients.find((x) => x.active);
   // On a linked patient, only the pages staff shared are offered (the server enforces it too).
-  const allowed = (v: View) => {
+  const allowed = (v: View): boolean => {
     if (v === "family") return family.data?.main !== false;
+    // The history shows whichever parts were shared, so any one of them opens it.
+    if (v === "history") return HISTORY_VIEWS.some(allowed);
     const need = VIEW_SCOPE[v];
     return !need || !viewing?.scope || viewing.scope.includes(need);
   };
@@ -211,7 +216,7 @@ export function PatientWebPortal() {
           />
         ) : view === "messages" ? (
           <MessagesView key={chat} myId={user.id} patients={patients} startWith={chat} />
-        ) : view === "care" || view === "documents" || view === "requests" ? (
+        ) : view === "care" || view === "history" || view === "documents" || view === "requests" ? (
           <CareView
             d={portal.data}
             who={who}
@@ -244,6 +249,7 @@ export function PatientWebPortal() {
 
 /** Where an answer's action button leads in the portal. */
 const ASSIST_VIEW: Record<string, View> = {
+  history: "history",
   care: "care",
   messages: "messages",
   documents: "documents",

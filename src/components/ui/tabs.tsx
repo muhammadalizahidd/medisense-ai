@@ -145,7 +145,7 @@ export function TabPanel<T extends string>({
       role="tabpanel"
       id={`panel-${id}`}
       aria-labelledby={`tab-${id}`}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-4"
     >
       {children}
     </div>

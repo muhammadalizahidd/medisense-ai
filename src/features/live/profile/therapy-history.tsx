@@ -402,6 +402,11 @@ function PlanDrawer({
             <ButtonLink href={`${base}/plans/${p.id}`} size="sm" variant="secondary">
               Open full plan
             </ButtonLink>
+            {p.canShare && (
+              <ButtonLink href={`${base}/plans/${p.id}?tab=sharing`} size="sm" variant="secondary">
+                Patient sharing
+              </ButtonLink>
+            )}
           </Actions>
         </div>
       )}

@@ -136,12 +136,6 @@ export async function ops<T = Record<string, unknown>>(
 }
 
 /** Columns per figure count, so a short band fills the row instead of leaving a gap. */
-const columns: Record<number, string> = {
-  3: "sm:grid-cols-3",
-  4: "xl:grid-cols-4",
-  5: "sm:grid-cols-3 xl:grid-cols-5",
-};
-
 /** A KPI tile row: the same band as the finance overview, figures clickable into a filtered view. */
 export function KpiBand({
   items,
@@ -185,13 +179,7 @@ export function KpiBand({
     );
   if (variant === "cards") return <KpiCards items={items} label={label} />;
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "grid grid-cols-2 gap-3",
-        columns[items.length] ?? "sm:grid-cols-3 xl:grid-cols-6",
-      )}
-    >
+    <section aria-label={label} className="kpi-row">
       {items.map((k) => (
         <StageCard
           key={k.label}
@@ -224,13 +212,7 @@ function KpiCards({
   label: string;
 }) {
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "grid grid-cols-2 gap-4",
-        columns[items.length] ?? "sm:grid-cols-3 xl:grid-cols-6",
-      )}
-    >
+    <section aria-label={label} className="kpi-row">
       {items.map((k, i) => {
         const base = CARD_LOOKS[i % CARD_LOOKS.length] ?? {
           tile: "bg-accent-tint text-accent",

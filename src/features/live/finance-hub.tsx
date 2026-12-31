@@ -561,10 +561,7 @@ function Overview({
 
   return (
     <>
-      <section
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-        aria-label="Finance figures"
-      >
+      <section className="kpi-row" aria-label="Finance figures">
         {kpis.map((k) => (
           <StageCard
             key={k.label}

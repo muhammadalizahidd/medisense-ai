@@ -81,6 +81,8 @@ Plan, decisions and differences: `docs/patient-portal-plan.md`.
 - **Website pages** (`portal-*-web.tsx`) use the admin screens' cards and layout in the portal's own colours.
 - **Layout** (30 Dec 2026, `docs/patient-portal-layout-plan.md`): four places across the top, Home, Visits, Care (plan, documents, therapy requests) and Messages, from `SECTIONS` in `portal-shell.tsx`, and along the bottom on phones. My family and Account are in the profile menu only. Old addresses redirect in `src/app/patient/[view]/page.tsx`. A panel with nothing in it is left out or offers the next step.
 
+- **History** (30 Dec 2026, `docs/patient-portal-history-plan.md`): a tab of Care, `/patient/history`, on the website and phone. `src/server/shared-plans.ts` alone decides which plans, goals and assessments a patient sees; never read `plans` for a patient any other way. The Plan tab holds only what is being followed now. Taking a patient back must use `keepDischarge`, or their last discharge is lost.
+
 ## The admin side (rebuilt 30 Dec 2026)
 
 Plan, what moved and what retired: `docs/admin-layout-plan.md`.
@@ -96,6 +98,9 @@ Plan, what moved and what retired: `docs/admin-layout-plan.md`.
 - **Filters take several choices** (30 Dec 2026, `docs/admin-dashboard-clinical-plan.md`): `MultiSelect` with `fits`, and `useSort` with `SortTh` on tables; an empty choice means everything. Date ranges and page tabs stay one choice. Daily-operations lists use `queue-filters.tsx`.
 - **Dashboard and Calendar** share `FigureStrip` and the same filters (`src/lib/admin-flow/dashboard.ts`), so their figures always agree. Calendar week shows the whole team until one therapist is chosen.
 - **Open incidents** on Clinical is one quiet row with Review, never a red block (Ali, 30 Dec 2026).
+- **Compact screens** (31 Dec 2026, `docs/admin-compact-and-roles-plan.md`): figures always stay on **one row** (`kpi-row` with `StageCard`; at most six, the rest as links), so the table starts early. Every page heading is `PageTitle`, which adds the coloured icon from `src/lib/page-look.ts`; a new page needs an entry there.
+- **Intake switcher:** Intake and Matching are two large buttons (`intake/workspaces.tsx`), and a person's case shows where they are up to (`journeyOf` in `src/lib/admin-flow/journey.ts`).
+- **Roles & permissions** is one page: choose a role on the left, then None, Some or Full for each area on the right, with a review before saving. People are given a role on the same page. Therapist and patient access is fixed by sign-in type and shown read-only.
 - **Bank lines** come from the bank's CSV (`src/lib/live/bank-csv.ts`). Uploading a plan only files it.
 
 ## Next steps (agreed backlog)

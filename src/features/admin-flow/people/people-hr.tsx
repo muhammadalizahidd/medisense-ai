@@ -66,7 +66,7 @@ function Hr({ state, actor }: { state: FlowState; actor: Actor }) {
   const [required, setRequired] = useState(false);
   const checks = tab === "checks";
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <FlowHeader
         title="People and HR"
         sub={

@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { StageCard } from "./stage-card";
-import { cn } from "@/lib/cn";
 
 export type Metric = {
   label: ReactNode;
@@ -16,22 +15,10 @@ export type Metric = {
   selected?: boolean;
 };
 
-const columns = {
-  5: "grid-cols-2 lg:grid-cols-5",
-  6: "grid-cols-2 md:grid-cols-3 xl:grid-cols-6",
-  8: "grid-cols-2 lg:grid-cols-4",
-};
-
 /** A page's headline figures as the admin screens' count cards. A flagged figure is amber. */
 export function MetricBand({ metrics, label }: { metrics: Metric[]; label: string }) {
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "grid gap-3",
-        columns[metrics.length as keyof typeof columns] ?? "grid-cols-2 lg:grid-cols-4",
-      )}
-    >
+    <section aria-label={label} className="kpi-row">
       {metrics.map((m, i) => (
         <StageCard
           key={i}

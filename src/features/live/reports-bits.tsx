@@ -522,7 +522,11 @@ export function KpiGrid({ children }: { children: ReactNode }) {
   if (s.kind === "table") return null;
   const tiles =
     s.kind === "summary" ? Children.toArray(children).slice(0, SUMMARY_TILES) : children;
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{tiles}</div>;
+  return (
+    <div className="kpi-row" data-many={Children.count(tiles) > 6 || undefined}>
+      {tiles}
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ cards and tables */

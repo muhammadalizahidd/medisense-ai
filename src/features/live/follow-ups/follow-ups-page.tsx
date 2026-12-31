@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { TablePager, usePaged } from "@/components/ui/table-pager";
@@ -305,7 +306,7 @@ export function FollowUpsPage() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold text-ink-900">Tasks</h1>
+          <PageTitle className="text-title font-bold text-ink-900">Tasks</PageTitle>
           <p className="mt-1 text-small text-ink-500">
             Things to do between visits · each has an owner and a due date
           </p>

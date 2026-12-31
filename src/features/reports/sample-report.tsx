@@ -1,7 +1,8 @@
 "use client";
 
-import { Download, FileDown, FileText } from "lucide-react";
+import { Download, FileDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PageTitle } from "@/components/ui/page-title";
 import { MedisenseLogo } from "@/components/ui/brand";
 import { buttonClasses } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -27,14 +28,11 @@ export function SampleReport() {
   return (
     <div className="flex flex-col gap-5">
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3 print:hidden">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-control bg-accent-fill text-on-accent">
-            <FileText className="size-6" strokeWidth={2.1} aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="type-display text-h2 leading-none text-ink-900">Sample report</h1>
-            <p className="mt-1 text-small text-ink-500">{therapy} assessment report template</p>
-          </div>
+        <div>
+          <PageTitle className="type-display text-h2 leading-none text-ink-900">
+            Sample report
+          </PageTitle>
+          <p className="mt-1 text-small text-ink-500">{therapy} assessment report template</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-small font-semibold text-ink-700">Therapy type</span>

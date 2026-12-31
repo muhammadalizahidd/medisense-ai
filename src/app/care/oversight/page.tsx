@@ -5,7 +5,7 @@ import { ClinicalOversight } from "@/features/admin-flow/oversight";
 import { OfflinePage } from "@/features/live/offline-page";
 import { requirePageUser } from "@/server/page-auth";
 
-export const metadata: Metadata = { title: "Clinical oversight · Medisense" };
+export const metadata: Metadata = { title: "Clinical · Medisense" };
 
 async function PageContent() {
   if (!(await requirePageUser("/care/oversight", "admin"))) return <OfflinePage />;

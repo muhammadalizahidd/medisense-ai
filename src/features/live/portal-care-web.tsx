@@ -9,6 +9,7 @@ import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { useNow } from "@/lib/live/client";
 import { activityStatuses, goalProgress, type PortalDto, type PortalPlan } from "@/lib/live/portal";
+import { longDate } from "@/lib/live/portal-history";
 import { relativeTime, shortDate } from "@/lib/live/time";
 import { Empty, FlowHeader } from "@/features/admin-flow/ui";
 import { MyRequests, RequestButtons, useCareRequests, type OpenRequest } from "./care-requests";
@@ -16,10 +17,13 @@ import { Choice, TextArea } from "./form-bits";
 import { RequestSheet } from "./patient-starter";
 import { DocumentsView, SendDocument } from "./portal-documents-web";
 import { ForPerson, type Run } from "./portal-forms";
-import { ListPanel, statusTone, type Go, type View } from "./portal-kit";
+import { friendlyFrequency, GoalProgress } from "./portal-goals";
+import { HistoryView } from "./portal-history-web";
+import { LinkButton, ListPanel, openHistory, statusTone, type Go, type View } from "./portal-kit";
 
 const PARTS: { id: View; label: string }[] = [
   { id: "care", label: "Plan" },
+  { id: "history", label: "History" },
   { id: "documents", label: "Documents" },
   { id: "requests", label: "Therapy requests" },
 ];
@@ -47,7 +51,7 @@ export function CareView({
     <div className="space-y-5">
       <FlowHeader
         title={who ? `${who.split(" ")[0]}'s care` : "Care"}
-        sub="The plan, documents and therapy requests."
+        sub="The plan, the history, documents and therapy requests."
         actions={view === "documents" && <SendDocument who={who} reload={reload} />}
       />
       <nav aria-label="Care" className="flex flex-wrap gap-2">
@@ -71,18 +75,45 @@ export function CareView({
           </button>
         ))}
       </nav>
-      {view === "documents" ? (
+      {view === "history" ? (
+        <HistoryView run={run} go={go} canSend={allowed("documents")} />
+      ) : view === "documents" ? (
         <DocumentsView d={d} run={run} />
       ) : view === "requests" ? (
         <RequestsView />
       ) : (
-        <PlanView d={d} who={who} run={run} />
+        <PlanView d={d} who={who} run={run} go={go} />
       )}
     </div>
   );
 }
 
-function PlanView({ d, who, run }: { d: PortalDto; who: string | null; run: Run }) {
+/** Care has finished: what the therapist advised, and where everything went. */
+function CareFinished({ d, go }: { d: NonNullable<PortalDto["discharge"]>; go: Go }) {
+  return (
+    <section className="rounded-card border border-border bg-surface p-6">
+      <h2 className="text-h2 font-semibold text-ink-900">Care has finished</h2>
+      <p className="mt-1 text-small text-ink-700">
+        {longDate(d.at)} · {d.reason}
+      </p>
+      {d.advice && (
+        <>
+          <h3 className="mt-5 text-section font-semibold text-ink-900">Advice for home</h3>
+          <p className="mt-1 text-body whitespace-pre-line text-ink-900">{d.advice}</p>
+        </>
+      )}
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => openHistory()}>
+          See the history
+        </Button>
+        <Button onClick={() => go("requests")}>Request therapy</Button>
+      </div>
+    </section>
+  );
+}
+
+function PlanView({ d, who, run, go }: { d: PortalDto; who: string | null; run: Run; go: Go }) {
+  if (d.discharge) return <CareFinished d={d.discharge} go={go} />;
   if (d.plans.length === 0)
     return (
       <Empty>No plan has been shared yet. The therapist shares one after the assessment.</Empty>
@@ -330,52 +361,6 @@ function ClarifyForm({ p, run, onDone }: { p: PortalPlan; run: Run; onDone: () =
   );
 }
 
-/** "1 times a week" reads as "Once a week", "0.5 times a week" as "Every 2 weeks". */
-export function friendlyFrequency(f: string) {
-  const m = /^([\d.]+)\s*times? a week$/i.exec(f.trim());
-  if (!m) return f;
-  const n = Number(m[1]);
-  if (n === 1) return "Once a week";
-  if (n === 2) return "Twice a week";
-  if (n > 0 && n < 1) return `Every ${Math.round(1 / n)} weeks`;
-  return `${n} times a week`;
-}
-
-/** Where a goal started, where it is now and where it's heading. */
-export function GoalProgress({ g, sub }: { g: PortalPlan["goals"][number]; sub?: string }) {
-  const { moved, percent } = goalProgress(g);
-  const value = (v: string) => (v ? `${v}${g.unit ? ` ${g.unit}` : ""}` : "Not recorded yet");
-  const line = sub ?? (g.title ? g.description : "");
-  return (
-    <>
-      <div className="flex items-start gap-3">
-        <span className="min-w-0 flex-1">
-          <b className="block text-body text-ink-900">{g.title || g.description}</b>
-          {line && <span className="block text-small text-ink-500">{line}</span>}
-        </span>
-        <Tag tone={moved ? "healthy" : "neutral"}>{moved ? "Moving forward" : "Just started"}</Tag>
-      </div>
-      {percent !== null && (
-        <div className="mt-3.5 h-2 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
-          <div className="h-full rounded-full bg-accent-fill" style={{ width: `${percent}%` }} />
-        </div>
-      )}
-      <dl className="mt-3 grid grid-cols-3 gap-4 text-body text-ink-900">
-        {[
-          ["Started at", g.baseline],
-          ["Now", g.current],
-          ["Goal", g.target],
-        ].map(([k, v], i) => (
-          <div key={k} className={cn(i === 1 && "text-center", i === 2 && "text-right")}>
-            <dt className="text-small text-ink-500">{k}</dt>
-            <dd className={cn("break-words", i === 1 && "font-semibold")}>{value(v ?? "")}</dd>
-          </div>
-        ))}
-      </dl>
-    </>
-  );
-}
-
 function PlanCard({ p, run }: { p: PortalPlan; run: Run }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -409,6 +394,9 @@ function PlanCard({ p, run }: { p: PortalPlan; run: Run }) {
               {p.reviewDate ? `Next review ${shortDate(p.reviewDate)}` : "No review date yet"}
             </span>
             <span className="text-ink-500">Version {p.version}</span>
+            <LinkButton onClick={() => openHistory(p.needId)}>
+              Earlier versions and visits
+            </LinkButton>
           </p>
         </div>
         {p.acknowledged ? (

@@ -41,6 +41,7 @@ import { referralAcceptedEmail } from "./email-template";
 import { mailConfigured, sendMail } from "./mailer";
 import { serverLog } from "./log";
 import { mrnAccess, mrnHash, nextMrn } from "./mrn";
+import { keepDischarge } from "./discharge";
 import { UserFacingError } from "./http";
 import { adminIds, notify, publish } from "./live";
 import { releaseHeldVisits } from "./held-visits";
@@ -1183,7 +1184,7 @@ async function accept(
     await db.clients.updateOne(
       { _id: existingId },
       {
-        $push: { needs: { $each: fresh } },
+        $push: { needs: { $each: fresh }, ...keepDischarge(existing) },
         $set: {
           mrn,
           discharged: null,

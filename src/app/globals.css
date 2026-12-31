@@ -1715,6 +1715,33 @@ input:-webkit-autofill:focus {
   transition: background-color 9999s ease-out 0s;
 }
 /* Phone screens scroll by touch, so they hide the desktop scrollbar while still scrolling. */
+/*
+ * A page's headline figures: one row at every size, so the list below starts early. On a desktop the
+ * cards share the width; on a narrower screen, or with too many to share it, they scroll sideways.
+ */
+.kpi-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9.5rem, 1fr);
+  gap: 0.75rem;
+}
+@media (max-width: 63.99rem) {
+  .kpi-row {
+    overflow-x: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+}
+@media (min-width: 64rem) {
+  .kpi-row:not([data-many]) {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .kpi-row[data-many] {
+    overflow-x: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+}
 .no-scrollbar {
   scrollbar-width: none;
 }

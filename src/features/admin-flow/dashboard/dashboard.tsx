@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { ButtonLink } from "@/components/ui/button";
 import { ErrorNote, Skeleton } from "@/features/live/bits";
 import { cn } from "@/lib/cn";
@@ -91,7 +92,7 @@ function Board({ state }: { state: FlowState }) {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div>
-          <h1 className="text-h1-compact font-bold text-ink-900">Dashboard</h1>
+          <PageTitle>Dashboard</PageTitle>
           <p className="mt-1.5 text-body text-ink-500">
             {dayLong(0)} · {clock(nowMin())} · Brisbane
           </p>

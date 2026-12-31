@@ -9,7 +9,17 @@ import { requirePageUser } from "@/server/page-auth";
 export const metadata: Metadata = { title: "My Medisense · Patient portal" };
 
 /** The portal's pages; any other address under /patient is a 404. */
-const PAGES = ["home", "visits", "care", "documents", "requests", "messages", "family", "account"];
+const PAGES = [
+  "home",
+  "visits",
+  "care",
+  "history",
+  "documents",
+  "requests",
+  "messages",
+  "family",
+  "account",
+];
 
 /** Pages that moved, so saved links and old notifications still land somewhere useful. */
 const MOVED: Record<string, string> = {

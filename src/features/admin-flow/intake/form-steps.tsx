@@ -1,8 +1,20 @@
 "use client";
 
-import { Check } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  HeartHandshake,
+  Inbox,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { toneTile } from "@/components/ui/page-title";
 import { cn } from "@/lib/cn";
+import type { PageTone } from "@/lib/page-look";
 
 export const STEPS = [
   { id: "patient", label: "Patient" },
@@ -22,6 +34,32 @@ export const PARTS = {
   visits: { step: "care", label: "Visits and safety" },
 } as const satisfies Record<string, { step: StepId; label: string }>;
 export type PartId = keyof typeof PARTS;
+
+const PART_LOOK: Record<PartId | "safety", { icon: LucideIcon; tone: PageTone }> = {
+  patient: { icon: UserRound, tone: "blue" },
+  referral: { icon: Inbox, tone: "teal" },
+  funding: { icon: Wallet, tone: "green" },
+  contacts: { icon: UsersRound, tone: "orange" },
+  supports: { icon: HeartHandshake, tone: "violet" },
+  visits: { icon: CalendarDays, tone: "blue" },
+  safety: { icon: ShieldCheck, tone: "orange" },
+};
+
+/** A part's icon, the same on its step and on the review, so the eye can find it again. */
+export function PartIcon({ part }: { part: keyof typeof PART_LOOK }) {
+  const { icon: Icon, tone } = PART_LOOK[part];
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex size-8 flex-none items-center justify-center rounded-control",
+        toneTile[tone],
+      )}
+    >
+      <Icon className="size-4.5" />
+    </span>
+  );
+}
 
 /** A compulsory answer nobody has given yet. The label is the field's own, so it can be found. */
 export type Gap = { step: StepId; part: PartId; label: string; why: string };
@@ -94,21 +132,25 @@ export function StepStrip({
 
 /** One step's answers on the review, with a way back to change them. */
 export function SummaryRow({
-  title,
+  part,
   rows,
   gaps,
   onEdit,
 }: {
-  title: string;
+  part: PartId;
   rows: [string, ReactNode][];
   gaps: Gap[];
   onEdit: (field?: string) => void;
 }) {
   const shown = rows.filter(([, v]) => v);
+  const title = PARTS[part].label;
   return (
-    <section className="grid gap-x-6 gap-y-2 py-4 @2xl:grid-cols-[136px_minmax(0,1fr)_auto]">
-      <h3 className="text-small font-semibold text-ink-900">{title}</h3>
-      <div className="min-w-0">
+    <section className="grid gap-x-6 gap-y-2 py-3 @2xl:grid-cols-[176px_minmax(0,1fr)_auto]">
+      <h3 className="flex items-center gap-2.5 self-start text-small font-semibold text-ink-900">
+        <PartIcon part={part} />
+        {title}
+      </h3>
+      <div className="min-w-0 self-center">
         <dl className="grid gap-x-8 gap-y-1.5 text-small @3xl:grid-cols-2">
           {shown.map(([k, v]) => (
             <div key={k} className="flex min-w-0 gap-3">
@@ -138,7 +180,7 @@ export function SummaryRow({
         type="button"
         aria-label={`Edit ${title.toLowerCase()}`}
         onClick={() => onEdit()}
-        className="cursor-pointer self-start justify-self-start text-small font-semibold text-accent"
+        className="min-h-8 cursor-pointer self-start justify-self-start text-small font-semibold text-accent"
       >
         Edit
       </button>

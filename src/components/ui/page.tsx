@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { PageTitle } from "./page-title";
 
 export function PageContainer({ children }: { children: ReactNode }) {
-  // One vertical rhythm for every page: each top-level section sits 24px below the last.
+  // One vertical rhythm for every page: each top-level section sits 16px below the last.
   return (
-    <main className="w-full px-4 pt-4 pb-18 md:px-6 md:pt-5 xl:px-10 [&>*+*]:mt-6">{children}</main>
+    <main className="w-full px-4 pt-4 pb-18 md:px-6 md:pt-5 xl:px-10 [&>*+*]:mt-4">{children}</main>
   );
 }
 
@@ -35,12 +36,16 @@ export function PageHeader({
     // Compact: a back link, the title and one line of facts. The breadcrumb already names the
     // section, so a text eyebrow is dropped.
     return (
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <header className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           {typeof eyebrow !== "string" && eyebrow && <div className="mb-2">{eyebrow}</div>}
           <div className="flex flex-wrap items-center gap-3">
             {leading}
-            <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+            {leading ? (
+              <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+            ) : (
+              <PageTitle>{title}</PageTitle>
+            )}
           </div>
           {description && <div className="mt-1 text-body text-ink-700">{description}</div>}
         </div>

@@ -708,7 +708,7 @@ function TodaySkeleton() {
     <div className="flex flex-col gap-4" aria-busy="true">
       <Skeleton className="h-16 w-80" />
       <Skeleton className="h-8" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="kpi-row">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <Skeleton key={i} className="h-36" />
         ))}

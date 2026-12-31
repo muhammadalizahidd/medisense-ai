@@ -246,7 +246,7 @@ function Compare({ ids, onClose }: { ids: [string, string]; onClose: () => void 
         </Button>
       }
     >
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <ul className="kpi-row">
         {rows.map((r) => {
           const d = r.n - r.o;
           const better = d === 0 ? null : d > 0 === (r.good === "up");

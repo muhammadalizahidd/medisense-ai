@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { inputClass } from "@/components/ui/sheet";
@@ -283,7 +284,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <nav aria-label="Breadcrumb" className="text-small">
         <Link href="/care/schedule" className="font-semibold text-accent">
           Calendar
@@ -292,9 +293,7 @@ function Form({ state, params, me }: { state: FlowState; params: Params; me: str
       </nav>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-h1-compact font-bold text-ink-900">
-            {moving ? "Move a visit" : "Book a visit"}
-          </h1>
+          <PageTitle>{moving ? "Move a visit" : "Book a visit"}</PageTitle>
           <p className="mt-1 text-body text-ink-700">
             The one booking form. It opens from the Calendar, a patient, a change request or a
             referral, and always runs the same checks.

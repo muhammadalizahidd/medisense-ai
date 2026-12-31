@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/premium";
 import { Select } from "@/components/ui/select";
@@ -273,9 +274,9 @@ export function ScheduleBoard({ section = "calendar" }: { section?: ScheduleSect
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="text-h1-compact font-bold tracking-tight text-ink-900">
+          <PageTitle className="text-h1-compact font-bold tracking-tight text-ink-900">
             {SECTION_TITLE[section]}
-          </h1>
+          </PageTitle>
           <span className="inline-flex items-center gap-1.5 text-small text-ink-500">
             <span aria-hidden="true" className="size-2 rounded-full bg-ink-500" /> Live · Brisbane
             time

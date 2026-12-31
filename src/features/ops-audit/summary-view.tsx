@@ -130,7 +130,7 @@ export function SummaryView({
           Yesterday at a glance
           <span className="text-caption font-medium text-ink-500">{r.dayLabel} · whole day</span>
         </h2>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <ul className="kpi-row">
           {tiles.map((t) => (
             <li
               key={t.label}

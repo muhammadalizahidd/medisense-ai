@@ -37,7 +37,7 @@ export type Section = { id: View; label: string; icon: LucideIcon; pages: View[]
 export const SECTIONS: Section[] = [
   { id: "home", label: "Home", icon: House, pages: ["home"] },
   { id: "visits", label: "Visits", icon: CalendarDays, pages: ["visits"] },
-  { id: "care", label: "Care", icon: Target, pages: ["care", "documents", "requests"] },
+  { id: "care", label: "Care", icon: Target, pages: ["care", "history", "documents", "requests"] },
   { id: "messages", label: "Messages", icon: MessageCircle, pages: ["messages"] },
 ];
 

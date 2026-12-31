@@ -2,10 +2,16 @@ import "server-only";
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { dischargeReasons } from "@/lib/live/catalogue";
+import type { UnsharedPlansDto } from "@/lib/live/types";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
-import type { UserDoc } from "./models";
+import type { ClientDoc, UserDoc } from "./models";
+import type { PlanExtDoc } from "./tplan";
+
+/** For an update that takes a patient back into care: the discharge moves to their history. */
+export const keepDischarge = (c: Pick<ClientDoc, "discharged">) =>
+  c.discharged ? { pastDischarges: { $each: [c.discharged] } } : {};
 
 export const dischargeSchema = z.object({
   reason: z.enum(dischargeReasons),
@@ -13,8 +19,48 @@ export const dischargeSchema = z.object({
   outstandingRisks: z.string().trim().max(2000),
   advice: z.string().trim().max(2000),
   handover: z.string().trim().max(2000),
+  /** Signed plans the patient hasn't seen, which their therapist chose to share on leaving. */
+  sharePlans: z
+    .array(z.string().regex(/^[a-f0-9]{24}$/))
+    .max(50)
+    .default([]),
   signed: z.literal(true, "Sign the discharge summary"),
 });
+
+/** Signed plans the patient was never shown. A therapist may share their own; others are counted. */
+export async function unsharedPlans(user: UserDoc, clientId: ObjectId): Promise<UnsharedPlansDto> {
+  const db = await collections();
+  const client = await db.clients.findOne({ _id: clientId });
+  if (!client) throw new UserFacingError("Patient not found.", 404);
+  if (
+    user.role === "therapist" &&
+    !client.needs.some((n) => user.therapistId?.equals(n.therapistId))
+  )
+    throw new UserFacingError("Patient not found.", 404);
+  const plans = await db.plans
+    .find({ clientId, approved: { $ne: null } })
+    .sort({ createdAt: -1 })
+    .toArray();
+  const exts = await db.db
+    .collection<PlanExtDoc>("planExt")
+    .find({ _id: { $in: plans.map((p) => p._id) } }, { projection: { sharing: 1 } })
+    .toArray();
+  const hidden = plans.filter((p) => {
+    const x = exts.find((e) => e._id.equals(p._id));
+    // `by` is kept when sharing is taken back, and that choice stands.
+    return x && !x.sharing.shared && !x.sharing.by;
+  });
+  const own = hidden.filter((p) => user.therapistId?.equals(p.therapistId));
+  return {
+    plans: own.map((p) => ({
+      id: p._id.toHexString(),
+      service: p.support,
+      version: p.version,
+      goals: p.goals.length,
+    })),
+    others: hidden.length - own.length,
+  };
+}
 
 /**
  * Ends a patient's care: future visits are cancelled by Medisense (never charged), open requests
@@ -45,6 +91,16 @@ export async function dischargePatient(
   const therapists = await db.therapists
     .find({ _id: { $in: assignedTo } }, { projection: { userId: 1, name: 1 } })
     .toArray();
+
+  const plans = await db.plans.find({ clientId }).toArray();
+  const signedPlans = plans.filter((p) => p.approved).map((p) => p._id);
+  const draftPlans = plans.filter((p) => !p.approved).map((p) => p._id);
+  const mine = (await unsharedPlans(user, clientId)).plans.map((p) => p.id);
+  if (input.sharePlans.some((id) => !mine.includes(id)))
+    throw new UserFacingError(
+      "Only the treating therapist can share a plan. Reload and try again.",
+    );
+  const toShare = plans.filter((p) => input.sharePlans.includes(p._id.toHexString()));
 
   const session = db.db.client.startSession();
   try {
@@ -108,11 +164,57 @@ export async function dischargePatient(
         },
         { session },
       );
-      await db.plans.updateMany(
-        { clientId, status: { $in: ["Active", "Under Review", "Revised", "Draft"] } },
-        { $set: { status: "Completed", updatedAt: now } },
-        { session },
-      );
+      // Only a signed plan was ever followed, so only a signed plan is completed.
+      const open = ["Active", "Under Review", "Revised", "Draft"] as const;
+      for (const [approved, status] of [
+        [{ $ne: null }, "Completed"],
+        [null, "Discontinued"],
+      ] as const)
+        await db.plans.updateMany(
+          { clientId, status: { $in: [...open] }, approved },
+          { $set: { status, updatedAt: now } },
+          { session },
+        );
+      const planExt = db.db.collection<PlanExtDoc>("planExt");
+      for (const [ids, state] of [
+        [signedPlans, "Completed"],
+        [draftPlans, "Discontinued"],
+      ] as const)
+        await planExt.updateMany(
+          { _id: { $in: ids }, state: { $nin: ["Completed", "Discontinued", "Superseded"] } },
+          {
+            $set: { state },
+            $push: {
+              timeline: {
+                at: now,
+                by: user.name,
+                action: `${state} at discharge`,
+                reason: input.reason,
+              },
+            },
+          },
+          { session },
+        );
+      for (const p of toShare)
+        await planExt.updateOne(
+          { _id: p._id },
+          {
+            $set: {
+              sharing: {
+                shared: true,
+                recipients: ["Participant"],
+                goalIds: p.goals.map((g) => g.id),
+                by: user.name,
+                at: now,
+                acknowledged: null,
+              },
+            },
+            $push: {
+              timeline: { at: now, by: user.name, action: "Shared at discharge", reason: "" },
+            },
+          },
+          { session },
+        );
       await db.referrals.updateMany(
         { clientId, status: "Accepted" },
         {

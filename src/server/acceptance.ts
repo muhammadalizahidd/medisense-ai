@@ -37,6 +37,7 @@ import { todayInput } from "@/lib/live/time";
 import { hashPassword } from "./auth";
 import { collections } from "./db";
 import { releaseHeldVisits } from "./held-visits";
+import { keepDischarge } from "./discharge";
 import { UserFacingError } from "./http";
 import { placeholderEmail, supportForDiscipline } from "./intake";
 import { adminIds, audit, notify, publish } from "./live";
@@ -401,7 +402,7 @@ async function addServices(
         await db.clients.updateOne(
           { _id: client._id },
           {
-            $push: { needs: { $each: fresh.map((n) => n.need) } },
+            $push: { needs: { $each: fresh.map((n) => n.need) }, ...keepDischarge(client) },
             $set: { discharged: null },
           },
           { session },

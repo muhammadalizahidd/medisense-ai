@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Hand, House, Plus, Stethoscope, Video } from "lucide-react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { programLook, visitKinds } from "@/components/ui/care-tags";
 import { Segmented } from "@/components/ui/segmented";
@@ -68,7 +69,7 @@ export function ScheduleHeader({ s, onBlock }: { s: ScheduleState; onBlock: () =
     <div className="mb-4 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-title font-bold text-ink-900">My schedule</h1>
+          <PageTitle className="text-title font-bold text-ink-900">My schedule</PageTitle>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-500">
             Business hours Mon–Fri 9 am – 5 pm · Brisbane time · QLD public holidays shown
             <LiveBadge />

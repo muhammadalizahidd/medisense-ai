@@ -76,10 +76,7 @@ const KPIS: { key: keyof OpsTotals; label: string; icon: LucideIcon; upIsBad?: b
 
 export function DarkKpis({ report }: { report: Report }) {
   return (
-    <section
-      aria-label="Headline figures"
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
-    >
+    <section aria-label="Headline figures" className="kpi-row">
       {KPIS.map((k, i) => {
         const Icon = k.icon;
         // The first figure, visits, leads in the dark colour; the rest stay light and calm.

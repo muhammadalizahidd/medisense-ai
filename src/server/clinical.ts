@@ -19,6 +19,7 @@ import { needOfVisit, noteStatusOf } from "./dto";
 import { UserFacingError } from "./http";
 import { adminIds, audit, notify, publish } from "./live";
 import type { AssessmentDoc, ClientDoc, PlanDoc, UserDoc } from "./models";
+import { releasedAssessments, sharedPlans } from "./shared-plans";
 import { partiesOf, visitFor } from "./visits";
 
 /* ------------------------------------------------------------- access */
@@ -406,36 +407,28 @@ export async function clinicalSummary(clientId: ObjectId): Promise<ClinicalSumma
 }
 
 /** What the participant may see (P04): approved plans' goals and released reports. */
-export async function patientProgress(clientId: ObjectId) {
-  const db = await collections();
-  const [plans, reports] = await Promise.all([
-    db.plans
-      .find({ clientId, status: { $in: ["Active", "Under Review", "Completed"] } })
-      .sort({ createdAt: -1 })
-      .toArray(),
-    db.assessments
-      .find({ clientId, released: { $ne: null } })
-      .sort({ createdAt: -1 })
-      .toArray(),
-  ]);
+export async function patientProgress(client: ClientDoc) {
+  const [plans, reports] = await Promise.all([sharedPlans(client), releasedAssessments(client)]);
   return {
-    plans: plans.map((p) => ({
-      id: p._id.toHexString(),
-      support: p.support,
-      status: p.status,
-      therapistName: p.therapistName,
-      reviewDate: p.reviewDate,
-      goals: p.goals
-        .filter((g) => g.status !== "Discontinued")
-        .map((g) => ({
-          id: g.id,
-          description: g.description,
-          baseline: g.baseline,
-          target: g.target,
-          current: g.current,
-          status: g.status,
-        })),
-    })),
+    plans: plans
+      .filter((s) => s.current)
+      .map(({ p, goals, state }) => ({
+        id: p._id.toHexString(),
+        support: p.support,
+        status: state,
+        therapistName: p.therapistName,
+        reviewDate: p.reviewDate,
+        goals: goals
+          .filter((g) => g.status !== "Discontinued")
+          .map((g) => ({
+            id: g.id,
+            description: g.description,
+            baseline: g.baseline,
+            target: g.target,
+            current: g.current,
+            status: g.status,
+          })),
+      })),
     reports: reports.map((a) => ({
       id: a._id.toHexString(),
       support: a.support,

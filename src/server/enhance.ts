@@ -41,7 +41,9 @@ import {
   prefsOf,
 } from "./enhance-more";
 import { copilotProposals, patientProposals } from "./agent-tools";
-import { careTask, portalView } from "./portal";
+import { historyLine, therapySpan } from "@/lib/live/portal-history";
+import { scopeHistory } from "./family";
+import { careTask, portalHistory, portalView } from "./portal";
 
 /*
  * AI Enhancements 01–07. Every AI output here is a draft built only from records the person may
@@ -1511,7 +1513,10 @@ async function appendChat(
 
 async function patientChat(u: UserDoc, text: string) {
   const c = await forPatient(u);
-  const p = await portalView(u);
+  const [p, history] = await Promise.all([
+    portalView(u),
+    portalHistory(u).then((h) => scopeHistory(u, h)),
+  ]);
   const asked: ChatMessage = { role: "user", text, at: new Date().toISOString() };
   let reply: ChatMessage;
   if (!(await aiAllowed(c))) {
@@ -1573,6 +1578,23 @@ async function patientChat(u: UserDoc, text: string) {
           (g) => `[Goal] ${g.title}: started ${g.baseline}, now ${g.current}, aim ${g.target}`,
         ),
       ),
+      ...(p.discharge
+        ? [
+            `[Care finished] ${p.discharge.at.slice(0, 10)}, ${p.discharge.reason}. ${p.discharge.advice}`,
+          ]
+        : []),
+      ...history.therapies.slice(0, 8).flatMap((t) => [
+        `[History: ${t.service}] ${therapySpan(t)}, ${t.current ? "current" : "finished"}, with ${t.therapists.join(", ") || "no therapist recorded"}. ${historyLine(t)}.${t.discharge ? ` Finished because: ${t.discharge.reason}.` : ""}`,
+        // Earlier goals are facts about the past; what to do now comes only from the current plan.
+        ...(t.current ? [] : t.goals).map(
+          (g) =>
+            `[History: ${t.service}] Past goal: ${g.title}, started ${g.baseline}, ended ${g.current}, aim ${g.target}, result ${g.result || "not recorded"}`,
+        ),
+        ...t.visits
+          .filter((v) => v.summary)
+          .slice(0, 3)
+          .map((v) => `[Visit ${v.start.slice(0, 10)}] ${t.service}: ${v.summary}`),
+      ]),
       ...p.documents.slice(0, 5).map((d) => `[Document] ${d.title} (${d.kind}, ${d.date})`),
     ];
     const out = await aiIf<{
@@ -1583,7 +1605,7 @@ async function patientChat(u: UserDoc, text: string) {
     }>(
       c,
       "patient-assistant",
-      "You are the Medisense patient assistant. Answer ONLY from the facts listed, in simple language, in 1 to 3 sentences. Cite the bracketed labels you used in 'sources'. If the facts don't answer it, outcome 'No authorised source' and say you can't verify that and offer to send it to the care team. Never diagnose, never give medical advice, never change treatment, never reveal clinical notes. If they ask about prices, invoices or payments, say those aren't shown here and to call 07 3000 4100. 'actions' may include: visits, care, documents, requests, messages, concern, upload (use upload when they want to send a document; use requests when they want therapy for themselves or a family member). outcome is one of Answered, Needs clarification, No authorised source, Human review.",
+      "You are the Medisense patient assistant. Answer ONLY from the facts listed, in simple language, in 1 to 3 sentences. Cite the bracketed labels you used in 'sources'. If the facts don't answer it, outcome 'No authorised source' and say you can't verify that and offer to send it to the care team. Never diagnose, never give medical advice, never change treatment, never reveal clinical notes. If they ask about prices, invoices or payments, say those aren't shown here and to call 07 3000 4100. 'actions' may include: visits, care, history (earlier therapies and plans), documents, requests, messages, concern, upload (use upload when they want to send a document; use requests when they want therapy for themselves or a family member). outcome is one of Answered, Needs clarification, No authorised source, Human review.",
       `Facts:\n${facts.join("\n") || "none"}\n\nQuestion: ${text}`,
       obj({ answer: str, outcome: str, sources: strs, actions: strs }),
       "patient_assistant",
@@ -1591,6 +1613,7 @@ async function patientChat(u: UserDoc, text: string) {
     const label: Record<string, string> = {
       visits: "View appointments",
       care: "Open my plan",
+      history: "See my history",
       documents: "Open documents",
       upload: "Send a document",
       requests: "Request therapy",

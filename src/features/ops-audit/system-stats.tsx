@@ -29,6 +29,7 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { StackedColumns } from "@/components/charts/stacked-columns";
 import { colour as chartColour } from "@/components/charts/chart-kit";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs, useTab, type TabDef } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -900,10 +901,9 @@ export function SystemStats() {
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
           <div className="flex items-center gap-3">
-            <SolidIcon icon={ShieldAlert} tone="text-accent" size="md" />
-            <h1 className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
+            <PageTitle className="type-display text-h2 leading-none whitespace-nowrap text-ink-900">
               System stats
-            </h1>
+            </PageTitle>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {periods.map((p) => (

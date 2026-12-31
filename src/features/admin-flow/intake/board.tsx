@@ -98,13 +98,8 @@ export function Board({
           { id: "matched", icon: CircleCheck, sub: "a therapist said yes", tone: "healthy" },
         ];
   return (
-    <div className="space-y-5">
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-3",
-          space === "intake" ? "lg:grid-cols-3 xl:grid-cols-6" : "lg:grid-cols-4",
-        )}
-      >
+    <div className="space-y-4">
+      <div className="kpi-row">
         {cards.map((c) => (
           <StageCard
             key={c.id}
@@ -167,7 +162,7 @@ function People({
   const from = stage === START[space] ? "" : `&stage=${stage}`;
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface">
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-3 px-5 py-3">
         <h2 className="text-section font-semibold text-ink-900">
           {here?.label} <span className="font-medium text-ink-500">{all.length}</span>
         </h2>

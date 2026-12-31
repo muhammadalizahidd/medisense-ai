@@ -53,6 +53,10 @@ export type PortalAppointment = {
   confirmed: boolean;
   telehealthJoinOpen: boolean;
   prep: string[];
+  /** The service request it was for, when the visit records one. */
+  needId: string | null;
+  /** The plain summary from the therapist's signed note; empty until there is one. */
+  summary: string;
   /** A change they asked for. Admin answers it; a declined one carries the reason. */
   changeRequest: {
     type: string;
@@ -64,8 +68,18 @@ export type PortalAppointment = {
   events: { at: string; actor: string; action: string; reason: string }[];
 };
 
+/** How a goal ended, as the clinician recorded it. Empty means no result was recorded. */
+export type GoalResult =
+  "" | "Achieved" | "Partly achieved" | "Not achieved" | "Changed" | "Stopped";
+
 export type PortalPlan = {
   id: string;
+  needId: string;
+  /** False once it ended or a newer version replaced it: kept in the history, not followed. */
+  current: boolean;
+  start: string;
+  /** When a newer version was signed, or the plan was finished. */
+  ended: string | null;
   service: string;
   clinician: string;
   version: number;
@@ -82,6 +96,7 @@ export type PortalPlan = {
     baseline: string;
     current: string;
     target: string;
+    result: GoalResult;
     points: { date: string; value: number }[];
   }[];
   activities: {
@@ -94,7 +109,50 @@ export type PortalPlan = {
   }[];
 };
 
+export type PortalDocument = {
+  id: string;
+  needId: string | null;
+  title: string;
+  kind: string;
+  date: string;
+  version: string;
+  unread: boolean;
+  /** What was shared, ready to read; empty when there is nothing to open. */
+  parts: { title: string; text: string }[];
+};
+
+export type PortalDischarge = { at: string; reason: string; advice: string };
+
+/** One course of care, from the first visit or plan to discharge. */
+export type HistoryTherapy = {
+  id: string;
+  service: string;
+  /** Why it started, in the words of the request. */
+  about: string;
+  from: string | null;
+  to: string | null;
+  current: boolean;
+  therapists: string[];
+  discharge: PortalDischarge | null;
+  /** The latest reading of every shared goal, across all versions of the plan. */
+  goals: PortalPlan["goals"];
+  /** Newest version first. */
+  plans: PortalPlan[];
+  /** Newest first; upcoming visits stay on Visits. */
+  visits: PortalAppointment[];
+  documents: PortalDocument[];
+};
+
+export type HistoryDto = {
+  therapies: HistoryTherapy[];
+  /** What can't be tied to one therapy for certain is listed here, never guessed. */
+  other: { visits: PortalAppointment[]; documents: PortalDocument[] };
+  sent: PortalDto["uploads"];
+};
+
 export type PortalDto = {
+  /** Set once care has finished, until the patient comes back. */
+  discharge: PortalDischarge | null;
   profile: {
     mrn: string;
     legalName: string;
@@ -191,16 +249,7 @@ export type PortalDto = {
     items: { q: string; answer: string; na: boolean; required: boolean }[];
     at: string | null;
   }[];
-  documents: {
-    id: string;
-    title: string;
-    kind: string;
-    date: string;
-    version: string;
-    unread: boolean;
-    /** What was shared, ready to read; empty when there is nothing to open. */
-    parts: { title: string; text: string }[];
-  }[];
+  documents: PortalDocument[];
   uploads: { name: string; category: string; status: string; at: string }[];
   consents: {
     key: string;

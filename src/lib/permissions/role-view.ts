@@ -10,7 +10,7 @@ import {
 } from "./catalogue";
 
 /*
- * What the role dialog shows: the permissions in their groups, narrowed by a text filter and an
+ * What the roles screen shows: the permissions in their groups, narrowed by a text filter and an
  * allowed / not allowed switch, with counts that always cover the whole group.
  */
 
@@ -71,24 +71,42 @@ export function changeSummary(saved: readonly string[], draft: ReadonlySet<strin
 export const sameSet = (a: ReadonlySet<string>, b: readonly string[]) =>
   a.size === b.length && b.every((id) => a.has(id));
 
-/**
- * Splits cards over columns so each column ends at about the same height and no card leaves a gap
- * beneath it. The tallest cards are placed first, each into the shortest column so far; within a
- * column the cards keep their original order. Returns the card indexes for each column.
- */
-export function distribute(weights: readonly number[], columns: number): number[][] {
-  const cols = Array.from({ length: Math.max(1, columns) }, () => ({
-    items: [] as number[],
-    height: 0,
-  }));
-  const order = weights.map((w, i) => ({ w, i })).sort((x, y) => y.w - x.w || x.i - y.i);
-  for (const { w, i } of order) {
-    const target = cols.reduce((best, c) => (c.height < best.height ? c : best));
-    target.items.push(i);
-    target.height += w;
-  }
-  return cols.map((c) => c.items.sort((x, y) => x - y));
+/** How much of an area a role may use, in the three words the screen shows. */
+export type Level = "none" | "some" | "full";
+
+export function levelOf(held: ReadonlySet<string>, ids: readonly string[]): Level {
+  const n = ids.filter((id) => held.has(id)).length;
+  return n === 0 ? "none" : n === ids.length ? "full" : "some";
 }
+
+/** Each area in plain words, for somebody who has never set up a role before. */
+export const areaWords: Record<PermissionGroup, { title: string; about: string }> = {
+  "Roles and apps": {
+    title: "Apps they can open",
+    about: "The staff, therapist and phone apps, and who may switch them on for others",
+  },
+  "Referrals and intake": {
+    title: "Intake and referrals",
+    about: "Take in new people and decide who becomes a patient",
+  },
+  "Scheduling and therapists": {
+    title: "Calendar and therapists",
+    about: "Book visits, match therapists and manage their logins",
+  },
+  "Clinical records and oversight": {
+    title: "Clinical records",
+    about: "Open patient records, notes, plans and recordings",
+  },
+  Funding: { title: "Funding", about: "Plans, agreements and funding checks" },
+  "Finance and billing": { title: "Billing", about: "Invoices, payments, rates and refunds" },
+  "Operations and approvals": {
+    title: "Work and approvals",
+    about: "Team task lists, approvals and workflow rules",
+  },
+  "People and HR": { title: "People and HR", about: "Leave, hours, timesheets and pay" },
+  Messages: { title: "Messages", about: "Talk with staff, therapists and patients" },
+  Reports: { title: "Reports", about: "See and download figures" },
+};
 
 export type ReportRow = { domain: ReportDomainName; readId: string; detailId: string };
 

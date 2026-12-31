@@ -3,7 +3,10 @@
 import { AskTraces } from "@/features/ask/ask-traces";
 import { useAiEnabled } from "@/components/ai/ai-switch";
 import { AiSettings } from "./ai-settings";
+import { BotOff, Flag, ShieldAlert, UsersRound } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
+import { StageCard } from "@/components/ui/stage-card";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { useResource } from "@/lib/live/client";
@@ -254,7 +257,7 @@ export function AiOversight() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="type-display text-h1 text-ink-900">AI oversight</h1>
+        <PageTitle className="type-display text-h1 text-ink-900">AI oversight</PageTitle>
         <p className="mt-1 max-w-180 text-small text-ink-700">
           {ai
             ? "How the AI assistants are being used, in counts only. Admins don't see private chats, answers or clinical text; clinicians review those."
@@ -266,18 +269,31 @@ export function AiOversight() {
         <div className="h-60 animate-pulse rounded-card bg-sunken" />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {[
-              ["AI turned off by patients", d.aiWithdrawn],
-              ["Caregivers with access", d.caregiversActive],
-              ["Safety escalations", d.escalations.length],
-              ["AI answers flagged", (d.feedback.Inaccurate ?? 0) + (d.feedback.Unsafe ?? 0)],
-            ].map(([label, value]) => (
-              <Card key={label}>
-                <p className="label-caps text-ink-500">{label}</p>
-                <p className="type-display text-h1 text-ink-900">{value}</p>
-              </Card>
-            ))}
+          <div className="kpi-row">
+            <StageCard
+              icon={BotOff}
+              label="AI turned off by patients"
+              value={d.aiWithdrawn}
+              tone="neutral"
+            />
+            <StageCard
+              icon={UsersRound}
+              label="Caregivers with access"
+              value={d.caregiversActive}
+              tone="available"
+            />
+            <StageCard
+              icon={ShieldAlert}
+              label="Safety escalations"
+              value={d.escalations.length}
+              tone="over"
+            />
+            <StageCard
+              icon={Flag}
+              label="AI answers flagged"
+              value={(d.feedback.Inaccurate ?? 0) + (d.feedback.Unsafe ?? 0)}
+              tone="watch"
+            />
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Counts title="Pre-visit check-ins" data={d.checkins} />

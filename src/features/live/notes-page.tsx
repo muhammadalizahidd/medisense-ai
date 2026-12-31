@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { TintCard, type TintTone } from "@/components/ui/kpi-card";
 import { ProgramTag, SettingTag } from "@/components/ui/care-tags";
 import { Avatar } from "@/components/ui/premium";
@@ -193,14 +194,14 @@ export function NotesPage() {
       <div className="flex flex-col gap-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-title font-bold text-ink-900">Notes</h1>
+            <PageTitle className="text-title font-bold text-ink-900">Notes</PageTitle>
             <p className="mt-1 text-small text-ink-500">
               Write, check and sign your notes · due within 2 business days of the visit
             </p>
           </div>
           <NewNoteMenu onPick={setCreating} />
         </header>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="kpi-row">
           <NoteCard
             tone="note"
             icon={FilePen}

@@ -12,6 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -202,9 +203,9 @@ export function RecordingsPage({
     <div data-no-photo className="flex flex-col gap-4">
       {!embedded && (
         <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="text-h1-compact font-bold tracking-tight text-ink-900">
+          <PageTitle className="text-h1-compact font-bold tracking-tight text-ink-900">
             Telehealth recordings
-          </h1>
+          </PageTitle>
           <span className="inline-flex items-center gap-1.5 text-small text-ink-500">
             <span aria-hidden="true" className="size-2 rounded-full bg-ink-500" /> Live · only
             visits where the patient agreed to be recorded
@@ -218,7 +219,7 @@ export function RecordingsPage({
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <div className="kpi-row">
             <KpiCards items={kpis} bare />
           </div>
           <div className="flex flex-wrap items-center gap-2">

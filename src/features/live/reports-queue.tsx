@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AiMark } from "@/components/ai/marks";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -279,7 +280,7 @@ export function ReportsQueue({ onNew }: { onNew: () => void }) {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold text-ink-900">Reports</h1>
+          <PageTitle className="text-title font-bold text-ink-900">Reports</PageTitle>
           <p className="mt-1 text-small text-ink-500">
             Assessment, progress, discharge and school reports · built from your signed notes
           </p>
@@ -289,7 +290,7 @@ export function ReportsQueue({ onNew }: { onNew: () => void }) {
         </Button>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="kpi-row">
         <Stat
           icon={FilePenLine}
           tint="bg-available-bg text-available"

@@ -30,7 +30,8 @@ import type { PortalAppointment, PortalDto, PortalPlan } from "@/lib/live/portal
 import { brisbaneDay, relativeTime, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 import type { ClientHomeDto } from "@/lib/live/types";
 import { FlowHeader, StageCard } from "@/features/admin-flow/ui";
-import { ActivityForm, CheckInForm, friendlyFrequency, GoalProgress } from "./portal-care-web";
+import { ActivityForm, CheckInForm } from "./portal-care-web";
+import { friendlyFrequency, GoalProgress } from "./portal-goals";
 import { DocumentLink } from "./portal-documents-web";
 import { switchTo } from "./portal-family-web";
 import { CalendarButton, CoverQuestion, OfferedTimes, type Run } from "./portal-forms";
@@ -130,7 +131,7 @@ export function HomeView({
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
+      <div className="kpi-row">
         {visits && (
           <>
             <StageCard

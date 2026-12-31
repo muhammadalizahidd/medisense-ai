@@ -1,5 +1,6 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -10,6 +11,9 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/live/client";
 import type { RoleDto } from "@/lib/permissions/types";
+
+/** The one app-area permission that reaches past the person who holds it. */
+const ROLES_PERMISSION = "roles.manage";
 
 export function ReviewSheet({
   role,
@@ -45,12 +49,15 @@ export function ReviewSheet({
     }
   }
 
-  const people = `${role.memberCount} ${role.memberCount === 1 ? "person holds" : "people hold"} this role`;
+  const effect =
+    role.memberCount === 0
+      ? "Nobody has this role yet, so nothing changes for anyone now."
+      : `This changes what ${role.memberCount === 1 ? "1 person" : `${role.memberCount} people`} can do, from the next page they open.`;
   return (
     <Sheet
       above
       title={`Save changes to ${role.name}`}
-      description={`${people}. The change applies to them on their next request.`}
+      description={effect}
       onClose={onClose}
       footer={
         <>
@@ -62,6 +69,16 @@ export function ReviewSheet({
       }
     >
       <div className="flex flex-col gap-5">
+        {permissionsToSave.includes(ROLES_PERMISSION) &&
+          !role.permissions.includes(ROLES_PERMISSION) && (
+            <p className="flex items-start gap-2.5 rounded-control bg-watch-bg px-3.5 py-3 text-small text-ink-900">
+              <TriangleAlert className="mt-0.5 size-4 flex-none text-watch" aria-hidden="true" />
+              <span>
+                This includes <b>Manage roles</b>: they could switch apps on or off for other roles.
+                Go back and turn it off if you only meant to open the apps.
+              </span>
+            </p>
+          )}
         <ChangeList title="Will be allowed" items={added} tone="healthy" />
         <ChangeList title="Will be removed" items={removed} tone="over" />
         {error && (
@@ -297,7 +314,7 @@ export function DeleteSheet({
   );
 }
 
-/** Shown when a dialog with unsaved changes is closed: keep editing, throw them away, or save. */
+/** Shown when a role with unsaved changes is left: keep editing, throw them away, or save. */
 export function UnsavedPrompt({
   roleName,
   count,
@@ -334,7 +351,7 @@ export function UnsavedPrompt({
       }
     >
       <p className="text-small text-ink-700">
-        If you close now, the toggles you changed go back to what is saved.
+        If you leave now, the switches you changed go back to what is saved.
       </p>
     </Dialog>
   );

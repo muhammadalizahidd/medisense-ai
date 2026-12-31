@@ -901,7 +901,7 @@ const routes: { prefix: string; meta: RouteMeta }[] = [
   },
   {
     prefix: "/care/oversight",
-    meta: { section: "Live care", page: "Clinical oversight", role: "Admin" },
+    meta: { section: "Live care", page: "Clinical", role: "Admin" },
   },
   {
     prefix: "/care/patient-requests",

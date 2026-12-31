@@ -200,11 +200,7 @@ export function TherapistVisits({
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="group"
-        aria-label="Visit counts"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-      >
+      <div role="group" aria-label="Visit counts" className="kpi-row">
         {cards.map((c) => (
           <button
             key={c.id}

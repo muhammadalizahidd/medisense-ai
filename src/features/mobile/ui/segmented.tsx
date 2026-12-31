@@ -39,7 +39,11 @@ export function AppSegmented<T extends string>({
       aria-label={label}
       onKeyDown={arrowKeys}
       data-app-seg
-      className="grid h-11 auto-cols-fr grid-flow-col rounded-full bg-sunken p-1"
+      className={cn(
+        "h-11 rounded-full bg-sunken p-1",
+        // Equal quarters cut off the longer labels, so four or more share the width by label.
+        items.length > 3 ? "flex *:flex-auto" : "grid auto-cols-fr grid-flow-col",
+      )}
     >
       {items.map((i) => {
         const on = value === i.id;

@@ -343,11 +343,7 @@ export function KpiCards({ items, bare = false }: { items: Kpi[]; bare?: boolean
     />
   ));
   // `bare` hands the cards to a grid of the caller's own (a page with five figures, say).
-  return bare ? (
-    cards
-  ) : (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{cards}</div>
-  );
+  return bare ? cards : <div className="kpi-row">{cards}</div>;
 }
 
 function Swatch({ className }: { className: string }) {

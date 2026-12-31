@@ -40,8 +40,7 @@ import { pageAccessFor } from "@/lib/permissions/pages";
 import { relativeTime, shortDate } from "@/lib/live/time";
 import type { UserAccountDto, UserControlDto, UserKind, UserStatus } from "@/lib/live/types";
 import { adminPagesFor } from "@/lib/navigation";
-import { RolesPermissions } from "./roles-permissions";
-import { roleIcon } from "./roles-grid";
+import { RolesPermissions, type RoleDraft } from "./roles-permissions";
 import { EmptyNote, ErrorNote, LiveBadge, Skeleton } from "./bits";
 
 /** The roles an account can hold, for chips, pickers and the effective-permissions list. */
@@ -80,6 +79,7 @@ export function UserControl({
 function RoleManager({ heldApps }: { heldApps: readonly string[] }) {
   const rolesResource = useResource<RolesDto>("/api/care/roles", (e) => e.type === "care");
   const roleList = rolesResource.data?.roles ?? [];
+  const [draft, setDraft] = useState<RoleDraft | null>(null);
   return (
     <RolesContext.Provider value={roleList}>
       <PageHeader
@@ -93,6 +93,8 @@ function RoleManager({ heldApps }: { heldApps: readonly string[] }) {
       ) : (
         <RolesPermissions
           roles={roleList}
+          draft={draft}
+          onDraft={setDraft}
           loading={rolesResource.loading && !rolesResource.data}
           onChanged={rolesResource.reload}
           creating={false}
@@ -128,6 +130,8 @@ function AccountControl() {
   const [tab, setTab] = useTab(tabs, "staff");
   const [creating, setCreating] = useState(false);
   const [creatingRole, setCreatingRole] = useState(false);
+  // Held here so unsaved switches are still there after a look at another tab.
+  const [draft, setDraft] = useState<RoleDraft | null>(null);
   const [transferring, setTransferring] = useState(false);
   const waiting = count((u) => u.status === "Must set password" || u.status === "Never signed in");
 
@@ -138,9 +142,9 @@ function AccountControl() {
         title="Users and roles"
         description="Staff logins: who can sign in, and what each person is responsible for."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <LiveBadge />
-            <Button onClick={() => setTransferring(true)}>
+            <Button variant="ghost" onClick={() => setTransferring(true)}>
               <ArrowRightLeft className="size-4" aria-hidden="true" />
               Transfer Super Admin
             </Button>
@@ -151,13 +155,12 @@ function AccountControl() {
                 New role
               </Button>
             )}
-            <Button
-              variant={tab === "roles" ? undefined : "primary"}
-              onClick={() => setCreating(true)}
-            >
-              <UserPlus className="size-4" aria-hidden="true" />
-              Create user
-            </Button>
+            {tab !== "roles" && (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <UserPlus className="size-4" aria-hidden="true" />
+                Create user
+              </Button>
+            )}
           </div>
         }
       />
@@ -169,32 +172,49 @@ function AccountControl() {
           <Skeleton className="h-96" />
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
-          <MetricBand
-            label="Account figures"
-            // People by responsibility, one card per role from the roles list (never a name in
-            // code), between the Super Admin and those still to sign in.
-            metrics={[
-              {
-                label: "Super Admin",
-                value: data?.superAdmins ?? 0,
-                caption: "One for the whole platform",
-                icon: ShieldCheck,
-              },
-              ...roleList.slice(0, 6).map((r) => ({
-                label: r.name,
-                value: r.memberCount,
-                icon: roleIcon(r.permissions),
-              })),
-              {
-                label: "Still to sign in",
-                value: waiting,
-                caption: "Never signed in or must set a password",
-                tone: "watch" as const,
-                flagged: waiting > 0,
-              },
-            ]}
-          />
+        <div className="flex flex-col gap-4">
+          {/* Roles is a place to work, so its editor starts straight under the tabs. */}
+          {tab !== "roles" && (
+            <MetricBand
+              label="Account figures"
+              metrics={[
+                {
+                  label: "Office staff",
+                  value: count((u) => u.kind === "Office staff"),
+                  caption: "with a login",
+                  icon: Briefcase,
+                  onSelect: () => setTab("staff"),
+                },
+                {
+                  label: "Therapists",
+                  value: count((u) => u.kind === "Therapist"),
+                  caption: "with a login",
+                  icon: Stethoscope,
+                  onSelect: () => setTab("therapists"),
+                },
+                {
+                  label: "Roles",
+                  value: roleList.length,
+                  caption: "to give to office staff",
+                  icon: ShieldCheck,
+                  onSelect: () => setTab("roles"),
+                },
+                {
+                  label: "Still to sign in",
+                  value: waiting,
+                  caption: "or set a password",
+                  icon: KeyRound,
+                  tone: "watch",
+                },
+                {
+                  label: "Deactivated",
+                  value: count((u) => u.status === "Deactivated"),
+                  caption: "can't sign in",
+                  icon: UserX,
+                },
+              ]}
+            />
+          )}
           <div>
             <Tabs label="Accounts" tabs={tabs} value={tab} onChange={setTab} />
             {tabs.map((t) => (
@@ -205,6 +225,10 @@ function AccountControl() {
                   ) : (
                     <RolesPermissions
                       roles={roleList}
+                      users={users}
+                      draft={draft}
+                      onDraft={setDraft}
+                      onTherapists={() => setTab("therapists")}
                       loading={rolesResource.loading && !rolesResource.data}
                       creating={creatingRole}
                       onCreatingChange={setCreatingRole}
@@ -335,10 +359,7 @@ function AccountTable({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3">
-        <span className="mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
-          Filter
-        </span>
+      <div className="flex flex-wrap items-center gap-2">
         <div className="w-52 flex-none">
           <MultiSelect aria-label="Status" className="h-9" value={status} onChange={setStatus}>
             <option value="">Any status</option>
@@ -1200,6 +1221,7 @@ function ActiveSheet({
 
 /** Hands the single Super Admin role to another active office-staff account. */
 function TransferSheet({ users, onClose }: { users: UserAccountDto[]; onClose: () => void }) {
+  const roleList = useRoles();
   const eligible = users.filter(
     (u) => u.kind === "Office staff" && u.status === "Active" && !u.isSelf,
   );
@@ -1254,7 +1276,7 @@ function TransferSheet({ users, onClose }: { users: UserAccountDto[]; onClose: (
         <p className="rounded-control border border-border bg-sunken p-3 text-small text-ink-700">
           You lose Super Admin straight away.{" "}
           {keeps.length
-            ? `You keep: ${keeps.join(", ")}.`
+            ? `You keep: ${keeps.map((k) => roleList.find((r) => r.key === k)?.name ?? k).join(", ")}.`
             : "You keep no other responsibilities, so you will have no permissions until the new Super Admin gives you some."}
         </p>
         <fieldset className="flex flex-col gap-2">
@@ -1286,7 +1308,11 @@ function TransferSheet({ users, onClose }: { users: UserAccountDto[]; onClose: (
                   <span className="min-w-0">
                     <span className="block text-small font-semibold text-ink-900">{u.name}</span>
                     <span className="block text-caption text-ink-500">
-                      {u.staffRoles.length ? u.staffRoles.join(", ") : "No responsibilities yet"}
+                      {u.staffRoles.length
+                        ? u.staffRoles
+                            .map((k) => roleList.find((r) => r.key === k)?.name ?? k)
+                            .join(", ")
+                        : "No responsibilities yet"}
                     </span>
                   </span>
                 </label>

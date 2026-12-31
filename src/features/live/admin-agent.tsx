@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { IconBadge, type BadgeTone } from "@/features/mobile/phone-frame";
 import { cn } from "@/lib/cn";
@@ -87,7 +88,7 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
         className={cn("flex flex-wrap items-end justify-between gap-4", embedded && "sr-only")}
       >
         <div>
-          <h1 className="type-display text-h1 text-ink-900">Work agent</h1>
+          <PageTitle className="type-display text-h1 text-ink-900">Work agent</PageTitle>
           <p className="mt-1 max-w-180 text-small text-ink-700">
             Ask about intake, allocation, scheduling, funding, billing or today&apos;s priorities.
             Answers come from live records and approved sources; any change is shown as a proposal
@@ -115,7 +116,7 @@ export function AdminAgent({ embedded = false }: { embedded?: boolean }) {
         {!d ? (
           <div className="mt-4 h-24 animate-pulse rounded-card bg-sunken" />
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="kpi-row mt-4">
             {d.briefing.map((b) => (
               <Link
                 key={b.label}

@@ -33,7 +33,7 @@ function View({ state }: { state: FlowState }) {
   const [key, setKey] = useState<MessageKey>("received");
   const waiting = messagesToCheck(state);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <FlowHeader
         title="Message templates"
         sub="What we write to the people who refer, and to the patient or family, as a referral moves. No email or text service is connected yet, so nothing is sent."

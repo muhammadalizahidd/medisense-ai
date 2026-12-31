@@ -1,9 +1,12 @@
 "use client";
 
+import { Clock3, ListChecks, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/sheet";
+import { StageCard } from "@/components/ui/stage-card";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/cn";
 import { useNow, useResource } from "@/lib/live/client";
@@ -233,22 +236,33 @@ export function CloseOffPage() {
   return (
     <div className="flex flex-col gap-4">
       <header>
-        <h1 className="text-title font-bold text-ink-900">To close off</h1>
+        <PageTitle className="text-title font-bold text-ink-900">To close off</PageTitle>
         <p className="text-small text-ink-500">
           Record what happened at each past visit · within 2 business days
         </p>
       </header>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          [rows.length, "visits to close off"],
-          [late.length, "late · more than 2 business days"],
-          [due.length, "due today or tomorrow"],
-        ].map(([n, l]) => (
-          <div key={l} className="rounded-card border border-border bg-surface p-4">
-            <p className="text-h2 font-bold text-ink-900">{n}</p>
-            <p className="text-small text-ink-500">{l}</p>
-          </div>
-        ))}
+      <div className="kpi-row">
+        <StageCard
+          icon={ListChecks}
+          label="To close off"
+          value={rows.length}
+          sub="past visits"
+          tone="available"
+        />
+        <StageCard
+          icon={TriangleAlert}
+          label="Late"
+          value={late.length}
+          sub="more than 2 business days"
+          tone="over"
+        />
+        <StageCard
+          icon={Clock3}
+          label="Due"
+          value={due.length}
+          sub="today or tomorrow"
+          tone="watch"
+        />
       </div>
       {rows.length === 0 ? (
         <EmptyNote title="Every past visit is closed off." />

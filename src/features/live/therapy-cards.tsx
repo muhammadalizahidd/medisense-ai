@@ -59,7 +59,7 @@ export function TherapyTypeCards({
       .map(([name, count]) => ({ id: name, name, count, Icon: therapyIcon(name) })),
   ];
   return (
-    <section aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <section aria-label={label} data-many={cards.length > 6 || undefined} className="kpi-row">
       {cards.map((c) => {
         const on = value === c.id;
         return (

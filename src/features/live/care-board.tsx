@@ -1,8 +1,18 @@
 "use client";
 
-import { CalendarPlus, ChevronRight, FileText, Landmark, Search } from "lucide-react";
+import {
+  CalendarPlus,
+  ChevronRight,
+  FileText,
+  Hourglass,
+  Landmark,
+  Search,
+  UserPlus,
+  UserRoundSearch,
+  UsersRound,
+} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MetricBand } from "@/components/ui/metric-band";
 import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { SortTh, useSort } from "@/components/ui/sort";
@@ -23,7 +33,8 @@ import { Sheet } from "@/components/ui/sheet";
 /** The figure cards double as the filter: a stage, patients added this week, or everyone. */
 type Filter = "all" | ClientStage | "week";
 
-export function CareBoard() {
+/** `strip` sits between the figures and the list. */
+export function CareBoard({ strip }: { strip?: ReactNode }) {
   const { data, error, loading, reload } = useResource<{ clients: ClientSummaryDto[] }>(
     "/api/care/clients",
     (event) => event.type === "care",
@@ -103,20 +114,22 @@ export function CareBoard() {
               label: "Needs a therapist",
               value: count("Needs a therapist"),
               tone: "over",
-              flagged: count("Needs a therapist") > 0,
+              icon: UserRoundSearch,
             },
             {
               id: "Waiting for therapist",
               label: "Waiting for therapist",
               value: count("Waiting for therapist"),
+              tone: "watch",
+              icon: Hourglass,
             },
-            { id: "Active", label: "Active", value: count("Active") },
             {
               id: "week",
               label: "Added this week",
+              icon: UserPlus,
               value: clients.filter((c) => new Date(c.createdAt).getTime() > weekAgo).length,
             },
-            { id: "all", label: "All patients", value: clients.length },
+            { id: "all", label: "All patients", icon: UsersRound, value: clients.length },
           ] as const
         ).map(({ id, ...m }) => ({
           ...m,
@@ -127,91 +140,83 @@ export function CareBoard() {
         }))}
       />
 
-      <div className="mt-4 mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-small font-semibold text-ink-900">
-            {filter === "all" ? "All patients" : filter === "week" ? "Added this week" : filter}
-          </p>
-          <label className="flex h-10 w-80 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
-            <Search className="size-4 text-ink-500" aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search patients"
-              placeholder="Search name, MRN, phone or therapy"
-              className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
-            />
-          </label>
+      {strip}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-9 w-72 max-w-full items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
+          <Search className="size-4 text-ink-500" aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search patients"
+            placeholder="Name, MRN, phone or therapy"
+            className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
+          />
+        </label>
+        <div className="w-36 flex-none">
+          <MultiSelect
+            aria-label="Patient status"
+            className="h-9"
+            value={status}
+            onChange={setStatus}
+          >
+            <option value="">Any status</option>
+            {participantStatuses.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </MultiSelect>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <span className="mr-1 text-caption font-semibold tracking-wide text-ink-500 uppercase">
-            Filter
-          </span>
-          <div className="w-40 flex-none">
-            <MultiSelect
-              aria-label="Patient status"
-              className="h-9"
-              value={status}
-              onChange={setStatus}
-            >
-              <option value="">Any status</option>
-              {participantStatuses.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </MultiSelect>
-          </div>
-          <div className="w-56 flex-none">
-            <MultiSelect aria-label="Service" className="h-9" value={service} onChange={setService}>
-              <option value="">Any service</option>
-              {services.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </MultiSelect>
-          </div>
-          <div className="w-48 flex-none">
-            <MultiSelect
-              aria-label="Clinician"
-              className="h-9"
-              value={clinician}
-              onChange={setClinician}
-            >
-              <option value="">Any clinician</option>
-              {clinicians.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </MultiSelect>
-          </div>
+        <div className="w-44 flex-none">
+          <MultiSelect aria-label="Service" className="h-9" value={service} onChange={setService}>
+            <option value="">Any service</option>
+            {services.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </MultiSelect>
+        </div>
+        <div className="w-40 flex-none">
+          <MultiSelect
+            aria-label="Clinician"
+            className="h-9"
+            value={clinician}
+            onChange={setClinician}
+          >
+            <option value="">Any clinician</option>
+            {clinicians.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </MultiSelect>
+        </div>
+        <button
+          type="button"
+          aria-pressed={incomplete}
+          onClick={() => setIncomplete(!incomplete)}
+          className={cn(
+            "h-9 cursor-pointer rounded-control border px-3 text-small font-medium",
+            incomplete
+              ? "border-accent-fill bg-accent-tint text-accent"
+              : "border-border-strong bg-surface text-ink-700 hover:bg-canvas",
+          )}
+        >
+          Missing information
+        </button>
+        {filtering && (
           <button
             type="button"
-            aria-pressed={incomplete}
-            onClick={() => setIncomplete(!incomplete)}
-            className={cn(
-              "h-9 cursor-pointer rounded-control border px-3 text-small font-medium",
-              incomplete
-                ? "border-accent-fill bg-accent-tint text-accent"
-                : "border-border-strong bg-surface text-ink-700 hover:bg-canvas",
-            )}
+            onClick={() => {
+              setStatus([]);
+              setService([]);
+              setClinician([]);
+              setIncomplete(false);
+            }}
+            className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
           >
-            Missing information
+            Clear filters
           </button>
-          {filtering && (
-            <button
-              type="button"
-              onClick={() => {
-                setStatus([]);
-                setService([]);
-                setClinician([]);
-                setIncomplete(false);
-              }}
-              className="h-9 cursor-pointer px-2 text-small font-semibold text-accent"
-            >
-              Clear filters
-            </button>
-          )}
-          <span className="ml-auto text-caption text-ink-500">
-            Showing {rows.length} of {clients.length}
-          </span>
-        </div>
+        )}
+        <span className="ml-auto text-caption text-ink-500">
+          {rows.length} of {clients.length}
+        </span>
       </div>
 
       <TableFrame>

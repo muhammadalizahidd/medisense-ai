@@ -78,7 +78,7 @@ export function QueueFilters({
         placeholder={placeholder}
         value={f.query}
         onChange={(e) => f.setQuery(e.target.value)}
-        className="w-64 max-w-full"
+        className="w-44 max-w-full max-sm:w-full"
       />
       {!hide.includes("program") && (
         <MultiSelect

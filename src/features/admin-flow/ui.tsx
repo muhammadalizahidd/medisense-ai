@@ -15,7 +15,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ProgramTag } from "@/components/ui/care-tags";
+import { PageTitle, toneTile } from "@/components/ui/page-title";
 import { cn } from "@/lib/cn";
+import type { PageTone } from "@/lib/page-look";
 import type { Actor } from "@/lib/admin-flow/actions";
 import type { Channel, FlowState, Pill, Program } from "@/lib/admin-flow/types";
 import { useFlow } from "./use-flow";
@@ -42,10 +44,10 @@ export function FlowScreen({
     );
   return (
     <div role="status" aria-label="Loading" className="space-y-4">
-      <div className="h-16 w-80 animate-pulse rounded-card bg-sunken" />
-      <div className="grid grid-cols-5 gap-3">
+      <div className="h-14 w-80 animate-pulse rounded-card bg-sunken" />
+      <div className="kpi-row">
         {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-card bg-sunken" />
+          <div key={i} className="h-19 animate-pulse rounded-card bg-sunken" />
         ))}
       </div>
       <div className="h-96 animate-pulse rounded-card bg-sunken" />
@@ -81,7 +83,11 @@ export function FlowHeader({
         )}
         <div className="flex flex-wrap items-center gap-3">
           {leading}
-          <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+          {leading ? (
+            <h1 className="text-h1-compact font-bold text-ink-900">{title}</h1>
+          ) : (
+            <PageTitle>{title}</PageTitle>
+          )}
         </div>
         {sub && <div className="mt-1 text-body text-ink-700">{sub}</div>}
       </div>
@@ -201,12 +207,17 @@ export function Chip({
 
 /** A panel: surface, hairline edge, no resting shadow. */
 export function Panel({
+  icon: Icon,
+  tone = "teal",
   title,
   aside,
   children,
   className,
   pad = true,
 }: {
+  /** Shown on a coloured tile before the title. */
+  icon?: LucideIcon;
+  tone?: PageTone;
   title?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
@@ -216,8 +227,21 @@ export function Panel({
   return (
     <section className={cn("rounded-card border border-border bg-surface", className)}>
       {title && (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-          <h2 className="text-section font-semibold text-ink-900">{title}</h2>
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+          <h2 className="flex min-w-0 items-center gap-2.5 text-section font-semibold text-ink-900">
+            {Icon && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "inline-flex size-8 flex-none items-center justify-center rounded-control",
+                  toneTile[tone],
+                )}
+              >
+                <Icon className="size-4.5" />
+              </span>
+            )}
+            {title}
+          </h2>
           {aside}
         </div>
       )}

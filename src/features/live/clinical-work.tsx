@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
@@ -42,7 +43,9 @@ export function ClinicalWork() {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1-compact font-bold tracking-tight text-ink-900">Clinical work</h1>
+        <PageTitle className="text-h1-compact font-bold tracking-tight text-ink-900">
+          Clinical work
+        </PageTitle>
         <div className="flex flex-wrap items-center gap-3">
           <Button
             disabled={!exportRows?.rows.length}

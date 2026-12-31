@@ -15,6 +15,7 @@ import {
 import { slotLabel, therapistVisitLink, todayInput } from "@/lib/live/time";
 import { nextAptRef } from "./apt-ref";
 import { collections } from "./db";
+import { keepDischarge } from "./discharge";
 import { UserFacingError } from "./http";
 import {
   accountEmailFor,
@@ -326,7 +327,7 @@ export async function acceptFromIntake(
         await db.clients.updateOne(
           { _id: linkedId },
           {
-            $push: { needs: { $each: finalFresh } },
+            $push: { needs: { $each: finalFresh }, ...keepDischarge(existing) },
             $set: {
               mrn,
               discharged: null,

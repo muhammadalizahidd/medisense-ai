@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Ban, Check, MessageSquareX, Phone, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
@@ -59,15 +60,15 @@ function List({ state }: { state: FlowState }) {
   const nothing = open.filter((t) => !textNeedsFix(t.reason));
   const selected = state.texts.find((t) => t.id === sel) ?? fix[0] ?? nothing[0];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Failed texts</h1>
+        <PageTitle>Failed texts</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           Confirmations, reminders and replies that didn&apos;t reach the family, and what each one
           held up.
         </p>
       </header>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-5 py-3.5 text-small font-semibold text-ink-900">
+      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-2.5 text-small font-semibold text-ink-900">
         <span className="flex items-center gap-2">
           <AlertTriangle className="size-4 text-over" aria-hidden="true" />
           {fix.length} number{fix.length === 1 ? "" : "s"} to fix
@@ -82,7 +83,7 @@ function List({ state }: { state: FlowState }) {
         </span>
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <QueueFilters
             state={state}
             f={f}

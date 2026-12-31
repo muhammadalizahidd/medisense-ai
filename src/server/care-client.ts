@@ -15,7 +15,7 @@ export async function clientHome(user: UserDoc): Promise<ClientHomeDto> {
     db.therapists.find({}, { projection: { name: 1 } }).toArray(),
     db.appointments.find({ clientId: client._id }).sort({ start: 1 }).toArray(),
     db.conversations.find({ clientId: client._id }).toArray(),
-    patientProgress(client._id),
+    patientProgress(client),
   ]);
   const names = nameMap(team);
   const series = seriesLookup(visits);

@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { PortalDto } from "@/lib/live/portal";
-import { mustScopeAction, scopeAllows, scopePortal } from "./family";
+import type { HistoryDto, PortalDto } from "@/lib/live/portal";
+import { mustScopeAction, scopeAllows, scopeHistory, scopePortal } from "./family";
 import type { UserDoc } from "./models";
 
 const user = (scope: string[] | null): UserDoc => ({
@@ -93,5 +93,45 @@ describe("family access scope", () => {
     for (const type of ["booking", "change", "cancel", "pick"])
       expect(() => mustScopeAction(user(["Documents"]), type)).toThrow(/Appointments/);
     expect(() => mustScopeAction(parent, "identity")).toThrow(/Only the patient/);
+  });
+});
+
+describe("a linked person's view of the history", () => {
+  const therapy = {
+    id: "n",
+    about: "Falls at home",
+    discharge: { at: "", reason: "Goals met", advice: "Keep walking" },
+    goals: [{ id: "g" }],
+    plans: [{ id: "p" }],
+    visits: [appt("Home"), appt("Telehealth")],
+    documents: [{ id: "d" }],
+  };
+  const history = {
+    therapies: [therapy],
+    other: { visits: [appt("Home")], documents: [{ id: "o" }] },
+    sent: [{ name: "u" }],
+  } as unknown as HistoryDto;
+
+  it("is whole on the patient's own account", () => {
+    expect(scopeHistory(user(null), history)).toBe(history);
+  });
+
+  it("holds back every part that wasn't shared", () => {
+    const seen = scopeHistory(user(["Appointments"]), history);
+    expect(seen.therapies[0]).toMatchObject({
+      about: "",
+      discharge: null,
+      goals: [],
+      plans: [],
+      documents: [],
+    });
+    expect(seen.therapies[0]?.visits).toHaveLength(2);
+    expect(seen.other.documents).toEqual([]);
+    expect(seen.sent).toEqual([]);
+    expect(scopeHistory(user(["Telehealth"]), history).therapies[0]?.visits).toHaveLength(1);
+  });
+
+  it("drops a therapy with nothing left to show", () => {
+    expect(scopeHistory(user(["Messages"]), history).therapies).toEqual([]);
   });
 });

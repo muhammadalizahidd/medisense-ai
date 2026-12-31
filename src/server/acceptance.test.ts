@@ -290,6 +290,25 @@ describe("accepting a referral", () => {
     expect(rows("users")).toHaveLength(0);
   });
 
+  it("keeps the last discharge when a patient comes back", async () => {
+    const left = { at: new Date(), reason: "Goals met", byName: "Sam", advice: "Keep walking" };
+    const needs = [{ id: "old", discipline: "Occupational Therapy", status: "completed" }];
+    const known = {
+      _id: new ObjectId(),
+      name: "Tess Sample",
+      needs,
+      userId: new ObjectId(),
+      discharged: left,
+    };
+    const { r, state } = setup({ liveClientId: known._id.toHexString() });
+    seed("clients", known);
+    await acceptPatient(admin, state, r, { type: "referral.decide" });
+    const back = rows<ClientDoc>("clients")[0];
+    expect(back?.discharged).toBeNull();
+    expect(back?.pastDischarges).toEqual([left]);
+    expect(back?.needs).toHaveLength(2);
+  });
+
   it("stops for a possible duplicate, a withdrawn referral and the wrong role", async () => {
     const dup = setup({ pills: [{ label: "Possible duplicate", tone: "over" }] });
     const decide = { type: "referral.decide" };

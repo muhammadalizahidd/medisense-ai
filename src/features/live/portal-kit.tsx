@@ -21,7 +21,22 @@ import type { PortalAppointment } from "@/lib/live/portal";
 /** Parts every page of the patient portal shares. */
 
 export type View =
-  "home" | "family" | "visits" | "care" | "documents" | "messages" | "requests" | "account";
+  | "home"
+  | "family"
+  | "visits"
+  | "care"
+  | "history"
+  | "documents"
+  | "messages"
+  | "requests"
+  | "account";
+
+/** Opens the history, or one therapy in it. The address changes, so Back and links work. */
+export function openHistory(therapy?: string) {
+  const query = therapy ? `?therapy=${encodeURIComponent(therapy)}` : "";
+  window.history.pushState(null, "", `/patient/history${query}`);
+  window.scrollTo({ top: 0 });
+}
 
 /** Opens a page; for Messages, the chat to open can be named. */
 export type Go = (view: View, chat?: string) => void;

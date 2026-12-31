@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Check, FileText } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ratedCopm } from "@/lib/live/ot-flow";
@@ -153,7 +154,18 @@ export function PlanVersions({ p }: { p: PlanFullDto }) {
             <span className="text-ink-900">
               v{v.version} · {v.id === p.id ? "current" : v.state.toLowerCase()}
             </span>
-            <span className="text-ink-500">{v.signedAt ? dayOnly(v.signedAt) : "Not signed"}</span>
+            <span className="flex items-baseline gap-3 text-ink-500">
+              {v.signedAt ? dayOnly(v.signedAt) : "Not signed"}
+              {v.signedAt && (
+                <Link
+                  href={`/therapist/plans/${v.id}?tab=sharing`}
+                  className="font-semibold text-accent"
+                  aria-label={`Sharing for version ${v.version}`}
+                >
+                  Sharing
+                </Link>
+              )}
+            </span>
           </li>
         ))}
       </ul>

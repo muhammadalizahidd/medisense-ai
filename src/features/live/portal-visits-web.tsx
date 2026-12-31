@@ -373,6 +373,12 @@ function VisitDetail({
           <p className="text-ink-500">Asked {relativeTime(a.changeRequest.at)}</p>
         </div>
       )}
+      {a.summary && (
+        <>
+          <h3 className="mt-4 label-caps text-ink-700">Visit summary</h3>
+          <p className="mt-2 text-body whitespace-pre-line text-ink-900">{a.summary}</p>
+        </>
+      )}
       {!upcoming && last?.reason && (
         <p className="mt-3 rounded-card bg-sunken px-4 py-3 text-ink-900">{last.reason}</p>
       )}

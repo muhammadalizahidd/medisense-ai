@@ -9,9 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Sheet } from "@/components/ui/sheet";
 import { Tag } from "@/components/ui/tag";
 import { dischargeReasons } from "@/lib/live/catalogue";
-import { api } from "@/lib/live/client";
+import { api, useResource } from "@/lib/live/client";
+import { toggled } from "@/lib/filters";
 import { relativeTime, slotLabel } from "@/lib/live/time";
-import type { AppointmentDto } from "@/lib/live/types";
+import type { AppointmentDto, UnsharedPlansDto } from "@/lib/live/types";
 import { TextArea, Tick } from "./form-bits";
 
 const soapFields = [
@@ -322,13 +323,17 @@ export function DischargeSheet({
   const [signed, setSigned] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const unshared = useResource<UnsharedPlansDto>(`/api/care/clients/${clientId}/discharge`);
+  const hidden = unshared.data?.plans ?? [];
+  const others = unshared.data?.others ?? 0;
+  const [sharePlans, setSharePlans] = useState<string[]>([]);
 
   async function discharge() {
     setBusy(true);
     setError(null);
     try {
       await api(`/api/care/clients/${clientId}/discharge`, {
-        body: { reason, outcomes, outstandingRisks, advice, handover, signed },
+        body: { reason, outcomes, outstandingRisks, advice, handover, signed, sharePlans },
       });
       onDone();
       onClose();
@@ -385,13 +390,53 @@ export function DischargeSheet({
           hint="Shared with the patient in their app"
         />
         <TextArea label="Referrals and handover" value={handover} onChange={setHandover} rows={2} />
+        {hidden.length + others > 0 && (
+          <fieldset className="flex flex-col gap-2 rounded-card border border-border p-4">
+            <legend className="px-1 text-small font-semibold text-ink-900">
+              Plans {name.split(" ")[0]} hasn&apos;t seen
+            </legend>
+            {hidden.length > 0 && (
+              <p className="text-small text-ink-700">
+                Tick a plan to add it and all its goals to their history, or choose the goals on the
+                plan itself, which opens in a new tab.
+              </p>
+            )}
+            {hidden.map((x) => (
+              <div key={x.id} className="flex flex-col gap-1.5">
+                <Tick
+                  checked={sharePlans.includes(x.id)}
+                  onChange={() => setSharePlans((list) => toggled(list, x.id))}
+                >
+                  {x.service}, version {x.version} ({x.goals} {x.goals === 1 ? "goal" : "goals"})
+                </Tick>
+                <a
+                  href={`/therapist/plans/${x.id}?tab=sharing`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="self-start text-small font-semibold text-accent"
+                >
+                  Choose goals
+                </a>
+              </div>
+            ))}
+            {others > 0 && (
+              <p className="text-small text-ink-700">
+                {others} {others === 1 ? "plan belongs" : "plans belong"} to{" "}
+                {hidden.length ? "another therapist" : "the treating therapist"}, who can share{" "}
+                {others === 1 ? "it" : "them"} from the plan, now or later.
+              </p>
+            )}
+          </fieldset>
+        )}
         <ul className="list-disc pl-5 text-small text-ink-700">
           <li>
             {upcoming
               ? `${upcoming} upcoming ${upcoming === 1 ? "visit is" : "visits are"} cancelled by Medisense, with no charge.`
               : "There are no upcoming visits to cancel."}
           </li>
-          <li>Requests still waiting are withdrawn; services and plans are marked complete.</li>
+          <li>
+            Requests still waiting are withdrawn; services and signed plans are marked complete.
+          </li>
           <li>The referral is closed and everyone involved is told.</li>
         </ul>
         <Tick checked={signed} onChange={setSigned}>

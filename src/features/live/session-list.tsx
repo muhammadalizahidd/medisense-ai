@@ -244,7 +244,7 @@ export function SessionList({
             { id: "upcoming", label: "Upcoming" },
           ]}
         />
-        <div className="w-48">
+        <div className="w-38">
           <MultiSelect aria-label="Attendance" className="h-9" value={att} onChange={setAtt}>
             <option value="">Any attendance</option>
             {attendanceStates.map((s) => (
@@ -252,7 +252,7 @@ export function SessionList({
             ))}
           </MultiSelect>
         </div>
-        <div className="w-48">
+        <div className="w-38">
           <MultiSelect aria-label="Mode" className="h-9" value={mode} onChange={setMode}>
             <option value="">Any mode</option>
             {sessionModes.map((s) => (
@@ -260,7 +260,7 @@ export function SessionList({
             ))}
           </MultiSelect>
         </div>
-        <div className="w-52">
+        <div className="w-42">
           <MultiSelect
             aria-label="Therapy type"
             className="h-9"
@@ -273,13 +273,13 @@ export function SessionList({
             ))}
           </MultiSelect>
         </div>
-        <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
+        <label className="flex h-9 min-w-44 flex-1 items-center gap-2 rounded-control border border-border-strong bg-surface px-3 focus-within:shadow-focus">
           <Search className="size-4 text-ink-500" aria-hidden="true" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search sessions"
-            placeholder="Session, appointment, patient or MRN"
+            placeholder="Patient, MRN or session"
             className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-ink-500"
           />
           {q && (

@@ -5,6 +5,7 @@ import {
   docCategories,
   MAX_UPLOAD,
   uploadTypes,
+  type HistoryDto,
   type PortalAction,
   type PortalAppointment,
   type PortalDto,
@@ -17,8 +18,11 @@ import { practiceId } from "@/lib/admin-flow/live-visits";
 import { collections } from "./db";
 import { UserFacingError } from "./http";
 import { audit, notify, publish } from "./live";
-import type { AppointmentDoc, ClientDoc, UserDoc } from "./models";
+import type { AppointmentDoc, ClientDoc, Discharge, UserDoc } from "./models";
 import { insertTask } from "./operations";
+import { buildHistory } from "@/lib/live/portal-history";
+import { noteStatusOf } from "./dto";
+import { courseOver, goalResult, releasedAssessments, sharedPlans } from "./shared-plans";
 import { isFlowAction, portalFlow, portalFlowAction } from "./portal-visits";
 import { VISIT_KEY } from "./visits-live";
 
@@ -153,7 +157,11 @@ const calendarIdOf = (a: Pick<AppointmentDoc, "idempotencyKey">) =>
     : null;
 
 export async function portalView(u: UserDoc): Promise<PortalDto> {
-  const c = await clientOf(u);
+  return (await portalRecord(await clientOf(u))).view;
+}
+
+/** The portal and every plan shared so far, so the history reads the same record the portal does. */
+async function portalRecord(c: ClientDoc): Promise<{ view: PortalDto; plans: PortalPlan[] }> {
   const e = await extFor(c);
   const db = await collections();
   const now = Date.now();
@@ -238,6 +246,9 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         status === "Upcoming" &&
         Math.abs(a.start.getTime() - now) < 15 * 60_000,
       prep: prepFor(mode),
+      needId: a.needId ?? null,
+      // Only a signed note reaches the patient.
+      summary: a.note && ["Final", "Amended"].includes(noteStatusOf(a)) ? a.note.forPatient : "",
       changeRequest: status === "Upcoming" ? ch : null,
       events: events.sort((x, y) => x.at.localeCompare(y.at)),
     };
@@ -253,81 +264,54 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       confirmed: true,
       telehealthJoinOpen: false,
       prep: prepFor(v.mode),
+      needId: null,
+      summary: "",
       changeRequest: v.status === "Upcoming" ? (flow.changes.get(v.id) ?? null) : null,
       events: [],
     });
   appointments.sort((x, y) => x.start.localeCompare(y.start));
 
   /* Shared treatment plans (Module 21): only what the clinician shared. */
-  const plans = await db.plans.find({ clientId: c._id }).sort({ version: -1 }).toArray();
-  const exts = await db.db
-    .collection<{
-      _id: ObjectId;
-      state?: string;
-      sharing?: { shared: boolean; goalIds: string[] };
-      goals?: Record<
-        string,
-        { title?: string; unit?: string; type?: string; points?: { value: string; date: Date }[] }
-      >;
-      interventions?: {
-        id: string;
-        name: string;
-        home: { instructions: string; frequency: string } | null;
-        sessionsPerWeek: number;
-        minutes: number;
-      }[];
-    }>("planExt")
-    .find({ _id: { $in: plans.map((p) => p._id) } })
-    .toArray();
   const shared: PortalPlan[] = [];
-  for (const p of plans) {
-    const found = exts.find((y) => y._id.equals(p._id));
-    // A plan with no sharing choices on record (made outside the plan builder) is shared in full
-    // once it's approved; where the clinician chose what to share, that choice stands.
-    const x: (typeof exts)[number] | undefined =
-      found ??
-      (["Active", "Completed", "Closed"].includes(String(p.status))
-        ? {
-            _id: p._id,
-            sharing: { shared: true, goalIds: p.goals.map((g) => g.id) },
-            state: String(p.status),
-          }
-        : undefined);
-    if (!x?.sharing?.shared || ["Superseded", "Draft", "Pending Review"].includes(x.state ?? ""))
-      continue;
+  for (const { p, x, goals, state, current, endedAt } of await sharedPlans(c)) {
     const need = c.needs.find((n) => n.id === p.needId);
     const ack = e.acknowledgements.filter((a) => a.planId === p._id.toHexString()).at(-1);
     shared.push({
       id: p._id.toHexString(),
-      service: need?.support ?? need?.discipline ?? "Therapy",
-      clinician: tName(p.therapistId),
+      needId: p.needId,
+      current,
+      start: x?.startDate || (p.approved?.at ?? p.createdAt).toISOString(),
+      ended: endedAt?.toISOString() ?? null,
+      service: need?.support ?? p.support ?? "Therapy",
+      // Who signed it: the service may have another therapist by now.
+      clinician: current ? tName(p.therapistId) : p.therapistName || tName(p.therapistId),
       version: p.version,
       reviewDate: p.reviewDate ? String(p.reviewDate) : "",
-      state: x.state ?? String(p.status),
+      state,
       acknowledged: ack && ack.version === p.version ? ack.at.toISOString() : null,
-      precautions: p.precautions || c.precautions || "",
-      goals: p.goals
-        .filter((g) => x.sharing?.goalIds.includes(g.id))
-        .map((g) => {
-          const gx = x.goals?.[g.id];
-          const numeric = ["Numeric", "Time", "Frequency"].includes(gx?.type ?? "");
-          return {
-            id: g.id,
-            title: gx?.title ?? g.description,
-            description: g.description,
-            type: gx?.type ?? "",
-            unit: gx?.unit ?? "",
-            baseline: g.baseline,
-            current: g.current,
-            target: g.target,
-            points: numeric
-              ? (gx?.points ?? [])
-                  .filter((pt) => !Number.isNaN(Number(pt.value)))
-                  .map((pt) => ({ date: pt.date.toISOString(), value: Number(pt.value) }))
-              : [],
-          };
-        }),
-      activities: (x.interventions ?? [])
+      // An old safety instruction could be followed by mistake, so only a current plan carries one.
+      precautions: current ? p.precautions || c.precautions || "" : "",
+      goals: goals.map((g) => {
+        const gx = x?.goals?.[g.id];
+        const numeric = ["Numeric", "Time", "Frequency"].includes(gx?.type ?? "");
+        return {
+          id: g.id,
+          title: gx?.title ?? g.description,
+          description: g.description,
+          type: gx?.type ?? "",
+          unit: gx?.unit ?? "",
+          baseline: g.baseline,
+          current: g.current,
+          target: g.target,
+          result: goalResult(g, x),
+          points: numeric
+            ? (gx?.points ?? [])
+                .filter((pt) => !Number.isNaN(Number(pt.value)))
+                .map((pt) => ({ date: pt.date.toISOString(), value: Number(pt.value) }))
+            : [],
+        };
+      }),
+      activities: (x?.interventions ?? [])
         .filter((i) => i.home)
         .map((i) => ({
           id: i.id,
@@ -347,8 +331,9 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         })),
     });
   }
-  // A weekly check-in questionnaire for each shared plan, kept as the patient's own draft.
-  const questionnaires = shared.map((p) => {
+  const following = shared.filter((p) => p.current);
+  // A weekly check-in questionnaire for each plan being followed, kept as the patient's own draft.
+  const questionnaires = following.map((p) => {
     const q = e.questionnaires.find((x) => x.planId === p.id);
     return {
       id: q?.id ?? `q-${p.id}`,
@@ -384,6 +369,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     .collection<{
       _id: ObjectId;
       clientId: ObjectId;
+      needId?: string;
       type: string;
       version: number;
       sections: { title: string; text: string }[];
@@ -395,17 +381,20 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     .collection<{
       _id: ObjectId;
       clientId: ObjectId;
+      needId?: string;
       noteType: string;
       shares: { recipient: string; summary: string; at: Date }[];
     }>("clinicalDocs")
     .find({ clientId: c._id, "shares.recipient": "Participant" })
     .toArray();
+  const assessed = await releasedAssessments(c);
   const agreements = await db.agreements.find({ clientId: c._id }).toArray();
   const documents: PortalDto["documents"] = [
     ...reps.map((r) => {
       const rel = r.releases.filter((x) => x.recipient === "Participant").at(-1);
       return {
         id: `rep:${r._id.toHexString()}`,
+        needId: r.needId ?? null,
         title: r.type,
         kind: "Report",
         date: rel?.at.toISOString() ?? "",
@@ -422,6 +411,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         .filter((s) => s.recipient === "Participant")
         .map((s, i) => ({
           id: `doc:${d._id.toHexString()}:${i}`,
+          needId: d.needId ?? null,
           title: `Visit summary: ${s.summary.slice(0, 60)}${s.summary.length > 60 ? "…" : ""}`,
           kind: "Summary",
           date: s.at.toISOString(),
@@ -430,8 +420,26 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
           parts: [{ title: "", text: s.summary }],
         })),
     ),
+    ...assessed.flatMap((a) => {
+      if (!a.released) return [];
+      const id = `ass:${a._id.toHexString()}`;
+      return [
+        {
+          id,
+          needId: a.needId,
+          title: `${a.support} assessment`,
+          kind: "Assessment",
+          date: a.released.at.toISOString(),
+          version: "",
+          // Released before this list showed assessments: old ones shouldn't all arrive as new.
+          unread: !e.read.includes(id) && now - a.released.at.getTime() < 30 * DAY,
+          parts: [{ title: "", text: a.released.summary }],
+        },
+      ];
+    }),
     ...agreements.map((a) => ({
       id: `agr:${a._id.toHexString()}`,
+      needId: null,
       title: `Service agreement ${String((a as { ref?: string }).ref ?? "")}`.trim(),
       kind: "Agreement",
       date: ((a as { updatedAt?: Date }).updatedAt ?? new Date()).toISOString(),
@@ -481,7 +489,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
         tab: "me",
       })),
   ];
-  for (const p of shared)
+  for (const p of following)
     if (!p.acknowledged)
       actions.push({
         kind: "Plan",
@@ -521,7 +529,8 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     scope: l.scope ?? [],
   }));
 
-  return {
+  const view: PortalDto = {
+    discharge: c.discharged ? dischargeDto(c.discharged) : null,
     profile: {
       mrn: c.mrn ?? "",
       legalName: c.name,
@@ -595,7 +604,7 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
     offers: flow.offers,
     questions: flow.questions,
     updates: flow.updates,
-    plans: shared,
+    plans: following,
     questionnaires,
     documents,
     uploads: e.uploads.map((x) => ({ ...x, at: x.at.toISOString() })).reverse(),
@@ -618,6 +627,51 @@ export async function portalView(u: UserDoc): Promise<PortalDto> {
       .reverse()
       .slice(0, 30),
   };
+  return { view, plans: shared };
+}
+
+/** What the patient is told: never the outstanding risks or the handover to other staff. */
+const dischargeDto = (d: Discharge) => ({
+  at: d.at.toISOString(),
+  reason: d.reason,
+  advice: d.advice ?? "",
+});
+
+/** Every course of care the patient has had, grouped from the same record the portal shows. */
+export async function portalHistory(u: UserDoc): Promise<HistoryDto> {
+  const c = await clientOf(u);
+  const { audit: log } = await collections();
+  const [{ view, plans }, logged] = await Promise.all([
+    portalRecord(c),
+    log.find({ clientId: c._id, action: /^Discharged: / }).toArray(),
+  ]);
+  const kept = [...(c.pastDischarges ?? []), ...(c.discharged ? [c.discharged] : [])];
+  // Coming back used to erase the discharge; the activity log still has its date and reason.
+  const lost = logged.filter(
+    (l) => !kept.some((d) => Math.abs(d.at.getTime() - l.at.getTime()) < 10 * 60_000),
+  );
+  return buildHistory({
+    needs: c.needs.map((n) => ({
+      id: n.id,
+      service: n.support ?? n.discipline,
+      discipline: n.discipline,
+      about: n.concern ?? "",
+      openedAt: n.openedAt?.toISOString() ?? null,
+      over: courseOver(c, n.id),
+    })),
+    plans,
+    visits: view.appointments.filter((a) => a.status !== "Upcoming"),
+    documents: view.documents,
+    discharges: [
+      ...kept.map(dischargeDto),
+      ...lost.map((l) => ({
+        at: l.at.toISOString(),
+        reason: l.action.replace(/^Discharged: /, ""),
+        advice: "",
+      })),
+    ],
+    sent: view.uploads,
+  });
 }
 
 /* ------------------------------------------------------------------ actions */

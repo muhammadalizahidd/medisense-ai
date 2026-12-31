@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Bell, CalendarPlus } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { SortTh, useSort } from "@/components/ui/sort";
@@ -18,7 +19,7 @@ import { addBusinessDays, dayShort } from "@/lib/admin-flow/time";
 import { type FlowState } from "@/lib/admin-flow/types";
 import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act } from "./use-flow";
-import { Footnote, FlowScreen, Initials, StageCard, td, th } from "./ui";
+import { Footnote, FlowScreen, Initials, td, th } from "./ui";
 
 export function CloseOff() {
   return <FlowScreen>{(state) => <List state={state} />}</FlowScreen>;
@@ -55,39 +56,36 @@ function List({ state }: { state: FlowState }) {
   const [sel, setSel] = useState(rows[0]?.therapist.id ?? "");
   const selected = rows.find((r) => r.therapist.id === sel) ?? rows[0];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Visits to close off</h1>
+        <PageTitle>Visits to close off</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           Visits that have passed but haven&apos;t been marked as attended, did not attend or
           cancelled, by therapist.
         </p>
       </header>
-      <div className="grid gap-3 md:grid-cols-3">
-        <StageCard
-          icon={Bell}
-          label="1 business day late"
-          value=""
-          sub="Over the 2-day limit. The therapist gets an automatic reminder in Tasks and notifications."
-          tone="available"
-        />
-        <StageCard
-          icon={AlertTriangle}
-          label="3 business days late"
-          value=""
-          sub="The row turns amber here. Admin sends a reminder or books catch-up time."
-          tone="watch"
-        />
-        <StageCard
-          icon={AlertTriangle}
-          label="5 business days late"
-          value=""
-          sub={`${leadOf(state)}, the clinical lead, is told.`}
-          tone="over"
-        />
-      </div>
+      <ol className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-3 text-small text-ink-700">
+        <li className="flex items-center gap-2">
+          <Bell className="size-4 flex-none text-available" aria-hidden="true" />
+          <span>
+            <b className="text-ink-900">1 business day late:</b> automatic reminder
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          <AlertTriangle className="size-4 flex-none text-watch" aria-hidden="true" />
+          <span>
+            <b className="text-ink-900">3 days late:</b> admin reminds or books catch-up time
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          <AlertTriangle className="size-4 flex-none text-over" aria-hidden="true" />
+          <span>
+            <b className="text-ink-900">5 days late:</b> {leadOf(state)}, the clinical lead, is told
+          </span>
+        </li>
+      </ol>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <QueueFilters state={state} f={f} hide={["program"]} placeholder="Therapist" />
             <MultiSelect

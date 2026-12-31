@@ -47,6 +47,7 @@ import {
   type YesNo,
 } from "./form-fields";
 import {
+  PartIcon,
   PARTS,
   STEPS,
   StepStrip,
@@ -802,7 +803,7 @@ export function IntakeForm({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div ref={card} className="@container rounded-card border border-border bg-surface">
         <div
           ref={strip}
@@ -1516,7 +1517,7 @@ export function IntakeForm({
                   {summary.map((x) => (
                     <SummaryRow
                       key={x.part}
-                      title={PARTS[x.part].label}
+                      part={x.part}
                       rows={x.rows}
                       gaps={gaps.filter((g) => g.part === x.part)}
                       onEdit={(field) => toStep(PARTS[x.part].step, field ?? `part-${x.part}`)}
@@ -1634,17 +1635,20 @@ function Heading({
   aside?: ReactNode;
   rule?: boolean;
   /** Where Edit on the review lands. */
-  part?: string;
+  part?: PartId | "safety";
 }) {
   return (
     <div
       data-field={part && `part-${part}`}
       className={cn(
         "mb-3 flex scroll-mt-[calc(var(--topbar-h)+16px)] flex-wrap items-center justify-between gap-3",
-        rule && "mt-7 border-t border-border pt-6",
+        rule && "mt-6 border-t border-border pt-5",
       )}
     >
-      <h3 className="text-section font-semibold text-ink-900">{children}</h3>
+      <h3 className="flex items-center gap-2.5 text-section font-semibold text-ink-900">
+        {part && <PartIcon part={part} />}
+        <span>{children}</span>
+      </h3>
       {aside}
     </div>
   );

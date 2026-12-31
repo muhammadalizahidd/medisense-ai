@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RuleMark } from "@/components/ai/provenance";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
@@ -220,7 +221,7 @@ export function ClinicalPage() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-title font-bold text-ink-900">Clinical</h1>
+          <PageTitle className="text-title font-bold text-ink-900">Clinical</PageTitle>
           <p className="mt-1 text-small text-ink-500">
             Assessments, sessions, plans, reviews, discharges and reports · your therapy only can be
             edited
@@ -243,10 +244,7 @@ export function ClinicalPage() {
         </div>
       </header>
 
-      <section
-        aria-label="Work types"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-      >
+      <section aria-label="Work types" className="kpi-row">
         {workTypes.map((t) => {
           const items = byType(t);
           const look = workLook[t];
@@ -959,7 +957,7 @@ function ClinicalSkeleton() {
   return (
     <div className="flex flex-col gap-5" role="status" aria-label="Loading Clinical">
       <Skeleton className="h-12 w-64" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="kpi-row">
         {Array.from({ length: 6 }, (_, i) => (
           <Skeleton key={i} className="h-24" />
         ))}

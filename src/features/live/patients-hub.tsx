@@ -20,7 +20,7 @@ export function PatientsHub() {
     <>
       <FlowHeader
         title="Patients"
-        sub="Everyone who has been approved, with their therapist and what comes next."
+        sub="Everyone approved, with their therapist and what comes next."
         actions={
           <>
             <LiveBadge />
@@ -33,8 +33,7 @@ export function PatientsHub() {
           </>
         }
       />
-      {canIntake && <NeedTherapistStrip />}
-      <CareBoard />
+      <CareBoard strip={canIntake && <NeedTherapistStrip />} />
     </>
   );
 }

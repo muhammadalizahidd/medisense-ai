@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { inputClass } from "@/components/ui/sheet";
@@ -93,15 +94,15 @@ function List({ state }: { state: FlowState }) {
   const approved = done.filter((r) => r.status === "approved").length;
   const declined = done.filter((r) => r.status === "declined").length;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Patient app requests</h1>
+        <PageTitle>Patient app requests</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           Changes families send from the patient app. Nothing changes in the record until admin
           approves it.
         </p>
       </header>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-5 py-3.5 text-small font-semibold text-ink-900">
+      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-2.5 text-small font-semibold text-ink-900">
         <span className="flex items-center gap-2">
           <Phone className="size-4 text-accent" aria-hidden="true" />
           Contact details: admin approves
@@ -116,7 +117,7 @@ function List({ state }: { state: FlowState }) {
         </span>
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <QueueFilters state={state} f={f} />
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full min-w-180 border-collapse text-small">

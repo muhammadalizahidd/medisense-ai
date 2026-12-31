@@ -3,14 +3,15 @@
 import {
   Clock,
   EyeOff,
+  History,
   House,
   Info,
   School,
   Send,
   Smile,
   Stethoscope,
-  Users,
   type LucideIcon,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -182,7 +183,7 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
   })();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {offerOut && r.offer && (
         <p className="rounded-card bg-watch-bg px-4 py-3 text-small font-semibold text-watch">
           An offer is with {offerTherapist?.name}, answer by {dayShort(r.offer.answerByD)}{" "}
@@ -449,7 +450,7 @@ export function Match({ state, r }: { state: FlowState; r: Referral }) {
 function PastOffers({ state, r }: { state: FlowState; r: Referral }) {
   if (!r.pastOffers?.length) return null;
   return (
-    <Panel title="Already asked">
+    <Panel icon={History} tone="violet" title="Already asked">
       <ul className="divide-y divide-border text-small">
         {r.pastOffers.map((o, i) => (
           <li key={i} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">

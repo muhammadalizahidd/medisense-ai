@@ -2,7 +2,6 @@
 
 import {
   Bell,
-  ChevronDown,
   CircleHelp,
   ClipboardList,
   FilePen,
@@ -12,6 +11,7 @@ import {
   Target,
   Users,
 } from "lucide-react";
+import { PageTitle } from "@/components/ui/page-title";
 import { SearchField } from "@/components/ui/search-field";
 import { useState } from "react";
 import { SortTh, useSort } from "@/components/ui/sort";
@@ -63,7 +63,7 @@ interface Row {
 const GROUPS = [
   { id: "remind", label: "Needs a reminder" },
   { id: "reminded", label: "Reminded" },
-  { id: "lead", label: "With the clinical lead" },
+  { id: "lead", label: "Lead told" },
   { id: "ok", label: "On track" },
 ] as const;
 type Group = (typeof GROUPS)[number]["id"];
@@ -176,15 +176,14 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
     { reports: 0, plans: 0, late: 0, tasks: 0 },
   );
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Clinical oversight</h1>
+        <PageTitle>Clinical</PageTitle>
         <p className="mt-1 text-body text-ink-700">
-          What&apos;s overdue in clinical work, by therapist. Read only for admin: remind, reassign
-          or escalate. Therapists do the clinical work.
+          What&apos;s overdue, by therapist. Remind, reassign or escalate.
         </p>
       </header>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="kpi-row">
         <StageCard
           icon={ShieldAlert}
           label="Open incidents"
@@ -232,49 +231,30 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
         />
       </div>
 
-      {incidents.length > 0 && (
+      {showIncidents && incidents.length > 0 && (
         <section
-          aria-label="Open incidents"
+          id="open-incidents"
+          aria-labelledby="open-incidents-title"
           className="overflow-hidden rounded-card border border-border bg-surface"
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
-            <ShieldAlert className="size-5 flex-none text-ink-500" aria-hidden="true" />
-            <div className="min-w-0 flex-1 basis-72">
-              <h2 className="flex flex-wrap items-center gap-2 text-body font-semibold text-ink-900">
-                {incidents.length} open incident{incidents.length === 1 ? "" : "s"}
-                {c.decisionToday > 0 && (
-                  <span className="rounded-tag bg-over-bg px-2 py-0.5 text-caption font-semibold text-over">
-                    {c.decisionToday} to decide today
-                  </span>
-                )}
-              </h2>
-              <p className="text-small text-ink-500">
-                Some NDIS reportable incidents must be notified within 24 hours.
-              </p>
-            </div>
-            <Button
-              aria-expanded={showIncidents}
-              aria-controls="open-incidents"
-              onClick={() => setShowIncidents((x) => !x)}
-            >
-              {showIncidents ? "Hide" : "Review"}
-              <ChevronDown
-                className={cn("size-4 transition-transform", showIncidents && "rotate-180")}
-                aria-hidden="true"
-              />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
+            <h2 id="open-incidents-title" className="text-section font-semibold text-ink-900">
+              Open incidents
+            </h2>
+            <p className="min-w-0 flex-1 text-small text-ink-500">
+              Some NDIS reportable incidents must be notified within 24 hours.
+            </p>
+            <Button size="sm" variant="ghost" onClick={() => setShowIncidents(false)}>
+              Hide
             </Button>
           </div>
-          {showIncidents && (
-            <ul id="open-incidents" className="divide-y divide-border border-t border-border">
-              {incidents.map((i) => (
-                <IncidentRow key={i.id} state={state} i={i} canDecide={canDecide} />
-              ))}
-            </ul>
-          )}
+          <ul className="divide-y divide-border border-t border-border">
+            {incidents.map((i) => (
+              <IncidentRow key={i.id} state={state} i={i} canDecide={canDecide} />
+            ))}
+          </ul>
         </section>
       )}
-
-      {opens("/care/records") && <WorkInProgress />}
 
       <div className="grid grid-cols-1 items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-w-0 rounded-card border border-border bg-surface">
@@ -285,6 +265,7 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
                 const n =
                   g.id === null ? rows.length : rows.filter((r) => r.status.group === g.id).length;
                 const on = g.id === null ? !group.length : group.includes(g.id);
+                if (!n && !on && g.id !== null) return null;
                 return (
                   <button
                     key={g.label}
@@ -306,10 +287,10 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
             </div>
             <SearchField
               label="Search therapists"
-              placeholder="Therapist or discipline"
+              placeholder="Find a therapist"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="ml-auto h-9 w-56 max-sm:w-full"
+              className="ml-auto h-9 w-44 max-sm:w-full"
             />
           </div>
           <div className="overflow-x-auto">
@@ -432,6 +413,8 @@ function Oversight({ state, canDecide }: { state: FlowState; canDecide: boolean 
         </section>
         {selected && <Detail key={selected.load.therapistId} state={state} r={selected} />}
       </div>
+
+      {opens("/care/records") && <WorkInProgress />}
     </div>
   );
 }

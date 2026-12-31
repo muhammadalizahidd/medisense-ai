@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   CalendarClock,
+  CircleAlert,
   CircleCheck,
   Download,
   Eye,
@@ -126,7 +127,7 @@ export function ClinicalRecords() {
   };
   const current = tab === "audit" ? null : source[tab];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <FlowHeader
         title="Clinical records"
         sub={
@@ -566,11 +567,12 @@ function AuditLog() {
   ] as const;
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <div className="kpi-row">
         {cards.map((c) => (
           <StageCard key={c.label} {...c} />
         ))}
         <StageCard
+          icon={CircleAlert}
           label="Unusual activity"
           value={odd}
           sub="found by a rule"

@@ -608,6 +608,10 @@ export async function planDetail(u: UserDoc, id: ObjectId): Promise<PlanFullDto>
         "Under Review",
         "Paused",
       ].includes(e.state),
+    canShare:
+      v === "edit" &&
+      Boolean(p.approved) &&
+      ["Active", "Under Review", "Completed", "Superseded", "Discontinued"].includes(e.state),
     canCoSign: v === "lead" && cs && e.state === "Pending Review",
     view: clinical ? "clinical" : "status",
     moves: [...planMoves[e.state]],
@@ -814,9 +818,9 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
   } else {
     if (v !== "edit")
       throw new UserFacingError("Only the treating clinician changes this plan.", 409);
-    // A closed plan is read-only, except that a completed one may still be shared with the patient.
-    const sharingCompleted = action.type === "share" && e.state === "Completed";
-    if (["Superseded", "Completed", "Discontinued"].includes(e.state) && !sharingCompleted)
+    // A closed plan is read-only, except for what the patient sees of it in their history.
+    const sharingOnly = ["share", "revoke"].includes(action.type) && Boolean(p.approved);
+    if (["Superseded", "Completed", "Discontinued"].includes(e.state) && !sharingOnly)
       throw new UserFacingError("This plan is closed and read-only.", 409);
     const draftOnly = [
       "header",
@@ -1391,8 +1395,10 @@ export async function planAction(u: UserDoc, id: ObjectId, action: PlanAction) {
         break;
       }
       case "share": {
-        // A completed plan can still be shared, so the patient sees how their goals ended.
-        if (!["Active", "Under Review", "Completed"].includes(e.state))
+        // A finished or replaced plan can still be shared, so the patient has it in their history.
+        if (
+          !["Active", "Under Review", "Completed", "Superseded", "Discontinued"].includes(e.state)
+        )
           throw new UserFacingError("Share once the plan is signed and active.", 409);
         const allowed = new Set([
           "Participant",

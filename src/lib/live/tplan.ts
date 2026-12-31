@@ -351,6 +351,8 @@ export type PlanFullDto = {
   contacts: string[];
   restricted: boolean;
   canEdit: boolean;
+  /** Signed, so its therapist may choose what the patient sees, even after it ended. */
+  canShare: boolean;
   canCoSign: boolean;
   view: "clinical" | "status";
   moves: PlanState[];

@@ -211,7 +211,9 @@ function ChatSheet({
                 ? "me/requests"
                 : t === "concern"
                   ? "home"
-                  : t,
+                  : t === "history"
+                    ? "care"
+                    : t,
           );
         }}
       />

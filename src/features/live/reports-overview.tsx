@@ -5,8 +5,6 @@ import {
   ArrowRight,
   CalendarCheck2,
   CalendarDays,
-  Baby,
-  Building2,
   House,
   Layers,
   School,
@@ -24,6 +22,7 @@ import { BarList } from "@/components/charts/bar-list";
 import { colour } from "@/components/charts/chart-kit";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { StackedColumns } from "@/components/charts/stacked-columns";
+import { PageTitle } from "@/components/ui/page-title";
 import { Avatar } from "@/components/ui/premium";
 import { cn } from "@/lib/cn";
 import { useResource, useSession } from "@/lib/live/client";
@@ -85,13 +84,13 @@ export function ReportsOverview() {
   }
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="sr-only">Reports overview</h1>
+      <PageTitle>Reports</PageTitle>
       <FilterBar filters={filters} onChange={setFilters} options={options} />
       {error && !o ? (
         <ErrorNote message={error} onRetry={reload} />
       ) : !o ? (
         <div className="flex flex-col gap-5" aria-busy="true">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="kpi-row">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
               <Skeleton key={i} className="h-20" />
             ))}
@@ -255,6 +254,7 @@ const STATUS_COLOUR: Record<string, string> = {
 /* ------------------------------------------------------------------ figures */
 
 /** The headline cards: all visits, patients visited, then one card per appointment type. */
+/** The headline six; every place visits happen is in the Appointment types chart below. */
 const FIGURES: {
   label: string;
   icon: LucideIcon;
@@ -278,8 +278,6 @@ const FIGURES: {
       ["Home visits", House],
       ["Telehealth", Video],
       ["School visits", School],
-      ["Daycare visits", Baby],
-      ["Day Program visits", Building2],
       ["Community visits", Trees],
     ] as const
   ).map(([label, icon]) => ({
@@ -292,10 +290,7 @@ const FIGURES: {
 
 export function Figures({ o, className }: { o: SystemOverview; className?: string }) {
   return (
-    <section
-      aria-label="Headline figures"
-      className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", className)}
-    >
+    <section aria-label="Headline figures" className={cn("kpi-row", className)}>
       {FIGURES.map((f) => {
         const now = f.value(o.summary.current);
         const before = o.summary.previous ? f.value(o.summary.previous) : null;

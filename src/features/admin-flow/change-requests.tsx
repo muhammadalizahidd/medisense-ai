@@ -9,7 +9,6 @@ import {
   MapPin,
   Phone,
   Plus,
-  Repeat,
   Send,
   UserCheck,
   UserRound,
@@ -17,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { fits, MultiSelect } from "@/components/ui/multi-select";
@@ -75,7 +75,7 @@ function Requests({ state }: { state: FlowState }) {
     setQueryParam("show", v === "bookings" ? v : null);
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div role="group" aria-label="Kind of request" className="flex flex-wrap gap-2">
         <Chip
           active={show === "changes"}
@@ -138,14 +138,14 @@ function Bookings({ state }: { state: FlowState }) {
   return (
     <>
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">New visits asked for</h1>
+        <PageTitle>New visits asked for</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           Visits patients and families would like. Nothing is booked until admin books it, and they
           see the answer in their portal.
         </p>
       </header>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {every.length > 0 && <QueueFilters state={state} f={f} />}
           {rows.length === 0 ? (
             <Empty>
@@ -391,7 +391,7 @@ function Changes({ state }: { state: FlowState }) {
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-h1-compact font-bold text-ink-900">Change requests</h1>
+          <PageTitle>Change requests</PageTitle>
           <p className="mt-1 text-body text-ink-700">
             Requests to move, change or cancel a booked visit, from families, therapists and
             schools. One list, owned by admin.
@@ -402,7 +402,7 @@ function Changes({ state }: { state: FlowState }) {
           Log a request
         </Button>
       </header>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-5 py-3.5 text-small font-semibold text-ink-900">
+      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-2.5 text-small font-semibold text-ink-900">
         <span className="flex items-center gap-2">
           <UserCheck className="size-4 text-accent" aria-hidden="true" />
           Admin owns every change request
@@ -415,14 +415,10 @@ function Changes({ state }: { state: FlowState }) {
           <Bell className="size-4 text-accent" aria-hidden="true" />
           Therapist and family are told automatically
         </span>
-        <span className="flex items-center gap-2">
-          <Repeat className="size-4 text-accent" aria-hidden="true" />
-          Therapists send their requests here too
-        </span>
       </div>
 
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <QueueFilters state={state} f={f} />
             <MultiSelect

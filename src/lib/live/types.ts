@@ -224,6 +224,13 @@ export type ClientDetailDto = ClientSummaryDto & {
   activity: { id: string; action: string; actor: string; at: string }[];
 };
 
+/** Signed plans a patient was never shown, offered when they are discharged. */
+export type UnsharedPlansDto = {
+  plans: { id: string; service: string; version: number; goals: number }[];
+  /** How many belong to other therapists, who share their own. */
+  others: number;
+};
+
 /** A patient's portal sign-in and family, for the office. */
 export type PortalAccessDto = {
   /** "none" has no password yet; "issued" has one they haven't changed; "managed" never signs in. */

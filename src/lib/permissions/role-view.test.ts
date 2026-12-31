@@ -10,7 +10,8 @@ import {
 import {
   changeSummary,
   groupPermissions,
-  distribute,
+  areaWords,
+  levelOf,
   reportExtras,
   reportMatrix,
   sameSet,
@@ -79,39 +80,15 @@ describe("changeSummary", () => {
   });
 });
 
-describe("distribute", () => {
-  const heights = (weights: number[], columns: number) =>
-    distribute(weights, columns).map((col) => col.reduce((n, i) => n + weights[i]!, 0));
-
-  it("puts every card in exactly one column", () => {
-    const columns = distribute([5, 3, 9, 2, 7], 3);
-    expect(columns.flat().sort()).toEqual([0, 1, 2, 3, 4]);
+describe("levelOf", () => {
+  it("says none, some or full", () => {
+    expect(levelOf(new Set(), ["a", "b"])).toBe("none");
+    expect(levelOf(new Set(["a", "z"]), ["a", "b"])).toBe("some");
+    expect(levelOf(new Set(["a", "b"]), ["a", "b"])).toBe("full");
   });
 
-  it("keeps the original order within a column", () => {
-    for (const col of distribute([5, 3, 9, 2, 7, 4, 6], 3)) {
-      expect([...col].sort((a, b) => a - b)).toEqual(col);
-    }
-  });
-
-  it("balances the real permission groups so the columns end level", () => {
-    // Referrals, Scheduling, Clinical, Funding, Finance, Operations: items plus about 1.5 for a header.
-    const weights = [3, 9, 16, 3, 2, 12].map((n) => n + 1.5);
-    const h = heights(weights, 3);
-    expect(Math.max(...h) - Math.min(...h)).toBeLessThanOrEqual(3);
-  });
-
-  it("uses one column for a phone and never leaves a column out of range", () => {
-    expect(distribute([1, 2, 3], 1)).toEqual([[0, 1, 2]]);
-    expect(distribute([1, 2, 3], 0)).toEqual([[0, 1, 2]]);
-  });
-
-  it("leaves a column empty when there are fewer cards than columns", () => {
-    expect(distribute([4, 2], 3)).toEqual([[0], [1], []]);
-  });
-
-  it("returns empty columns for no cards", () => {
-    expect(distribute([], 2)).toEqual([[], []]);
+  it("has plain words for every area", () => {
+    for (const g of permissionGroups) expect(areaWords[g].about).toBeTruthy();
   });
 });
 

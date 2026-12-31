@@ -4,9 +4,14 @@ import {
   CalendarRange,
   CircleAlert,
   CircleCheck,
+  Clock3,
   Download,
+  Inbox,
+  ShieldX,
+  Stethoscope,
   TriangleAlert,
   UserPlus,
+  UserRoundPlus,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -219,7 +224,7 @@ function List({ state }: { state: FlowState }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <FlowHeader
         title="Therapists"
         sub="Who works where and when, what they are approved to do, and anything stopping them from being booked."
@@ -240,14 +245,16 @@ function List({ state }: { state: FlowState }) {
           </>
         }
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="kpi-row">
         <StageCard
+          icon={Stethoscope}
           label="Therapists"
           value={totals.all}
           sub={`${totals.north} Brisbane North · ${totals.south} South`}
           tone="neutral"
         />
         <StageCard
+          icon={UserRoundPlus}
           label="Can take new patients"
           value={totals.can}
           sub={`about ${totals.places} places free`}
@@ -256,6 +263,7 @@ function List({ state }: { state: FlowState }) {
           onClick={() => setCan((x) => !x)}
         />
         <StageCard
+          icon={Clock3}
           label="Pending verification"
           value={totals.pending + totals.invited}
           sub="can't be booked until signed off"
@@ -263,6 +271,7 @@ function List({ state }: { state: FlowState }) {
           onClick={() => setTab("pending")}
         />
         <StageCard
+          icon={ShieldX}
           label="Checks expired"
           value={totals.expired}
           sub="not offered new patients"
@@ -270,6 +279,7 @@ function List({ state }: { state: FlowState }) {
           href="/care/hr?tab=checks"
         />
         <StageCard
+          icon={Inbox}
           label="Requests waiting"
           value={hr.leave + hr.hours}
           sub={`${hr.leave} leave · ${hr.hours} ${hr.hours === 1 ? "change" : "changes"} of hours`}
@@ -340,7 +350,7 @@ function List({ state }: { state: FlowState }) {
             : "No therapist matches these filters."}
         </Empty>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface">
+        <div className="relative overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full min-w-270 table-fixed text-body">
             <colgroup>
               {COLUMNS.map((width, i) => (

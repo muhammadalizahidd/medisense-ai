@@ -1,8 +1,17 @@
 "use client";
 
-import { AlertTriangle, CalendarPlus, CalendarX, Phone, UserX } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CalendarPlus,
+  CalendarX,
+  Flag,
+  Phone,
+  UserX,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PageTitle } from "@/components/ui/page-title";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { fits, MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
@@ -21,7 +30,7 @@ import {
 import type { FlowState, MissedCase } from "@/lib/admin-flow/types";
 import { QueueFilters, useQueueFilters } from "./queue-filters";
 import { act, setQueryParam, useQueryParam } from "./use-flow";
-import { Footnote, FlowScreen, GroupRow, td, th } from "./ui";
+import { Footnote, FlowScreen, GroupRow, StageCard, td, th } from "./ui";
 
 export function MissedVisits() {
   return <FlowScreen>{(state) => <Missed state={state} />}</FlowScreen>;
@@ -55,35 +64,34 @@ function Missed({ state }: { state: FlowState }) {
   const selected = state.missed.find((m) => m.id === sel) ?? need[0] ?? hold[0];
   const month = monthName(0);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header>
-        <h1 className="text-h1-compact font-bold text-ink-900">Cancelled and did not attend</h1>
+        <PageTitle>Cancelled and did not attend</PageTitle>
         <p className="mt-1 text-body text-ink-700">
           Every visit that didn&apos;t happen. Therapists record what happened, admin follows up
           with the family and rebooks.
         </p>
       </header>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          [c.needYou, "need you", null],
-          [c.dna, `did not attend · ${month}`, null],
-          [c.cancelled, `cancelled · ${month}`, `${c.shortNotice} short notice`],
-          [c.rebooked, "rebooked this week", null],
-        ].map(([n, label, extra]) => (
-          <div
-            key={String(label)}
-            className="rounded-card border border-border bg-surface px-5 py-4"
-          >
-            <p className="text-h2 font-bold text-ink-900">{n}</p>
-            <p className="text-small text-ink-700">
-              {label}
-              {extra && <b className="text-watch"> · {extra}</b>}
-            </p>
-          </div>
-        ))}
+      <div className="kpi-row">
+        <StageCard icon={Flag} label="Need you" value={c.needYou} sub="to follow up" tone="watch" />
+        <StageCard icon={UserX} label="Did not attend" value={c.dna} sub={month} tone="over" />
+        <StageCard
+          icon={CalendarX}
+          label="Cancelled"
+          value={c.cancelled}
+          sub={`${month} · ${c.shortNotice} short notice`}
+          tone="available"
+        />
+        <StageCard
+          icon={CalendarCheck}
+          label="Rebooked"
+          value={c.rebooked}
+          sub="this week"
+          tone="healthy"
+        />
       </div>
       <div className="grid items-start gap-5 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_340px] 2xl:has-[>aside]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <QueueFilters state={state} f={f} />
             <MultiSelect

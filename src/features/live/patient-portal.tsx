@@ -19,6 +19,7 @@ import {
   type Run,
   type UpdateKind,
 } from "./portal-forms";
+import { AppHistory } from "./patient-history-app";
 import { DocumentText } from "./portal-documents-web";
 import { visitStatus } from "./portal-kit";
 import { useState, type ReactNode } from "react";
@@ -66,6 +67,7 @@ import {
   type PortalDto,
   type PortalPlan,
 } from "@/lib/live/portal";
+import { longDate } from "@/lib/live/portal-history";
 import { practitioner } from "@/lib/live/catalogue";
 import { brisbaneDay, shortDate, slotLabel, timeOfDay } from "@/lib/live/time";
 
@@ -831,6 +833,12 @@ function VisitScreen({
             </Button>
           )}
         </div>
+        {a.summary && (
+          <section aria-label="Visit summary" className="flex flex-col gap-2.5">
+            <h3 className="type-app-section text-ink-900">Visit Summary</h3>
+            <p className="text-app-body whitespace-pre-line text-ink-900">{a.summary}</p>
+          </section>
+        )}
         {upcoming && (
           <section aria-label="Before your visit" className="flex flex-col gap-2.5">
             <h3 className="type-app-section text-ink-900">Before your visit</h3>
@@ -895,7 +903,7 @@ function VisitScreen({
 
 export function PortalCare({ progress }: { progress: ReactNode }) {
   const portal = usePortal();
-  const [view, setView] = useState<"plan" | "checkin" | "progress">("plan");
+  const [view, setView] = useState<"plan" | "checkin" | "progress" | "history">("plan");
   const d = portal.data;
   return (
     <>
@@ -918,9 +926,12 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
               ),
             },
             { id: "progress", label: "Progress" },
+            { id: "history", label: "History" },
           ]}
         />
-        {view === "progress" ? (
+        {view === "history" ? (
+          <AppHistory />
+        ) : view === "progress" ? (
           <div className="flex flex-col gap-3">
             <PatientCareAi />
             {progress}
@@ -928,7 +939,16 @@ export function PortalCare({ progress }: { progress: ReactNode }) {
         ) : !d ? (
           <Loading />
         ) : view === "plan" ? (
-          d.plans.length === 0 ? (
+          d.discharge ? (
+            <AppCard title="Care Has Finished" subtitle={longDate(d.discharge.at)}>
+              <p className="text-app-body whitespace-pre-line text-ink-900">
+                {d.discharge.advice || d.discharge.reason}
+              </p>
+              <Button className="mt-4 max-md:h-11" onClick={() => setView("history")}>
+                See the history
+              </Button>
+            </AppCard>
+          ) : d.plans.length === 0 ? (
             <AppEmpty icon="goal" title="No plan shared yet">
               Your therapist shares your plan here once it&apos;s agreed with you.
             </AppEmpty>
