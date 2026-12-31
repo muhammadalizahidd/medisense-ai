@@ -397,7 +397,12 @@ const roleLayouts: Partial<Record<Role, Section[]>> = {
   ],
 };
 
-export type HubTab = { href: string; label: string };
+export type HubTab = {
+  href: string;
+  label: string;
+  /** Pages sharing this name are one link in the menu, and tabs of each other on the page. */
+  within?: string;
+};
 
 /**
  * The sections of the admin menu that hold more than one page, by the address the menu lists. Each
@@ -448,11 +453,11 @@ export const hubs: Record<string, readonly HubTab[]> = {
     { href: "/care/reports/system/patients", label: "Patients" },
     { href: "/care/reports/system/therapists", label: "Therapists" },
     { href: "/care/reports/system/visits", label: "Visits" },
-    { href: "/care/reports/sample", label: "Blank report" },
-    { href: "/care/audits", label: "Live check" },
     { href: "/care/system-stats", label: "System stats" },
     { href: "/care/system-audit", label: "Compare dates" },
-    { href: "/care/daily-audit", label: "Daily audit" },
+    { href: "/care/audits", label: "Live check", within: "Checks and templates" },
+    { href: "/care/daily-audit", label: "Daily audit", within: "Checks and templates" },
+    { href: "/care/reports/sample", label: "Blank report", within: "Checks and templates" },
   ],
   "/care/users": [
     { href: "/care/users", label: "Users and roles" },
@@ -477,6 +482,34 @@ export function hubOf(pathname: string): string | null {
 /** The section's tabs this person may open. */
 export const hubTabs = (hub: string, access?: PageAccess | null) =>
   (hubs[hub] ?? []).filter((t) => canOpenPage(t.href, access));
+
+/** Sections whose pages are links under their menu entry instead of tabs across the page. */
+const linkedHubs = new Set(["/care/reports"]);
+
+export type SubLink = { href: string; label: string; tabs: HubTab[] };
+
+/** The links under a menu entry that this person may open; empty for a section that uses tabs. */
+export function subLinks(hub: string | null, access?: PageAccess | null): SubLink[] {
+  if (!hub || !linkedHubs.has(hub)) return [];
+  const links: SubLink[] = [];
+  for (const tab of hubTabs(hub, access)) {
+    const label = tab.within ?? tab.label;
+    const same = links.find((l) => l.label === label);
+    if (same) same.tabs.push(tab);
+    else links.push({ href: tab.href, label, tabs: [tab] });
+  }
+  return links;
+}
+
+/** The link a page belongs to: the closest address wins, as with sections. */
+export function subLinkOf(pathname: string, links: readonly SubLink[]): SubLink | undefined {
+  let best: { link: SubLink; length: number } | undefined;
+  for (const link of links)
+    for (const { href } of link.tabs)
+      if (under(pathname, href) && href.length > (best?.length ?? 0))
+        best = { link, length: href.length };
+  return best?.link;
+}
 
 /** What is waiting behind a menu entry: its own count, or everything behind its section's tabs. */
 export function alertsFor(alerts: Record<string, number>, href: string) {

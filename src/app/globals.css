@@ -1979,6 +1979,12 @@ input:-webkit-autofill:focus {
 /* Where the menu sits (Appearance, Navigation). The top bar is the default; the chosen layout is
    set on <html> before first paint, and each layout carries a marker so the other one hides. From
    768px the top navigation replaces the sidebar, and sticky headers below it use its height. */
+/* The labelled sidebar already lists these links; the narrow rail, the top bar and phones don't. */
+@media (min-width: 80rem) {
+  html[data-nav="side"] [data-in-sidebar] {
+    display: none;
+  }
+}
 html[data-nav="top"] [data-side-only],
 html[data-nav="side"] [data-top-only] {
   display: none;

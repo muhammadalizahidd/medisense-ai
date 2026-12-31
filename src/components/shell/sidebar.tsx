@@ -5,11 +5,21 @@ import { confirmSignOut } from "@/components/shell/sign-out-confirm";
 import { MedisenseMark } from "@/components/ui/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useMenu } from "@/components/ai/use-menu";
 import { caseNotes } from "@/data/case-note";
 import { cn } from "@/lib/cn";
-import { alertsFor, isActive, isStandalone, navigationFor, roleUsers } from "@/lib/navigation";
+import {
+  alertsFor,
+  hubOf,
+  isActive,
+  isStandalone,
+  navigationFor,
+  roleUsers,
+  subLinkOf,
+  subLinks,
+  type SubLink,
+} from "@/lib/navigation";
 import { pageAccessFor } from "@/lib/permissions/pages";
 import { preload, useSession } from "@/lib/live/client";
 import { defaultSystemFilters, systemOverviewUrl } from "@/lib/live/system-reports";
@@ -81,6 +91,10 @@ function useCollapsed() {
   return [collapsed, toggle] as const;
 }
 
+/** A link is found by its own name, or by the name of a tab on its page. */
+const linkMatches = (link: SubLink, q: string) =>
+  [link.label, ...link.tabs.map((t) => t.label)].some((n) => n.toLowerCase().includes(q));
+
 /**
  * Labelled sidebar from 1280 px, an icon rail down to 768 px, and a tab bar below that.
  * "Live care" (the real workflow) comes first; the other groups run on sample data and say so.
@@ -113,13 +127,21 @@ export function Sidebar() {
   const waiting = useMenuAlerts();
   const [searching, setSearching] = useState(false);
   const [collapsed, toggle] = useCollapsed();
+  /** Entries whose links were opened or shut by hand; otherwise they open on their own pages. */
+  const [linksOpen, setLinksOpen] = useState<Record<string, boolean>>({});
   const router = useRouter();
+  const menu = useRef<HTMLElement>(null);
+  // Links under an entry can sit below the fold; the page that is open is always in view.
+  useEffect(() => {
+    menu.current?.querySelector("ul [aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [pathname, sessionLoading]);
   const [query, setQuery] = useState("");
-  const all = useMenu(
-    navigationFor(role, account?.role === "admin" ? pageAccessFor(account) : null, {
-      liveOnly: Boolean(account),
-    }),
-  );
+  const access = account?.role === "admin" ? pageAccessFor(account) : null;
+  const all = useMenu(navigationFor(role, access, { liveOnly: Boolean(account) }));
+  const linksOf = (href: string) => {
+    const links = role === "Admin" ? subLinks(hubOf(href), access) : [];
+    return links.length > 1 ? links : [];
+  };
 
   if (isStandalone(pathname)) return null;
 
@@ -129,11 +151,20 @@ export function Sidebar() {
     ? all
         .map((g) => ({
           ...g,
-          items: g.items.filter((i) => `${g.group} ${i.label}`.toLowerCase().includes(q)),
+          items: g.items.filter(
+            (i) =>
+              `${g.group} ${i.label}`.toLowerCase().includes(q) ||
+              linksOf(i.href).some((l) => linkMatches(l, q)),
+          ),
         }))
         .filter((g) => g.items.length > 0)
     : all;
-  const firstMatch = q ? groups[0]?.items[0] : undefined;
+  const firstItem = q ? groups[0]?.items[0] : undefined;
+  // A search that names one of the links opens that link, not the section's first page.
+  const firstMatch =
+    firstItem && !firstItem.label.toLowerCase().includes(q)
+      ? (linksOf(firstItem.href).find((l) => linkMatches(l, q)) ?? firstItem)
+      : firstItem;
 
   const renderGroup = ({ group, items, live, more, bottom }: (typeof all)[number]) => {
     // "More" starts folded and opens on a click, or when the page shown is one of its own.
@@ -193,14 +224,23 @@ export function Sidebar() {
           const active = isActive(pathname, href);
           const count = href.startsWith("/case-notes") ? notesLeft : badge;
           const alert = alertsFor(waiting, href);
-          return (
+          const links = linksOf(href);
+          const found = q ? links.filter((l) => linkMatches(l, q)) : [];
+          const expanded = links.length > 0 && (q ? found.length > 0 : (linksOpen[href] ?? active));
+          const here = active ? subLinkOf(pathname, links) : undefined;
+          const entry = (
             <Link
               key={href}
               href={href}
               title={label}
               aria-label={label}
-              aria-current={active ? "page" : undefined}
+              aria-current={active && !(expanded && here) ? "page" : undefined}
               className={cn(
+                links.length > 0 && "xl:pr-10",
+                // With its links showing, the link that is open carries the highlight.
+                expanded &&
+                  here &&
+                  "xl:bg-transparent xl:text-sidebar-ink xl:shadow-none xl:hover:bg-sidebar-hover",
                 "items-center justify-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--duration-fast) hover:no-underline xl:justify-start",
                 therapist ? "h-10 text-body" : "h-9 text-small",
                 folded ? "flex xl:hidden" : "flex",
@@ -214,6 +254,7 @@ export function Sidebar() {
                   className={cn(
                     "size-4.5",
                     active ? "text-sidebar-active-ink" : "text-sidebar-muted",
+                    expanded && here && "xl:text-sidebar-muted",
                   )}
                   strokeWidth={1.75}
                   aria-hidden="true"
@@ -241,6 +282,65 @@ export function Sidebar() {
               )}
             </Link>
           );
+          if (!links.length) return entry;
+          const listId = `links-${href.replace(/\W+/g, "-")}`;
+          return (
+            <div key={href} className={cn("flex flex-col gap-0.5", folded && "xl:hidden")}>
+              <div className="relative">
+                {entry}
+                {!q && (
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={listId}
+                    aria-label={`${label}: ${expanded ? "hide" : "show"} pages`}
+                    onClick={() => setLinksOpen((o) => ({ ...o, [href]: !expanded }))}
+                    className={cn(
+                      "absolute top-1 right-1 hidden size-7 cursor-pointer items-center justify-center rounded-control xl:flex",
+                      active && !(expanded && here)
+                        ? "text-sidebar-active-ink"
+                        : "text-sidebar-muted hover:text-sidebar-ink",
+                    )}
+                  >
+                    <ChevronDown
+                      className={cn(
+                        "size-4 transition-transform duration-(--duration-fast) motion-reduce:transition-none",
+                        !expanded && "-rotate-90",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+              </div>
+              {expanded && (
+                <ul
+                  id={listId}
+                  aria-label={`${label} pages`}
+                  className="ml-4.5 hidden flex-col border-l border-sidebar-border pl-2.5 xl:flex"
+                >
+                  {(found.length ? found : links).map((l) => {
+                    const on = l.href === here?.href;
+                    return (
+                      <li key={l.href}>
+                        <Link
+                          href={l.href}
+                          aria-current={on ? "page" : undefined}
+                          className={cn(
+                            "flex h-8 scroll-my-6 items-center rounded-control px-2.5 text-small transition-colors duration-(--duration-fast) hover:no-underline",
+                            on
+                              ? "bg-sidebar-active font-semibold text-sidebar-active-ink"
+                              : "font-medium text-sidebar-ink hover:bg-sidebar-hover",
+                          )}
+                        >
+                          <span className="truncate">{l.label}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
         })}
       </div>
     );
@@ -248,6 +348,7 @@ export function Sidebar() {
 
   return (
     <nav
+      ref={menu}
       aria-label="Primary"
       data-tour="menu"
       style={darkFocus}

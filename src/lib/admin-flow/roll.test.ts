@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyAction, type Actor } from "./actions";
 import { rollForward } from "./roll";
 import { seedFlow } from "./seed";
-import { addBusinessDays, dayShort, dayFromIso, flowDay, isoOfDay } from "./time";
+import { addBusinessDays, dayShort, dayFromIso, flowDay, isoOfDay, SEED_MOMENT } from "./time";
 
 const at = (iso: string) => vi.useFakeTimers({ now: new Date(`${iso}+10:00`), toFake: ["Date"] });
 const admin: Actor = { name: "Jo Marsh", role: "admin" };
@@ -72,10 +72,12 @@ describe("the saved workflow on later days", () => {
   });
 
   it("follows the clock during the day and changes nothing when nothing is due", () => {
-    at("2026-12-22T08:00:00");
+    // The starting visits are written around this day, so a fixed date would run out of them.
+    const day = new Date(SEED_MOMENT.day).toISOString().slice(0, 10);
+    at(`${day}T08:00:00`);
     const s = seedFlow();
     expect(rollForward(s)).toBe(s);
-    at("2026-12-22T16:59:00");
+    at(`${day}T16:59:00`);
     const later = rollForward(s);
     const ended = later.visits.filter((v) => v.example && v.d === 0 && v.start + v.length <= 1019);
     expect(ended.length).toBeGreaterThan(0);
